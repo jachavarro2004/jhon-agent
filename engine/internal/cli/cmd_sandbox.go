@@ -22,7 +22,7 @@ import (
 // `jhon sandbox` (T128a, odd/proposals/t128-sandbox.md sections 3-5): the OS
 // sandbox a model-chosen command runs in.
 //
-//	jhon sandbox run [--profile work] [--project <folder>] -- <program> [args...]
+//	jhon sandbox run [--profile work] [--project <folder> | --no-project] -- <program> [args...]
 //	jhon sandbox status [--json] [--project <folder>]
 //	jhon sandbox profile -- <command>
 //
@@ -56,7 +56,7 @@ func init() {
 	release.MayChange = func(path string) bool { return sandboxInput("").MayChange(path) }
 }
 
-const sandboxUsage = `usage: jhon sandbox run [--profile work] [--project <folder>] -- <program> [args...]
+const sandboxUsage = `usage: jhon sandbox run [--profile work] [--project <folder> | --no-project] -- <program> [args...]
        jhon sandbox status [--json] [--project <folder>]
 `
 
@@ -130,11 +130,23 @@ const sandboxProjectRefused = "--project takes an absolute folder that exists an
 // runtimes pass the root they resolved when the session started, so a
 // command that removed the project's `.git` entry does not widen the next
 // start to an enclosing repository; without it the project is found by
-// walking up from the working directory.
+// walking up from the working directory. --no-project pins none (T273): a
+// session in no git repository runs its commands with the machine
+// read-only as always and only the scratch roots, the caches and
+// sandbox.allow_write writable, whatever repository a command starts in;
+// it runs the work profile only.
 func sandboxRun(argv []string) (int, error) {
+	// The run, and through bubblewrap the line, ends with the process that
+	// started it (T273): a stopped pi child leaves no line running.
+	sandbox.EndWithParent()
 	profile, pinned, pinnedAs := sandbox.Work, "", ""
+	noProject := false
 	i := 0
 	for ; i < len(argv) && argv[i] != "--"; i++ {
+		if argv[i] == "--no-project" {
+			noProject = true
+			continue
+		}
 		name, value, ok := strings.Cut(argv[i], "=")
 		if !ok {
 			if i+1 >= len(argv) {
@@ -160,6 +172,16 @@ func sandboxRun(argv []string) (int, error) {
 	}
 	if i+1 >= len(argv) {
 		return sandboxUsageError("run takes a program after --")
+	}
+	if noProject && (pinnedAs != "" || profile != sandbox.Work) {
+		return sandboxUsageError("--no-project runs the work profile with no project, so it takes no --project and no other profile")
+	}
+	// input is the sandbox of the run: in the pinned project, or in none.
+	input := func() sandbox.Input {
+		if noProject {
+			return sandboxInputOf(sandbox.NoProject(sandbox.Current(cwd(), "")))
+		}
+		return sandboxInput(pinned)
 	}
 	program := argv[i+1:]
 	// The sandbox hides the registry's folder where it exists when the
@@ -239,7 +261,7 @@ func sandboxRun(argv []string) (int, error) {
 		}
 		profile = sandbox.Work
 	}
-	in := sandboxInput(pinned)
+	in := input()
 	bwrap, p := runProblem(in)
 	// A sandbox.allow_write folder that does not exist yet is made here,
 	// outside the sandbox, where that is safe (sandbox.CreateAllowWrite,
@@ -258,7 +280,7 @@ func sandboxRun(argv []string) (int, error) {
 			fmt.Fprintf(os.Stderr, "jhon sandbox: the sandbox's own store %s was a link to %s, which a sandboxed command may have put there, so installs inside would have failed on a read-only store; it is a folder of its own again\n", f[0], f[1])
 		}
 		if len(created) > 0 || len(made) > 0 || len(fixed) > 0 {
-			in = sandboxInput(pinned)
+			in = input()
 			bwrap, p = runProblem(in)
 		}
 	}
@@ -274,7 +296,7 @@ func sandboxRun(argv []string) (int, error) {
 		return sandboxRefused, nil
 	}
 	if !registryThere {
-		in = sandboxInput(pinned)
+		in = input()
 	}
 	// What runs here runs for an agent (T219 S9): git's merge gate judges it.
 	// Its installs go to the sandbox's own stores, copied (T250 A5).
@@ -466,7 +488,12 @@ func sandboxInput(pinned string) sandbox.Input {
 // probes with the same one (hook.SandboxInput): telemetry is an
 // integration the hooks never import (T55).
 func sandboxInputAt(dir, pinned string) sandbox.Input {
-	in := sandbox.Current(dir, pinned)
+	return sandboxInputOf(sandbox.Current(dir, pinned))
+}
+
+// sandboxInputOf is sandboxInputAt for in, the project's areas already read
+// (sandbox.Current, sandbox.NoProject).
+func sandboxInputOf(in sandbox.Input) sandbox.Input {
 	in.AllowWrite = settings.Paths("sandbox.allow_write")
 	// Settings that cannot be read give no folder: a kept line's note says
 	// why (L1731).

@@ -91,7 +91,7 @@ func TestExploreWritesOnlyItsRecord(t *testing.T) {
 			t.Parallel()
 			r := exploreCall(t, rt, "explore", "Write", repo, ".git/config")
 			code(t, r, 2, ".git")
-			matches(t, r.Stderr, `^vcs-guard: .*inside a VCS directory`, ".git")
+			matches(t, r.Stderr, `^vcs-guard: .*it writes git's configuration \(\.git/config\)`, ".git")
 		})
 	}
 }

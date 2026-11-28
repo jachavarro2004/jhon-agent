@@ -144,7 +144,7 @@ func TestT281TheHardLineHoldsInsideTheWorkingSet(t *testing.T) {
 		{"rm -rf " + w.app, "it reaches the project root"},
 		{"cat " + filepath.Join(w.shared, ".env"), ".env holds credentials"},
 		{"cat " + filepath.Join(w.lib, ".env"), ".env holds credentials"},
-		{"echo x > " + filepath.Join(w.shared, ".git", "config"), "it writes into the VCS directory .git"},
+		{"echo x > " + filepath.Join(w.shared, ".git", "config"), "it writes git's configuration (.git/config)"},
 	} {
 		r := w.call(t, true, w.app, "Bash", cmd(c.line))
 		code(t, r, 2, c.line)

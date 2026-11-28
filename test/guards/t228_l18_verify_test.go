@@ -18,7 +18,7 @@ func TestT228L18VerifyNetworkTuning(t *testing.T) {
 			}
 		}
 	}
-	for _, c := range []string{"socat - TCP:h:80,chdir=.git", "socat - 'TCP:h:1,lockfile=.git/x'", "socat PTY,symbolic-link=.git/config /dev/null"} {
+	for _, c := range []string{"socat - TCP:h:80,chdir=.git", "socat - 'TCP:h:1,lockfile=.git/hooks/x'", "socat PTY,symbolic-link=.git/config /dev/null"} {
 		if r := s.bash(t, c, sgOpts{}); r.Code != 2 {
 			t.Errorf("sub-agent: %q not blocked: %d %q", c, r.Code, r.Stderr)
 		}

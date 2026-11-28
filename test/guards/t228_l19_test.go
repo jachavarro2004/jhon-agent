@@ -33,10 +33,10 @@ func TestT228L19NetworkTuning(t *testing.T) {
 		notAllowed(t, s, c)
 	}
 	for c, why := range map[string]string{
-		"socat - 'TCP:h:1,lockfile=.git/x'":              "tee .git/x",
-		"socat - 'UDP:h:1,waitlock=.git/x'":              "tee .git/x",
-		"socat - 'OPENSSL:h:443,symbolic-link=.git/x'":   "rm .git/x",
-		"socat - 'TCP:h:1,history-file=.git/x,rcvbuf=1'": "tee .git/x",
+		"socat - 'TCP:h:1,lockfile=.git/hooks/x'":              "tee .git/hooks/x",
+		"socat - 'UDP:h:1,waitlock=.git/hooks/x'":              "tee .git/hooks/x",
+		"socat - 'OPENSSL:h:443,symbolic-link=.git/hooks/x'":   "rm .git/hooks/x",
+		"socat - 'TCP:h:1,history-file=.git/hooks/x,rcvbuf=1'": "tee .git/hooks/x",
 	} {
 		refused(t, s, c, why)
 	}

@@ -4,8 +4,8 @@
 // into the member's repository, and a tree recorded with it in, by an
 // earlier jhon, is the tested tree once it is ignored. An untracked tree
 // over the budget a check hashes is named, with what to ignore. Ignoring a
-// folder goes to .gitignore, which the guards allow; a write to
-// .git/info/exclude stays refused, and its refusal says so.
+// folder goes to .gitignore, which the guards allow; since T273 a write to
+// .git/info/exclude passes too (it changes nothing that runs).
 
 package guards
 
@@ -136,19 +136,11 @@ func TestIgnoringAFolderGoesToGitignore(t *testing.T) {
 			"cwd": w.lib, "permission_mode": "default"})
 	}
 	gitignore := filepath.Join(w.lib, ".gitignore")
-	fix := "; to leave untracked files out of git, write the same lines to " + gitignore + " instead (`>> " + gitignore + "`, or an Edit of it), which is allowed"
-	// The owner's agent's line (L1762), refused as every write into .git is.
-	r := call("Bash", cmd(`printf '.codegraph/\nout-*/\n' >> `+filepath.Join(w.lib, ".git", "info", "exclude")))
-	code(t, r, 2, "a write to .git/info/exclude")
-	if !strings.Contains(r.Stderr, "it writes into the VCS directory .git"+fix+".") {
-		t.Errorf("the exclude refusal names no fix that runs:\n%s", r.Stderr)
-	}
-	r = call("Write", map[string]any{"file_path": filepath.Join(w.lib, ".git", "info", "exclude"), "content": ".codegraph/\n"})
-	code(t, r, 2, "a Write of .git/info/exclude")
-	if !strings.Contains(r.Stderr, "no one writes there through Write"+fix) {
-		t.Errorf("the Write refusal names no fix that runs:\n%s", r.Stderr)
-	}
-	// The fix it names runs: a line added to the project's .gitignore.
+	// The owner's agent's line (L1762): since T273 a write to .git/info/exclude
+	// changes nothing that runs, so it passes, by Bash and by Write.
+	code(t, call("Bash", cmd(`printf '.codegraph/\nout-*/\n' >> `+filepath.Join(w.lib, ".git", "info", "exclude"))), 0, "a write to .git/info/exclude")
+	code(t, call("Write", map[string]any{"file_path": filepath.Join(w.lib, ".git", "info", "exclude"), "content": ".codegraph/\n"}), 0, "a Write of .git/info/exclude")
+	// A line added to the project's .gitignore passes.
 	code(t, call("Bash", cmd(`printf '.codegraph/\n' >> .gitignore`)), 0, "printf >> .gitignore")
 	code(t, call("Bash", cmd(`printf '.codegraph/\nout-*/\n' >> `+gitignore)), 0, "printf >> <member>/.gitignore")
 	code(t, call("Edit", map[string]any{"file_path": gitignore, "old_string": "", "new_string": ".codegraph/\n"}), 0, "an Edit of .gitignore")

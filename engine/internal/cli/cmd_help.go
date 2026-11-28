@@ -662,10 +662,16 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            worktrees, the members and sandbox.allow_write)
                            no write or removal is outside the project
                            Joining and leaving are yours alone, as a mode is
-  jhon sandbox run [--profile work] [--project <folder>] -- <program> [args...]
+  jhon sandbox run [--profile work] [--project <folder> | --no-project] -- <program> [args...]
                            run the program under bubblewrap (Linux), in its
                            place: stdin, stdout, stderr, the exit code and
-                           signals are the program's. It may write the
+                           signals are the program's. --no-project pins no
+                           project, whatever repository it starts in (pi's
+                           session in no git repository, T273): nothing
+                           below is writable for a project, only the scratch
+                           roots, the caches and sandbox.allow_write; it
+                           takes no --project and runs only the work
+                           profile. It may write the
                            project (the folder that holds .git, its listed
                            worktrees, <root>-worktrees, and from a linked
                            worktree the git common dir and the main
@@ -843,7 +849,10 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            every process it started inside the sandbox ends
                            with it, one it detached (setsid, nohup, a
                            double fork, a daemon) too, and the runtime's
-                           stop and --die-with-parent end them all; a
+                           stop and --die-with-parent end them all; jhon
+                           sandbox run itself ends when the process that
+                           started it ends, killed or not (a pi child, a
+                           shell), and the line with it; a
                            container started through the docker socket
                            (sandbox.docker true) is the docker daemon's,
                            outside the sandbox, and outlives it. While a
@@ -865,8 +874,12 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            call), jhon stays the program's parent: a
                            failure whose output says a path is read-only
                            (Read-only file system) ends with one line on
-                           stderr, the sandbox refused a write to <path>,
-                           which exists (or does not exist), then why: no
+                           stderr, the sandbox refused a write to <path>
+                           (the file a shell's redirect named, after the
+                           shell's own name; a relative one as written,
+                           said to be relative to the folder the command
+                           wrote from), which exists (or does not exist),
+                           then why: no
                            folder the sandbox opens for writing holds it
                            (sandbox.allow_write opens it, or a folder that
                            holds it, from the next command), a

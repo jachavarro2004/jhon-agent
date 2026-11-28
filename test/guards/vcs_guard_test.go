@@ -352,7 +352,7 @@ func TestVcsGuardGrantsDirectoryUnwritable(t *testing.T) {
 func TestVcsGuardNotebookEditAndEdit(t *testing.T) {
 	t.Parallel()
 	e := newWriteEnv(t)
-	if c := e.write(t, ".git/x.ipynb", writeOpts{tool: "NotebookEdit"}).code; c != 2 {
+	if c := e.write(t, ".git/hooks/x.ipynb", writeOpts{tool: "NotebookEdit"}).code; c != 2 {
 		t.Errorf("NotebookEdit .git: %d", c)
 	}
 	matches(t, asked(e.write(t, "/etc/x.ipynb", writeOpts{tool: "NotebookEdit", top: true})), `^outside-write: `, "NotebookEdit outside")

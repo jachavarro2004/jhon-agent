@@ -32,19 +32,27 @@ var (
 	// barePath is an absolute path as a word: after the line's start, a
 	// blank or a colon.
 	barePath = regexp.MustCompile(`(?:^|[\s:=])(/[^\s:'"` + "`" + `’,;()]+)`)
+	// shellRefused is a shell's own line on a redirect it could not open
+	// (T273): `<shell>: line <n>: <file>: ` (bash, zsh in sh mode), or
+	// `<shell>: <n>: cannot create <file>: ` (dash), the shell named first,
+	// the file as the line wrote it, relative or not, before the message.
+	shellRefused = regexp.MustCompile(`^\S*sh: (?:line )?\d+: (?:cannot create )?(.+): $`)
 )
 
 // RefusedWrite is the path the first line of output that says "Read-only
 // file system" names, and whether a line says it; "" when the line names
-// none. The path is the last one before the message (`<shell>: line 1:
-// <path>: Read-only file system` names the shell first), else the first
-// after it (Python's `Read-only file system: '<path>'`); a quoted one
-// first, as a quoted path may hold blanks. For a busy one it is the first
+// none. A shell's own line names the file its redirect could not open
+// after the shell (`<shell>: line 1: <file>: Read-only file system`), as
+// the line wrote it, a relative one too (shellRefused, T273). Otherwise the
+// path is the last absolute one before the message, else the first after
+// it (Python's `Read-only file system: '<path>'`); a quoted one first, as a
+// quoted path may hold blanks. For a busy one it is the first
 // before the message: the one the command could not move or remove (mv
 // names its source, then where it was going), T250.
 func RefusedWrite(output string) (path string, said bool) {
 	for _, line := range strings.Split(output, "\n") {
 		before, after, found := strings.Cut(line, readOnly)
+		ro := found
 		if !found {
 			before, after, found = strings.Cut(line, busy)
 			if m := quotedPath.FindStringSubmatch(before); found && m != nil {
@@ -53,6 +61,9 @@ func RefusedWrite(output string) (path string, said bool) {
 		}
 		if !found {
 			continue
+		}
+		if m := shellRefused.FindStringSubmatch(before); ro && m != nil {
+			return strings.TrimRight(m[1], "."), true
 		}
 		last := func(re *regexp.Regexp, s string) string {
 			if m := re.FindAllStringSubmatch(s, -1); m != nil {
@@ -81,8 +92,12 @@ func RefusedWrite(output string) (path string, said bool) {
 // no sandbox to explain the path by (--profile unsandboxed) or no path;
 // a work run's note is Refusal's (T239).
 func RefusalNote(path string) string {
-	if path == "" {
+	switch {
+	case path == "":
 		path = "the path the output names"
+	case !strings.HasPrefix(path, "/"):
+		// A shell names a relative file as the line wrote it (T273).
+		path += " (relative to the folder the command wrote from)"
 	}
 	return escapeControls("the sandbox refused a write to " + path + "; that is a stop: tell the owner the path (jhon settings sandbox.allow_write), never write it elsewhere")
 }

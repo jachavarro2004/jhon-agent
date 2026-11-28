@@ -50,7 +50,8 @@ test("the session's sandbox pin reaches the status bar: on, off, or not running 
 	assert.equal(SANDBOX_EVENT, "jhon-shell:sandbox");
 	assert.deepEqual(await said(fakeJhon(t, status("on"))), [{ mode: "on", state: "on" }]);
 	assert.deepEqual(await said(fakeJhon(t, status("off"))), [{ mode: "off", state: "off" }]);
-	assert.deepEqual(await said(fakeJhon(t, status("on", ""))), [{ mode: "on", state: "not running", why: "not in a repository" }], "mode on in no repository: every command is refused");
+	// T273: in no repository the commands run in the sandbox with no project.
+	assert.deepEqual(await said(fakeJhon(t, status("on", ""))), [{ mode: "on", state: "on" }], "mode on in no repository: the commands run with no project");
 	assert.deepEqual(await said(fakeJhon(t, undefined)), [{ mode: undefined, state: "not running", why: "no status answer" }], "unread: every command is refused");
 	assert.deepEqual(await said(undefined), [{ mode: "off", state: "off" }], "no jhon to ask: the sandbox is off");
 });

@@ -45,10 +45,17 @@ func SafetyGuard(args []string, io IO) int {
 	}
 	// A sub-agent that ends or is stopped leaves an unbounded wait sleeping
 	// forever; the main session hears of its background commands ending.
-	if strings.TrimSpace(p.Str("agent_id")) != "" && guard.UnboundedWait(command) {
-		return block("refused: an `until` or `while` loop that sleeps with nothing bounding it. " +
-			"A sub-agent that ends or is stopped leaves it running, and only the owner can stop it. " +
-			"Bound the wait: `timeout 600 sh -c '<loop>'`, or `for i in $(seq 1 60); do <check> && break; sleep 10; done`; " +
+	// A pi child ends its commands with it (shell/lib/sandbox.ts,
+	// endWithAgent, T273) and says how in the environment this guard
+	// inherits from it, never a command's (waitEndsWithAgent).
+	if strings.TrimSpace(p.Str("agent_id")) != "" && guard.UnboundedWait(command) && !waitEndsWithAgent(command) {
+		why := "refused: an `until` or `while` loop that sleeps with nothing bounding it. " +
+			"A sub-agent that ends or is stopped leaves it running, and only the owner can stop it. "
+		if os.Getenv(LinesEndWithAgent) == LinesEndForeground {
+			why = "refused: an `until` or `while` loop that sleeps, which this line detaches from its command (in the background, a coprocess, nohup, setsid, disown): " +
+				"with the sandbox off, a sub-agent's commands end with it only in the foreground. Run the loop in the foreground with a bound, or start it with the background-job tool (bash_background), whose job ends with the session. "
+		}
+		return block(why + "Bound the wait: `timeout 600 sh -c '<loop>'`, or `for i in $(seq 1 60); do <check> && break; sleep 10; done`; " +
 			"or run the command in the foreground with a timeout.")
 	}
 	cwd := p.Str("cwd")
@@ -141,6 +148,32 @@ func SafetyGuard(args []string, io IO) int {
 		parts = append(parts, "Allowed instead: "+strings.Join(instead, "; ")+".")
 	}
 	return block(strings.Join(parts, " "))
+}
+
+// LinesEndWithAgent is the variable a pi child sets in its own environment
+// once the commands it starts end with it (T273), which the guards it runs
+// inherit: LinesEndSandbox when its commands run in the sandbox, where
+// everything a line starts ends with `jhon sandbox run`; LinesEndForeground
+// with the sandbox off, where only the command's own process group ends
+// with the child. Any other value, or none, is no claim.
+const (
+	LinesEndWithAgent  = "JHON_LINES_END_WITH_AGENT"
+	LinesEndSandbox    = "sandbox"
+	LinesEndForeground = "foreground"
+)
+
+// waitEndsWithAgent is whether a sub-agent's wait loop in command ends with
+// the agent, as the environment this guard inherits says (LinesEndWithAgent):
+// always in the sandbox; with the sandbox off, only when every loop runs in the foreground, located by the reader
+// (guard.WaitsInForeground: positive proof, default deny).
+func waitEndsWithAgent(command string) bool {
+	switch os.Getenv(LinesEndWithAgent) {
+	case LinesEndSandbox:
+		return true
+	case LinesEndForeground:
+		return guard.WaitsInForeground(command)
+	}
+	return false
 }
 
 // advisoryPrefix opens an advisory's note: the call ran and was not refused.

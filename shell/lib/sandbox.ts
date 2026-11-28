@@ -48,6 +48,13 @@
  * sandbox that cannot run, no project) takes the variable out of the
  * environment, so no child inherits an earlier session's project (L941, G1).
  *
+ * A session in no git repository (the status names project "") runs its
+ * commands in the sandbox with no project (T273): `jhon sandbox run
+ * --no-project --profile work`, the machine read-only as always, the
+ * credentials hidden, and only the scratch roots, the caches and
+ * sandbox.allow_write writable; it reads, and a write elsewhere stops with
+ * the sandbox's note. It pins no project for its children.
+ *
  * The pin holds for the whole session (T258): changing `sandbox.mode` takes
  * effect in a session opened after the change. A refusal from a pin a
  * session start made with the mode on says so: before it is given, and never
@@ -125,7 +132,6 @@ export function sandboxShown(pin: SandboxPin): SandboxShown {
 	if (pin.mode === "off") return { state: "off" };
 	if (!pin.canRun && !pin.timedOut) return { state: "not running", why: fewWords(pin.reason) || "cannot run here" };
 	if (pin.project === undefined) return { state: "not running", why: "no project" };
-	if (pin.project === "") return { state: "not running", why: "not in a repository" };
 	return { state: "on" };
 }
 
@@ -146,10 +152,6 @@ function modeOnRefused(pin: ReadPin): Refused | undefined {
 	if (pin.project === undefined) {
 		const fix = "run `jhon sync`";
 		return { line: `jhon: sandbox.mode is on and \`jhon sandbox status --json\` names no project to pin, so the command is refused, never run unpinned. Fix: ${fix}`, then: "`jhon sandbox status --json` named no project to pin", fix };
-	}
-	if (pin.project === "") {
-		const fix = "start the session inside a repository (the owner may run `git init` here and start it again)";
-		return { line: `jhon: sandbox.mode is on and this session is in no git repository, so there is no project to pin and the command is refused, never run unpinned. Fix: ${fix}`, then: "it was in no git repository, so there was no project to pin", fix };
 	}
 	return undefined;
 }
@@ -205,7 +207,7 @@ export function pinnedRefusal(pin: SandboxPin, now: SandboxPin): string | undefi
  */
 export function noRepositoryNote(pin: SandboxPin): string | undefined {
 	if ("unread" in pin || pin.mode !== "on" || (!pin.canRun && !pin.timedOut) || pin.project !== "") return undefined;
-	return "Jhon: no git repository here, so with sandbox.mode on every agent command (bash, bash_background, monitor, inspect) will be refused. Start pi inside a repository, or run `jhon settings set sandbox.mode off` and start a new session.";
+	return "Jhon: no git repository here, so with sandbox.mode on every agent command (bash, bash_background, monitor, inspect) runs in the sandbox with no project: it reads as anywhere, and writes only the scratch roots (/tmp, $TMPDIR), the caches and sandbox.allow_write. Start pi inside a repository to work in one.";
 }
 
 /**
@@ -236,6 +238,19 @@ function shellEnv(): NodeJS.ProcessEnv {
  */
 export const AGENT_ENV = "JHON_AGENT";
 
+/**
+ * T273: set in a sub-agent's own process once its bash commands end with it
+ * (endWithAgent); the guards it runs read it from the environment they
+ * inherit, never from a command's. LINES_END_SANDBOX when the session's
+ * commands run in the sandbox, where everything a line starts ends with
+ * `jhon sandbox run`; LINES_END_FOREGROUND with it off, where only the
+ * command's own process group ends with the child, so a loop the line
+ * puts in the background, or detaches, does not.
+ */
+export const LINES_END_WITH_AGENT_ENV = "JHON_LINES_END_WITH_AGENT";
+export const LINES_END_SANDBOX = "sandbox";
+export const LINES_END_FOREGROUND = "foreground";
+
 /** The agent's bash spawn: pi's own, with the marker added to its environment and nothing else changed. */
 export const markAgent = (c: BashSpawnContext): BashSpawnContext => ({ ...c, env: { ...c.env, [AGENT_ENV]: "1" } });
 
@@ -252,6 +267,44 @@ function killGroup(pid: number): void {
 	}
 }
 
+/** The process groups this process's bash operations started that still run (groupOperations). */
+const liveGroups = new Set<number>();
+let endingInstalled = false;
+
+/**
+ * T273: a sub-agent's commands end with it. In a pi child (JHON_PI_CHILD,
+ * lib/agents.ts, which stops a child with SIGTERM), every process group its
+ * bash operations started (groupOperations: the sandbox's, and the local
+ * ones a child runs with the mode off) is killed whole when the process
+ * exits or receives SIGTERM, which then ends it as it would have; and
+ * LINES_END_WITH_AGENT_ENV says so to the guards it runs, which then let a
+ * wait loop run (safety-guard): any loop in the sandbox, only one in the
+ * foreground of its command with the sandbox off, since a group leaves
+ * liveGroups when its command returns and what the line detached lives on.
+ * A child killed with SIGKILL runs nothing: with the sandbox off its
+ * commands live on. A top-level session is left as it was.
+ * Installed once per process; true when it applies.
+ */
+function endWithAgent(env: NodeJS.ProcessEnv): boolean {
+	if (env.JHON_PI_CHILD !== "1") return false;
+	// The sandbox's mode is read at the session's start (wireSandbox's ask): until then, the foreground only.
+	env[LINES_END_WITH_AGENT_ENV] = LINES_END_FOREGROUND;
+	if (endingInstalled) return true;
+	endingInstalled = true;
+	const killAll = () => { for (const pid of liveGroups) killGroup(pid); liveGroups.clear(); };
+	process.on("exit", killAll);
+	const onTerm = () => {
+		killAll();
+		// The signal's own end, unless another listener (pi's) ends the process.
+		if (process.listenerCount("SIGTERM") === 1) {
+			process.off("SIGTERM", onTerm);
+			process.kill(process.pid, "SIGTERM");
+		}
+	};
+	process.on("SIGTERM", onTerm);
+	return true;
+}
+
 const MAX_TIMEOUT_MS = 2_147_483_647;
 /** After the program's exit, how long its quiet pipes may stay open (a descendant holding them) before the call settles. */
 const EXIT_STDIO_GRACE_MS = 100;
@@ -266,6 +319,32 @@ const EXIT_STDIO_GRACE_MS = 100;
  * command that removed `.git` would make an enclosing repository the project.
  */
 export function sandboxOperations(o: { jhon: string; project: string; shellPath?: string }): BashOperations {
+	return groupOperations(o.shellPath, async (shell, command, cwd) => {
+		// No project (a session in no repository, T273): the work profile, pinned to none.
+		if (o.project === "") return [o.jhon, ["sandbox", "run", "--no-project", "--profile", "work", "--", shell.shell, ...shell.args, command]];
+		const profile = await sandboxProfile({ jhon: o.jhon }, command, cwd, HOOK_TIMEOUT_MS, o.project);
+		return [o.jhon, ["sandbox", "run", "--project", o.project, "--profile", profile, "--", shell.shell, ...shell.args, command]];
+	});
+}
+
+/**
+ * T273: pi's local bash operations as a pi child runs them with the mode
+ * off: the shell started directly, in a process group of its own that the
+ * child kills whole when it ends (endWithAgent), with the agent's marker
+ * (AGENT_ENV) on its environment; otherwise as sandboxOperations.
+ */
+export function childLocalOperations(shellPath: string | undefined): BashOperations {
+	const ops = groupOperations(shellPath, async (shell, command) => [shell.shell, [...shell.args, command]]);
+	return { exec: (command, cwd, options) => ops.exec(command, cwd, { ...options, env: { ...(options.env ?? shellEnv()), [AGENT_ENV]: "1" } }) };
+}
+
+/**
+ * The operations both run through: `argv` gives the program and arguments
+ * that run the command in the shell pi would start, which start in a
+ * process group of their own (liveGroups while they run), killed whole on
+ * an abort or the timeout.
+ */
+function groupOperations(shellPath: string | undefined, argv: (shell: ReturnType<typeof getShellConfig>, command: string, cwd: string) => Promise<[string, string[]]>): BashOperations {
 	return {
 		exec: async (command, cwd, { onData, signal, timeout, env }) => {
 			let timeoutMs: number | undefined;
@@ -275,15 +354,17 @@ export function sandboxOperations(o: { jhon: string; project: string; shellPath?
 				if (timeoutMs > MAX_TIMEOUT_MS) throw new Error(`Invalid timeout: maximum is ${MAX_TIMEOUT_MS / 1000} seconds`);
 			}
 			if (signal?.aborted) throw new Error("aborted");
-			const shell = getShellConfig(o.shellPath);
+			const shell = getShellConfig(shellPath);
 			// Only a Windows launcher reads its command from stdin, and the sandbox is Linux's.
 			if (shell.commandTransport === "stdin") throw new Error(`jhon: ${shell.shell} reads its command from stdin, which the sandbox does not run`);
 			try { accessSync(cwd); } catch { throw new Error(`Working directory does not exist: ${cwd}\nCannot execute bash commands.`); }
-			const profile = await sandboxProfile({ jhon: o.jhon }, command, cwd, HOOK_TIMEOUT_MS, o.project);
+			const [program, args] = await argv(shell, command, cwd);
 			if (signal?.aborted) throw new Error("aborted");
-			const child = spawn(o.jhon, ["sandbox", "run", "--project", o.project, "--profile", profile, "--", shell.shell, ...shell.args, command], {
+			const child = spawn(program, args, {
 				cwd, detached: true, env: env ?? shellEnv(), stdio: ["ignore", "pipe", "pipe"],
 			});
+			const group = child.pid;
+			if (group) liveGroups.add(group);
 			let timedOut = false;
 			let timer: ReturnType<typeof setTimeout> | undefined;
 			const kill = () => { if (child.pid) killGroup(child.pid); };
@@ -317,6 +398,7 @@ export function sandboxOperations(o: { jhon: string; project: string; shellPath?
 				const killedBy = child.signalCode;
 				return { exitCode: exitCode ?? (killedBy ? 128 + (osConstants.signals[killedBy] ?? 0) : 1) };
 			} finally {
+				if (group) liveGroups.delete(group);
 				if (timer) clearTimeout(timer);
 				signal?.removeEventListener("abort", kill);
 			}
@@ -341,9 +423,11 @@ export interface SandboxWiring {
  * is pinned at each session start, and `bash` is registered again from pi's
  * own definition, the same name, description, schema, prompt lines and
  * renderers: where the status says to sandbox, with its operations replaced;
- * with the mode off, as pi's own; either way its command carries the agent's
- * marker (AGENT_ENV, T219 S9) and nothing else changes. Where the sandbox
- * cannot run nothing is registered: the gate refuses the call.
+ * with the mode off, as pi's own, but in a sub-agent child, whose commands
+ * end with it (childLocalOperations, endWithAgent, T273); either way its
+ * command carries the agent's marker (AGENT_ENV, T219 S9) and nothing else
+ * changes. Where the sandbox cannot run nothing is registered: the gate
+ * refuses the call.
  */
 export function wireSandbox(pi: any, o: { jhon: string | undefined; timeoutMs?: number; env?: NodeJS.ProcessEnv; clock?: () => number }): SandboxWiring {
 	let asked: Promise<SandboxPin> | undefined;
@@ -362,6 +446,8 @@ export function wireSandbox(pi: any, o: { jhon: string | undefined; timeoutMs?: 
 	const env = o.env ?? process.env;
 	// A sub-agent child (lib/agents.ts: childEnv) asks for the project its parent pinned and exported.
 	const inherited = env.JHON_PI_CHILD === "1" ? env[SANDBOX_PROJECT_ENV] || undefined : undefined;
+	// A sub-agent child's commands end with it (T273), with the mode on or off.
+	const child = endWithAgent(env);
 
 	const ask = (cwd: string, atStart = false): Promise<SandboxPin> => {
 		const jhon = o.jhon;
@@ -377,8 +463,10 @@ export function wireSandbox(pi: any, o: { jhon: string | undefined; timeoutMs?: 
 				pinned = pin;
 				// One pin per session: the guards this session calls and the children it starts read this one.
 				const verdict = sandboxVerdict(pin);
-				if ("run" in verdict && verdict.run === "sandbox") env[SANDBOX_PROJECT_ENV] = verdict.project;
+				if ("run" in verdict && verdict.run === "sandbox" && verdict.project) env[SANDBOX_PROJECT_ENV] = verdict.project;
 				else delete env[SANDBOX_PROJECT_ENV];
+				// T273: in the sandbox everything a line starts ends with `jhon sandbox run`; with it off, only the command's own group.
+				if (child) env[LINES_END_WITH_AGENT_ENV] = "run" in verdict && verdict.run === "sandbox" ? LINES_END_SANDBOX : LINES_END_FOREGROUND;
 				// The status bar shows the pin's real state (extensions/ui.ts, L1489).
 				pi.events?.emit?.(SANDBOX_EVENT, { mode: "unread" in pin ? undefined : pin.mode, ...sandboxShown(pin) });
 			}
@@ -426,7 +514,8 @@ export function wireSandbox(pi: any, o: { jhon: string | undefined; timeoutMs?: 
 				// The configured shell and prefix, read as the background commands read them.
 				const settings = SettingsManager.create(cwd, getAgentDir());
 				const shellPath = settings.getShellPath();
-				const operations = verdict.run === "sandbox" && o.jhon ? sandboxOperations({ jhon: o.jhon, project: verdict.project, shellPath }) : undefined;
+				const operations = verdict.run === "sandbox" && o.jhon ? sandboxOperations({ jhon: o.jhon, project: verdict.project, shellPath })
+					: child ? childLocalOperations(shellPath) : undefined;
 				return createBashToolDefinition(cwd, { commandPrefix: settings.getShellCommandPrefix(), shellPath, spawnHook: markAgent, ...(operations ? { operations } : {}) })
 					.execute(id, params, signal, onUpdate, ctx);
 			},
@@ -470,7 +559,8 @@ export function wireSandbox(pi: any, o: { jhon: string | undefined; timeoutMs?: 
 			const verdict = sandboxVerdict(pin);
 			// Synchronous, past the gate: the words the gate's read gave, or as before.
 			if ("refuse" in verdict) throw new Error((askedAtStart && readNow ? pinnedRefusal(pin, readNow) : undefined) ?? verdict.refuse);
-			return verdict.run === "sandbox" ? sandboxOperations({ jhon: o.jhon, project: verdict.project, shellPath }) : markedLocalOperations(shellPath);
+			if (verdict.run === "sandbox") return sandboxOperations({ jhon: o.jhon, project: verdict.project, shellPath });
+			return child ? childLocalOperations(shellPath) : markedLocalOperations(shellPath);
 		},
 		async startArgv(program, args, cwd) {
 			if (!o.jhon) return { program, args };
@@ -478,7 +568,8 @@ export function wireSandbox(pi: any, o: { jhon: string | undefined; timeoutMs?: 
 			const verdict = sandboxVerdict(pin);
 			if ("refuse" in verdict) return { refuse: await refusal(pin, verdict.refuse) };
 			if (verdict.run === "plain") return { program, args };
-			return { program: o.jhon, args: ["sandbox", "run", "--project", verdict.project, "--profile", "work", "--", program, ...args] };
+			const pinned = verdict.project ? ["--project", verdict.project] : ["--no-project"];
+			return { program: o.jhon, args: ["sandbox", "run", ...pinned, "--profile", "work", "--", program, ...args] };
 		},
 	};
 }
