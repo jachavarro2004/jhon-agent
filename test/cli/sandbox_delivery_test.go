@@ -47,7 +47,7 @@ func TestRunRefusesTheDeliveryProfile(t *testing.T) {
 		r := support.Jhon(t, m.proj, m.env, append(append([]string{"sandbox", "run"}, args...), "--", "touch", marker)...)
 		_, err := os.Lstat(marker)
 		ran := err == nil
-		want := "jhon sandbox: unknown profile: delivery (accepted: work)\n\nusage: jhon sandbox run [--profile work] [--project <folder>] -- <program> [args...]\n"
+		want := "jhon sandbox: unknown profile: delivery (accepted: work)\n\nusage: jhon sandbox run [--profile work] [--project <folder> | --no-project] -- <program> [args...]\n"
 		if r.Code != 2 || r.Stdout != "" || !strings.HasPrefix(r.Stderr, want) || ran {
 			t.Errorf("%q: exit %d, stdout %q, stderr %q, ran %v; want 2 and %q, nothing run", args, r.Code, r.Stdout, r.Stderr, ran, want)
 		}

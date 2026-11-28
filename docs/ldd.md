@@ -315,8 +315,8 @@ whole. An untracked binary file (a NUL in its first 8000 bytes, as git
 tells one) has no content for the risk's rules, as a tracked one's diff has
 no added lines. A reading's folder that a killed process left behind is
 removed by the next reading once it is 10 minutes old. A write to `.git/info/exclude`
-stays refused, and the refusal says to write the same lines to the
-project's `.gitignore`, which is allowed.
+passes since T273 (it changes nothing that runs); the project's
+`.gitignore` is where the same lines are shared with the repository.
 
 ## The change's state in Engram
 

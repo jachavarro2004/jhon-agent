@@ -168,8 +168,21 @@ func TestT248V2RaceTMPDIR(t *testing.T) {
 	mkdirs(t, vtmp, filepath.Join(b.home, "vtmp"))
 	support.GitRepo(t, work)
 	env := t248Env(b.env, "TMPDIR="+vtmp)
+	// A run whose $TMPDIR the sandbox does not bind gets /tmp (F7), so its
+	// file lands in the machine's /tmp by design: each is named for this
+	// test's box and removed when it ends, and none may be left (T273).
+	token := "planted-" + filepath.Base(b.base) + "-"
+	t.Cleanup(func() {
+		left, _ := filepath.Glob(filepath.Join("/tmp", token+"*"))
+		for _, f := range left {
+			_ = os.Remove(f)
+		}
+		if still, _ := filepath.Glob(filepath.Join("/tmp", token+"*")); len(still) > 0 {
+			t.Errorf("%d planted files are left in /tmp: %v", len(still), still[:min(3, len(still))])
+		}
+	})
 	t248v2Race(t, b, work, []string{filepath.Join(b.home, "vtmp")}, func(n int) support.Result {
-		return support.Jhon(t, b.proj, env, "sandbox", "run", "--", "sh", "-c", `echo x > "$TMPDIR/planted-$1"`, "sh", strconv.Itoa(n))
+		return support.Jhon(t, b.proj, env, "sandbox", "run", "--", "sh", "-c", `echo x > "$TMPDIR/`+token+`$1"`, "sh", strconv.Itoa(n))
 	})
 }
 

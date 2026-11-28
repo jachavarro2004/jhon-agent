@@ -31,6 +31,8 @@ const OFF: Status = { mode: "off", can_run: true, reason: "", fix: "", project: 
 const CANNOT: Status = { mode: "on", can_run: false, reason: "bubblewrap is not installed", fix: "install bubblewrap (pacman -S bubblewrap)", project: "@cwd" };
 /** The engine's probe did not end in time (T128f slice 8c, L1382, L1383): no verdict, so the mode stays on and can_run stays false. */
 const TIMED_OUT: Status = { mode: "on", can_run: false, reason: "bubblewrap did not start a sandbox within 5s, which says nothing on whether it can", fix: "run jhon sandbox status again; a sandboxed command fails with bubblewrap's own message if it cannot start", project: "@cwd", timed_out: true };
+/** A status that names no project at all (an engine before T128f's pin): refused, never run unpinned. */
+const { project: _noProject, ...NOPROJ } = ON;
 
 const FAKE = `#!/usr/bin/env node
 const fs = require("node:fs"), path = require("node:path"), cp = require("node:child_process");
@@ -70,14 +72,15 @@ process.exit(2);
 
 // T258: the mode is pinned when a session starts; a refusal says so, and what a new session would pick up when that differs.
 const KEPT = "jhon: refused. This session started with sandbox.mode on and keeps it until it ends";
-const WAS_NO_REPOSITORY = "When it started, it was in no git repository, so there was no project to pin.";
+// T273: a session in no repository runs with no project; a status that names no project at all is the pin that refuses.
+const WAS_NO_PROJECT = "When it started, `jhon sandbox status --json` named no project to pin.";
 const WAS_CANNOT = "When it started, the sandbox could not run here: bubblewrap is not installed.";
-const REPOSITORY_FIX = "start the session inside a repository (the owner may run `git init` here and start it again)";
+const PROJECT_FIX = "run `jhon sync`";
 const BUBBLEWRAP_FIX = "install bubblewrap (pacman -S bubblewrap)";
-const PINNED_NO_REPOSITORY = `${KEPT}. ${WAS_NO_REPOSITORY} Fix: ${REPOSITORY_FIX}.`;
+const PINNED_NO_PROJECT = `${KEPT}. ${WAS_NO_PROJECT} Fix: ${PROJECT_FIX}.`;
 const PINNED_CANNOT = `${KEPT}. ${WAS_CANNOT} Fix: ${BUBBLEWRAP_FIX}.`;
-const PINNED_NOW_OFF_NO_REPOSITORY = `${KEPT}; the setting says off now, which a new session picks up. ${WAS_NO_REPOSITORY} Fix: ask the owner to start a new session (or ${REPOSITORY_FIX}).`;
-const NO_REPOSITORY_TODAY = "jhon: sandbox.mode is on and this session is in no git repository, so there is no project to pin and the command is refused, never run unpinned. Fix: start the session inside a repository (the owner may run `git init` here and start it again)";
+const PINNED_NOW_OFF_NO_PROJECT = `${KEPT}; the setting says off now, which a new session picks up. ${WAS_NO_PROJECT} Fix: ask the owner to start a new session (or ${PROJECT_FIX}).`;
+const NO_PROJECT_TODAY = "jhon: sandbox.mode is on and `jhon sandbox status --json` names no project to pin, so the command is refused, never run unpinned. Fix: run `jhon sync`";
 
 type Call = { args: string[]; cwd: string };
 interface Fake { bin: string; calls(): Call[]; runs(): Call[]; asks(): Call[]; set(status: Status | { fails: string }): void }
@@ -177,7 +180,8 @@ function suite(): void {
 			["off", OFF, { mode: "off", state: "off" }],
 			["cannot run", CANNOT, { mode: "on", state: "not running", why: "bubblewrap is not installed" }],
 			["probe timed out: wrapped as usual", TIMED_OUT, { mode: "on", state: "on" }],
-			["no git repository", { ...ON, project: "" }, { mode: "on", state: "not running", why: "not in a repository" }],
+			// T273: commands in no repository run in the sandbox with no project.
+			["no git repository", { ...ON, project: "" }, { mode: "on", state: "on" }],
 		];
 		for (const [name, status, said] of cases) {
 			fake.set(status);
@@ -367,7 +371,7 @@ function suite(): void {
 		}
 	});
 
-	test("rule 4: no answer, no project field, or no repository refuses too; a session with no jhon to ask is left to the guards", async (t) => {
+	test("rule 4: no answer or no project field refuses too; a session with no jhon to ask is left to the guards", async (t) => {
 		const fake = fakeJhonAt(scratch(t, "jhon-sbx-fake-"), ON);
 		const d = project(t), bare = scratch(t, "jhon-sbx-bare-");
 		fake.set({ fails: "settings.toml is not readable" });
@@ -379,9 +383,10 @@ function suite(): void {
 		assert.deepEqual(sandboxVerdict({ mode: "on", canRun: true, reason: "", fix: "", project: undefined }), { refuse: "jhon: sandbox.mode is on and `jhon sandbox status --json` names no project to pin, so the command is refused, never run unpinned. Fix: run `jhon sync`" });
 		fake.set(noProject);
 		assert.match((await wireSandbox(fakePi().pi, { jhon: fake.bin }).gate("monitor", d))!, /names no project to pin/);
-		// A session in no repository: "" is no project.
+		// A session in no repository ("" is no project) runs with no project since T273 (t273-no-project.test.ts).
 		fake.set(ON);
-		assert.equal(await wireSandbox(fakePi().pi, { jhon: fake.bin }).gate("bash", bare), "jhon: sandbox.mode is on and this session is in no git repository, so there is no project to pin and the command is refused, never run unpinned. Fix: start the session inside a repository (the owner may run `git init` here and start it again)");
+		assert.equal(await wireSandbox(fakePi().pi, { jhon: fake.bin }).gate("monitor", bare), undefined);
+		assert.deepEqual(sandboxVerdict({ mode: "on", canRun: true, reason: "", fix: "", project: "" }), { run: "sandbox", project: "" });
 		// The same answers with the mode off run as before.
 		assert.deepEqual(sandboxVerdict({ mode: "off", canRun: false, reason: "x", fix: "y", project: "" }), { run: "plain" });
 		const none = wireSandbox(fakePi().pi, { jhon: undefined });
@@ -391,7 +396,7 @@ function suite(): void {
 	});
 
 	test("T258: a refusal names the session's pin, and what a new session would pick up when that differs; the setting is read again only for a refusal, and never lets the command run", async (t) => {
-		const fake = fakeJhonAt(scratch(t, "jhon-sbx-fake-"), ON);
+		const fake = fakeJhonAt(scratch(t, "jhon-sbx-fake-"), NOPROJ);
 		const bare = scratch(t, "jhon-sbx-bare-");
 		const { pi, tools, fire } = fakePi();
 		let clock = 0;
@@ -399,28 +404,28 @@ function suite(): void {
 		await fire("session_start", {}, ctxAt(bare));
 		// The owner sets sandbox.mode off mid-session: the pin still refuses, and says why.
 		fake.set(OFF);
-		for (const tool of ["bash", "bash_background", "monitor"]) assert.equal(await sandbox.gate(tool, bare), PINNED_NOW_OFF_NO_REPOSITORY, tool);
-		assert.deepEqual(await sandbox.startArgv("git", ["status"], bare), { refuse: PINNED_NOW_OFF_NO_REPOSITORY }, "inspect");
-		assert.throws(() => sandbox.jobOperations(undefined), { message: PINNED_NOW_OFF_NO_REPOSITORY }, "a job past the gate: the line the gate just gave");
+		for (const tool of ["bash", "bash_background", "monitor"]) assert.equal(await sandbox.gate(tool, bare), PINNED_NOW_OFF_NO_PROJECT, tool);
+		assert.deepEqual(await sandbox.startArgv("git", ["status"], bare), { refuse: PINNED_NOW_OFF_NO_PROJECT }, "inspect");
+		assert.throws(() => sandbox.jobOperations(undefined), { message: PINNED_NOW_OFF_NO_PROJECT }, "a job past the gate: the line the gate just gave");
 		assert.deepEqual(fake.asks().map((c) => c.args), Array(2).fill(["sandbox", "status", "--json"]), "asked at the start, then once for refusals that came within the reuse window");
 		assert.equal(tools.has("bash"), false, "the read did not register a bash");
 		// Within the window the read is reused: a change the owner makes now is read once the window has passed.
-		fake.set(ON);
+		fake.set(NOPROJ);
 		clock += SANDBOX_READ_REUSE_MS - 1;
-		assert.equal(await sandbox.gate("bash", bare), PINNED_NOW_OFF_NO_REPOSITORY, "still the read of a moment ago");
+		assert.equal(await sandbox.gate("bash", bare), PINNED_NOW_OFF_NO_PROJECT, "still the read of a moment ago");
 		assert.equal(fake.asks().length, 2);
 		clock += 1;
 		// The setting still says on: the pin is named, nothing more.
-		assert.equal(await sandbox.gate("bash", bare), PINNED_NO_REPOSITORY);
+		assert.equal(await sandbox.gate("bash", bare), PINNED_NO_PROJECT);
 		assert.equal(fake.asks().length, 3);
 		// The setting says off again, then cannot be read: today's line, from the gate and from a job past it.
 		fake.set(OFF);
 		clock += SANDBOX_READ_REUSE_MS;
-		assert.equal(await sandbox.gate("bash", bare), PINNED_NOW_OFF_NO_REPOSITORY);
+		assert.equal(await sandbox.gate("bash", bare), PINNED_NOW_OFF_NO_PROJECT);
 		fake.set({ fails: "settings.toml is not readable" });
 		clock += SANDBOX_READ_REUSE_MS;
-		assert.equal(await sandbox.gate("bash", bare), NO_REPOSITORY_TODAY);
-		assert.throws(() => sandbox.jobOperations(undefined), { message: NO_REPOSITORY_TODAY }, "a failed read leaves no earlier 'says off' behind");
+		assert.equal(await sandbox.gate("bash", bare), NO_PROJECT_TODAY);
+		assert.throws(() => sandbox.jobOperations(undefined), { message: NO_PROJECT_TODAY }, "a failed read leaves no earlier 'says off' behind");
 		assert.deepEqual(fake.runs(), [], "nothing ran");
 		// A sandbox that cannot run: its reason, and its own fix after the new session; the mode off, or a sandbox that can run now.
 		const d = project(t);
@@ -434,13 +439,14 @@ function suite(): void {
 			assert.equal(host.tools.has("bash"), false);
 			assert.deepEqual(cannot.runs(), []);
 		}
-		// A folder that is a repository now (`git init` mid-session): a new session pins it.
-		fake.set(ON);
+		// A status that names a project now: a new session pins it.
+		fake.set(NOPROJ);
 		const later = scratch(t, "jhon-sbx-bare-");
 		const inited = wireSandbox(fakePi().pi, { jhon: fake.bin, env: {} });
 		await inited.start(later);
 		mkdirSync(join(later, ".git"));
-		assert.equal(await inited.gate("bash", later), `${KEPT}; there is a project to pin now (${later}), which a new session picks up. ${WAS_NO_REPOSITORY} Fix: ask the owner to start a new session (or ${REPOSITORY_FIX}).`);
+		fake.set(ON);
+		assert.equal(await inited.gate("bash", later), `${KEPT}; there is a project to pin now (${later}), which a new session picks up. ${WAS_NO_PROJECT} Fix: ask the owner to start a new session (or ${PROJECT_FIX}).`);
 		// A command that may run reads nothing again.
 		const ok = fakeJhonAt(scratch(t, "jhon-sbx-fake-"), ON);
 		const passing = wireSandbox(fakePi().pi, { jhon: ok.bin, env: {} });
@@ -449,10 +455,10 @@ function suite(): void {
 		assert.equal(ok.asks().length, 1);
 	});
 
-	test("T258: a session in no git repository says once, at its start, that commands will be refused and the two ways out", async (t) => {
+	test("T258, T273: a session in no git repository says once, at its start, that its commands run in the sandbox with no project", async (t) => {
 		const fake = fakeJhonAt(scratch(t, "jhon-sbx-fake-"), ON);
 		const bare = scratch(t, "jhon-sbx-bare-"), d = project(t);
-		const NOTE = "Jhon: no git repository here, so with sandbox.mode on every agent command (bash, bash_background, monitor, inspect) will be refused. Start pi inside a repository, or run `jhon settings set sandbox.mode off` and start a new session.";
+		const NOTE = "Jhon: no git repository here, so with sandbox.mode on every agent command (bash, bash_background, monitor, inspect) runs in the sandbox with no project: it reads as anywhere, and writes only the scratch roots (/tmp, $TMPDIR), the caches and sandbox.allow_write. Start pi inside a repository to work in one.";
 		const session = async (status: Status, cwd: string, env: NodeJS.ProcessEnv = {}) => {
 			fake.set(status);
 			const notes: unknown[] = [];
@@ -464,7 +470,7 @@ function suite(): void {
 		};
 		const bareOn = await session(ON, bare);
 		assert.deepEqual(bareOn.notes, [[NOTE, "warning"]]);
-		// Said once: the refusals that follow add no note.
+		// Said once: the commands that follow add no note.
 		await bareOn.sandbox.gate("bash", bare);
 		await bareOn.sandbox.gate("monitor", bare);
 		assert.equal(bareOn.notes.length, 1);
@@ -478,15 +484,14 @@ function suite(): void {
 	});
 
 	test("T258: the second read never turns a refusal into a pass: a mode off, a sandbox that can run, another project, or no answer at all leave the command refused", async (t) => {
-		const NO_REPOSITORY_TODAY = "jhon: sandbox.mode is on and this session is in no git repository, so there is no project to pin and the command is refused, never run unpinned. Fix: start the session inside a repository (the owner may run `git init` here and start it again)";
 		const answers: [string, (f: Fake) => void, string][] = [
-			["the mode off", (f) => f.set(OFF), PINNED_NOW_OFF_NO_REPOSITORY],
-			["a sandbox that can run in another project", (f) => f.set({ ...ON, project: "/elsewhere" }), `${KEPT}; there is a project to pin now (/elsewhere), which a new session picks up. ${WAS_NO_REPOSITORY} Fix: ask the owner to start a new session (or ${REPOSITORY_FIX}).`],
-			["malformed JSON", (f) => writeFileSync(f.bin, "#!/bin/sh\nprintf '{not json'\n"), NO_REPOSITORY_TODAY],
-			["an empty body", (f) => writeFileSync(f.bin, "#!/bin/sh\nexit 0\n"), NO_REPOSITORY_TODAY],
-			["a non-zero exit", (f) => writeFileSync(f.bin, "#!/bin/sh\nexit 3\n"), NO_REPOSITORY_TODAY],
-			["a hang past the timeout", (f) => writeFileSync(f.bin, "#!/bin/sh\nexec sleep 30\n"), NO_REPOSITORY_TODAY],
-			["no jhon", (f) => rmSync(f.bin), NO_REPOSITORY_TODAY],
+			["the mode off", (f) => f.set(OFF), PINNED_NOW_OFF_NO_PROJECT],
+			["a sandbox that can run in another project", (f) => f.set({ ...ON, project: "/elsewhere" }), `${KEPT}; there is a project to pin now (/elsewhere), which a new session picks up. ${WAS_NO_PROJECT} Fix: ask the owner to start a new session (or ${PROJECT_FIX}).`],
+			["malformed JSON", (f) => writeFileSync(f.bin, "#!/bin/sh\nprintf '{not json'\n"), NO_PROJECT_TODAY],
+			["an empty body", (f) => writeFileSync(f.bin, "#!/bin/sh\nexit 0\n"), NO_PROJECT_TODAY],
+			["a non-zero exit", (f) => writeFileSync(f.bin, "#!/bin/sh\nexit 3\n"), NO_PROJECT_TODAY],
+			["a hang past the timeout", (f) => writeFileSync(f.bin, "#!/bin/sh\nexec sleep 30\n"), NO_PROJECT_TODAY],
+			["no jhon", (f) => rmSync(f.bin), NO_PROJECT_TODAY],
 		];
 		// The session's own bound on each read (T264, L1745): every answer but
 		// the hang must come within it, so the fake answers from a shell
@@ -495,7 +500,7 @@ function suite(): void {
 		const timeoutMs = HOOK_TIMEOUT_MS;
 		for (const [name, answer, said] of answers) {
 			const bare = scratch(t, "jhon-sbx-bare-");
-			const fake = shellStatusFakeAt(scratch(t, "jhon-sbx-fake-"), bare, ON);
+			const fake = shellStatusFakeAt(scratch(t, "jhon-sbx-fake-"), bare, NOPROJ);
 			const env: NodeJS.ProcessEnv = {};
 			const { pi, tools, fire } = fakePi();
 			const sandbox = wireSandbox(pi, { jhon: fake.bin, env, timeoutMs });
@@ -523,7 +528,7 @@ function suite(): void {
 			sandbox.jobOperations(undefined);
 			assert.equal(fake.asks().length, 1, `${status.mode}${status.timed_out ? " timed out" : ""}: asked at the start only`);
 		}
-		const fake = fakeJhonAt(scratch(t, "jhon-sbx-fake-"), ON);
+		const fake = fakeJhonAt(scratch(t, "jhon-sbx-fake-"), NOPROJ);
 		const bare = scratch(t, "jhon-sbx-bare-");
 		const { pi, fire } = fakePi();
 		const sandbox = wireSandbox(pi, { jhon: fake.bin, env: {} });
@@ -931,7 +936,7 @@ function childSuite(): void {
 		assert.deepEqual(offEnv, {});
 	});
 
-	const NO_REPOSITORY = PINNED_NO_REPOSITORY;
+	const NO_REPOSITORY = PINNED_NO_PROJECT;
 
 	test("G1: a session that ends with no pin takes the earlier session's project out of the environment, and a child started from it is refused", { skip: !bash && "needs /bin/bash" }, async (t) => {
 		const fake = fakeJhonAt(scratch(t, "jhon-sbx-fake-"), ON);
@@ -942,7 +947,8 @@ function childSuite(): void {
 		// The first session pins its project.
 		await parent.fire("session_start", {}, ctxAt(first));
 		assert.equal(env.JHON_SANDBOX_PROJECT, first);
-		// The next session of the same process starts in a folder with no repository: refused.
+		// The next session of the same process gets no project to pin: refused.
+		fake.set(NOPROJ);
 		await parent.fire("session_start", {}, ctxAt(bare));
 		assert.deepEqual(fake.asks(), [{ args: ["sandbox", "status", "--json"], cwd: first }, { args: ["sandbox", "status", "--json"], cwd: bare }]);
 		assert.equal(await wiring.gate("bash", bare), NO_REPOSITORY);

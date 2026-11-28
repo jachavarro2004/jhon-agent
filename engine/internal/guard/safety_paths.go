@@ -306,43 +306,9 @@ func segRegex(seg string) *regexp.Regexp { return globRegex(seg, "[^/]*", false,
 
 func isGlob(seg string) bool { return strings.ContainsAny(seg, "*?[") }
 
-// IgnoreInstead is the fix for a write to a repository's .git/info/exclude,
-// which stays refused, as every write into .git does: the same lines go to
-// the project's .gitignore, a tracked file an agent may write (T268, L1762:
-// the owner had to ignore CodeGraph's index by hand). "" for any other path.
-func IgnoreInstead(abs string) string {
-	slashed := filepath.ToSlash(abs)
-	repo, ok := strings.CutSuffix(slashed, "/.git/info/exclude")
-	if !ok || repo == "" {
-		return ""
-	}
-	gitignore := filepath.FromSlash(repo + "/.gitignore")
-	return "; to leave untracked files out of git, write the same lines to " + gitignore + " instead (`>> " + gitignore + "`, or an Edit of it), which is allowed"
-}
-
-// VCSDirs are the VCS directories no agent writes.
+// VCSDirs are the VCS directories: git's folder is judged by what a write
+// there changes (gitWhy, T273), the others are written by no agent.
 var VCSDirs = []string{".git", ".hg", ".svn"}
-
-// vcsHit is the VCS directory a path passes through (a glob segment that can match one counts), or "".
-func vcsHit(abs string) string { return vcsSegment(abs, true) }
-
-// vcsSegment is vcsHit, reading a glob segment as the names it matches only
-// when globs is true: code that calls no glob function writes a `.*?` (a
-// regular expression in it) as those three characters, never as `.git`.
-func vcsSegment(abs string, globs bool) string {
-	for _, p := range []string{abs, project.Realish(abs)} {
-		for _, seg := range strings.Split(p, string(filepath.Separator)) {
-			if slices.Contains(VCSDirs, strings.ToLower(seg)) {
-				return seg
-			}
-			// `*` does not match a dotfile; a pattern that starts with `.` can.
-			if globs && isGlob(seg) && strings.HasPrefix(seg, ".") && slices.ContainsFunc(VCSDirs, segRegex(seg).MatchString) {
-				return seg
-			}
-		}
-	}
-	return ""
-}
 
 // globBase is the leading part of a path before its first glob segment; ok is false without one.
 func globBase(abs string) (string, bool) {
@@ -361,7 +327,10 @@ func globBase(abs string) (string, bool) {
 // the project or a scratch root (never the root itself); root allows a
 // recursive mode or owner change to land on a root.
 func outsideWhy(abs string, ctx *Ctx, root bool) string {
-	if vcs := vcsHit(abs); vcs != "" {
+	if why := gitRemoveWhy(abs, gitShell); why != "" {
+		return why
+	}
+	if vcs := otherVcs(abs, gitShell); vcs != "" {
 		return "it reaches the VCS directory " + vcs
 	}
 	if grant.InGrants(abs) {
@@ -475,8 +444,11 @@ func ProtectedHome() (credentials, framework []string) {
 
 // protectedWhy is why writing abs is never allowed, or "".
 func protectedWhy(abs string, ctx *Ctx) string {
-	if vcs := vcsHit(abs); vcs != "" {
-		return "it writes into the VCS directory " + vcs + IgnoreInstead(abs)
+	if why := gitWriteWhy(abs, gitShell); why != "" {
+		return why
+	}
+	if vcs := otherVcs(abs, gitShell); vcs != "" {
+		return "it writes into the VCS directory " + vcs
 	}
 	if grant.InGrants(abs) {
 		return "it writes into the grants directory"

@@ -33,7 +33,7 @@ func classAsked(t *testing.T, s sgEnv, c, why string) {
 	}
 }
 
-const t257Git = "rm -r .git: it reaches the VCS directory .git"
+const t257Git = "rm -r .git: it removes a repository's git folder (.git), its whole history"
 
 // The text a program is given to read on its input (a here-string, a
 // here-document, a pipe from a literal echo or printf) or as a `<(…)` file
@@ -97,7 +97,7 @@ func TestT257ProcessSubstitutionIsTheScriptItsProgramRuns(t *testing.T) {
 		refused(t, s, c, t257Git)
 	}
 	refused(t, s, "python3 <(echo 'import shutil; shutil.rmtree(\".git\")')",
-		"python3 code: it writes or deletes a VCS directory, the grants directory, or a Claude Code settings file")
+		"python3 code: it writes or deletes a part of a VCS directory that changes what git runs or holds its history, the grants directory, or a Claude Code settings file")
 	allowed(t, s, "source <(echo 'echo hi')")
 }
 
@@ -107,7 +107,7 @@ func TestT257ProcessSubstitutionIsTheScriptItsProgramRuns(t *testing.T) {
 func TestT257EditorDeletesAndListArguments(t *testing.T) {
 	t.Parallel()
 	s := newSG(t)
-	const code = "they hold code: it writes or deletes a VCS directory, the grants directory, or a Claude Code settings file, which it would refuse"
+	const code = "they hold code: it writes or deletes a part of a VCS directory that changes what git runs or holds its history, the grants directory, or a Claude Code settings file, which it would refuse"
 	for c, name := range map[string]string{
 		"nvim --headless -c 'call delete(\".git\", \"rf\")' -c q":               "nvim",
 		"nvim --headless -c 'lua vim.fn.delete(\".git\", \"rf\")' -c q":         "nvim",

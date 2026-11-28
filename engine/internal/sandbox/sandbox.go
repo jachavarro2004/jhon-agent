@@ -1431,6 +1431,14 @@ func Current(cwd, pinned string) Input {
 	return in
 }
 
+// NoProject is in with no project (T273, `jhon sandbox run --no-project`):
+// no root, common dir, main worktree or listed worktree, so nothing the
+// project would make writable is, whatever repository in was read in.
+func NoProject(in Input) Input {
+	in.Roots, in.CommonDir, in.Main, in.Worktrees = nil, "", "", nil
+	return in
+}
+
 // scratchRoots are /tmp and $TMPDIR as written (absolute), not where their
 // links lead (L26): project.TmpRoots resolves them, and a $TMPDIR a command
 // replaced with a link would be bound where the link leads.

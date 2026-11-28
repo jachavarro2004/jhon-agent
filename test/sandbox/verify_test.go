@@ -509,7 +509,7 @@ func TestProjectTakesOnlyAFolderAProjectMayBe(t *testing.T) {
 	b := newBox(t)
 	support.Write(t, b.proj, map[string]string{"file.txt": "x\n"})
 	marker := filepath.Join(b.proj, "ran.txt")
-	usage := "usage: jhon sandbox run [--profile work] [--project <folder>] -- <program> [args...]\n       jhon sandbox status [--json] [--project <folder>]\n"
+	usage := "usage: jhon sandbox run [--profile work] [--project <folder> | --no-project] -- <program> [args...]\n       jhon sandbox status [--json] [--project <folder>]\n"
 	for _, bad := range []string{"relative", filepath.Join(b.base, "missing"), "/", b.home, filepath.Dir(b.home), filepath.Join(b.proj, "file.txt"), ""} {
 		want := "jhon sandbox: --project takes an absolute folder that exists and is not /, the home folder or one above it: " + bad + "\n\n" + usage
 		for _, args := range [][]string{

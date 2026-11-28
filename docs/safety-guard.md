@@ -49,6 +49,134 @@ the outside-write ask, a removal's finding, the sandbox's note, `jhon
 workspace list` and `jhon doctor` say so, with the `workspace:` entry that
 lists it.
 
+## A repository's git folder by principle (T273)
+
+A write under `.git` is refused only where it changes what runs later
+outside the agent's hands, or moves history without git; the rest of the
+git folder is the agent's repository state, as the project is. Bash and the
+file tools (Edit, Write, NotebookEdit) take the same rule. A path is judged
+in two steps: first which git folder it lies in (the repository's own, a
+linked worktree's `worktrees/<name>`, a submodule's `modules/<name>`, its
+name one segment or more, nested submodules again), so a folder's name is
+never read as one of git's entries; then the path relative to that folder,
+with one rule from git's repository layout:
+
+- What runs: `hooks/`; `config` and `config.worktree`, git's
+  configuration (aliases, filters, hooksPath, sshCommand); `remotes/` and
+  `branches/`, the older files that name remotes; `commondir`, `gitdir` and
+  the `.git` entry itself, which point git at another git folder; the
+  sequencer's instructions, `rebase-merge/`, `rebase-apply/` and
+  `sequencer/`, whose todo can hold `exec` lines a later `git rebase
+  --continue` runs.
+- History: `HEAD`, `refs/` and `packed-refs` written by hand (git's own
+  update runs the merge gate, a file write goes around it), and `shallow`
+  and `info/grafts`, which change the commits git sees.
+- A removal besides: a git folder itself (the repository's, a linked
+  worktree's `worktrees/` and `worktrees/<name>`, anything under
+  `modules/`, whose folders the guard cannot tell apart), and `objects/`,
+  `logs/` and `lfs/` of a git folder.
+
+Everything else takes content: `info/exclude`, `info/attributes`, a
+temporary index or a lock, the index, `FETCH_HEAD`, `ORIG_HEAD`,
+`description`, and a file under `objects/` or `logs/`. Content is what a
+redirect, tee, a truncation, an in-place editor, the Edit and Write tools
+or code that opens the file writes. A write to a path that already is a
+link when the line is judged is judged by where the link leads (followed
+by hand, so a link to a hook that does not exist yet counts), as is one
+through a link the line made itself. A program that can place an entry
+it did not create (`ln`; `mv`; `cp` keeping links, hard-linking or
+copying a tree: `-P`, `-d`, `-a`, `-r`, `-R`, `-l`, `-s`,
+`--no-dereference`, `--preserve=links|all`, `--archive`, `--recursive`,
+`--link`, `--symbolic-link`; `rsync`) is refused anywhere under a git
+folder, as before T273: the entry it places can be a link that leads a
+later write, or git itself, to a hook or the configuration. Write the
+content with a redirect, tee or the Edit tool instead. Each refusal names the git command that
+does it instead (`git config <key> <value>`, judged key by key;
+`git update-ref`, `git branch`, `git switch`; `git rebase --continue`;
+`git worktree remove|prune`, `git submodule deinit`), or that a hook is the
+owner's to install. A shell glob is read wide (`.git/*` can reach a hook,
+`.g*` can be `.git`). Inline code that expands globs reaches a git folder
+by its plainest instance (`.git*`), or when its glob can match `.git` and a
+`.git` lies where it would match: a regular expression's `.*?` in code run
+in a folder that holds no `.git` is no path to one. Nothing in `.hg` or
+`.svn` is written, and their names are read as `.git`'s is: wide in a
+shell word, by reach in code that expands globs (`.h*/hgrc` is refused
+where a `.hg` lies, and passes where none does; `.hg/hgrc` counts
+anywhere).
+
+Measured (rule-2 counts since 2026-11-01): of 6 VCS-directory stops, 1
+passed already, 4 pass now (a line added to `info/exclude`, a temporary
+index removed, two python edits of tests and docs whose regular
+expressions read as globs) and 1 stays (a write of a project's
+`.claude/settings.json`, S10).
+
+## A sub-agent's wait loop (T273)
+
+An `until` or `while` loop that sleeps with no `timeout` around it is
+refused to a sub-agent where nothing ends it with the agent: a sub-agent
+that ends or is stopped would leave it sleeping. A pi child ends every
+bash command it started (its process group, the programs the command
+started included) when it exits or receives SIGTERM, which is how its
+parent stops it, and says how in the environment the guards it runs
+inherit, never a command's: `JHON_LINES_END_WITH_AGENT=sandbox` when its
+commands run in the sandbox, `foreground` with it off. In the sandbox
+everything a line starts ends with `jhon sandbox run`, which ends when the
+process that started it ends, killed or not, while bubblewrap's
+`--die-with-parent` and PID namespace end the line with it: every loop
+runs. With the sandbox off only the command's own process group ends with
+the child, and only while the command runs, so the lift needs positive
+proof, and anything else makes no claim: every loop the detector reports
+must be located by the shell reader as a loop statement of the line, or
+of the `-c` string of a shell it read (its name resolved to a static word,
+quotes and escapes removed: `"nohup"`, `\nohup` and `'setsid'` are what
+they spell), and run in the foreground (in no statement put in the
+background, no coprocess, no process substitution). A loop in a string
+given to `eval`, to a shell's input or here-string, to an interpreter, to
+`script` or to any other program, a program named by a variable or a
+substitution, and a line the reader cannot read stay refused, as at base,
+with the fix: run it in the foreground with a bound, or start it with the
+background-job tool (`bash_background`). A Claude Code sub-agent
+keeps the refusal: nothing proves its commands end with it. Measured: 11
+stops, all pi sub-agents, all in the foreground of their command.
+
+## Known gaps (T273)
+
+- A removal whose target the guard cannot resolve stays refused in every
+  mode, with the safe form (assign the `mktemp -d` folder first, on its
+  own). A sandbox profile with the working set read-only would contain it,
+  about 4 stops a month, only with the sandbox on; not built.
+- The merge gate knows an agent's git by `JHON_AGENT`, and route-guard
+  refuses a line that changes it (the env-change rule, 0 measured stops);
+  taking the agent's identity from the sandbox instead was not built.
+- A `git fetch` inside a longer line runs in the sandbox, with no SSH, and
+  fails with the note to run it alone; a line of network git and readers
+  is not run outside, as the readers would see `~/.ssh` there.
+- The known limit of reach in code: a regular expression's token that is
+  itself a dotted glob (`.*`, `(.*?)`), in code that expands globs and runs
+  in a folder that holds a `.git`, `.hg` or `.svn`, can match that folder
+  there and is refused. A token that starts otherwise (`a.*?b`) is never a
+  path into one.
+- A pi child killed with SIGKILL, with the sandbox off, leaves its
+  commands running, a foreground wait loop too (nothing runs in it to end
+  them); with the sandbox on, `jhon sandbox run` ends with it.
+- Already at base, not fixed here: git's own file-writing options (`git
+  diff` or `git log --output=`, `format-patch -o`, `archive -o`, `bundle
+  create`, `config --file`) and archive extractors (`tar -C`, `unzip -d`)
+  can write inside `.git`, hooks included; a path built at run time
+  (`$(git rev-parse --git-dir)/…`, `$GIT_DIR/…`, `os.path.join`) is not
+  read; a bare or separate git folder not named `.git` is not judged;
+  `.git/objects/info/alternates` is free.
+- Already at base, for every caller: `coproc while …; done` and
+  `{ loop; } &` are not recognised as unbounded waits.
+- With the sandbox on, `.git/hooks` and `.git/config` stay writable inside
+  it (the project's git folder is part of the project), so the guard is
+  the only filter for those.
+- A pi session in no repository with the sandbox on runs its commands with
+  no project (`jhon sandbox run --no-project`): the machine read-only as
+  always, the credentials hidden, and only the scratch roots, the caches
+  and `sandbox.allow_write` writable. Claude Code's wrap still refuses a
+  session `jhon start` pinned to no project.
+
 ## Credentials by real reach (T271)
 
 Credential contents are the owner's alone (S10): in every mode, for every

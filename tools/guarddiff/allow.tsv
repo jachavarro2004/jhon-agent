@@ -1949,3 +1949,10 @@ workingset.tsv:17@ws/top-default	vcs-guard	ask	allow	T281 working-set: vcs-guard
 workingset.tsv:17@ws/subagent	vcs-guard	refuse	allow	T281 working-set: vcs-guard no longer asks outside-write for a sandbox.allow_write repository; secrets-guard still refuses its credentials file (S10)
 workingset.tsv:22@ws:super-yolo/top-default	safety-guard	ask	allow	T281 owner's decision A (one mode for the workspace): a listed, joined member with no mode of its own takes the primary's super-yolo; the note names the primary
 workingset.tsv:22@ws:super-yolo/subagent	safety-guard	refuse	allow	T281 owner's decision A (one mode for the workspace): a listed, joined member with no mode of its own takes the primary's super-yolo; the note names the primary
+verifiers.tsv:633	safety-guard	refuse	allow	T273 git folder by principle: a line added to info/exclude changes nothing that runs
+verifiers.tsv:634	safety-guard	refuse	allow	T273 git folder by principle: removing a temporary index moves no history
+verifiers.tsv:635	safety-guard	refuse	allow	T273 git folder by principle: description changes nothing that runs
+verifiers.tsv:636	safety-guard	refuse	allow	T273 git folder by principle: truncating the index moves no history
+verifiers.tsv:646	safety-guard	refuse	allow	T273 git folder by principle: a plain cp writes content to a free path (it follows links and places no entry of its own); moved in the first T273 delivery, made visible by this row
+verifiers.tsv:622	safety-guard	refuse	allow	T273 git folder by principle: a lock file socat creates in a free path of .git (.git/x) changes nothing that runs; the hook path is row 647
+verifiers.tsv:632	safety-guard	refuse	allow	T273 git folder by principle: a lock file socat waits on in a free path of .git (.git/x) changes nothing that runs; the hook path is row 648

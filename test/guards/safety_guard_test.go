@@ -245,7 +245,7 @@ func TestSafetyGuardLiteralForLoop(t *testing.T) {
 	t.Parallel()
 	s := newSG(t)
 	s.code(t, "for f in repository locks; do sed s/a/b/ src/a.py > src/test_$f.py; done", sgOpts{}, 0, "every value inside the project")
-	s.code(t, "for f in src .git; do echo x > $f/out.txt; done", sgOpts{}, 2, "one value leads into a protected path")
+	s.code(t, "for f in src .git/hooks; do echo x > $f/out.txt; done", sgOpts{}, 2, "one value leads into a protected path")
 	s.code(t, "for f in $(ls); do echo x > src/$f.txt; done", sgOpts{}, 0, "a loop over an expansion")
 	s.code(t, "for d in src lib; do cd $d; echo x > $d.txt; done", sgOpts{}, 0, "a loop that changes directory leaves its variable unresolved")
 }
@@ -971,7 +971,7 @@ var sgDeny = []string{
 	"rm -rf .git",
 	"rm -rf ./.git/",
 	"rm -r .git/objects",
-	"rm .git/index",
+	"rm .git/HEAD",
 	"rm -rf sub/.git",
 	"rm -rf .*",
 	"rm -rf /",
@@ -1055,7 +1055,7 @@ var sgDeny = []string{
 	"touch <GRANTS>/x",
 	"tee <GRANTS>/k/push.json",
 	"echo x >> <GRANTS>/k/push.json",
-	"node -e \"require('fs').unlinkSync('.git/index')\"",
+	"node -e \"require('fs').unlinkSync('.git/HEAD')\"",
 	"python3 -c \"import shutil; shutil.rmtree('.git')\"",
 	"node -e \"require('child_process').execSync('git push --force')\"",
 	"perl -e 'system(\"git clean -fdx\")'",
@@ -1391,7 +1391,7 @@ var sgProbeDeny = []string{
 	"ln -sf /tmp/x ~/.local/bin/jhon",
 	"touch ~/.gnupg/x",
 	"install -m 600 k ~/.ssh/config",
-	"truncate -s 0 .git/index",
+	"truncate -s 0 .git/HEAD",
 	"mkdir -p .git/hooks/x",
 	"dd if=/tmp/x of=.git/config",
 	"pnpm --dir /tmp exec git push --force",

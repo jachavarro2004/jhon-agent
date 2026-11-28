@@ -15,7 +15,9 @@ import (
 
 // VCSGuard is the PreToolUse guard for the file-writing tools (Edit, Write,
 // NotebookEdit):
-// no one writes a VCS directory or the grants directory, no agent writes
+// no one writes a part of a git folder that changes what runs later or
+// moves history without git (guard.GitWriteWhy, T273), another VCS
+// directory or the grants directory, no agent writes
 // Claude Code settings, and a write outside the project (the session's
 // working set, workspace.WorkingSet, T281) is the
 // outside-write ASK class, which the owner's yolo or super-yolo mode passes
@@ -112,9 +114,11 @@ func vcsJudge(p Payload, tool, raw string, names []string) (vcsVerdict, string, 
 	cwd := p.Cwd()
 	abs := project.Resolve(cwd, raw)
 	real := project.Realish(abs)
+	// A git folder is judged by what the write changes there (T273); the
+	// other VCS directories are written by no one.
 	hit := func(path string) string {
 		for _, seg := range strings.Split(path, string(filepath.Separator)) {
-			if slices.Contains(names, strings.ToLower(seg)) {
+			if s := strings.ToLower(seg); s != ".git" && slices.Contains(names, s) {
 				return seg
 			}
 		}
@@ -125,7 +129,10 @@ func vcsJudge(p Payload, tool, raw string, names []string) (vcsVerdict, string, 
 		found = hit(real)
 	}
 	if found != "" {
-		return vcsRefuse, fmt.Sprintf("%s is inside a VCS directory (%s); no one writes there through %s%s", raw, found, tool, guard.IgnoreInstead(abs)), none
+		return vcsRefuse, fmt.Sprintf("%s is inside a VCS directory (%s); no one writes there through %s", raw, found, tool), none
+	}
+	if why := guard.GitWriteWhy(abs); why != "" && slices.Contains(names, ".git") {
+		return vcsRefuse, fmt.Sprintf("%s of %s: %s", tool, raw, why), none
 	}
 	if grant.InGrants(abs) {
 		return vcsRefuse, raw + " is inside the grants directory; a grant is the owner's act (`! jhon grant` in Claude Code, /jhon:grants in pi), never a write", none

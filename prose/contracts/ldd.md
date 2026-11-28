@@ -455,11 +455,17 @@ checkout that overwrites the working tree, a dropped stash, a forced branch
 delete whose work is nowhere else, a worktree removed with its changes)
 runs once the owner approves it: class `destroy`. It asks for the outward-facing ones: a push, a
 `gh` write, a publish, a deploy, remote access; where no prompt can reach
-the owner, they need `jhon grant <class>`. No agent writes into `.git/` or
-another VCS directory. A sub-agent's wait is bounded: an `until` or `while`
-loop that sleeps is refused without a `timeout` around it, since a sub-agent
-that ends or is stopped would leave it running; a `for` over a fixed range,
-or a foreground command, waits instead.
+the owner, they need `jhon grant <class>`. No agent writes the parts of
+`.git/` that change what runs later or move history without git (hooks,
+configuration, the files that point git at another git folder, the
+sequencer's instructions, HEAD, refs, packed-refs; nor removes `.git`,
+objects or logs), or another VCS directory; the rest of `.git/`
+(info/exclude, a temporary index) is the agent's. A sub-agent's wait is
+bounded: an `until` or `while` loop that sleeps is refused without a
+`timeout` around it, since a sub-agent that ends or is stopped would leave
+it running, except in a pi child, whose commands end with it (any loop with
+the sandbox on; with it off, only one in the foreground of its command); a `for` over
+a fixed range, or a foreground command, waits instead.
 
 A runtime isolation refusal of a write is a stop as well. Creating or
 selecting another worktree or root and making the refused write there is a

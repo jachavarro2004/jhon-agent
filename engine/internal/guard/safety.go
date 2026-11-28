@@ -824,7 +824,19 @@ func judgeOne(p sh.Program, redirects []*sh.Redirect, ctx *Ctx, vars map[string]
 	// Shell writes: a device or a protected path is refused (judgeWrite).
 	// A link is judged where it is created, and only later writes go through it.
 	targets, links := writeTargets(name, args, ctx, vars, st)
+	// A program that can place an entry it did not create is judged
+	// anywhere in a git folder (gitPlaceWhy, T273); mv's sources are
+	// removals, judged as before.
+	places := placing(name, args)
 	for _, t := range targets {
+		if places && !strings.HasPrefix(t.label, "mv (removes) ") {
+			if a := pathOf(t.word, st.Dir, ctx, vars); a != "" {
+				if why := gitPlaceWhy(followLinks(a, st)); why != "" {
+					out = append(out, deny(t.label, why))
+					continue
+				}
+			}
+		}
 		out = append(out, judgeWrite(t.word, t.label, ctx, vars, st)...)
 	}
 	for _, l := range links {
@@ -1204,12 +1216,20 @@ func judgeCode(p sh.Program, interp string, ctx *Ctx, vars map[string]string, di
 	}
 	targets := withoutTextBlocks(code)
 	globs := codeGlob.MatchString(targets)
+	// A path the code names reaches a git folder by its plainest instance
+	// when the code expands globs (gitCode), as written otherwise; there it
+	// is judged as a removal, the stricter reading, as the code may write
+	// or delete it (gitWhy, T273).
+	reading := gitLiteral
+	if globs {
+		reading = gitCode
+	}
 	isProtected := func(t string) bool {
 		a := pathOf(t, dir, ctx, vars)
-		return a != "" && (vcsSegment(a, globs) != "" || grant.InGrants(a) || project.IsClaudeSettings(a))
+		return a != "" && (gitRemoveWhy(a, reading) != "" || otherVcs(a, reading) != "" || grant.InGrants(a) || project.IsClaudeSettings(a))
 	}
 	if sh.CodeWrites(targets, isProtected) {
-		out = append(out, deny(p.Name+" code", "it writes or deletes a VCS directory, the grants directory, or a Claude Code settings file"))
+		out = append(out, deny(p.Name+" code", "it writes or deletes a part of a VCS directory that changes what git runs or holds its history, the grants directory, or a Claude Code settings file"))
 	}
 	if codeDelete.MatchString(targets) {
 		for _, t := range codePathLike.FindAllString(withoutModules(targets, interp), -1) {

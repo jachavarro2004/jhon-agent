@@ -18,6 +18,14 @@ func TestRefusedWriteNamesThePathTheOutputSaysIsReadOnly(t *testing.T) {
 		{"OSError: [Errno 30] Read-only file system: '/home/u/.local/lib/x'\n", "/home/u/.local/lib/x"},
 		{"ok\nwarning: first\nrm: cannot remove '/a/b': Read-only file system\nrm: cannot remove '/c/d': Read-only file system\n", "/a/b"},
 		{"Read-only file system", ""},
+		// T273: a shell names itself first and the file it could not write
+		// after; a relative file is named as the shell gave it, never the
+		// shell's own path (measured: a note named /bin/bash).
+		{"/bin/bash: line 1: MEMORY.md: Read-only file system\n", "MEMORY.md"},
+		{"bash: line 3: notes/x.md: Read-only file system\n", "notes/x.md"},
+		{"/usr/bin/zsh: line 2: ../out/a b.txt: Read-only file system\n", "../out/a b.txt"},
+		{"sh: 1: cannot create out.json: Read-only file system\n", "out.json"},
+		{"/bin/sh: 1: cannot create /home/u/x.json: Read-only file system\n", "/home/u/x.json"},
 	} {
 		path, said := RefusedWrite(c.output)
 		if !said || path != c.path {
@@ -39,6 +47,14 @@ func TestRefusalNoteIsTheStopWithThePath(t *testing.T) {
 	}
 	if got := RefusalNote(""); !strings.Contains(got, "the sandbox refused a write to the path the output names; that is a stop") {
 		t.Errorf("RefusalNote(\"\") = %q", got)
+	}
+	// T273: a relative path is named as the program gave it, and said to be
+	// relative to the folder the command wrote from.
+	if got, want := RefusalNote("MEMORY.md"), "the sandbox refused a write to MEMORY.md (relative to the folder the command wrote from); that is a stop: tell the owner the path (jhon settings sandbox.allow_write), never write it elsewhere"; got != want {
+		t.Errorf("RefusalNote(relative) = %q, want %q", got, want)
+	}
+	if got := Refusal(Input{}, "MEMORY.md", nil); got != RefusalNote("MEMORY.md") {
+		t.Errorf("Refusal(relative) = %q", got)
 	}
 }
 
