@@ -166,10 +166,21 @@ func TestAPATHFolderIsReadOnlyInsideAWritableFolder(t *testing.T) {
 	if !readOnly(r) || !strings.HasSuffix(r.Stderr, note) || exists(beside) {
 		t.Errorf("a write beside the PATH folder in ~/.gradle: exit %d, stderr %q; want it refused, ending with %q", r.Code, r.Stderr, note)
 	}
+	// T273b: ~/.local/share/mise is hidden, so the fence closes it and the
+	// run goes on with it read-only; a folder that is not hidden and holds a
+	// PATH folder still stops the run.
 	b.settings(t, "schema = 1\n\n[sandbox]\nallow_write = [\"~/.local/share/mise\"]\n")
 	r = support.Jhon(t, b.proj, env, "sandbox", "run", "--", "sh", "-c", `echo plant > "$1/bwrap"`, "sh", shims)
-	want := "jhon sandbox: sandbox.allow_write folder " + filepath.Join(b.home, ".local", "share", "mise") + " holds the PATH folder " + shims + ", where a sandboxed command could put a program run later outside the sandbox, so nothing was run; fix: name a concrete subfolder in sandbox.allow_write, such as ~/.local/share/<app>, not a folder that holds Jhon's own files or a PATH folder\n"
-	if r.Code != 126 || r.Stderr != want || exists(filepath.Join(shims, "bwrap")) {
+	if !readOnly(r) || exists(filepath.Join(shims, "bwrap")) {
+		t.Errorf("a hidden allow_write folder that holds a PATH folder: exit %d, stderr %q; want it closed, read-only", r.Code, r.Stderr)
+	}
+	kit := filepath.Join(b.home, "kit", "shims")
+	mkdirs(t, kit)
+	env = append(slices.Clone(b.env), "PATH="+strings.Join([]string{kit, os.Getenv("PATH")}, ":"))
+	b.settings(t, "schema = 1\n\n[sandbox]\nallow_write = [\"~/kit\"]\n")
+	r = support.Jhon(t, b.proj, env, "sandbox", "run", "--", "sh", "-c", `echo plant > "$1/bwrap"`, "sh", kit)
+	want := "jhon sandbox: sandbox.allow_write folder " + filepath.Join(b.home, "kit") + " holds the PATH folder " + kit + ", where a sandboxed command could put a program run later outside the sandbox, so nothing was run; fix: name a concrete subfolder in sandbox.allow_write, such as ~/Projects/<repository>, not a folder that holds Jhon's own files or a PATH folder\n"
+	if r.Code != 126 || r.Stderr != want || exists(filepath.Join(kit, "bwrap")) {
 		t.Errorf("an allow_write folder that holds a PATH folder: exit %d, stderr %q; want 126 and %q", r.Code, r.Stderr, want)
 	}
 }
@@ -397,9 +408,19 @@ func TestATMPDIRUnderTheCacheIsBoundAndKept(t *testing.T) {
 func TestATMPDIRElsewhereIsNotBoundAndBecomesTmp(t *testing.T) {
 	b := newBox(t)
 	b.settings(t, "schema = 1\n")
-	elsewhere := filepath.Join(b.base, "elsewhere")
+	// A folder in no scratch place: not under /tmp, /var/tmp (where the box
+	// is, T273b) or the scratch HOME.
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		t.Skip("no user cache folder for a folder in no scratch place")
+	}
+	elsewhere, err := os.MkdirTemp(cache, "jhon-elsewhere-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(elsewhere) })
 	own, hidden := filepath.Join(b.home, ".config", "jhon", "tmp"), filepath.Join(b.home, ".ssh", "tmp")
-	mkdirs(t, elsewhere, own, hidden)
+	mkdirs(t, own, hidden)
 	for _, c := range []struct{ tmpdir, probe string }{
 		{"/proc/sys", "/proc/sys/jhon-test-new"},
 		{elsewhere, filepath.Join(elsewhere, "new")},
@@ -509,7 +530,7 @@ func TestProjectTakesOnlyAFolderAProjectMayBe(t *testing.T) {
 	b := newBox(t)
 	support.Write(t, b.proj, map[string]string{"file.txt": "x\n"})
 	marker := filepath.Join(b.proj, "ran.txt")
-	usage := "usage: jhon sandbox run [--profile work] [--project <folder> | --no-project] -- <program> [args...]\n       jhon sandbox status [--json] [--project <folder>]\n"
+	usage := "usage: jhon sandbox run [--profile work] [--project <folder> | --no-project] [--also-write <folder>]... -- <program> [args...]\n       jhon sandbox status [--json] [--project <folder>]\n"
 	for _, bad := range []string{"relative", filepath.Join(b.base, "missing"), "/", b.home, filepath.Dir(b.home), filepath.Join(b.proj, "file.txt"), ""} {
 		want := "jhon sandbox: --project takes an absolute folder that exists and is not /, the home folder or one above it: " + bad + "\n\n" + usage
 		for _, args := range [][]string{

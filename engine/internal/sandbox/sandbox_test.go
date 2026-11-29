@@ -95,22 +95,30 @@ func index(args []string, flag, path string) int {
 }
 
 func TestWhereAreasNestTheInnerOneIsMountedLast(t *testing.T) {
-	in := sample(with(machine, disk{"/home/u/.config": "dir", "/home/u/.config/git/credentials": "file"}))
-	// The owner opens ~/.config: Jhon's folder in it stays read-only, the
-	// credentials in it hidden.
-	in.AllowWrite = []string{"/home/u/.config"}
+	// T273b: no hidden folder (~/.config) opens any more, so the folder the
+	// owner opens is one that is not hidden, holding Jhon's own settings
+	// (JHON_SETTINGS there) and a socket folder.
+	in := sample(with(machine, disk{"/home/u/work": "dir", "/home/u/work/jhon": "dir", "/home/u/work/jhon/settings.toml": "file", "/home/u/work/sock": "dir", "/home/u/work/sock/s": "file"}))
+	in.Protected = append(in.Protected, "/home/u/work/jhon", "/home/u/work/jhon/settings.toml")
+	in.SocketFolders = []string{"/home/u/work/sock"}
+	in.AllowWrite = []string{"/home/u/work"}
 	args := Args(in)
-	open := index(args, "--bind", "/home/u/.config")
+	open := index(args, "--bind", "/home/u/work")
 	for _, inner := range [][2]string{
-		{"--ro-bind", "/home/u/.config/jhon"}, {"--tmpfs", "/home/u/.config/gh"}, {"--dev-bind", "/home/u/.config/git/credentials"},
+		{"--ro-bind", "/home/u/work/jhon"}, {"--tmpfs", "/home/u/work/sock"},
 	} {
 		if at := index(args, inner[0], inner[1]); open < 0 || at < open {
-			t.Errorf("%s %s is at %d, the writable ~/.config at %d; want it after:\n%s", inner[0], inner[1], at, open, strings.Join(args, " "))
+			t.Errorf("%s %s is at %d, the writable ~/work at %d; want it after:\n%s", inner[0], inner[1], at, open, strings.Join(args, " "))
 		}
 	}
 	// The settings file inside the read-only folder takes no mount of its own.
-	if index(args, "--ro-bind", "/home/u/.config/jhon/settings.toml") >= 0 {
+	if index(args, "--ro-bind", "/home/u/work/jhon/settings.toml") >= 0 {
 		t.Errorf("a read-only file inside a read-only folder is mounted again:\n%s", strings.Join(args, " "))
+	}
+	in = sample(with(machine, disk{"/home/u/.config": "dir"}))
+	in.AllowWrite = []string{"/home/u/.config"}
+	if args := Args(in); index(args, "--bind", "/home/u/.config") >= 0 {
+		t.Errorf("a hidden folder opens:\n%s", strings.Join(args, " "))
 	}
 	// A read-only share with the writable telemetry folder in it: with the
 	// share outside every writable area only the telemetry is mounted; inside
@@ -118,11 +126,15 @@ func TestWhereAreasNestTheInnerOneIsMountedLast(t *testing.T) {
 	if index(args, "--ro-bind", "/home/u/.local/share/jhon") >= 0 || index(args, "--bind", "/home/u/.local/share/jhon/telemetry") < 0 {
 		t.Errorf("the telemetry folder is not writable inside the share:\n%s", strings.Join(args, " "))
 	}
-	in.AllowWrite = []string{"/home/u/.local"}
-	in.Stat = with(machine, disk{"/home/u/.local": "dir"}).stat
+	in = sample(machine)
+	d := with(machine, disk{"/home/u/local": "dir", "/home/u/local/share/jhon": "dir", "/home/u/local/share/jhon/telemetry": "dir", "/home/u/local/state/jhon": "dir"})
+	in.Stat = d.stat
+	in.Protected = []string{"/home/u/local/state/jhon", "/home/u/local/share/jhon"}
+	in.Telemetry = "/home/u/local/share/jhon/telemetry"
+	in.AllowWrite = []string{"/home/u/local"}
 	args = Args(in)
-	local, share, telemetry := index(args, "--bind", "/home/u/.local"), index(args, "--ro-bind", "/home/u/.local/share/jhon"), index(args, "--bind", "/home/u/.local/share/jhon/telemetry")
-	state := index(args, "--ro-bind", "/home/u/.local/state/jhon")
+	local, share, telemetry := index(args, "--bind", "/home/u/local"), index(args, "--ro-bind", "/home/u/local/share/jhon"), index(args, "--bind", "/home/u/local/share/jhon/telemetry")
+	state := index(args, "--ro-bind", "/home/u/local/state/jhon")
 	// The telemetry folder takes no mount of its own there (L26): the way to
 	// it, ~/.local/share, is a plain folder in the writable ~/.local that a
 	// command could rename and rebuild with a link where the folder was.

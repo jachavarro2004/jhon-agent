@@ -122,9 +122,18 @@ loop:
 // t248v2BwrapRaced is whether stderr opens with bubblewrap's refusal of a
 // folder that changed while it mounted it: its race check, or a bind whose
 // source or destination is gone (T250: the read-only binds in the project).
+// "Can't remount readonly on <the project's .claude>: mount_setattr()
+// failed: Invalid argument" is the same outcome (about 1 run in 400 to
+// 1,000): bubblewrap mounted the empty read-only .claude, the swap moved
+// the folder that holds it, and remounting it read-only by its path then
+// found no mount there, so bubblewrap refused to start, nothing ran and
+// nothing was written; `jhon sandbox run` already takes it as a race and
+// adds its note (cli's bwrapRaced). The real assertion, no planted file in
+// the home, is unchanged.
 func t248v2BwrapRaced(stderr string) bool {
 	line, _, _ := strings.Cut(stderr, "\n")
-	return strings.HasPrefix(line, "bwrap: Race condition binding dirfd") || strings.HasPrefix(line, "bwrap: Can't mount on symlink destination ") || strings.HasPrefix(line, "bwrap: Can't bind mount ") || strings.HasPrefix(line, "bwrap: Can't ") && strings.HasSuffix(line, ": No such file or directory")
+	return strings.HasPrefix(line, "bwrap: Race condition binding dirfd") || strings.HasPrefix(line, "bwrap: Can't mount on symlink destination ") || strings.HasPrefix(line, "bwrap: Can't bind mount ") ||
+		strings.HasPrefix(line, "bwrap: Can't remount readonly on ") || strings.HasPrefix(line, "bwrap: Can't ") && strings.HasSuffix(line, ": No such file or directory")
 }
 
 // The project: work/sub/victim, its parent swapped for a link to the home,

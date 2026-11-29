@@ -186,7 +186,7 @@ func classFinding(p sh.Program, name string, args []string, ctx *Ctx, vars map[s
 		texts = texts[1:]
 	}
 	inner := *ctx
-	inner.noClass, inner.targets = true, nil
+	inner.noClass, inner.targets, inner.writes = true, nil, nil
 	for _, t := range texts {
 		for _, l := range t.lines {
 			for j := range l {
@@ -314,7 +314,7 @@ func judgeValue(name, value string, ctx *Ctx, vars map[string]string, st *State,
 		}
 	}
 	inner := *ctx
-	inner.noClass, inner.targets = true, nil
+	inner.noClass, inner.targets, inner.writes = true, nil, nil
 	for _, l := range classLines([]string{value})[1:] {
 		for j := range l {
 			if !classCandidate.MatchString(l[j]) || !classRuns(l[j:]) && sh.InlineCode(sh.Base(l[j]), l[j:]) == nil {

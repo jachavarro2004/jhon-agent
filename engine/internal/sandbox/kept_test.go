@@ -3,6 +3,7 @@ package sandbox
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -38,23 +39,30 @@ func TestAnAllowWriteThatHoldsJhonsOwnPathsStopsTheRun(t *testing.T) {
 			AllowWrite: allow,
 		}
 	}
-	const fix = "name a concrete subfolder in sandbox.allow_write, such as ~/.local/share/<app>, not a folder that holds Jhon's own files or a PATH folder"
+	const fix = "name a concrete subfolder in sandbox.allow_write, such as ~/Projects/<repository>, not a folder that holds Jhon's own files or a PATH folder"
 	for _, c := range []struct {
 		allow  []string
 		reason string
 	}{
 		{[]string{filepath.Join(home, "Projects")}, "sandbox.allow_write folder " + filepath.Join(home, "Projects") + " holds Jhon's source checkout (" + source + "), which a sandboxed command could then replace by renaming a folder around it"},
-		{[]string{filepath.Join(home, ".local")}, "sandbox.allow_write folder " + filepath.Join(home, ".local") + " holds Jhon's release folder (" + share + "), which a sandboxed command could then replace by renaming a folder around it"},
-		{[]string{filepath.Join(home, ".local", "bin")}, "sandbox.allow_write folder " + filepath.Join(home, ".local", "bin") + " holds the jhon program (" + program + "), which a sandboxed command could then replace by renaming a folder around it"},
-		{[]string{filepath.Join(home, ".local", "share", "mise")}, "sandbox.allow_write folder " + filepath.Join(home, ".local", "share", "mise") + " holds the PATH folder " + shims + ", where a sandboxed command could put a program run later outside the sandbox"},
-		{[]string{shims}, "sandbox.allow_write folder " + shims + " is the PATH folder " + shims + ", where a sandboxed command could put a program run later outside the sandbox"},
-		{[]string{filepath.Join(home, ".local", "share", "other")}, ""},
 		{[]string{project}, ""},
 		// The checkout bound read-only directly inside the allowed folder is
 		// a mount point no command can move (S10).
 		{[]string{filepath.Join(home, "Projects", "personal")}, ""},
-		{[]string{filepath.Join(home, ".local", "share")}, "sandbox.allow_write folder " + filepath.Join(home, ".local", "share") + " holds the PATH folder " + shims + ", where a sandboxed command could put a program run later outside the sandbox"},
+		// T273b: a hidden folder (~/.local and what it holds) is closed by
+		// the fence, so it is not bound and stops no run.
+		{[]string{filepath.Join(home, ".local")}, ""},
+		{[]string{filepath.Join(home, ".local", "bin")}, ""},
+		{[]string{filepath.Join(home, ".local", "share", "mise")}, ""},
+		{[]string{shims}, ""},
+		{[]string{filepath.Join(home, ".local", "share", "other")}, ""},
+		{[]string{filepath.Join(home, ".local", "share")}, ""},
 	} {
+		if len(c.allow) == 1 && strings.Contains(c.allow[0], "/.local") {
+			if why := OpenProblem(input(), c.allow[0]); why == "" {
+				t.Errorf("allow_write %v: the fence says %q", c.allow, why)
+			}
+		}
 		p := KeptProblem(input(c.allow...), kept)
 		switch {
 		case c.reason == "" && p != nil:
@@ -62,12 +70,5 @@ func TestAnAllowWriteThatHoldsJhonsOwnPathsStopsTheRun(t *testing.T) {
 		case c.reason != "" && (p == nil || p.Reason != c.reason || p.Fix != fix):
 			t.Errorf("allow_write %v: %+v; want %q with the fix", c.allow, p, c.reason)
 		}
-	}
-	// The release folder bound read-only directly inside the allowed folder
-	// is a mount point no command can move (S10): kept.
-	in := input(filepath.Join(home, ".local", "share"))
-	in.Path = []string{"/usr/bin"}
-	if p := KeptProblem(in, kept); p != nil {
-		t.Errorf("the release folder bound read-only directly inside the allowed folder is refused: %+v", p)
 	}
 }

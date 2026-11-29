@@ -140,7 +140,7 @@ func newMatrixFixture(t *testing.T, place string) matrixFixture {
 	state := filepath.Join(scratch, "state")
 	tmp := mkdir(t, filepath.Join(scratch, "tmpdir"))
 	// JHON_ROOT, as newRG: route-guard reads the tree's prose.
-	f.env = support.Env("HOME="+sgHome, "XDG_STATE_HOME="+state, "TMPDIR="+tmp, "JHON_ROOT="+support.Root())
+	f.env = support.Env("HOME="+sgHome, "XDG_STATE_HOME="+state, "TMPDIR="+tmp, "JHON_ROOT="+support.Root(), sandboxOff(t, scratch))
 	if place == "folder" {
 		f.dir = filepath.Join(outsideTemp(t), "proj")
 		mkdir(t, f.dir)
@@ -172,7 +172,10 @@ func newMatrixFixture(t *testing.T, place string) matrixFixture {
 // directory goes in the user's cache directory, else HOME (L664).
 func outsideTemp(t *testing.T) string {
 	t.Helper()
-	var bases []string
+	// /var/tmp first (T273b): the sandbox's fence closes a folder with a
+	// hidden part, and the user cache is one, so a sandbox.allow_write
+	// folder there would be outside the working set.
+	bases := []string{"/var/tmp"}
 	if d, err := os.UserCacheDir(); err == nil {
 		bases = append(bases, d)
 	}

@@ -36,7 +36,11 @@ func TestAKeptFolderIsAReadOnlyMountPointNoCommandMoves(t *testing.T) {
 			aw(filepath.Join(b.home, ".config", "jhon"), filepath.Join(b.home, ".config"))
 			env := append(append([]string{}, b.env...), c.env...)
 			r := support.Jhon(t, b.proj, env, "sandbox", "run", "--", "cat", "/proc/self/mountinfo")
-			if r.Code != 0 || !strings.Contains(r.Stdout, " "+c.kept+" ro,") {
+			// T273b: under allow_write ~/.config, a hidden folder the fence
+			// closes, the kept folder takes no mount of its own: nothing
+			// around it is writable. The moves below fail all the same.
+			closed := c.parent == filepath.Join(b.home, ".config")
+			if r.Code != 0 || !closed && !strings.Contains(r.Stdout, " "+c.kept+" ro,") {
 				t.Fatalf("mountinfo: exit %d, stderr %q; want %s mounted read-only", r.Code, r.Stderr, c.kept)
 			}
 			script := `mkdir -p "$2/new" && { mv "$1" "$1.old"; mv -T "$2/new" "$1"; rmdir "$1"; ` +
@@ -63,9 +67,12 @@ func TestTheDefaultsAWritableFolderCouldMoveStopTheRun(t *testing.T) {
 		name, allowed string
 		link, stops   bool
 	}{
-		{"allow_write ~/.local: the state's plain parent", ".local", false, true},
+		// T273b: each is a hidden folder the fence closes, so none is bound
+		// and nothing writable can move Jhon's state or settings: the run
+		// goes on (it stopped before).
+		{"allow_write ~/.local: the state's plain parent", ".local", false, false},
 		{"allow_write ~/.local/state: the state folder a mount point", ".local/state", false, false},
-		{"allow_write ~/.config, ~/.config/jhon a link", ".config", true, true},
+		{"allow_write ~/.config, ~/.config/jhon a link", ".config", true, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			b := newBox(t)

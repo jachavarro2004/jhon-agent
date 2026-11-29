@@ -8,13 +8,16 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/grant"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/hook"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/integrations"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/release"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/render"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/sandbox"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/settings"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/version"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/workspace"
 )
 
 // `jhon start [<claude args>]` and `jhon start pi [<pi args>]`:
@@ -65,6 +68,9 @@ func runStart(argv []string) (int, error) {
 		fmt.Fprintln(os.Stderr, n)
 	}
 	args = append(append(args, extra...), argv...)
+	for _, n := range sandboxStartNotes() {
+		fmt.Fprintln(os.Stderr, n)
+	}
 	return execProgram(envOr("JHON_CLAUDE", "claude"), args, agentLoadedEnv(argv, connectorsEnv(firstByteEnv(sandboxProjectEnv(os.Environ())))))
 }
 
@@ -228,10 +234,36 @@ func startPi(argv []string, approve bool) (int, error) {
 		return code, nil
 	}
 	env, notes := toolsOffEnv(withEnv(firstByteEnv(sandboxProjectEnv(os.Environ())), "PI_CODING_AGENT_DIR="+dir))
-	for _, n := range notes {
+	for _, n := range append(notes, sandboxStartNotes()...) {
 		fmt.Fprintln(os.Stderr, n)
 	}
 	return execProgram(envOr("JHON_PI", "pi"), argv, env)
+}
+
+// sandboxStartNotes are the lines `jhon start` prints once before either
+// runtime starts (T273b), never changing what it does: each
+// sandbox.allow_write folder the sandbox does not open, with why
+// (sandbox.ClosedAllowWrite), and, when the project's mode is yolo or
+// super-yolo and the session's sandbox is off, that nothing contains a bad
+// line and how to turn it on. The setting stays the owner's.
+func sandboxStartNotes() []string {
+	var out []string
+	in := sandboxInput("")
+	for _, c := range sandbox.ClosedAllowWrite(in) {
+		out = append(out, "jhon: "+c.Line())
+	}
+	top := project.Root(cwd())
+	if top == "" {
+		return out
+	}
+	m, _ := workspace.ModeOf(top, top)
+	if m.Mode != grant.ModeYolo && m.Mode != grant.ModeSuperYolo {
+		return out
+	}
+	if e := sandbox.Mode(sandboxHost(), func() sandbox.Input { return in }); e.Mode == "off" {
+		out = append(out, "jhon: warning: this project's mode is "+m.Mode+" and the sandbox is off, so nothing contains a bad line: a command can write anywhere you can and use your SSH and cloud credentials; turn it on with jhon settings set sandbox.mode on")
+	}
+	return out
 }
 
 // withEnv is env with each name=value of set in place of the name's

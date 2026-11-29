@@ -75,8 +75,28 @@ type Input struct {
 	// they exist: Current gives tmux's, X11's, ICE's and the pi harness's
 	// (gentle-pi) under /tmp.
 	SocketFolders []string
-	// AllowWrite is sandbox.allow_write, each folder absolute.
+	// AllowWrite is sandbox.allow_write, each folder absolute. Only the
+	// ones the fence lets open (OpenProblem, T273b) are bound.
 	AllowWrite []string
+	// AlsoWrite are the folders `jhon sandbox run --also-write` opens for
+	// this one run (T273b): each one that exists and that the fence lets
+	// open is bound writable, with the git folder of a repository top in
+	// it, or directly in it, read-only (openedTops).
+	AlsoWrite []string
+	// Entries are the names in a folder, for the repository tops an opened
+	// folder holds (openedTops); nil reads none.
+	Entries func(dir string) []string
+	// UserWrites is whether this user may create an entry in a folder
+	// outside the sandbox (access W_OK): --also-write opens no folder he
+	// cannot write himself. nil answers yes.
+	UserWrites func(dir string) bool
+	// memo keeps the fence's answers for this Input (fenceMemo): Here and
+	// Current give one, Fresh a new one; nil answers anew each time.
+	memo *fenceMemo
+	// NoMadeMounts is a run that cannot remove a mount point it makes in a
+	// repository that is not the project (one that replaces itself with
+	// bubblewrap, on a terminal): it makes none (MadeMountPoints).
+	NoMadeMounts bool
 	// SettingsProblem is why the settings file cannot be read, so
 	// AllowWrite holds nothing the owner wrote ("" when it can): a kept
 	// line's note names it (T251, L1731).
@@ -442,6 +462,10 @@ type mount struct {
 	// point no command can rename (pinWay): it is mounted though it lies in
 	// a writable area.
 	pin bool
+	// made is a missing runtime folder of a repository top in an opened
+	// folder, an empty read-only mount point the run makes and removes
+	// again (MadeMountPoints, T273b).
+	made bool
 }
 
 // worktreeFix is how to move or remove folder, which the sandbox keeps in
@@ -710,7 +734,8 @@ func layout(in Input, withPath bool) (mounts []mount, tmpdir bool) {
 	for _, p := range in.linkedStores() {
 		add(p, mount{kind: read, guarded: true, note: storeNote})
 	}
-	for _, h := range in.hookPaths() {
+	hooks := in.hookPaths()
+	for _, h := range hooks {
 		if in.linkOn(h.path) != "" {
 			continue
 		}
@@ -787,9 +812,60 @@ func layout(in Input, withPath bool) (mounts []mount, tmpdir bool) {
 	}
 	add(in.Registry, mount{kind: hide, sealed: true})
 
-	// Writable: the scratch roots, each only where one may be.
+	// Read-only: the runtimes' files of each repository top an opened
+	// folder holds, as in another worktree of the project (T273b), and in
+	// a folder opened for one line its git folder too: a one-line opening
+	// is the agent's request, the setting the owner's standing act.
+	// An existing one, empty or not, is read-only (a bind changes nothing
+	// on the disk). A missing .claude or .pi takes an empty read-only folder
+	// only where the opened folder is the top itself: for a
+	// sandbox.allow_write folder it is made once and left in place, as the
+	// project root's (git tracks no empty folder), so later runs change
+	// nothing on the disk; for --also-write it is made for the run and
+	// removed again (MadeMountPoints). A repository directly inside an
+	// opened folder takes none: no run creates or removes entries in the
+	// owner's repositories. A missing .mcp.json, a file, is not bound (an
+	// empty one is no JSON). The project's own tops are the ones above.
+	// The project's own tops, as hookPaths read them above.
+	var tops []string
+	for _, h := range hooks {
+		if d := filepath.Dir(h.path); !slices.Contains(tops, d) {
+			tops = append(tops, d)
+		}
+	}
+	// Only a main checkout (its .git a folder) takes a made mount point, as
+	// only the project's roots do: a linked worktree's would pin it, and
+	// `git worktree remove` of it would fail inside (T250 B3).
+	mainCheckout := func(top string) bool {
+		_, dir, ok := in.Stat(filepath.Join(top, ".git"))
+		return ok && dir && in.linkOn(filepath.Join(top, ".git")) == ""
+	}
+	for _, o := range in.openedTops() {
+		if slices.Contains(tops, o.top) {
+			continue
+		}
+		for _, h := range projectHooks {
+			p := filepath.Join(o.top, h[0])
+			switch {
+			case in.linkOn(p) != "":
+			case in.exists(p):
+				add(p, mount{kind: read, guarded: true, note: hookNote})
+			case strings.HasSuffix(p, ".json") || !mainCheckout(o.top) || !writableTop(o.top, mounts):
+			case o.standing:
+				mounts = append(mounts, mount{path: filepath.Clean(p), kind: hide, dir: true, guarded: true, note: hookNote})
+			case o.line && !in.NoMadeMounts:
+				mounts = append(mounts, mount{path: filepath.Clean(p), kind: hide, dir: true, guarded: true, note: hookNote, made: true})
+			}
+		}
+		if g := filepath.Join(o.top, ".git"); o.oneLine && in.linkOn(g) == "" && in.exists(g) {
+			add(g, mount{kind: read, guarded: true, note: gitNote})
+		}
+	}
+
+	// Writable: the scratch roots, each only where one may be: /tmp,
+	// /var/tmp, or a folder the fence lets open (T273b).
 	var allowed []string
-	for _, p := range in.AllowWrite {
+	for _, p := range in.openedAllowWrite() {
 		if filepath.IsAbs(p) {
 			allowed = append(allowed, real(p))
 		}
@@ -809,13 +885,18 @@ func layout(in Input, withPath bool) (mounts []mount, tmpdir bool) {
 			return m.dir && (m.sealed || m.guarded) && project.Within(r, m.path)
 		})
 	}
+	// One outside /tmp and /var/tmp is bound only where the fence lets a
+	// folder open (T273b); in a writable area already it stays writable.
+	fenced := func(p string) bool {
+		return within(real(p), []string{real("/tmp"), real("/var/tmp")}) || OpenProblem(in, p) == ""
+	}
 	for _, p := range in.Tmp {
-		if scratch(p) {
+		if scratch(p) && fenced(p) {
 			area(p)
 		}
 	}
 	scratchTMPDIR := scratch(in.Env["TMPDIR"]) && in.linkOn(in.Env["TMPDIR"]) == ""
-	if scratchTMPDIR {
+	if scratchTMPDIR && fenced(in.Env["TMPDIR"]) {
 		area(in.Env["TMPDIR"])
 	}
 
@@ -1028,8 +1109,11 @@ type areaSource struct {
 // toolchains' caches and stores, as written.
 func (in Input) areas() []areaSource {
 	out := []areaSource{{"the cache", in.under(".cache"), true}, {"$XDG_CACHE_HOME", in.xdg("XDG_CACHE_HOME", ".cache"), true}}
-	for _, p := range in.AllowWrite {
+	for _, p := range in.openedAllowWrite() {
 		out = append(out, areaSource{"sandbox.allow_write folder", p, false})
+	}
+	for _, p := range in.openedAlsoWrite() {
+		out = append(out, areaSource{"--also-write folder", p, false})
 	}
 	for _, c := range toolCaches {
 		if v := in.Env[c.env]; c.env != "" && filepath.IsAbs(v) {
@@ -1369,6 +1453,9 @@ func diskEmpty(path string) bool {
 // own entry.
 func (in Input) Fresh() Input {
 	in.Stat, in.Lstat = Disk, DiskLstat
+	if in.memo != nil {
+		in.memo = newFenceMemo()
+	}
 	return in
 }
 
@@ -1406,15 +1493,24 @@ func Current(cwd, pinned string) Input {
 	if pinned != "" {
 		repo = project.RepoAt(pinned)
 	}
-	uid := strconv.Itoa(os.Getuid())
 	roots := repo.Roots()
 	main := ""
 	if len(roots) == 4 {
 		// The top, the main worktree, and each one's <root>-worktrees.
 		main = roots[1]
 	}
+	in := Here()
+	in.Cwd, in.Roots, in.CommonDir, in.Main, in.Worktrees = cwd, append(roots, workspace.DiskRoots(repo)...), repo.Common, main, repo.Worktrees()
+	return in
+}
+
+// Here is the Input of this machine and process with no project and no
+// working folder: the scratch roots, the home, the environment, PATH, the
+// runtime dir and the socket folders, read from the disk. Current adds the
+// project; the fence asks it alone (workspace.Fence, T273b).
+func Here() Input {
+	uid := strconv.Itoa(os.Getuid())
 	in := Input{
-		Cwd: cwd, Roots: append(roots, workspace.DiskRoots(repo)...), CommonDir: repo.Common, Main: main, Worktrees: repo.Worktrees(),
 		Tmp: scratchRoots(), Home: project.Realish(project.Home()), Env: map[string]string{},
 		Path:          filepath.SplitList(os.Getenv("PATH")),
 		RuntimeDir:    "/run/user/" + uid,
@@ -1422,6 +1518,9 @@ func Current(cwd, pinned string) Input {
 		Stat:          remembered(Disk),
 		Lstat:         DiskLstat,
 		Empty:         diskEmpty,
+		Entries:       diskEntries,
+		UserWrites:    diskUserMayWrite,
+		memo:          newFenceMemo(),
 	}
 	for _, kv := range os.Environ() {
 		k, v, _ := strings.Cut(kv, "=")

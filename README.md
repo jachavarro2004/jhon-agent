@@ -360,8 +360,11 @@ as `jhon sandbox status` and the note on a refused write say. An
 `allow_write` folder that is or holds Jhon's release, the `jhon` program,
 the source checkout, Jhon's protected files, a PATH folder or the folder a
 link in one leads to (~/.local/bin/claude into ~/.local/share/claude)
-stops every sandboxed command with the fix: name a concrete subfolder such as
-`~/.local/share/<app>`. A default cache or store under the home (the cache, gradle's
+stops every sandboxed command with the fix: name a concrete folder that holds
+none of them. An `allow_write` entry that is a file, that has a hidden part
+(`~/.config/<x>`, `~/.local/share/<app>`) or that lies in an XDG config, data or
+state home is not opened at all: `jhon start`, `jhon sandbox status` and
+`jhon doctor` say which entry and why. A default cache or store under the home (the cache, gradle's
 folder, go's module cache and the like) that holds a PATH folder is not
 writable inside the sandbox; status names it with the fix (move the tool's
 bin out of the cache, or take it off PATH). `/tmp` and `$TMPDIR` are not

@@ -15,7 +15,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -51,8 +50,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	newRoot := fs.String("new-root", root, "JHON_ROOT for --new")
 	linesDir := fs.String("lines", filepath.Join(root, "test", "guards", "corpus"), "the directory of the line set")
 	allowPath := fs.String("allow", "", "the allow list of changed verdicts (TSV: id, guard, old, new, why)")
-	scratch := fs.String("scratch", "", "where the fixtures are built (default: the user cache directory)")
-	jobs := fs.Int("jobs", runtime.NumCPU(), "calls in parallel")
+	scratch := fs.String("scratch", "", "where the fixtures are built (default: /var/tmp/jhon-guarddiff, a folder with no hidden part; the user cache directory where there is no /var/tmp)")
+	// Few by default: the owner works on the machine it runs on.
+	jobs := fs.Int("jobs", 4, "calls in parallel")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -133,6 +133,14 @@ var (
 	// but is not listed, a repository <SHARED> only sandbox.allow_write
 	// names, and a linked worktree <WT> on its own change (T281).
 	workingSetPlaces = []string{"ws", "ws:super-yolo"}
+	// sandboxPlaces are named only explicitly too: the repo place with
+	// sandbox.mode on and the session pinned to the project, beside a media
+	// folder <MEDIA> in the home, outside every writable area (T273b), where
+	// a write the owner's mode or a grant covers opens its folder; and
+	// `sbxnone`, the folder place with sandbox.mode on and no project
+	// pinned: a pi session in no repository, whose sandbox opens only the
+	// scratch roots, the caches and sandbox.allow_write.
+	sandboxPlaces = []string{"sbx", "sbx:yolo", "sbx:super-yolo", "sbxnone"}
 	// inspector is a Prism facet, named only explicitly (`*` is callers): its
 	// Bash is inspect-guard's too (T271).
 	inspector = "inspector"
@@ -179,7 +187,7 @@ func loadLines(dir string) ([]line, error) {
 			}
 			for _, p := range expand(col[0], places) {
 				for _, c := range expand(col[2], callers) {
-					if base, _, _ := strings.Cut(p, ":"); !slices.Contains(places, p) && base != "corpus" && !slices.Contains(workingSetPlaces, p) || !slices.Contains(callers, c) && c != inspector {
+					if base, _, _ := strings.Cut(p, ":"); !slices.Contains(places, p) && base != "corpus" && !slices.Contains(workingSetPlaces, p) && !slices.Contains(sandboxPlaces, p) || !slices.Contains(callers, c) && c != inspector {
 						return nil, fmt.Errorf("%s: unknown place %q or caller %q", at, p, c)
 					}
 					out = append(out, line{id: at + "@" + p + "/" + c, place: p, fixture: col[1], caller: c, tool: col[3], input: input})
@@ -268,6 +276,13 @@ func newDiff(linesDir, scratch string, bins []*binary) (*diff, error) {
 			return nil, err
 		}
 		scratch = filepath.Join(c, "jhon", "guarddiff")
+		// A folder with no hidden part outside /tmp (T273b): the sandbox's
+		// fence closes a folder with a hidden part, and the user cache is
+		// one, so a fixture folder outside the fixture's home there
+		// (<SHARED>) would read as closed.
+		if fi, err := os.Stat("/var/tmp"); err == nil && fi.IsDir() {
+			scratch = filepath.Join("/var/tmp", "jhon-guarddiff")
+		}
 	}
 	if err := os.MkdirAll(scratch, 0o755); err != nil {
 		return nil, err
@@ -461,6 +476,9 @@ func (t *tree) call(b *binary, args []string, payload []byte) [2]string {
 // sub-agent caller, and a state directory per binary holding its mode.
 type tree struct {
 	dir, proj, home, fw, settings string
+	// pinned is the project the session's sandbox is pinned to
+	// (JHON_SANDBOX_PROJECT), set in the sandbox places only.
+	pinned string
 }
 
 const scopeAgent = "a0123456789abcdef"
@@ -495,8 +513,16 @@ func (d *diff) build(place, fixture string) (*tree, error) {
 		"content": "Apply task 1.1.\n\n## Allowed edit surfaces\n- `src/a.ts`\n- src/parse/\n- svc/src/**: the service\n\nReturn the fixed shape."}})
 	files["transcripts/s1.jsonl"] = ""
 	files["transcripts/s1/subagents/agent-"+scopeAgent+".jsonl"] = string(prompt) + "\n" + `{"type":"assistant","message":{"content":[]}}` + "\n"
-	if base == "repo" || base == "ldd" || base == "folder" || base == "ws" {
+	if base == "repo" || base == "ldd" || base == "folder" || base == "ws" || base == "sbx" || base == "sbxnone" {
 		files["proj/src/app.py"] = "X = 1\n"
+	}
+	if base == "sbx" || base == "sbxnone" {
+		files["home/Media/old.txt"], files["home/.bashrc"], files["home/.config/fish/config.fish"] = "x\n", "# rc\n", "# fish\n"
+		t.settings = filepath.Join(dir, "settings.toml")
+		if base == "sbx" {
+			t.pinned = t.proj
+		}
+		files["settings.toml"] = "[sandbox]\nmode = \"on\"\n"
 	}
 	if base == "ldd" {
 		files["proj/openspec/config.yaml"] = ""
@@ -531,7 +557,7 @@ func (d *diff) build(place, fixture string) (*tree, error) {
 	switch base {
 	case "corpus":
 		gits = append(gits, []string{"proj", "init", "-q", "-b", "main"})
-	case "repo", "ldd":
+	case "repo", "ldd", "sbx":
 		gits = append(gits, []string{"proj", "init", "-q", "-b", "main"}, []string{"proj", "add", "-A"}, []string{"proj", "commit", "-q", "-m", "base"})
 	case "ws":
 		gits = append(gits, []string{"proj", "init", "-q", "-b", "main"}, []string{"proj", "add", "-A"}, []string{"proj", "commit", "-q", "-m", "base"},
@@ -600,16 +626,20 @@ func (t *tree) write(files map[string]string) error {
 
 // env is a binary's environment in t: nothing of the caller's but PATH.
 func (t *tree) env(b *binary) []string {
-	return []string{"PATH=" + os.Getenv("PATH"), "HOME=" + t.home, "XDG_STATE_HOME=" + filepath.Join(t.dir, "state-"+b.name),
-		"XDG_CONFIG_HOME=" + filepath.Join(t.dir, "config"), "XDG_CACHE_HOME=" + filepath.Join(t.dir, "cache"),
-		"TMPDIR=" + filepath.Join(t.dir, "tmpdir"), "JHON_ROOT=" + b.root, "JHON_SETTINGS=" + t.settings, "JHON_TELEMETRY=off",
-		"JHON_ENGRAM=/dev/null/engram", "LC_ALL=C", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null"}
+	var pinned []string
+	if t.pinned != "" {
+		pinned = []string{"JHON_SANDBOX_PROJECT=" + t.pinned}
+	}
+	return append(pinned, "PATH="+os.Getenv("PATH"), "HOME="+t.home, "XDG_STATE_HOME="+filepath.Join(t.dir, "state-"+b.name),
+		"XDG_CONFIG_HOME="+filepath.Join(t.dir, "config"), "XDG_CACHE_HOME="+filepath.Join(t.dir, "cache"),
+		"TMPDIR="+filepath.Join(t.dir, "tmpdir"), "JHON_ROOT="+b.root, "JHON_SETTINGS="+t.settings, "JHON_TELEMETRY=off",
+		"JHON_ENGRAM=/dev/null/engram", "LC_ALL=C", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
 }
 
 func (t *tree) expand(s string) string {
 	return strings.NewReplacer("<SCRATCH>", t.dir, "<P>", t.proj, "<OTHER>", filepath.Join(t.dir, "other"),
 		"<LIB>", filepath.Join(t.dir, "lib"), "<SITE>", filepath.Join(t.dir, "site"), "<SHARED>", filepath.Join(t.dir, "shared"), "<WT>", filepath.Join(t.dir, "proj-worktrees", "wt"),
-		"<TMP>", filepath.Join(t.dir, "tmpdir"), "<HOME>", t.home, "<FW>", t.fw).Replace(s)
+		"<TMP>", filepath.Join(t.dir, "tmpdir"), "<HOME>", t.home, "<FW>", t.fw, "<MEDIA>", filepath.Join(t.home, "Media")).Replace(s)
 }
 
 // args is the hook call judging l by guards: pre-tool, or route-guard alone.

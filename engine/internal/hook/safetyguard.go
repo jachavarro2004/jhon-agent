@@ -63,7 +63,7 @@ func SafetyGuard(args []string, io IO) int {
 		cwd, _ = os.Getwd()
 	}
 	ctx := guard.ContextOf(cwd)
-	findings := guard.Classify(command, ctx)
+	findings, writes := guard.ClassifyWrites(command, ctx)
 
 	var lines, alts []string
 	for _, f := range findings {
@@ -103,9 +103,62 @@ func SafetyGuard(args []string, io IO) int {
 		}
 		open = append(open, f)
 	}
-	if len(open) == 0 {
-		passWithNotes(io, p, passed, findings)
+	// With the sandbox on, a write the line makes outside the working set
+	// opens its folder for the line when the owner covers it (T273b); one
+	// nothing covers is asked, or refused with the owner's commands.
+	var folders, by, whats []string
+	addFolder := func(f string) {
+		if !slices.Contains(folders, f) {
+			folders = append(folders, f)
+		}
+	}
+	openings := sandboxOpenings(ctx, cwd, command, writes)
+	removals := len(openings) > 0 && destroyCovered(cwd)
+	for _, o := range openings {
+		if o.w.Removal {
+			// A removal opens its folder only as its destroy ask passes, or
+			// for the owner's answer to that ask, above; else the line runs
+			// as before.
+			if removals || slices.ContainsFunc(open, func(f guard.Finding) bool { return f.Cls == "destroy" }) {
+				addFolder(o.folder)
+			}
+			continue
+		}
+		addFolder(o.folder)
+		what := o.w.Label + " writes outside the session's working set, into " + o.folder
+		switch cover, pass := outsideWriteCovered(p, cwd, o.w.Path, what); cover {
+		case coveredByMode:
+			passed = append(passed, pass)
+		case coveredByGrant:
+			if !slices.Contains(by, "the owner's outside-write grant") {
+				by = append(by, "the owner's outside-write grant")
+			}
+		case coveredBySession:
+			if !slices.Contains(by, "the owner's yes for this session") {
+				by = append(by, "the owner's yes for this session")
+			}
+		default:
+			whats = append(whats, what)
+		}
+	}
+	if len(folders) > 0 {
+		sandboxOpened[openedKey(p.Str("cwd"), command)] = folders
+	}
+	if len(open) == 0 && len(whats) == 0 {
+		var extra []string
+		if len(folders) > 0 {
+			extra = append(extra, openNote(folders, by))
+		}
+		passWithNotes(io, p, passed, findings, extra...)
 		return 0
+	}
+	if len(open) == 0 && canAsk(p) {
+		fmt.Fprintln(io.Out, askJSON("outside-write: "+strings.Join(whats, "; ")))
+		return 0
+	}
+	if len(open) == 0 {
+		delete(sandboxOpened, openedKey(p.Str("cwd"), command))
+		return block(openRefusal(cwd, whats, folders))
 	}
 	var classes []string
 	for _, f := range open {
@@ -127,9 +180,13 @@ func SafetyGuard(args []string, io IO) int {
 		for _, c := range classes {
 			parts = append(parts, c+": "+what(c))
 		}
+		if len(whats) > 0 {
+			parts = append(parts, "outside-write: "+strings.Join(whats, "; "))
+		}
 		fmt.Fprintln(io.Out, askJSON(strings.Join(parts, "; ")))
 		return 0
 	}
+	delete(sandboxOpened, openedKey(p.Str("cwd"), command))
 	var parts []string
 	for _, c := range classes {
 		if slices.Contains(grant.Classes, c) {
@@ -146,6 +203,9 @@ func SafetyGuard(args []string, io IO) int {
 	}
 	if len(instead) > 0 {
 		parts = append(parts, "Allowed instead: "+strings.Join(instead, "; ")+".")
+	}
+	if len(whats) > 0 {
+		parts = append(parts, openRefusal(cwd, whats, folders))
 	}
 	return block(strings.Join(parts, " "))
 }
@@ -179,16 +239,17 @@ func waitEndsWithAgent(command string) bool {
 // advisoryPrefix opens an advisory's note: the call ran and was not refused.
 const advisoryPrefix = "advisory (not a refusal; the call ran): "
 
-// passWithNotes allows a call: the owner's mode's note (passByMode) and the
-// advisories of findings, joined in one note, or nothing when there is none.
-func passWithNotes(io IO, p Payload, passed []modePass, findings []guard.Finding) {
+// passWithNotes allows a call: the owner's mode's note (passByMode), the
+// advisories of findings and the extra notes (the sandbox's opening),
+// joined in one note, or nothing when there is none.
+func passWithNotes(io IO, p Payload, passed []modePass, findings []guard.Finding, extra ...string) {
 	var advisories []string
 	for _, f := range findings {
 		if l := f.What + ": " + f.Why; f.Level == "note" && !slices.Contains(advisories, l) {
 			advisories = append(advisories, l)
 		}
 	}
-	if len(advisories) == 0 {
+	if len(advisories) == 0 && len(extra) == 0 {
 		passByMode(io, p, "safety-guard", passed)
 		return
 	}
@@ -198,6 +259,9 @@ func passWithNotes(io IO, p Payload, passed []modePass, findings []guard.Finding
 	if n, ok := noteOf(mode.Bytes()); ok {
 		notes = append(notes, n)
 	}
-	notes = append(notes, advisoryPrefix+strings.Join(advisories, "; "))
+	notes = append(notes, extra...)
+	if len(advisories) > 0 {
+		notes = append(notes, advisoryPrefix+strings.Join(advisories, "; "))
+	}
 	fmt.Fprint(io.Out, noteJSON(strings.Join(notes, "; ")))
 }

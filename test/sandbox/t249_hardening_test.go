@@ -109,26 +109,27 @@ func TestTheRepositorysWorktreeKeepsAPullInTheSandbox(t *testing.T) {
 	}
 }
 
-// A4: ~/.local/bin/claude, on PATH, leads into ~/.local/share/claude: an
+// A4: ~/apps/bin/claude, on PATH, leads into ~/apps/share/claude: an
 // allow_write that holds that folder refuses the run as one that holds a
-// PATH folder does; one beside it is accepted.
+// PATH folder does; one beside it is accepted. (T273b: under ~/.local, a
+// hidden folder, the fence closes either one, so they are not hidden here.)
 func TestAnAllowWriteHoldingWhereAPATHLinkLeadsRefusesTheRun(t *testing.T) {
 	b := newBox(t)
-	bin, versions := filepath.Join(b.home, ".local", "bin"), filepath.Join(b.home, ".local", "share", "claude", "versions")
-	other := filepath.Join(b.home, ".local", "share", "other")
+	bin, versions := filepath.Join(b.home, "apps", "bin"), filepath.Join(b.home, "apps", "share", "claude", "versions")
+	other := filepath.Join(b.home, "apps", "share", "other")
 	mkdirs(t, bin, versions, other)
 	script(t, filepath.Join(versions, "2.1.0"), "#!/bin/sh\n")
 	if err := os.Symlink(filepath.Join(versions, "2.1.0"), filepath.Join(bin, "claude")); err != nil {
 		t.Fatal(err)
 	}
 	prependPath(&b, bin)
-	b.settings(t, "schema = 1\n\n[sandbox]\nallow_write = [\"~/.local/share/claude\"]\n")
+	b.settings(t, "schema = 1\n\n[sandbox]\nallow_write = [\"~/apps/share/claude\"]\n")
 	r := b.sh(t, b.proj, "", "echo ran")
-	if r.Code != 126 || r.Stdout != "" || !strings.Contains(r.Stderr, "sandbox.allow_write folder "+filepath.Join(b.home, ".local", "share", "claude")+" holds "+versions+", where the program "+filepath.Join(bin, "claude")+" on PATH leads") {
-		t.Errorf("allow_write ~/.local/share/claude: exit %d, stdout %q, stderr %q; want the run refused (126) for where claude leads", r.Code, r.Stdout, r.Stderr)
+	if r.Code != 126 || r.Stdout != "" || !strings.Contains(r.Stderr, "sandbox.allow_write folder "+filepath.Join(b.home, "apps", "share", "claude")+" holds "+versions+", where the program "+filepath.Join(bin, "claude")+" on PATH leads") {
+		t.Errorf("allow_write ~/apps/share/claude: exit %d, stdout %q, stderr %q; want the run refused (126) for where claude leads", r.Code, r.Stdout, r.Stderr)
 	}
-	b.settings(t, "schema = 1\n\n[sandbox]\nallow_write = [\"~/.local/share/other\"]\n")
-	if r := b.sh(t, b.proj, "", "echo ran > ~/.local/share/other/x && echo ok"); r.Code != 0 || r.Stdout != "ok\n" {
-		t.Errorf("allow_write ~/.local/share/other: exit %d, stdout %q, stderr %q; want it accepted and writable", r.Code, r.Stdout, r.Stderr)
+	b.settings(t, "schema = 1\n\n[sandbox]\nallow_write = [\"~/apps/share/other\"]\n")
+	if r := b.sh(t, b.proj, "", "echo ran > ~/apps/share/other/x && echo ok"); r.Code != 0 || r.Stdout != "ok\n" {
+		t.Errorf("allow_write ~/apps/share/other: exit %d, stdout %q, stderr %q; want it accepted and writable", r.Code, r.Stdout, r.Stderr)
 	}
 }

@@ -55,3 +55,7 @@ func mkdirUnder(home, folder string) error {
 	}
 	return nil
 }
+
+// diskUserMayWrite is whether this user may create an entry in folder on the
+// disk (access(2) with W_OK): the sandbox never opens more than its owner has.
+func diskUserMayWrite(folder string) bool { return syscall.Access(folder, 2) == nil }

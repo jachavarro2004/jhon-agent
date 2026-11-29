@@ -42,7 +42,13 @@ func Set(path, key, raw string) (Value, error) {
 		return Value{}, err
 	}
 	// The file as it stands must be usable: Set never builds on a broken one.
-	if _, _, _, err := parse(path, text); err != nil {
+	before, _, _, err := parse(path, text)
+	if err != nil {
+		return Value{}, err
+	}
+	// A folder the sandbox does not open (FolderFence, T273b) is refused when
+	// it is new: one the file already names stays, said by status and doctor.
+	if err := fenced(s, v, before[key]); err != nil {
 		return Value{}, err
 	}
 	next, err := place(text, segs, tomlValue(v))
@@ -65,6 +71,30 @@ func Set(path, key, raw string) (Value, error) {
 		return Value{}, err
 	}
 	return Value{Key: key, Value: v, Source: SourceFile}, nil
+}
+
+// FolderFence is why the sandbox does not open folder (an absolute path),
+// "" when it does: sandbox.OpenProblem, which the cli sets (T273b); nil
+// judges nothing. Set asks it of each new sandbox.allow_write folder.
+var FolderFence func(folder string) string
+
+// fenced is the refusal of v, a value of s, when it names a folder the
+// fence does not open that was not already among old's; nil otherwise.
+func fenced(s spec, v, old any) error {
+	if s.key != "sandbox.allow_write" || FolderFence == nil {
+		return nil
+	}
+	now, _ := v.([]string)
+	was, _ := old.([]string)
+	for _, p := range now {
+		if slices.Contains(was, p) {
+			continue
+		}
+		if why := FolderFence(Expand(p)); why != "" {
+			return &InvalidError{s.key, strconv.Quote(p) + " is not accepted: the sandbox does not open it, as " + why}
+		}
+	}
+	return nil
 }
 
 // Unset drops the line that sets key from the file at path, so it reads at

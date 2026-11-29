@@ -177,3 +177,13 @@ func (s sgEnv) piCall(t *testing.T, command string, child bool) support.Result {
 	}
 	return hook(t, s.env, "pre-tool", []string{"--agent", "*", "safety-guard", "vcs-guard", ".git", "secrets-guard", "route-guard"}, payload)
 }
+
+// sandboxOff is JHON_SETTINGS naming a settings file in dir with
+// sandbox.mode off (T273b): with the sandbox on, a write outside the working
+// set is asked or refused, and with no setting the mode follows this
+// machine's bubblewrap, so a test whose subject is not the sandbox pins it off.
+func sandboxOff(t testing.TB, dir string) string {
+	t.Helper()
+	support.Write(t, dir, map[string]string{"settings-sandbox-off.toml": "schema = 1\n\n[sandbox]\nmode = \"off\"\n"})
+	return "JHON_SETTINGS=" + filepath.Join(dir, "settings-sandbox-off.toml")
+}
