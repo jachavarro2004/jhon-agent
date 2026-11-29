@@ -51,18 +51,19 @@ func TestT286S3BOnlyTheListedProfilesGetCredentials(t *testing.T) {
 
 // S3b item 2: the brokered tool's AWS_*, CDK_* and SAM_* variables are an
 // allowlist: the region is kept, an unknown AWS_ variable and CDK_HOME are
-// dropped and named, the pager is empty and the CLI's auto-prompt off.
+// dropped and named, the pager is empty and the CLI's auto-prompt off. A
+// brokered aws keeps no CDK_ variable at all (its allowlist, L100 B2).
 func TestT286S3BTheToolsAWSVariablesAreAnAllowlist(t *testing.T) {
 	b, _ := brokerBox(t)
 	support.Write(t, b.proj, map[string]string{"vars.sh": "AWS_REGION=eu-west-1 AWS_UNKNOWN_SETTING=x CDK_HOME=/tmp/cdk CDK_DEFAULT_REGION=eu-west-1 AWS_CLI_AUTO_PROMPT=on aws s3 cp a s3://b/ --profile prod\n"})
 	r := b.sh(t, b.proj, "", "sh vars.sh")
 	env := readLines(t, filepath.Join(b.proj, "tool-env.txt"))
-	for _, kv := range []string{"AWS_REGION=eu-west-1", "CDK_DEFAULT_REGION=eu-west-1", "AWS_PAGER=", "AWS_CLI_AUTO_PROMPT=off"} {
+	for _, kv := range []string{"AWS_REGION=eu-west-1", "AWS_PAGER=", "AWS_CLI_AUTO_PROMPT=off"} {
 		if !slices.Contains(env, kv) {
 			t.Errorf("the tool's environment lacks %s: %q", kv, env)
 		}
 	}
-	for _, name := range []string{"AWS_UNKNOWN_SETTING", "CDK_HOME"} {
+	for _, name := range []string{"AWS_UNKNOWN_SETTING", "CDK_HOME", "CDK_DEFAULT_REGION"} {
 		if slices.ContainsFunc(env, func(kv string) bool { return strings.HasPrefix(kv, name+"=") }) || !strings.Contains(r.Stderr, name) {
 			t.Errorf("%s reached the tool or is not named in the note: env %q, stderr %q", name, env, r.Stderr)
 		}

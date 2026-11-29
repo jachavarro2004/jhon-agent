@@ -432,8 +432,12 @@ sandbox goes through Jhon's bridge (README, the sandbox), which judges the
 call before its tool runs:
 
 - by the same safety-guard as a Bash line, the call written as its own line
-  (`aws s3 rm s3://b/x --recursive`), with the project's mode and grants, in
-  the call's folder, where nobody can be asked: what that line would be
+  (`aws s3 rm s3://b/x --recursive`), with the mode and grants of the run's
+  own project (the one the run was started for), wherever the call was made:
+  a call made in another folder is judged as `cd <that folder> && <the
+  call>` from the run's folder, as the hook judges such a line, so a script
+  that cds into another repository of the owner's lends itself nothing of
+  that repository's mode (L100 B3); where nobody can be asked: what that line would be
   asked is refused with the grant that covers it (`jhon grant deploy`), as a
   sub-agent's line is; a mode that covers it lets it run, with the mode's
   note at the run's end and in the mode's record;
@@ -454,7 +458,16 @@ call before its tool runs:
 ### The credentials broker (T286 S3a, S3b)
 
 A call of `aws`, `cdk` or `sam` through the bridge gets the owner's AWS
-credentials, and nothing else does:
+credentials. The script's own process never gets them in its environment,
+its home or its sandbox. The tool the bridge starts gets them, and so does
+any program that tool runs: for `aws` those come from a trusted PATH with a
+private home; for `cdk` and `sam` they include the project's own code
+(cdk.json's `app`, `sam build`), which can write a value into the project or
+send it over the network, which the sandbox leaves open (the worst case
+below). Every bridged call's bubblewrap starts outside the sandbox with a
+fixed environment of the run's own; the call's variables are given only
+inside its sandbox, so no variable of the script's reaches a process outside
+(L100 B1).
 
 - **Which profiles:** only those the owner lists in `sandbox.deploy_profiles`
   (empty by default, the owner's choice, L92). With none listed nothing is
@@ -490,7 +503,9 @@ credentials, and nothing else does:
   URL-encoded, with `[jhon: a credential the bridge handed was removed]`,
   wherever it falls, across writes; other bytes are unchanged and in order,
   and only a possible start of a value is held back, never longer than the
-  longest value. The note counts the values removed. Measured: 489 MiB/s in
+  longest value. The note counts the values removed. Only those exact forms
+  of the tool's own stdout and stderr: a value hex-encoded, reshaped, written
+  to a file or sent over the network is not caught. Measured: 489 MiB/s in
   32 KiB writes in a unit test; 100 MiB of a tool's stdout through the
   bridge took 0.35–0.44 s scanned against 0.26–0.29 s unscanned.
 - **Who gets them:** the call's socket answers only a process of that call's
@@ -505,6 +520,15 @@ credentials, and nothing else does:
   session enters. Its cost: an IAM call that needs MFA fails with that
   session. When the exchange fails the tool's credential_process gets the
   reason and the fix, and the key never enters.
+- **A brokered `aws`'s environment** is an allowlist (L100 B2): PATH is the
+  trusted one (the run's, less every folder a sandboxed command may change),
+  HOME a private empty folder of the call's (so no alias file, user site or
+  `.pth` of the script's), `PYTHONNOUSERSITE=1`, `AWS_PAGER` empty; of the
+  script's variables only the locale (`LANG`, `LC_*`), `TERM`, `TZ`,
+  `COLUMNS`, `LINES`, `NO_COLOR` and the `AWS_*` ones below are kept, every
+  other one dropped and named in the note. A brokered `cdk` or `sam` keeps
+  the script's environment less the list below: they run the project's own
+  code by design.
 - **What such a call runs without, or is refused for:** of the script's
   `AWS_*`, `CDK_*` and `SAM_*` variables only `AWS_PROFILE`,
   `AWS_DEFAULT_PROFILE`, `AWS_REGION`, `AWS_DEFAULT_REGION`,
@@ -520,12 +544,19 @@ credentials, and nothing else does:
   tool's process (`LD_*`, `PYTHON*`, `NODE_*`, `PERL5*`, `RUBY*`,
   `JAVA_TOOL_OPTIONS`, `BASH_ENV`, `ENV`, `PAGER`, `EDITOR`, `VISUAL`),
   each named in the note; `--endpoint-url`, `--ca-bundle` and
-  `--no-verify-ssl` are refused (run that line alone), and so is every call
-  that prints or mints credentials, tokens, passwords or signed URLs: the
-  AWS CLI's own list, built from the installed CLI's botocore data (98
-  operations: `sts assume-role*`, `get-session-token`, `sso
+  `--no-verify-ssl` are refused, and so is any word that is a prefix of one
+  of them (the CLI takes an unambiguous prefix as the option: `--endpoint`,
+  `--no-verify`, `--ca-b`), an abbreviated `--profile` (fix: write --profile
+  in full) and `--profile` given twice (the CLI would take the last); so is
+  every call that prints or mints credentials, tokens, passwords, key
+  material or signed URLs: a deny list as of the installed CLI's botocore
+  data on the day it was read (2026-11-29; an operation AWS adds later is not
+  on it until the list is read again), 113 operations (`sts assume-role*`, `get-session-token`, `sso
   get-role-credentials`, `ecr get-authorization-token`, `kms
-  generate-data-key`, `cognito-idp initiate-auth`, the presigned URLs, …)
+  generate-data-key`, `cognito-idp initiate-auth`, the presigned URLs, `ec2 create-key-pair`, `lightsail create-key-pair`,
+  `iot create-keys-and-certificate`, `acm export-certificate`, `apigateway
+  create-api-key` and `get-api-key(s) --include-value(s)`, `appsync
+  create-api-key`, `wafv2 get-decrypted-api-key`, …)
   and its own commands (`configure export-credentials`, `configure
   mfa-login`, `login`, `sso login`, `ecr get-login-password`, `eks get-token`,
   `rds generate-db-auth-token`, `dsql generate-db-connect-*-auth-token`,

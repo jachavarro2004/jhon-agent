@@ -14,6 +14,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -76,9 +78,35 @@ func newBox(t *testing.T, extra ...string) box {
 		}
 		b.env = append(b.env, kv)
 	}
-	b.env = append(b.env, "HOME="+b.home, "TMPDIR="+b.tmp, "JHON_TELEMETRY=off", "JHON_ROOT="+support.Root())
+	b.env = append(b.env, "HOME="+b.home, "TMPDIR="+b.tmp, "XDG_RUNTIME_DIR="+scratchRuntime(t, base), "JHON_TELEMETRY=off", "JHON_ROOT="+support.Root())
 	b.env = append(b.env, extra...)
 	return b
+}
+
+// scratchRuntime is a runtime dir of the test's own under base, 0700, for
+// XDG_RUNTIME_DIR (T286, L101): the bridge keeps its folders there, never
+// in the user's real one, and the test fails if a jhon-bridge entry it did
+// not find there before is in the real one when it ends.
+func scratchRuntime(t *testing.T, base string) string {
+	t.Helper()
+	run := filepath.Join(base, "run")
+	if err := os.Mkdir(run, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	realRun := filepath.Join("/run/user", strconv.Itoa(os.Getuid()))
+	entries := func() []string {
+		names, _ := filepath.Glob(filepath.Join(realRun, "jhon-bridge*"))
+		return names
+	}
+	before := entries()
+	t.Cleanup(func() {
+		for _, n := range entries() {
+			if !slices.Contains(before, n) {
+				t.Errorf("the test left %s in the user's real runtime dir", n)
+			}
+		}
+	})
+	return run
 }
 
 // sh runs script under `jhon sandbox run` in dir, with the profile when given.

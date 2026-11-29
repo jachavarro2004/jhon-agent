@@ -34,7 +34,7 @@ func deployHome(t *testing.T, tools string) (proj string, env []string) {
 		}
 		env = append(env, kv)
 	}
-	env = append(env, "HOME="+home, "JHON_TELEMETRY=off", "JHON_ROOT="+support.Root())
+	env = append(env, "HOME="+home, "XDG_RUNTIME_DIR="+scratchRuntime(t, home), "JHON_TELEMETRY=off", "JHON_ROOT="+support.Root())
 	if tools != "" {
 		if r := support.Jhon(t, proj, env, "settings", "set", "sandbox.deploy_tools", tools); r.Code != 0 {
 			t.Fatalf("settings set sandbox.deploy_tools %s: exit %d\n%s", tools, r.Code, r.Out())

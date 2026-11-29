@@ -345,6 +345,24 @@ var mintingCalls = []string{
 	"sts get-federation-token",
 	"sts get-session-token",
 	"sts get-web-identity-token",
+	// New long-lived key material or API keys (L100 B5), from a second scan
+	// of the installed CLI's data for create-*key*, *private-key*, export-*,
+	// get-*secret*, *-access-key*, *-credentials*, *-token*, *-password*.
+	"acm export-certificate",
+	"apigateway create-api-key",
+	"appsync create-api-key",
+	"bedrock-agentcore get-resource-api-key",
+	"ec2 create-key-pair",
+	"grafana create-workspace-api-key",
+	"iot create-keys-and-certificate",
+	"ivs batch-get-stream-key",
+	"ivs create-stream-key",
+	"ivs get-stream-key",
+	"lightsail create-key-pair",
+	"lightsail download-default-key-pair",
+	"payment-cryptography export-key",
+	"wafv2 create-api-key",
+	"wafv2 get-decrypted-api-key",
 }
 
 // MintingProblem is why call, one that would get the owner's credentials,
@@ -361,6 +379,13 @@ func MintingProblem(call BridgeCall) string {
 		// first (aws login), and every two that follow each other, so that
 		// an option Jhon does not know hides none (the strict side).
 		words := awsWords(call.Args)
+		// API Gateway's keys print their value only when asked to.
+		if len(words) >= 2 && words[0] == "apigateway" && (words[1] == "get-api-key" || words[1] == "get-api-keys") && slices.ContainsFunc(call.Args, func(a string) bool {
+			name, _, _ := strings.Cut(a, "=")
+			return name == "--include-value" || name == "--include-values"
+		}) {
+			return "aws apigateway " + words[1] + " with its value prints credentials or makes new ones, which the bridge never hands to a script (S10)" + fix
+		}
 		for i := range words {
 			for _, w := range []string{words[0], strings.Join(words[i:min(i+2, len(words))], " ")} {
 				if slices.Contains(mintingCalls, w) {
@@ -436,15 +461,41 @@ const UnlistedNote = "no AWS profile is listed in sandbox.deploy_profiles, so th
 // BrokerOptionProblem is why a call that would get the owner's credentials
 // may not run with its options, "" when it may: --endpoint-url, --ca-bundle
 // and --no-verify-ssl move where its requests go and whom it trusts.
+//
+// The AWS CLI takes an option by any unambiguous prefix of its name
+// (argparse's allow_abbrev, which its parsers keep), so a word before any
+// = that is a prefix of one of those options is that option (L100 B4): an
+// ambiguous prefix the CLI refuses itself. An abbreviated --profile would
+// choose a profile CallProfile does not read, and a repeated one keeps the
+// last: both are refused, with the fix.
 func BrokerOptionProblem(call BridgeCall) string {
+	profiles := 0
 	for _, a := range call.Args {
 		if a == "--" {
 			break
 		}
 		name, _, _ := strings.Cut(a, "=")
-		if name == "--endpoint-url" || name == "--ca-bundle" || name == "--no-verify-ssl" {
-			return "its option " + name + " moves where a call with the owner's credentials sends them, so the bridge hands none to it; fix: run that " + call.Tool + " line alone, on a line of its own, where the owner sees it, or give the script credentials of its own for a local endpoint"
+		if len(name) < 3 || !strings.HasPrefix(name, "--") {
+			continue
 		}
+		for _, o := range []string{"--endpoint-url", "--ca-bundle", "--no-verify-ssl"} {
+			if strings.HasPrefix(o, name) {
+				as := name
+				if name != o {
+					as += " (the CLI reads it as " + o + ")"
+				}
+				return "its option " + as + " moves where a call with the owner's credentials sends them, so the bridge hands none to it; fix: run that " + call.Tool + " line alone, on a line of its own, where the owner sees it, or give the script credentials of its own for a local endpoint"
+			}
+		}
+		switch {
+		case name == "--profile":
+			profiles++
+		case strings.HasPrefix("--profile", name):
+			return "its option " + name + " is --profile abbreviated, which the bridge does not read as a profile's choice; fix: write --profile in full"
+		}
+	}
+	if profiles > 1 {
+		return "it names --profile more than once, and the CLI would take the last; fix: name the profile once"
 	}
 	return ""
 }
@@ -634,4 +685,34 @@ func credentialHeaders(p string) string {
 		}
 	}
 	return b.String()
+}
+
+// awsToolKept are the variables of the script's environment a brokered
+// aws keeps besides brokerKept's AWS_ ones: the locale, the terminal, the
+// time zone and the size of the screen (L100 B2).
+var awsToolKept = []string{"LANG", "TERM", "TZ", "COLUMNS", "LINES", "NO_COLOR"}
+
+// AWSToolEnv is the environment of a brokered aws (L100 B2): by
+// allowlist, of env only the locale (LANG, LC_*), TERM, TZ, COLUMNS, LINES,
+// NO_COLOR and brokerKept's AWS_* variables; PATH the trusted path (the
+// one the owner's CLI is found on, valid inside the sandbox), HOME home (a
+// private empty folder of the call's), PYTHONNOUSERSITE=1, and BrokerSet.
+// dropped names every other variable of env, PATH and HOME not among them
+// (they are replaced), nor AWS_CONFIG_FILE and AWS_SHARED_CREDENTIALS_FILE.
+// So no program of the script's PATH, no alias, user site or .pth of its
+// HOME, no pager, configuration or module of its variables runs beside the
+// credentials in that process or its children.
+func AWSToolEnv(env []string, path, home string) (kept, dropped []string) {
+	for _, kv := range env {
+		name, _, _ := strings.Cut(kv, "=")
+		switch {
+		case slices.Contains(awsToolKept, name) || strings.HasPrefix(name, "LC_") || strings.HasPrefix(name, "AWS_") && slices.Contains(brokerKept, name):
+			kept = append(kept, kv)
+		case name == "PATH" || name == "HOME" || name == "AWS_CONFIG_FILE" || name == "AWS_SHARED_CREDENTIALS_FILE" || slices.Contains(dropped, name):
+		default:
+			dropped = append(dropped, name)
+		}
+	}
+	kept = append(append(kept, "PATH="+path, "HOME="+home, "PYTHONNOUSERSITE=1"), BrokerSet()...)
+	return kept, dropped
 }

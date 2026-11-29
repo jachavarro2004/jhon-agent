@@ -182,7 +182,7 @@ ls -A "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" > script-run.txt 2>&1
 // run's own socket hands none, and no call's socket is in its sandbox.
 func TestT286S3ANoOtherProcessGetsCredentials(t *testing.T) {
 	b, log := brokerBox(t)
-	script := `sock=$(grep -o "/run/user/[^']*/sock" "$(command -v aws)")
+	script := `sock=$(grep -o "` + b.base + `/run/[^']*/sock" "$(command -v aws)")
 ` + support.Bin(t) + ` sandbox credentials --socket "$sock" prod; echo "rc=$?"
 ls -A "$(dirname "$(dirname "$(dirname "$sock")")")"
 `

@@ -240,7 +240,7 @@ func TestAKilledRunLeavesNoBridgedToolRunning(t *testing.T) {
 		cmd.Process.Kill()
 		t.Fatal("the bridged tool never started")
 	}
-	folders, _ := filepath.Glob(filepath.Join("/run/user", strconv.Itoa(os.Getuid()), "jhon-bridge", strconv.Itoa(cmd.Process.Pid)+"-*"))
+	folders, _ := filepath.Glob(filepath.Join(b.base, "run", "jhon-bridge", strconv.Itoa(cmd.Process.Pid)+"-*"))
 	cmd.Process.Signal(syscall.SIGKILL)
 	cmd.Wait()
 	time.Sleep(500 * time.Millisecond)
@@ -323,7 +323,7 @@ func TestTheBridgeTakesOnlyItsToolsFromItsOwnSandbox(t *testing.T) {
 	b := bridged(t, "aws")
 	jhon := support.Bin(t)
 	sockFile, written := filepath.Join(b.proj, "sock"), filepath.Join(b.proj, "outsider-ran")
-	script := `sock=$(grep -o "/run/user/[^']*/sock" "$(command -v aws)")
+	script := `sock=$(grep -o "` + b.base + `/run/[^']*/sock" "$(command -v aws)")
 ` + jhon + ` sandbox bridge-call --socket "$sock" -- terraform plan; echo "rc=$?"
 echo "$sock" > sock.tmp && mv sock.tmp sock
 for i in $(seq 1 100); do [ -e done ] && break; sleep 0.1; done

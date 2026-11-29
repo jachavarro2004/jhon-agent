@@ -50,6 +50,8 @@ type Bridge struct {
 	broker   *Broker
 	jhon     string
 	callsDir string
+	// toolPath is the trusted PATH a brokered aws gets (OutsidePath).
+	toolPath string
 	nextCall int
 	handed   []handedTo
 	dropped  []string
@@ -66,7 +68,21 @@ const bridgeSlots = 16
 // bridgeRoot is where each run's bridge folder is made, in the user's
 // runtime dir: a private tmpfs in every sandbox, so only the run that
 // binds its own folder there shows it.
-func bridgeRoot(in Input) string { return filepath.Join(in.RuntimeDir, "jhon-bridge") }
+func bridgeRoot(in Input) string { return filepath.Join(bridgeRuntimeDir(in), "jhon-bridge") }
+
+// bridgeRuntimeDir is the runtime dir the bridge keeps its folders in: the
+// one $XDG_RUNTIME_DIR names when it is an absolute folder of this user's,
+// mode 0700 (both are a private tmpfs in every sandbox), else
+// in.RuntimeDir.
+func bridgeRuntimeDir(in Input) string {
+	if v := in.Env["XDG_RUNTIME_DIR"]; filepath.IsAbs(v) {
+		var st syscall.Stat_t
+		if syscall.Stat(v, &st) == nil && st.Mode&syscall.S_IFMT == syscall.S_IFDIR && int(st.Uid) == os.Getuid() && st.Mode&0o777 == 0o700 {
+			return v
+		}
+	}
+	return in.RuntimeDir
+}
 
 // NewBridge makes the bridge of a run of in for tools (BridgeTools): its
 // folder, the shims that run jhon (this program's path), and its socket.
@@ -74,10 +90,10 @@ func bridgeRoot(in Input) string { return filepath.Join(in.RuntimeDir, "jhon-bri
 // it could). nil with no error when there is no tool to carry, or no
 // runtime dir to make the folder in: the run then sets up nothing.
 func NewBridge(in Input, tools []BridgeTool, jhon string, start Starter, judge Judge) (*Bridge, error) {
-	if len(tools) == 0 || !filepath.IsAbs(in.RuntimeDir) {
+	if len(tools) == 0 || !filepath.IsAbs(bridgeRuntimeDir(in)) {
 		return nil, nil
 	}
-	if fi, err := os.Stat(in.RuntimeDir); err != nil || !fi.IsDir() {
+	if fi, err := os.Stat(bridgeRuntimeDir(in)); err != nil || !fi.IsDir() {
 		return nil, nil
 	}
 	root := bridgeRoot(in)
@@ -322,8 +338,17 @@ func (b *Bridge) call(conn *net.UnixConn) {
 	}
 	if cl != nil {
 		defer cl.close()
-		kept, dropped := BrokerEnv(call.Env)
-		call.Env = append(append(kept, "AWS_CONFIG_FILE="+cl.config, "AWS_SHARED_CREDENTIALS_FILE="+cl.creds), BrokerSet()...)
+		// aws by allowlist, with a trusted PATH and a private HOME (L100
+		// B2); cdk and sam run the project's own code by design (L49), so
+		// they keep the script's environment less the deny list.
+		var kept, dropped []string
+		if call.Tool == "aws" {
+			kept, dropped = AWSToolEnv(call.Env, b.toolPath, cl.home)
+		} else {
+			kept, dropped = BrokerEnv(call.Env)
+			kept = append(kept, BrokerSet()...)
+		}
+		call.Env = append(kept, "AWS_CONFIG_FILE="+cl.config, "AWS_SHARED_CREDENTIALS_FILE="+cl.creds)
 		call.Broker = cl.dir
 		b.mu.Lock()
 		for _, d := range dropped {
@@ -593,14 +618,22 @@ func procParent(pid int) (int, bool) {
 // it, in the call's folder, with the caller's environment, through jhon
 // sandbox enter as every run (Open, Bound.Command); its file is the one a
 // line of its own runs (BridgeCall.File).
+//
+// Bubblewrap itself runs outside the sandbox: it starts with a fixed
+// environment of the run's own (ToolSandboxEnv), never the call's, so no
+// variable of the script's (LD_PRELOAD, a loader's or a locale's path)
+// reaches a process outside (L100 B1); the call's variables enter only as
+// bubblewrap's --setenv for what runs inside, the fixed ones it lacks as
+// --unsetenv, before the sandbox's own options (which win).
 func ToolSandbox(bwrap string, in Input) Starter {
+	fixed := ToolSandboxEnv(in)
 	return func(call BridgeCall) (*exec.Cmd, func(), string) {
 		bound, p := Open(toolInput(in.Fresh(), call))
 		if p != nil {
 			return nil, nil, "its sandbox cannot be set up: " + p.Reason + "; fix: " + p.Fix
 		}
-		argv := append(append([]string{bwrap}, bound.Args...), bound.Command(append([]string{call.File}, call.Args...))...)
-		return &exec.Cmd{Path: bwrap, Args: argv, Env: call.Env, ExtraFiles: bound.ExtraFiles()}, bound.Close, ""
+		argv := append(append(append([]string{bwrap}, toolEnvArgs(fixed, call.Env)...), bound.Args...), bound.Command(append([]string{call.File}, call.Args...))...)
+		return &exec.Cmd{Path: bwrap, Args: argv, Env: fixed, ExtraFiles: bound.ExtraFiles()}, bound.Close, ""
 	}
 }
 
