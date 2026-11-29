@@ -1,8 +1,10 @@
 /**
  * T117c (L720): in writer mode the main session's edit or write changes at
- * most ~20 lines per call; a larger one is refused toward a jhon-builder. odd/**
- * always passes; inline mode and children are unaffected. The guard reads
- * the session's frozen mode, the one the prompt read.
+ * most ~20 lines per call; a larger one is routed to a jhon-builder. odd/**
+ * and openspec/changes/** always pass (T289 D5); inline mode and children are
+ * unaffected. The guard reads the session's frozen mode, the one the prompt
+ * read. T289 D1: the answer is routing, not a guard's refusal, and names what
+ * a parallel batch already applied.
  */
 
 import "./isolated-env.ts";
@@ -74,7 +76,7 @@ test("writer mode: an edit changing 19 lines passes, one changing 21 is refused 
 	const why = writerBlock(await s.call("edit", { path: "a.ts", edits: [{ oldText: block(21, "old"), newText: block(21, "new") }] }));
 	assert.ok(why, "refused");
 	assert.match(why!, /changes 21 lines of a\.ts, more than the 20/);
-	assert.match(why!, /jhon-builder \(subagent\) with a self-contained brief/);
+	assert.match(why!, /jhon-builder \(subagent\) now with a self-contained brief/);
 	// The replacements of one call add up: 11 + 11 lines.
 	assert.ok(writerBlock(await s.call("edit", { path: "a.ts", edits: [{ oldText: block(11, "old"), newText: block(11, "p") }, { oldText: block(11, "q"), newText: block(11, "r") }] })));
 });
@@ -112,7 +114,9 @@ test("writer mode: three 8-line edits in one request, the third is refused namin
 	const why = writerBlock(await s.run("edit", { path: "c.ts", edits: [{ oldText: block(8, "b"), newText: block(8, "c") }] }));
 	assert.ok(why, "the third is refused");
 	assert.match(why!, /changes 8 lines of c\.ts, 24 with the 16 already written inline since the owner's last message, more than the 20/);
-	assert.match(why!, /Hand the rest to a jhon-builder/);
+	assert.match(why!, /Launch a jhon-builder \(subagent\) now/);
+	// T289: what this request already applied is named, a file once with its lines summed.
+	assert.match(why!, /left in place: c\.ts \(16 lines\)\. This edit was not applied: give the builder the rest of the change, the applied files included\./);
 });
 
 test("writer mode: a new owner message resets the count; a notice, a sub-agent completion or a follow-up does not", async (t) => {
@@ -142,4 +146,69 @@ test("writer mode: odd/** is not counted, and a failed call is taken back", asyn
 	await s.owner();
 	assert.equal((await s.run("write", { path: "/opt/none/x.ts", content: block(15) }) as any)?.block, true, "a protected path is refused");
 	assert.equal(writerBlock(await s.run("write", { path: "h.ts", content: block(20) })), undefined);
+});
+
+// T289 D1 (L53): a model that follows "a refusal is a stop" delegates, because the answer says it is routing.
+const ROUTING = "This is routing, not a guard's refusal: do not stop or ask the owner. Launch a jhon-builder (subagent) now with a self-contained brief: the spec lines, the exact files and line ranges, the decisions taken, and how to verify.";
+
+test("writer mode: the answer past the limit is routing toward a builder, not a guard's refusal", async (t) => {
+	const s = await session(t, "writer");
+	const why = writerBlock(await s.call("write", { path: "big.ts", content: block(30) }));
+	assert.ok(why, "past the limit");
+	assert.equal(why, `jhon: writer mode: this write changes 30 lines of big.ts, more than the 20 the orchestrator writes inline per request. ${ROUTING} The plan doc, the Log (odd/**) and a change's record (openspec/changes/**, ldd/changes/**) stay yours.`);
+	assert.doesNotMatch(why!, /Already applied/, "nothing was applied before it");
+});
+
+// T289 D5 (L53): the writer text promises the plan doc; a change's record under openspec/changes/ is one.
+test("writer mode: a change's record under openspec/changes/ always passes and is not counted; the rest of openspec/ is", async (t) => {
+	const s = await session(t, "writer", {}, false);
+	mkdirSync(join(s.repo, "openspec", "changes", "c1"), { recursive: true });
+	assert.equal(writerBlock(await s.run("write", { path: "openspec/changes/c1/tasks.md", content: block(80) })), undefined);
+	assert.equal(writerBlock(await s.run("write", { path: join(s.repo, "openspec", "changes", "c1", "proposal.md"), content: block(80) })), undefined);
+	assert.equal(writerBlock(await s.run("write", { path: "f.ts", content: block(20) })), undefined, "the record was not counted");
+	await s.owner();
+	assert.ok(writerBlock(await s.run("write", { path: "openspec/specs/a/spec.md", content: block(30) })), "a spec is not a change's record");
+	assert.ok(writerBlock(await s.run("write", { path: "openspec/changes.md", content: block(30) })), "only what lies under changes/");
+	assert.ok(writerBlock(await s.run("write", { path: "src/openspec/changes/c1/x.ts", content: block(30) })), "only the project's own openspec/");
+});
+
+// Parent's addition (L53): 5 parallel edits of which 3 were written and 2 refused left the change half applied, unsaid.
+// T289 review: a call still running may yet fail, so it is never named as applied.
+test("writer mode: a batch past the limit names the calls that completed as applied and the running ones apart; a failed one not at all", async (t) => {
+	const s = await session(t, "writer", {}, false);
+	for (const f of ["a", "b", "c", "d"]) writeFileSync(join(s.repo, `${f}.ts`), block(10, "old"));
+	const edit = (f: string, n: number, id: string) => s.fire("tool_call", { toolName: "edit", input: { path: `${f}.ts`, edits: [{ oldText: block(n, "old"), newText: block(n, "new") }] }, toolCallId: id }, { cwd: s.repo, hasUI: false });
+	const result = (id: string, isError: boolean) => s.fire("tool_result", { toolName: "edit", toolCallId: id, isError, content: [] }, { cwd: s.repo, ui: { notify() {} } });
+	// pi judges every call of the batch before their results come back.
+	assert.equal(writerBlock(await edit("a", 8, "p1")), undefined);
+	assert.equal(writerBlock(await edit("b", 6, "p2")), undefined);
+	assert.equal(writerBlock(await edit("c", 5, "p3")), undefined);
+	await result("p1", false); // finished
+	await result("p2", true); // failed: never applied, not counted
+	// p3 still running: 8 + 5 + 10 passes 20.
+	const why = writerBlock(await edit("d", 10, "p4"));
+	assert.ok(why, "past the limit");
+	assert.ok(why!.includes(ROUTING), why);
+	assert.ok(why!.includes(" Already applied inline since the owner's last message, and left in place: a.ts (8 lines). 1 other call of this request is still running (c.ts): read its result before briefing the builder. This edit was not applied: give the builder the rest of the change, the applied files included."), why);
+	assert.doesNotMatch(why!, /b\.ts/, "the failed call is named nowhere");
+	// Nothing finished yet: only the running calls are said.
+	await s.owner();
+	assert.equal(writerBlock(await edit("a", 8, "q1")), undefined);
+	assert.equal(writerBlock(await edit("b", 6, "q2")), undefined);
+	const running = writerBlock(await edit("c", 7, "q3"));
+	assert.ok(running!.includes(" 2 other calls of this request are still running (a.ts, b.ts): read their results before briefing the builder. This edit was not applied: give the builder the rest of the change."), running);
+	assert.doesNotMatch(running!, /Already applied/);
+});
+
+// T289 D5, both LDD layouts: ldd/changes/ is a change's record as openspec/changes/ is.
+test("writer mode: a change's record under ldd/changes/ always passes and is not counted; the rest of ldd/ is", async (t) => {
+	const s = await session(t, "writer", {}, false);
+	mkdirSync(join(s.repo, "ldd", "changes", "c1"), { recursive: true });
+	assert.equal(writerBlock(await s.run("write", { path: "ldd/changes/c1/tasks.md", content: block(80) })), undefined);
+	assert.equal(writerBlock(await s.run("write", { path: join(s.repo, "ldd", "changes", "c1", "proposal.md"), content: block(80) })), undefined);
+	assert.equal(writerBlock(await s.run("write", { path: "f.ts", content: block(20) })), undefined, "the record was not counted");
+	await s.owner();
+	assert.ok(writerBlock(await s.run("write", { path: "ldd/specs/a/spec.md", content: block(30) })), "a spec is not a change's record");
+	assert.ok(writerBlock(await s.run("write", { path: "ldd/changes.md", content: block(30) })), "only what lies under changes/");
+	assert.ok(writerBlock(await s.run("write", { path: "src/ldd/changes/c1/x.ts", content: block(30) })), "only the project's own ldd/");
 });

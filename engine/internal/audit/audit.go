@@ -263,6 +263,9 @@ type SessionFacts struct {
 	// records an interactive --agent session, and one /clear relaunched, by
 	// name only.
 	AgentNames []string
+	// Delegation is the delegation modes pi's main session recorded, joined
+	// (`writer`, `inline, writer` after a switch); "" when none is recorded.
+	Delegation string
 }
 
 // Facts is the session facts the header states, as recorded. Claude Code
@@ -285,6 +288,7 @@ func Facts(s *Session) SessionFacts {
 		f.SessionKind = strings.Join(kinds, ", ")
 	}
 	f.AgentNames = s.Names
+	f.Delegation = strings.Join(s.Delegation, ", ")
 	if len(s.Settings) > 0 {
 		setting := strings.Join(s.Settings, ", ")
 		f.AgentSetting = &setting

@@ -36,8 +36,9 @@
  * - The main session reads and writes the project's file memory, the one
  *   Claude Code keeps (lib/memory.ts): its index MEMORY.md is appended to
  *   the prompt on every turn, so either runtime picks up what the other saved.
- * - The main session records how it runs (SESSION_ENTRY: pi's mode and the
- *   orchestrator) so `jhon audit` states its kind.
+ * - The main session records how it runs (SESSION_ENTRY: pi's mode, the
+ *   orchestrator and its delegation mode; DELEGATION_ENTRY at a mode switch,
+ *   T289 D6) so `jhon audit` states its kind and mode.
  * - A session may use a profile of its own (T120, lib/session-profile.ts):
  *   the panel's `u` records it in the session, and its sub-agents, its
  *   orchestrator's model, its delegation mode and its header follow it; the
@@ -79,7 +80,7 @@ import { childSession, continuation, continuedScope, knownAgents, refuseTask, re
 import { activityLine } from "../lib/background-tasks.ts";
 import { askUser, parseQuestions, MAX_HEADER, MAX_OPTIONS, MAX_QUESTIONS, MIN_OPTIONS } from "../lib/ask.ts";
 import { activeProfileName, profileDelegation } from "../lib/profiles.ts";
-import { delegationPrompt, followMode, profileModeActions, writerFile } from "../lib/delegation-mode.ts";
+import { INLINE_AGAIN, delegationPrompt, followMode, leanDelegationPrompt, profileModeActions, writerFile, type Delegation } from "../lib/delegation-mode.ts";
 import { ORCHESTRATOR, SESSION_PROFILE_CHANGED, SESSION_PROFILE_ENTRY, SESSION_PROFILE_ENV, SessionProfile, lostProfileNotice, orchestratorSwitchNotice, piRows, sessionMark, sessionProfileOnBranch, unavailableRefusal, type PiRow } from "../lib/session-profile.ts";
 import { WriterBudget } from "../lib/writer-guard.ts";
 import { ChildContextBudget, ChildReadBudget, readBudgetApplies, readBudgetKind } from "../lib/child-budget.ts";
@@ -128,6 +129,8 @@ export type { CallContext, ClaudeCall, Decision, JhonPiConfig } from "../lib/gua
 
 /** The entry a main session records at its start: pi's mode and the agent it runs as; `jhon audit` reads it. */
 export const SESSION_ENTRY = "jhon.session/v1";
+/** T289 D6: the entry a main session records when its delegation mode changes mid-session (`u` in the profiles panel); the session entry records the mode it started with. */
+export const DELEGATION_ENTRY = "jhon.delegation/v1";
 
 /** Where `jhon dashboard` answers (its default port). */
 export const DASHBOARD = "http://127.0.0.1:7480";
@@ -478,6 +481,10 @@ export default function jhon(pi: any): void {
   // decided at its first run, from session-brief's context. fullBefore: a resumed branch holds it.
   let lean: { on: boolean; loaded: boolean } | undefined;
   let fullBefore = false;
+  // T289 D6: the delegation mode the session's entries last recorded.
+  let recordedDelegation: Delegation | undefined;
+  // T289: whether this session was given the writer rules (its prompt or the full message), so a later inline prompt says they no longer hold.
+  let writerSent = false;
   let leanSkills = "";
   // T115f follow-up (L709): the skills this session resolved, by name; a child gets only the ones its definition names.
   const resolvedSkills = new Map<string, string>();
@@ -623,7 +630,14 @@ export default function jhon(pi: any): void {
     // pi's reason (startup, reload, new, resume, fork) tells the audit a reload from a reopening.
     // Bridges loaded before this one answer the query; later ones announce themselves.
     if (!child) askHosts(pi.events);
-    if (!child && config) pi.appendEntry?.(SESSION_ENTRY, { mode: ctx?.mode ?? "unknown", agent: "jhon-orchestrator", reason: event?.reason ?? "unknown" });
+    // T289 D6: and the delegation mode it starts with, as its profile says now; the first turn reads
+    // it for the prompt and the writer guard, and records a mode that changed before it.
+    recordedDelegation = undefined;
+    writerSent = false;
+    if (!child && config) {
+      recordedDelegation = profileDelegation(sessionProfile.current() ?? activeProfileName());
+      pi.appendEntry?.(SESSION_ENTRY, { mode: ctx?.mode ?? "unknown", agent: "jhon-orchestrator", reason: event?.reason ?? "unknown", delegation: recordedDelegation });
+    }
     // Rose ink follows the wallpaper only when the owner opted in: the main
     // session keeps the theme file current through `jhon palette` (one writer
     // for every surface) and says each change as jhon:palette-changed.
@@ -936,6 +950,9 @@ export default function jhon(pi: any): void {
     if (child || !config || !existsSync(config.orchestrator)) return undefined;
     // T117c, T120: the delegation mode of the session's profile, its own or else the default, read once per session with the prompt (the writer guard reads the same).
     const mode = sessionPrompt.delegation(() => profileDelegation(sessionProfile.current() ?? activeProfileName()));
+    // T289 D6: a mode a switch changed (`u`) is recorded at the turn it takes effect.
+    if (recordedDelegation !== undefined && mode !== recordedDelegation) pi.appendEntry?.(DELEGATION_ENTRY, { delegation: mode, from: recordedDelegation, profile: sessionProfile.current() ?? activeProfileName() });
+    recordedDelegation = mode;
     for (const skill of options?.skills ?? []) if (typeof skill?.name === "string" && typeof skill?.filePath === "string") resolvedSkills.set(skill.name, skill.filePath);
     compactSkills(options);
     let session = "";
@@ -966,7 +983,10 @@ export default function jhon(pi: any): void {
     // here: a rewritten orchestrator file or a re-read brief waits for the
     // next session, so the cached prefix holds on every turn.
     const [head, ...rest] = sessionPrompt.parts(cwd, () => {
-      const orchestrator = lean?.on ? readFileSync(config.lean!, "utf8").trim() : fullPrompt(cwd, mode, ctx);
+      const given = writerSent;
+      const prompt = lean?.on ? leanPrompt(mode, ctx) : fullPrompt(cwd, mode, ctx);
+      // T289: back to inline after the writer rules were given, the prompt says they no longer hold.
+      const orchestrator = mode === "inline" && given ? `${prompt}\n\n${INLINE_AGAIN}` : prompt;
       return [
         rules ? `${rules.lead}\n\n${orchestrator}` : orchestrator,
         // Where the engine says LDD is not set up yet (no layout), its one line
@@ -993,7 +1013,17 @@ export default function jhon(pi: any): void {
     const organic = readFileSync(config!.orchestrator, "utf8");
     const spliced = delegationPrompt(organic, mode, writerFile(config!.orchestrator));
     if (spliced.note) ctx?.ui?.notify?.(spliced.note, "warning");
+    else if (mode === "writer") writerSent = true;
     return toolPolicy.codegraphOn(cwd) ? spliced.text : withoutCodegraph(spliced.text);
+  };
+
+  // T289 D2: the lean prompt carries the writer rules whenever the mode is writer, also after a
+  // switch to a writer profile once the full context loaded with the inline rules (L53).
+  const leanPrompt = (mode: Delegation, ctx: any): string => {
+    const r = leanDelegationPrompt(readFileSync(config!.lean!, "utf8").trim(), mode, writerFile(config!.orchestrator));
+    if (r.note) ctx?.ui?.notify?.(r.note, "warning");
+    else if (mode === "writer") writerSent = true;
+    return r.text;
   };
 
   // T146h T3: a lean session's full context loads once, when `jhon status` says the change is not
@@ -1087,7 +1117,8 @@ export default function jhon(pi: any): void {
     }
     if (mismatch) return claudeCall(event.toolName, input) === null ? undefined : { block: true, reason: mismatch };
     // T117c (L720), T117e (L746): in writer mode the main session writes inline at most
-    // ~20 lines per owner request, summed over its calls; odd/** always passes, uncounted.
+    // ~20 lines per owner request, summed over its calls; odd/** and openspec/changes/** always
+    // pass, uncounted. T289 D1: the answer is routing toward a builder, not a guard's refusal.
     if (written && sessionPrompt.frozenDelegation() === "writer") {
       const here = ctx?.cwd ?? process.cwd();
       const why = written.check(event.toolName, input, here, () => projectRoot(here), typeof event.toolCallId === "string" ? event.toolCallId : undefined);

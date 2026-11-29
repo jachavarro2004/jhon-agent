@@ -3,13 +3,19 @@
  * edits inline only a change cheaper than starting a builder, at most
  * WRITER_INLINE_LINES changed lines per owner request (T117e: summed over
  * its calls since the owner's last message); a larger edit or write is
- * refused toward a jhon-builder with a self-contained brief. The plan doc, the
- * Log and every file under odd/ always pass. Inline mode and children never
- * reach this check.
+ * routed to a jhon-builder with a self-contained brief. The answer is
+ * routing, not a guard's refusal (T289 D1): it says so, so a model that
+ * stops at a refusal delegates instead, and it names every call of the same
+ * request that completed and every one still running, apart, so a parallel
+ * batch is never left half applied unsaid. The plan doc, the Log, every file
+ * under odd/ and a change's record under a layout's changes/ folder
+ * (openspec/changes/, ldd/changes/; T289 D5) always pass. Inline mode and
+ * children never reach this check.
  */
 
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
+import { LDD_LAYOUT_DIRS } from "./lean-context.ts";
 
 /** The most lines one inline edit or write may change in writer mode. */
 export const WRITER_INLINE_LINES = 20;
@@ -39,27 +45,48 @@ export function callChangedLines(toolName: string, input: Record<string, unknown
 	return edits.reduce((sum, e) => sum + changedLines(text(e?.oldText), text(e?.newText)), 0);
 }
 
-/** Whether path, resolved against cwd, is under one of roots' odd/ folders. */
-function underOdd(path: string, roots: string[]): boolean {
+/** Whether path is under one of roots' odd/ or a layout's changes/ folder (openspec/changes/, ldd/changes/): the plan doc, the Log, a change's record. */
+function exempt(path: string, roots: string[]): boolean {
 	return roots.some((root) => {
 		const rel = relative(root, path);
-		return !!rel && !rel.startsWith("..") && !isAbsolute(rel) && rel.split(sep)[0] === "odd";
+		if (!rel || rel.startsWith("..") || isAbsolute(rel)) return false;
+		const parts = rel.split(sep);
+		return parts[0] === "odd" || (LDD_LAYOUT_DIRS.includes(parts[0]!) && parts[1] === "changes" && parts.length > 2);
 	});
 }
 
-/** The changed lines a writer-mode call counts, or undefined when it does not count (another tool, no path, odd/**). */
+/** The changed lines a writer-mode call counts, or undefined when it does not count (another tool, no path, odd/**, a change's record). */
 export function writerCallLines(toolName: string, input: Record<string, unknown>, cwd: string, root: () => string): { lines: number; path: string } | undefined {
 	if (toolName !== "edit" && toolName !== "write") return undefined;
 	const raw = typeof input.path === "string" ? input.path.replace(/^@/, "") : "";
 	if (!raw) return undefined;
 	const file = resolve(cwd, raw);
-	if (underOdd(file, [cwd, root()])) return undefined;
+	if (exempt(file, [cwd, root()])) return undefined;
 	return { lines: callChangedLines(toolName, input, file) ?? 0, path: raw };
 }
 
-function refusal(toolName: string, path: string, changed: number, prior: number): string {
+/** A call let through in this request: its path and the lines it changes. */
+export interface WrittenCall { path: string; lines: number }
+
+/**
+ * The answer to a call past the limit: routing, not a guard's refusal (T289
+ * D1). applied: the calls of this request that completed successfully;
+ * running: the ones let through whose result has not come back, which may
+ * still fail, so they are said apart and never as applied. Both are named so
+ * a parallel batch is never left half applied without saying so.
+ */
+function refusal(toolName: string, path: string, changed: number, prior: number, applied: WrittenCall[] = [], running: WrittenCall[] = []): string {
 	const total = prior ? `, ${prior + changed} with the ${prior} already written inline since the owner's last message,` : ",";
-	return `jhon: writer mode: this ${toolName} changes ${changed} lines of ${path}${total} more than the ${WRITER_INLINE_LINES} the orchestrator writes inline per request. Hand the rest to a jhon-builder (subagent) with a self-contained brief: the spec lines, the exact files and line ranges, the decisions taken, and how to verify. The plan doc and the Log (odd/**) stay yours.`;
+	const lines = (n: number) => `${n} line${n === 1 ? "" : "s"}`;
+	const byPath = new Map<string, number>();
+	for (const c of applied) byPath.set(c.path, (byPath.get(c.path) ?? 0) + c.lines);
+	const kept = byPath.size ? ` Already applied inline since the owner's last message, and left in place: ${[...byPath].map(([p, n]) => `${p} (${lines(n)})`).join(", ")}.` : "";
+	const one = running.length === 1;
+	const pending = running.length
+		? ` ${running.length} other call${one ? "" : "s"} of this request ${one ? "is" : "are"} still running (${[...new Set(running.map((c) => c.path))].join(", ")}): read ${one ? "its result" : "their results"} before briefing the builder.`
+		: "";
+	const rest = kept || pending ? ` This ${toolName} was not applied: give the builder the rest of the change${kept ? ", the applied files included" : ""}.` : "";
+	return `jhon: writer mode: this ${toolName} changes ${changed} lines of ${path}${total} more than the ${WRITER_INLINE_LINES} the orchestrator writes inline per request. This is routing, not a guard's refusal: do not stop or ask the owner. Launch a jhon-builder (subagent) now with a self-contained brief: the spec lines, the exact files and line ranges, the decisions taken, and how to verify.${kept}${pending}${rest} The plan doc, the Log (odd/**) and a change's record (${LDD_LAYOUT_DIRS.map((d) => `${d}/changes/**`).join(", ")}) stay yours.`;
 }
 
 /** Why writer mode refuses this call in the main session on its own; undefined when it passes. */
@@ -75,37 +102,40 @@ export function writerRefusal(toolName: string, input: Record<string, unknown>, 
  * and is taken back if it fails; an owner message starts a new count.
  */
 export class WriterBudget {
-	private used = 0;
-	private readonly pending = new Map<string, number>();
+	private used: WrittenCall[] = [];
+	private readonly pending = new Map<string, WrittenCall>();
 
 	/** The owner's new message: nothing written yet. */
 	reset(): void {
-		this.used = 0;
+		this.used = [];
 		this.pending.clear();
+	}
+
+	/** The calls counted so far in this request, in order, the running ones included. */
+	counted(): WrittenCall[] {
+		return [...this.used, ...this.pending.values()];
 	}
 
 	/** The lines written so far in this request, pending calls included. */
 	total(): number {
-		let n = this.used;
-		for (const v of this.pending.values()) n += v;
-		return n;
+		return this.counted().reduce((n, c) => n + c.lines, 0);
 	}
 
-	/** The refusal for this call, or undefined after counting it. */
+	/** The answer for this call past the limit, or undefined after counting it. */
 	check(toolName: string, input: Record<string, unknown>, cwd: string, root: () => string, id?: string): string | undefined {
 		const call = writerCallLines(toolName, input, cwd, root);
 		if (!call) return undefined;
 		const prior = this.total();
-		if (prior + call.lines > WRITER_INLINE_LINES) return refusal(toolName, call.path, call.lines, prior);
-		if (id) this.pending.set(id, call.lines);
-		else this.used += call.lines;
+		if (prior + call.lines > WRITER_INLINE_LINES) return refusal(toolName, call.path, call.lines, prior, this.used.filter((c) => c.lines > 0), [...this.pending.values()].filter((c) => c.lines > 0));
+		if (id) this.pending.set(id, call);
+		else this.used.push(call);
 		return undefined;
 	}
 
 	/** A counted call's result: kept when it succeeded, taken back when it failed. */
 	settle(id: string | undefined, failed: boolean): void {
 		if (!id || !this.pending.has(id)) return;
-		if (!failed) this.used += this.pending.get(id)!;
+		if (!failed) this.used.push(this.pending.get(id)!);
 		this.pending.delete(id);
 	}
 }

@@ -410,3 +410,54 @@ func TestCountFrictionCountsEachToolResultOnce(t *testing.T) {
 		t.Errorf("per class %v, per guard %v; want 3 review-due stops by route-guard", f.PerClass, f.PerGuard)
 	}
 }
+
+// T289 D6 (L53): writer mode's answer to an edit past its inline lines
+// routes the edit to a builder; it is counted as routing, never as a stop,
+// and only in the sessions the rest is counted in.
+func TestWriterAnswersCountAsRoutingNotStops(t *testing.T) {
+	answer := "jhon: writer mode: this edit changes 30 lines of a.ts, more than the 20 the orchestrator writes inline per request. This is routing, not a guard's refusal: do not stop or ask the owner."
+	if _, _, stop := classify(answer); stop {
+		t.Errorf("classify(%q) is a stop", answer)
+	}
+	for text, want := range map[string]bool{
+		answer:          true,
+		"  \n" + answer: true,
+		"jhon: writer mode: this write changes 21 lines of b.ts, more than the 20": true,
+		// Only the result that opens with it: a quote further in, as a grep of a transcript has it, is none.
+		strings.Repeat("x", 100) + " jhon: writer mode: this edit":     false,
+		"safety-guard: refused: git push --force: it rewrites history": false,
+		"src/x.ts:12: // jhon: writer mode: is the prefix":             false,
+	} {
+		if got := routing(text); got != want {
+			t.Errorf("routing(%q) = %v, want %v", text, got, want)
+		}
+	}
+	dir := t.TempDir()
+	pi := filepath.Join(dir, "pi")
+	jsonl(t, filepath.Join(pi, "--home-owner-work-acme--", "2026-11-28T10-00-00-000Z_p1.jsonl"),
+		m{"type": "session", "version": 3, "id": "p1", "timestamp": "2026-11-28T10:00:00Z", "cwd": "/home/owner/work/acme"},
+		piResultID("2026-11-28T10:00:01Z", "toolu_w1", answer),
+		piResultID("2026-11-28T10:00:02Z", "toolu_w2", answer),
+		piResultID("2026-11-28T10:00:03Z", "toolu_w3", "safety-guard: refused: git push --force: it rewrites history"),
+	)
+	// Jhon's own development is left out of the routing as of the rest.
+	jsonl(t, filepath.Join(pi, "--home-owner-jhon--", "2026-11-28T11-00-00-000Z_p2.jsonl"),
+		m{"type": "session", "version": 3, "id": "p2", "timestamp": "2026-11-28T11:00:00Z", "cwd": "/home/owner/jhon"},
+		piResultID("2026-11-28T11:00:01Z", "toolu_w4", answer),
+	)
+	f, err := countFriction(map[string]string{"pi": pi}, time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.ToolResults != 3 || f.Stops != 1 || f.Routing != 2 {
+		t.Errorf("tool results %d, stops %d, routing %d; want 3, 1, 2", f.ToolResults, f.Stops, f.Routing)
+	}
+	if f.PerGuard["safety-guard"] != 1 || len(f.PerGuard) != 1 {
+		t.Errorf("per guard %v: a writer answer is no guard's stop", f.PerGuard)
+	}
+	var buf strings.Builder
+	summarize(&buf, &Record{Friction: f})
+	if !strings.Contains(buf.String(), "1 stops in 3 tool results (33.333 per 100), 2 writer routings (not stops), 1 sessions") {
+		t.Errorf("summary: %s", buf.String())
+	}
+}

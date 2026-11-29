@@ -91,6 +91,12 @@ var (
 // piSessionEntry is the custom entry the main session records at its start (shell/extensions/jhon.ts SESSION_ENTRY).
 const piSessionEntry = "jhon.session/v1"
 
+// piDelegationEntry is the custom entry the main session records when its
+// delegation mode changes mid-session (shell/extensions/jhon.ts
+// DELEGATION_ENTRY, T289 D6); piSessionEntry's `delegation` is the mode it
+// started with. A session recorded before T289 records neither.
+const piDelegationEntry = "jhon.delegation/v1"
+
 // piAuthorizationEntry is the custom entry the main session records when the
 // owner answers a guard's question with a yes (shell/extensions/jhon.ts
 // AUTHORIZATION_ENTRY): its classes, and whether it was once or a grant.
@@ -301,8 +307,10 @@ func piEdit(o *js.Object) (string, any) {
 type piRead struct {
 	read
 	id, cwd, version string
-	// kinds and agents are what its piSessionEntry entries record.
-	kinds, agents []string
+	// kinds and agents are what its piSessionEntry entries record;
+	// delegations the delegation modes its piSessionEntry and
+	// piDelegationEntry entries record, in order, each once.
+	kinds, agents, delegations []string
 	// authorizations are the owner's yeses its piAuthorizationEntry entries record.
 	authorizations []Authorization
 	// resumes are the lines of its piSessionEntry entries that follow a
@@ -473,6 +481,14 @@ func readPiSession(file, rel string) piRead {
 			}
 			if agent, ok := strProp(data, "agent"); ok && agent != "" {
 				addOnce(&r.agents, rename.AgentNow(agent))
+			}
+			if d, ok := strProp(data, "delegation"); ok && d != "" {
+				addOnce(&r.delegations, d)
+			}
+		}
+		if typ == "custom" && prop(o, "customType") == piDelegationEntry {
+			if d, ok := strProp(prop(o, "data"), "delegation"); ok && d != "" {
+				addOnce(&r.delegations, d)
 			}
 		}
 		if typ == "compaction" {
@@ -766,7 +782,7 @@ func loadPiSession(mainPath string) (*Session, []AuditError) {
 	for _, a := range subagents {
 		a.unanswered = cut[a.Agent]
 	}
-	return newSession(&Session{Runtime: "pi", Version: m.version, SessionID: m.id, Main: mt, Subagents: subagents, SessionKind: m.kinds, Settings: m.agents, Authorizations: m.authorizations, Compactions: m.facts.compactions, Resumes: m.resumes}), nil
+	return newSession(&Session{Runtime: "pi", Version: m.version, SessionID: m.id, Main: mt, Subagents: subagents, SessionKind: m.kinds, Settings: m.agents, Delegation: m.delegations, Authorizations: m.authorizations, Compactions: m.facts.compactions, Resumes: m.resumes}), nil
 }
 
 // ResolvePiTarget is a pi session id looked up under each of roots

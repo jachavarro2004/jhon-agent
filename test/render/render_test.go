@@ -2500,6 +2500,10 @@ func TestRenderPi(t *testing.T) {
 		// T117e (L746): the bound counts per owner request; reading past one batch goes to the brief.
 		match(t, w, "The guard sums changed lines across calls since the owner's last message", "the per-request bound")
 		match(t, w, "Reading beyond one read batch goes into the builder's brief", "the brief carries the reading")
+		// T289 D1 (L53): the guard's answer past the bound is routing, so a model that stops at a refusal delegates.
+		match(t, w, "its answer to a larger edit is routing, not a refusal: launch the builder in the same turn, never stop or ask the owner\\.", "routing, not a refusal")
+		// T289 D5: a change's record under either LDD layout stays the orchestrator's, as the guard exempts it.
+		match(t, w, "The plan doc, the Log, `odd/\\*\\*`, `openspec/changes/\\*\\*` and `ldd/changes/\\*\\*` stay yours\\.", "the exempt record folders")
 		prompt := support.Read(t, filepath.Join(pi, "jhon-orchestrator.md"))
 		b, e := strings.Index(prompt, "<!-- delegation:begin -->"), strings.Index(prompt, "<!-- delegation:end -->")
 		equal(t, strings.Count(prompt, "<!-- delegation:begin -->"), 1, "begin markers")

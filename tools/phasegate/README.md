@@ -66,7 +66,8 @@ cannot be read, 0 otherwise. Run it from the owner's terminal, outside Jhon's sa
   unknown, light verify, workspace members' PRs, before the last slice, merge method, owner's grant, outside the
   project, hard line, framework path, hook timeout; the sandbox's by its note's reason: allow_write opens it, no
   setting opens it, refused write (a note with no reason), read-only, no note, mode on, cannot run, did not start,
-  docker hidden; other. Recorded: the counting rule (`counting`, 2; a record without it was counted by rule 1,
+  docker hidden; other. A result that opens with `jhon: writer mode: ` is writer mode routing an edit past its
+  inline lines to a builder: it is no stop, and is counted apart as `routing` (T289). Recorded: the counting rule (`counting`, 2; a record without it was counted by rule 1,
   which counted the copies), stops per 100 tool results in total, per runtime, per ISO week, per guard and per
   class.
 - **Budgets.** `go test -run '^(TestFixedContextBytes|TestLeanTextFitsBothRuntimes)$' -v ./engine/internal/render`

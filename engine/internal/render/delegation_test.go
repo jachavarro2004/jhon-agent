@@ -38,7 +38,9 @@ func TestWriterModeRulesReplaceAMarkedRegion(t *testing.T) {
 		"A fix after a builder returns: continue it with `subagent_continue`",
 		"Never edit files a running sub-agent is working on.",
 		"Units with disjoint files launch together in one message;",
-		"The plan doc, the Log and `odd/**` stay yours.",
+		// T289 D1, D5 (L53): the guard's answer is routing, and a change's record stays the orchestrator's.
+		"its answer to a larger edit is routing, not a refusal: launch the builder in the same turn, never stop or ask the owner.",
+		"The plan doc, the Log, `odd/**`, `openspec/changes/**` and `ldd/changes/**` stay yours.",
 		"Every sub-agent and long job runs in the background.",
 	} {
 		if !strings.Contains(flat, w) {

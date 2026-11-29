@@ -109,10 +109,14 @@ func TestLeanTextSendsNotSmallWorkToBuilders(t *testing.T) {
 }
 
 // writerRulesBeforeT218 is pi's writer-mode file as v0.4.0 (26bcb2b)
-// renders it, byte for byte.
+// renders it, byte for byte, but for T289's lines (L53 D1, D5): the guard's
+// answer past the bound is routing, and a change's record under
+// openspec/changes/ or ldd/changes/ stays the orchestrator's.
 const writerRulesBeforeT218 = "**Writer mode.** You plan; builders write the code. Edit inline only a\n" +
 	"change of at most ~20 lines, cheaper than starting a builder. The guard\n" +
-	"sums changed lines across calls since the owner's last message. Reading\n" +
+	"sums changed lines across calls since the owner's last message; its answer\n" +
+	"to a larger edit is routing, not a refusal: launch the builder in the same\n" +
+	"turn, never stop or ask the owner. Reading\n" +
 	"beyond one read batch goes into the builder's brief. Every other unit\n" +
 	"goes to a builder with a self-contained brief: the spec lines, the exact\n" +
 	"files and line ranges, the decisions already taken, and how to verify,\n" +
@@ -120,11 +124,12 @@ const writerRulesBeforeT218 = "**Writer mode.** You plan; builders write the cod
 	"A fix after a builder returns: continue it with `subagent_continue` and the id `subagent` returned; each slice gets a fresh\n" +
 	"one. Never edit files a running sub-agent is working on. Units with\n" +
 	"disjoint files launch together in one message; a writer beside another\n" +
-	"is launched with `worktree: true`, a git worktree of its own beside the repository, on a new branch from HEAD. The plan doc, the Log and `odd/**` stay yours.\n" +
+	"is launched with `worktree: true`, a git worktree of its own beside the repository, on a new branch from HEAD. The plan doc, the Log, `odd/**`,\n" +
+	"`openspec/changes/**` and `ldd/changes/**` stay yours.\n" +
 	"Every sub-agent and long job runs in the background.\n"
 
 // S5: writer mode is unchanged: the rules the shell splices over the
-// organic region are v0.4.0's, byte for byte.
+// organic region are v0.4.0's, byte for byte, but for T289's lines.
 func TestWriterModeRulesAreUnchanged(t *testing.T) {
 	e := engineAt(t, repo, "--validate")
 	p := pi{e}
