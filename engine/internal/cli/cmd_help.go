@@ -881,7 +881,36 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            GH_TOKEN,
                            GITHUB_TOKEN, GH_ENTERPRISE_TOKEN,
                            GITHUB_ENTERPRISE_TOKEN, SSH_AUTH_SOCK,
-                           GIT_ASKPASS and SSH_ASKPASS are unset. No
+                           GIT_ASKPASS, SSH_ASKPASS and the clouds' keys,
+                           tokens and passwords (AWS_ACCESS_KEY_ID,
+                           AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN,
+                           AWS_SECURITY_TOKEN,
+                           AWS_CONTAINER_AUTHORIZATION_TOKEN,
+                           AWS_BEARER_TOKEN_BEDROCK,
+                           GOOGLE_OAUTH_ACCESS_TOKEN,
+                           CLOUDSDK_AUTH_ACCESS_TOKEN, AZURE_CLIENT_SECRET,
+                           AZURE_CLIENT_CERTIFICATE_PASSWORD,
+                           AZURE_PASSWORD, AZURE_STORAGE_KEY,
+                           AZURE_STORAGE_CONNECTION_STRING,
+                           AZURE_STORAGE_SAS_TOKEN, ARM_CLIENT_SECRET,
+                           ARM_ACCESS_KEY, ARM_SAS_TOKEN,
+                           ARM_CLIENT_CERTIFICATE_PASSWORD,
+                           GOOGLE_CREDENTIALS,
+                           AWS_CONTAINER_CREDENTIALS_FULL_URI,
+                           AWS_CONTAINER_CREDENTIALS_RELATIVE_URI) are
+                           unset; AWS_PROFILE and AWS_REGION stay. The file
+                           AWS_SHARED_CREDENTIALS_FILE, AWS_CONFIG_FILE,
+                           AWS_WEB_IDENTITY_TOKEN_FILE,
+                           GOOGLE_APPLICATION_CREDENTIALS,
+                           CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE,
+                           CLOUDSDK_AUTH_ACCESS_TOKEN_FILE,
+                           AZURE_FEDERATED_TOKEN_FILE,
+                           AZURE_CLIENT_CERTIFICATE_PATH or
+                           ARM_CLIENT_CERTIFICATE_PATH names (absolute, ~/,
+                           or relative to the folder the program starts in)
+                           is hidden, as ~/.aws is: an empty read-only file
+                           stands in its place, so a write to it fails and
+                           the note names the variable. No
                            network isolation: abstract unix sockets stay
                            reachable (closing them takes a network
                            namespace). The program runs in a PID namespace

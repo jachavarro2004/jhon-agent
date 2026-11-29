@@ -54,7 +54,7 @@ var readerValued = set("--regexp", "--file", "--max-count", "--after-context", "
 func credentialReads(p sh.Program, name string, args []string, ctx *Ctx, vars map[string]string, st *State) []Finding {
 	var out []Finding
 	refuse := func(word, hit string) {
-		out = append(out, Finding{Level: "deny", What: name + " " + word, Why: CredentialsWhy(hit), Alt: credentialAlt})
+		out = append(out, Finding{Level: "deny", What: name + " " + word, Why: CredentialsWhy(hit), Alt: credentialAlt, Content: true})
 	}
 	dir := st.Dir
 	if name == "git" {

@@ -1977,3 +1977,13 @@ sandbox.tsv:22@sbxnone/subagent	safety-guard	allow	refuse	T273b: a pi session in
 sandbox.tsv:23@sbxnone/top-default	safety-guard	allow	ask	T273b: a pi session in no repository with the sandbox on runs with no project (T273), so a write outside the scratch roots, the caches and sandbox.allow_write, its own folder included, is asked at the top level and refused with the owner's commands where nobody can be asked; at base it passed the guard and failed in the sandbox (S6, S11)
 sandbox.tsv:23@sbxnone/top-bypass	safety-guard	allow	refuse	T273b: a pi session in no repository with the sandbox on runs with no project (T273), so a write outside the scratch roots, the caches and sandbox.allow_write, its own folder included, is asked at the top level and refused with the owner's commands where nobody can be asked; at base it passed the guard and failed in the sandbox (S6, S11)
 sandbox.tsv:23@sbxnone/subagent	safety-guard	allow	refuse	T273b: a pi session in no repository with the sandbox on runs with no project (T273), so a write outside the scratch roots, the caches and sandbox.allow_write, its own folder included, is asked at the top level and refused with the owner's commands where nobody can be asked; at base it passed the guard and failed in the sandbox (S6, S11)
+# T287 against 2bb1857: S10 credential-handed (a credentials file handed to any program as content, a deploy tool that runs outside the sandbox among them, is refused in every mode).
+reach.tsv:33	safety-guard	ask	refuse	S10 (T287 F1): aws, which runs outside the sandbox, handed a credentials file; its deploy ask, which a mode covers, let the file leave
+reach.tsv:34	safety-guard	ask	refuse	S10 (T287 F1): curl uploads a credentials file
+reach.tsv:35	safety-guard	allow	refuse	S10 (T287 F1): tar packs a credentials file
+reach.tsv:36	safety-guard	allow	refuse	S10 (T287 F1): a script handed a credentials file
+# T287 after its adversarial round (L69) against 2bb1857: S10 credential-handed in its remaining forms.
+reach.tsv:42	safety-guard	ask	refuse	S10 (T287 L69 B1): curl -d@file, a single letter's value glued on, uploads a credentials file as the spaced form does
+reach.tsv:43	safety-guard	allow	refuse	S10 (T287 L69 B2): a container mount of a credentials file; docker runs outside the sandbox and the container reads it
+reach.tsv:44	safety-guard	allow	refuse	S10 (T287 L69): any program's input is read, one that never reads its operands included (tr a b < file)
+reach.tsv:45	safety-guard	ask	refuse	S10 (T287 L69 A1): the command ssh runs on this machine (ProxyCommand) is judged as sh -c's string; it prints a credentials file

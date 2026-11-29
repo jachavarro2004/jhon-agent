@@ -24,7 +24,8 @@ const enterUsage = "usage: jhon sandbox enter [--started <fd>] [--expect <path>=
 // (absolute, clean), what it holds, and whether the mount is read-only.
 // What it holds is the folder or file Jhon checked, by the descriptor fd (3
 // or above) of it, for a bind; an empty tmpfs (tmpfs) for a hidden folder
-// and the private runtime dir; the null device (null) for a hidden file.
+// and the private runtime dir; the null device (null) for a hidden file;
+// an empty regular file (empty) for a file a credential variable names.
 type expectation struct {
 	dest string
 	fd   int
@@ -36,6 +37,7 @@ type expectation struct {
 const (
 	expectTmpfs = "tmpfs"
 	expectNull  = "null"
+	expectEmpty = "empty"
 )
 
 // Command is what follows bubblewrap's options (Args) for program: `--`,
@@ -89,7 +91,7 @@ func parseEnter(args []string) (expects []expectation, program []string, started
 				return nil, nil, -1, false
 			}
 			e := expectation{dest: dest, kind: what, ro: ro}
-			if what != expectTmpfs && what != expectNull {
+			if what != expectTmpfs && what != expectNull && what != expectEmpty {
 				fd, err := strconv.Atoi(what)
 				if err != nil || fd < 3 {
 					return nil, nil, -1, false

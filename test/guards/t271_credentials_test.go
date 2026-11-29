@@ -53,7 +53,9 @@ func TestT271CredentialExclusionsAndTemplatesPass(t *testing.T) {
 		"grep -rn KEY --exclude='.env*' --exclude-dir=conf .", "git diff HEAD -- . ':!.env' ':(exclude)conf' ':^*.json'",
 		"find . -not -name 'id_*' -name '*.go' -exec cat {} +", "find . ! -name '.env*' -name '*.go' -exec cat {} +",
 		"grep -rn KEY .", "rg KEY", "ls -la conf", "wc -c .env", "stat .env", "rg -n KEY -g '*.go' src",
-		"git grep KEY -- ':!*.env'", "grep -r --exclude=.env KEY .", "find . -not -name '.env'", "python3 x.py .env",
+		// `python3 x.py .env` passed here until T287: a program handed a
+		// credentials file is refused now (t287_credentials_test.go).
+		"git grep KEY -- ':!*.env'", "grep -r --exclude=.env KEY .", "find . -not -name '.env'",
 	} {
 		t.Run(strconv.Quote(command), func(t *testing.T) {
 			t.Parallel()

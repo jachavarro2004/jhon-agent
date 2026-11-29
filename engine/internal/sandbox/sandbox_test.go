@@ -274,7 +274,8 @@ func TestTheSandboxUnsetsTheCredentialVariables(t *testing.T) {
 	if !strings.Contains(got, " --unsetenv GH_TOKEN --unsetenv GITHUB_TOKEN --unsetenv GIT_ASKPASS --setenv JHON_IN_SANDBOX 1 --unshare-pid --die-with-parent") || strings.Count(got, "--unsetenv") != 3 {
 		t.Errorf("work unsets the credential variables that are set, and only them:\n%s", got)
 	}
-	if want := []string{"GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "SSH_AUTH_SOCK", "GIT_ASKPASS", "SSH_ASKPASS"}; !slices.Equal(CredentialVariables, want) {
+	// T287 adds the clouds' after these (t287_cloud_test.go).
+	if want := []string{"GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "SSH_AUTH_SOCK", "GIT_ASKPASS", "SSH_ASKPASS"}; !slices.Equal(CredentialVariables[:len(want)], want) {
 		t.Errorf("CredentialVariables = %v", CredentialVariables)
 	}
 }

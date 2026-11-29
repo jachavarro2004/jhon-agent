@@ -652,12 +652,21 @@ func judgeOne(p sh.Program, redirects []*sh.Redirect, ctx *Ctx, vars map[string]
 			out = append(out, judgeValue(n, p.Envv[n], ctx, vars, st, depth, p.Via)...)
 		}
 	}
-	// A program the guard has no reading of, given a command it would refuse or ask (T228 L6).
-	if f := classFinding(p, name, args, ctx, vars, st, depth); f != nil {
+	// A listed reader's operand that reaches a credentials file (T271, S10),
+	// and any other program handed one as content, or its input (T287).
+	creds := append(credentialReads(p, name, args, ctx, vars, st), credentialHanded(p, name, args, ctx, vars, st)...)
+	// A program the guard has no reading of, given a command it would
+	// refuse or ask (T228 L6); a credentials file its own words hand it is
+	// said once, as its own (`aws s3 cp <key>`, not `aws, which may run cp`).
+	if f := classFinding(p, name, args, ctx, vars, st, depth); f != nil && !(f.Content && len(creds) > 0) {
 		out = append(out, *f)
 	}
-	// A listed reader's operand that reaches a credentials file (T271, S10).
-	out = append(out, credentialReads(p, name, args, ctx, vars, st)...)
+	out = append(out, creds...)
+	// What ssh runs on this machine (ProxyCommand, LocalCommand,
+	// KnownHostsCommand) and the remote shell rsync runs (-e, --rsh) are
+	// command lines of their own, judged as sh -c's string is (T287 A1);
+	// the connection is the line's own remote ask.
+	out = append(out, transportFindings(sideCommands(p, name, argv, ctx, vars, st, depth))...)
 	// xargs deleting or overwriting operands the guard cannot see (`find … |
 	// xargs rm -rf`) is the destructive core: asked, as in v0.3.7.
 	if slices.Contains(via, sh.XargsUnseen) && (xargsDestroy[name] || ((name == "sed" || name == "perl") && hasInPlace(args))) {
@@ -987,6 +996,43 @@ func judgeProgramWords(words []string, redirects []*sh.Redirect, ctx *Ctx, vars 
 			r = redirects
 		}
 		out = append(out, judgeProgram(q, r, ctx, vars, st, depth)...)
+	}
+	return out
+}
+
+// sideCommands are the findings of the command lines ssh (ProxyCommand,
+// LocalCommand, KnownHostsCommand: sh.SSHCommands) or rsync (-e, --rsh)
+// runs besides itself, each judged as a shell string (judgeScript).
+func sideCommands(p sh.Program, name string, argv []string, ctx *Ctx, vars map[string]string, st *State, depth int) []Finding {
+	var lines []string
+	switch name {
+	case "ssh", "scp", "sftp", "autossh":
+		vals, err := sh.SSHCommands(append([]string{name}, argv[min(1, len(argv)):]...))
+		if err != nil {
+			return []Finding{unreadableAsk(err)}
+		}
+		lines = vals
+	case "rsync":
+		for k := 1; k < len(argv); k++ {
+			a := argv[k]
+			switch {
+			case a == "-e" || a == "--rsh" || len(a) > 2 && a[0] == '-' && a[1] != '-' && strings.HasSuffix(a, "e"):
+				if k+1 < len(argv) {
+					lines, k = append(lines, argv[k+1]), k+1
+				}
+			case strings.HasPrefix(a, "--rsh="):
+				lines = append(lines, a[len("--rsh="):])
+			case strings.HasPrefix(a, "-e") && len(a) > 2:
+				lines = append(lines, a[2:])
+			}
+		}
+	}
+	var out []Finding
+	inner := *ctx
+	inner.targets, inner.writes = nil, nil
+	for _, l := range lines {
+		cst := &State{Dir: st.Dir, Lost: st.Lost, Links: st.Links.clone()}
+		out = append(out, judgeScript(l, &inner, vars, cst, depth+1, append(slices.Clone(p.Via), name), p.Envv)...)
 	}
 	return out
 }
