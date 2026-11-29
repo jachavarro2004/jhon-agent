@@ -345,7 +345,7 @@ func ProjectBrief(dir string) string {
 	config := b
 	lines := []string{"## This project's rules (from " + layout.For(top).Config() + "; the guards enforce them)", ""}
 	if DeliveryUnit(top) == "change" {
-		lines = append(lines, "- Delivery: `delivery: change`. One PR per change: each slice is a commit on the change's branch; the PR is opened after the last slice, and merged with `gh pr merge <n> --rebase --delete-branch`. A PR with unchecked tasks, or a merge without --rebase, is refused.")
+		lines = append(lines, "- Delivery: `delivery: change`. One PR per change: each slice is a commit on the change's branch; the PR is opened after the last slice, and merged with `gh pr merge <n> --rebase --delete-branch --match-head-commit <sha>`. A PR with unchecked tasks runs with a note; a merge without --rebase, or before every task is checked, is refused.")
 	} else {
 		lines = append(lines, "- Delivery: each slice is delivered on its own.")
 	}

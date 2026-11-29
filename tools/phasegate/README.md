@@ -69,7 +69,12 @@ cannot be read, 0 otherwise. Run it from the owner's terminal, outside Jhon's sa
   docker hidden; other. A result that opens with `jhon: writer mode: ` is writer mode routing an edit past its
   inline lines to a builder: it is no stop, and is counted apart as `routing` (T289). Recorded: the counting rule (`counting`, 2; a record without it was counted by rule 1,
   which counted the copies), stops per 100 tool results in total, per runtime, per ISO week, per guard and per
-  class.
+  class. Counted apart, as no stops (T272): the delivery notes (`delivery_notes`, `delivery_notes_per_100`), a
+  counted tool result or a Claude Code hook attachment (a hook's `additionalContext`, or, for a `hook_success`
+  with no `content`, its `stdout`: the `additionalContext` of the JSON the hook printed, the same note given
+  both ways in one transcript counted once) where
+  `delivery note (not a refusal; the call ran): ` opens a line or follows another note's `; `, each once (a copy
+  and the left-out folders not counted); the summary and `compare` show them, never gated.
 - **Budgets.** `go test -run '^(TestFixedContextBytes|TestLeanTextFitsBothRuntimes)$' -v ./engine/internal/render`
   in `--repo` (under `nice -n 19`): each runtime's fixed context and lean text from the tests' logs, each limit
   from their source (fix/t145b's bytes times the test's percentage; `leanLimit`).
@@ -81,7 +86,7 @@ projects file, so keep the file's order between phases).
 
 **Tolerances** (`compare.go`): a median time is worse when it grows by more than 25% and by more than 100 ms; a
 hook median over 1000 ms or a status median over 3000 ms is worse even with no base; stops per 100 tool results
-is worse when it grows by more than 10% (per class and per runtime are shown, not gated); a budget is worse when its headroom is
+is worse when it grows by more than 10% (per class, per runtime and the delivery notes are shown, not gated); a budget is worse when its headroom is
 below 0; hygiene is worse when the leftovers grow; a result is worse when it goes from pass to fail, or fails
 with no base result (a fail in both is shown as `still fails`). A project whose objects grew is worse. Friction
 counted by two rules is not held to the base: its rows say `not comparable`, and a line under the table says

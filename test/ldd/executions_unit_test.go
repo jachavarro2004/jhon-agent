@@ -402,7 +402,7 @@ func TestASliceCommitNeedsTheWideRun(t *testing.T) {
 	equal(t, jhonGit(t, root, "executions", "run", "c1", "--affected").Code, 0, "the unit's tests pass")
 	support.Write(t, root, map[string]string{"openspec/changes/c1/tasks.md": "## Slice 1: a\n\nDelivers: CA-01\n\n- [x] 1.1 a\n"})
 	r := commit()
-	equal(t, r.Code, 2, "a slice closed on a unit's run")
+	r = noted(t, r, "a slice closed on a unit's run")
 	match(t, r.Stderr, "this commit closes Slice 1: a of c1, and its last test run was a unit's \\(`--affected` with no base\\), which runs only what changed since the change's last passing run\\. Run `jhon executions run c1 --affected <base>` on the slice as it will be committed, then commit", r.Stderr)
 
 	equal(t, jhonGit(t, root, "executions", "run", "c1", "--affected", "main").Code, 0)
@@ -411,7 +411,7 @@ func TestASliceCommitNeedsTheWideRun(t *testing.T) {
 	equal(t, commit().Code, 0, "a unit's run of nothing after it leaves the wide record")
 	support.Write(t, root, map[string]string{"a/feature.go": "package a\n\nvar X = 1\n"})
 	equal(t, jhonGit(t, root, "executions", "run", "c1", "--affected").Code, 0)
-	equal(t, commit().Code, 2, "a unit's run of a later edit")
+	noted(t, commit(), "a unit's run of a later edit")
 	equal(t, jhonGit(t, root, "executions", "run", "c1").Code, 0)
 	equal(t, commit().Code, 0, "a full run")
 }
@@ -528,7 +528,7 @@ func TestExecutionsWideRunWithNoTestModuleRunsUnderTestmon(t *testing.T) {
 	// The guard reads this project: an edit after the run is refused.
 	support.Write(t, p.root, map[string]string{"lib/other.py": "Y = 3\n"})
 	c = sliceCommit(t, p.root)
-	equal(t, c.Code, 2, "an edit after the run")
+	c = noted(t, c, "an edit after the run")
 	match(t, c.Stderr, `1 file\(s\) changed after its last test run \(lib/other\.py\)`)
 	support.Write(t, p.root, map[string]string{"lib/other.py": "Y = 2\n"})
 
@@ -597,7 +597,7 @@ func TestASliceCommitOnARunOfNothingNamesTheFullRun(t *testing.T) {
 	match(t, strings.Join(notesOf(t, r.Stdout), "\n"), `(?m)^no project selected; the record holds no execution$`)
 	support.Write(t, root, map[string]string{"openspec/changes/c1/tasks.md": closedSlice})
 	c := sliceCommit(t, root)
-	equal(t, c.Code, 2, "a run of nothing closes no slice")
+	c = noted(t, c, "a run of nothing closes no slice")
 	match(t, c.Stderr, "this commit closes Slice 1: a of c1, and its last test run holds no execution\\. Run `jhon executions run c1` \\(the full run\\) on the slice as it will be committed, then commit: each slice of a `delivery: change` is a tested tree, not only the last one\\.", c.Stderr)
 	noMatch(t, c.Stderr, `--affected`)
 

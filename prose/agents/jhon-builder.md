@@ -29,4 +29,5 @@ in a repository with a `.env` or secrets.
 
 Read the relevant context and verify claims before stating them. A
 refusal by a guard or runtime isolation is a stop: report it verbatim and
-never make the same write elsewhere.
+never make the same write elsewhere. A delivery note is no stop: do its
+step, or report it verbatim in your return.

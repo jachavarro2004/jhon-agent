@@ -21,14 +21,14 @@ func TestRouteGuardDeliveryChangeWaitsForOutlinedSlices(t *testing.T) {
 	redGreen(t, r.p, "openspec/changes/c1/execution-record.json")
 
 	res := r.call(t, "Bash", pr, true)
-	code(t, res, 2, "every task checked, two slices still outlined")
-	want := "route-guard: c1: delivery: change in openspec/config.yaml merges the change once, after its last slice; 2 slice(s) of tasks.md are outlined with no tasks yet (Slice 2: b, Slice 3: c): commit each slice on the change's branch and merge when every slice is done."
-	matches(t, res.Stderr, "^"+regexp.QuoteMeta(want)+`\n?$`, "the refusal names the outlined slices")
+	res.Stderr = noted(t, res, "every task checked, two slices still outlined")
+	want := "delivery note (not a refusal; the call ran): c1: delivery: change in openspec/config.yaml merges the change once, after its last slice; 2 slice(s) of tasks.md are outlined with no tasks yet (Slice 2: b, Slice 3: c): commit each slice on the change's branch and merge when every slice is done. The merge to main stops without it."
+	matches(t, res.Stderr, "^"+regexp.QuoteMeta(want)+`$`, "the note names the outlined slices")
 
 	support.Write(t, r.p, map[string]string{"openspec/changes/c1/tasks.md": "## Intent\nDelivers: X is 2\n\n## Slice 1: a\nDelivers: X is 2\n- [x] 1.1 a\n\n## Slice 2: b\nDelivers: X is shown\n- [ ] 2.1 b\n\n## Slice 3: c\nDelivers: X is exported\n"})
 	res = r.call(t, "Bash", pr, true)
-	code(t, res, 2, "an unchecked task beside an outlined slice")
-	matches(t, res.Stderr, `^route-guard: c1: delivery: change in openspec/config\.yaml merges the change once, after its last slice; 1 task\(s\) of tasks\.md are unchecked \(2\.1 b\): .*; delivery: change .* 1 slice\(s\) of tasks\.md are outlined with no tasks yet \(Slice 3: c\)`, "the unchecked task first, then the outlined slice, as deliver check lists them")
+	res.Stderr = noted(t, res, "an unchecked task beside an outlined slice")
+	matches(t, res.Stderr, `(?:^|; )delivery note \(not a refusal; the call ran\): c1: delivery: change in openspec/config\.yaml merges the change once, after its last slice; 1 task\(s\) of tasks\.md are unchecked \(2\.1 b\): .*; delivery: change .* 1 slice\(s\) of tasks\.md are outlined with no tasks yet \(Slice 3: c\)`, "the unchecked task first, then the outlined slice, as deliver check lists them")
 
 	support.Write(t, r.p, map[string]string{"openspec/changes/c1/tasks.md": "## Intent\nDelivers: X is 2\n\n## Slice 1: a\nDelivers: X is 2\n- [x] 1.1 a\n\n## Slice 2: b\nDelivers: X is shown\n- [x] 2.1 b\n\n## Slice 3: c\nDelivers: X is exported\n- [x] 3.1 c\n"})
 	res = r.call(t, "Bash", pr, true)

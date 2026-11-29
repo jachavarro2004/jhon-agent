@@ -38,9 +38,8 @@ func TestNativeLayout(t *testing.T) {
 	}
 	pr := map[string]any{"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": map[string]any{"command": "gh pr create --title x --body y"}, "cwd": root, "session_id": "s"}
 	h := support.Hook(t, env, "route-guard", pr)
-	if h.Code != 2 || !strings.Contains(h.Stderr, "route-guard: ") {
-		t.Fatalf("a native LDD repository's PR without RED→GREEN: exit %d %s", h.Code, h.Stderr)
-	}
+	// T272: a note, in the native layout's words.
+	h = noted(t, h, "a native LDD repository's PR without RED→GREEN")
 	// The refusal names the native layout's paths, never openspec's (L479).
 	if strings.Contains(h.Stderr, "openspec") {
 		t.Errorf("a native repository's refusal names openspec: %s", h.Stderr)
@@ -51,8 +50,8 @@ func TestNativeLayout(t *testing.T) {
 	commit(t, other, "base")
 	support.Write(t, other, map[string]string{"src/app.py": "X = 2\n"})
 	pr["cwd"] = other
-	m := support.Hook(t, env, "route-guard", pr)
-	if m.Code != 2 || !strings.Contains(m.Stderr, "under ldd/changes/<change>/") || strings.Contains(m.Stderr, "openspec") {
+	m := noted(t, support.Hook(t, env, "route-guard", pr), "a native repository's missing record")
+	if !strings.Contains(m.Stderr, "under ldd/changes/<change>/") || strings.Contains(m.Stderr, "openspec") {
 		t.Errorf("a native repository's missing-record refusal: exit %d %s", m.Code, m.Stderr)
 	}
 	pr["cwd"] = root

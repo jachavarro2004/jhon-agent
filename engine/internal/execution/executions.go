@@ -211,6 +211,9 @@ type Record struct {
 	AfterWorkingTree string      `json:"after_working_tree,omitempty"`
 	Dirty            bool        `json:"dirty"`
 	Executions       []Execution `json:"executions"`
+	// DataReach is the run's real-database reach (DataReach), written once
+	// the run ends; absent with no data-access path the change changes.
+	DataReach *DataReach `json:"data_reach,omitempty"`
 	// History is the outcome of each earlier complete run (HistoryOf).
 	History []PastRun `json:"history,omitempty"`
 	// LightVerify is the change's light verify notes (AddLightVerify).
@@ -398,6 +401,22 @@ type LastRun struct {
 	// (Record.AfterWorkingTree); a record an earlier binary wrote has none.
 	// Not in status's JSON.
 	AfterWorkingTree string `json:"-"`
+	// DataReach is Record.DataReach; nil when the record has none.
+	DataReach *DataReach `json:"-"`
+}
+
+// DataReach is what a run's declared real-database tests reached (T272): of
+// the files the change changes under a declared data-access path
+// (executions_data_access), those a declared real-database test
+// (executions_database_tests) ran, by pytest-testmon's record as the run
+// left it; Checked is false when no test project of the run had a usable
+// pytest-testmon record, so nothing could be read. The record keeps it so
+// the merge check judges a slice's reach from the run that tested its tree,
+// after later runs rewrote pytest-testmon's data. Optional and additive: a
+// record without it is a run whose reach is not on record.
+type DataReach struct {
+	Checked bool     `json:"checked"`
+	Reached []string `json:"reached"`
 }
 
 // Empty is a complete run that holds no execution: it selected no project,
@@ -432,6 +451,13 @@ func readRunAt(abs string) (*LastRun, error) {
 	if err != nil {
 		return nil, err
 	}
+	return ParseLastRun(b)
+}
+
+// ParseLastRun is a record's bytes read as its last run, as readRunAt reads
+// a record file: the merge check reads a record as a commit holds it, or as
+// another worktree keeps it (T272); nil for bytes that are no record.
+func ParseLastRun(b []byte) (*LastRun, error) {
 	var data any
 	dec := json.NewDecoder(strings.NewReader(string(b)))
 	dec.UseNumber()
@@ -481,7 +507,17 @@ func readRunAt(abs string) (*LastRun, error) {
 		scope = Full
 	}
 	passedAll := complete && len(items) > 0 && len(failed) == 0
+	var reach *DataReach
+	if raw, ok := obj["data_reach"].(map[string]any); ok {
+		reach = &DataReach{Checked: raw["checked"] == true}
+		if files, ok := raw["reached"].([]any); ok {
+			for _, f := range files {
+				reach.Reached = append(reach.Reached, js.String(f))
+			}
+		}
+	}
 	return &LastRun{
+		DataReach: reach,
 		Timestamp: str("timestamp"),
 		Passed:    passedAll,
 		Failed:    failed,

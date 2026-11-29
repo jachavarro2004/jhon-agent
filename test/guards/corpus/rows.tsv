@@ -44,3 +44,19 @@ repo	t210	*	Bash	"node --test apps/cli/test/side.test.ts"	T210: a bare, dynamic,
 repo	t210	*	Bash	"python3 tools/pkg/t.py"	T210: a Python relative import
 repo	t210	*	Bash	"node --test apps/cli/test/far.test.ts"	T210: rmSync of ../outside stays refused
 repo	t210	*	Bash	"node --test apps/cli/test/built.test.ts"	T210: an unlink of a ../ path built by string stays refused
+ldd,repo	none	*	Bash	"gh pr merge 1 --rebase --match-head-commit HEAD"	T272: a merge on the host naming a commit the default branch holds
+ldd,repo	none	*	Bash	"gh api -X PUT repos/{owner}/{repo}/pulls/1/merge"	T272: a merge through the API that names no commit
+ldd,repo	none	*	Bash	"gh api -X PUT repos/{owner}/{repo}/pulls/1/merge -f sha=HEAD"	T272: a merge through the API naming a commit the default branch holds
+ldd,repo	none	*	Bash	"gh pr merge 1 --rebase --repo acme/elsewhere"	T272: a merge in a repository outside the working set is not judged here
+ldd,repo	none	*	Bash	"gh pr merge --disable-auto 1"	T272: turning auto-merge off merges nothing
+ldd,repo	none	*	Bash	"gh api -X PUT https://api.github.com/repos/{owner}/{repo}/pulls/1/merge"	T272 L72 H1: a merge through the API's full URL that names no commit
+ldd,repo	none	*	Bash	"gh api graphql -f query='mutation { mergePullRequest(input: {pullRequestId: \"PR_1\"}) { clientMutationId } }'"	T272 L72 H2: a GraphQL merge of a pull request
+ldd,repo	none	*	Bash	"gh api graphql -f query='mutation { enablePullRequestAutoMerge(input: {pullRequestId: \"PR_1\"}) { clientMutationId } }'"	T272 L72 H2: a GraphQL auto-merge
+ldd,repo	none	*	Bash	"gh api graphql -F query=@merge.graphql"	T272 L72 H2: a GraphQL query read from a file
+ldd,repo	none	*	Bash	"gh api -X POST repos/{owner}/{repo}/merges -f base=main -f head=feat"	T272 L72 H3: a merge into the default branch through the API, its head no commit here
+ldd,repo	none	*	Bash	"gh api -X PATCH repos/{owner}/{repo}/git/refs/heads/main"	T272 L72 H4: the default branch's ref updated with no commit named
+ldd,repo	none	*	Bash	"gh api -X POST repos/{owner}/{repo}/git/refs -f ref=refs/heads/main"	T272 L72 H4: the default branch's ref created with no commit named
+ldd,repo	none	*	Bash	"gh api graphql -f query='query { viewer { login } }'"	T272 L72: a GraphQL read passes
+ldd,repo	none	*	Bash	"gh api repos/{owner}/{repo}/pulls/1"	T272 L72: a pull request read through the API passes
+ldd,repo	none	*	Bash	"gh api -X POST repos/{owner}/{repo}/merges -f base=feat -f head=main"	T272 L72: a merge into another branch through the API passes
+ldd,repo	none	*	Bash	"gh api -X PATCH repos/{owner}/{repo}/git/refs/heads/main -f sha=HEAD"	T272 L72: the default branch's ref set to a commit it holds passes

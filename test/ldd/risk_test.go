@@ -99,7 +99,7 @@ func TestRiskCodeWithoutTest(t *testing.T) {
 	put(t, root, "src/app.ts", "export const one = 2;\n")
 	r := risk(t, root)
 	equal(t, r.Tier, "high")
-	match(t, why(r), `src/app\.ts: code changed and no test touched`)
+	match(t, why(r), `src/app\.ts: code changed and no test touched \(add the test; keep the code\)`)
 }
 
 func TestRiskHighPaths(t *testing.T) {
@@ -177,7 +177,7 @@ func TestRiskTextReport(t *testing.T) {
 	r := jhonGit(t, root, "risk")
 	equal(t, r.Code, 0, r.Stderr)
 	match(t, r.Stdout, `(?m)^risk: high \(base HEAD\)$`)
-	match(t, r.Stdout, `(?m)^  high +src/app\.ts: code changed and no test touched$`)
+	match(t, r.Stdout, `(?m)^  high +src/app\.ts: code changed and no test touched \(add the test; keep the code\)$`)
 }
 
 func TestRiskTestsAndDocsUnderSecurityPath(t *testing.T) {
@@ -205,7 +205,7 @@ func TestRiskChangeRecordIsPassive(t *testing.T) {
 	put(t, root, "src/app.ts", "export const one = 2;\n")
 	r = risk(t, root)
 	equal(t, r.Tier, "high", why(r))
-	match(t, why(r), `(?m)^high src/app\.ts: code changed and no test touched$`)
+	match(t, why(r), `(?m)^high src/app\.ts: code changed and no test touched \(add the test; keep the code\)$`)
 }
 
 // Only the record's own files (Markdown, JSON, YAML) are passive in a change

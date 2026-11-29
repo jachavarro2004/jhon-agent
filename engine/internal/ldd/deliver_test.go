@@ -197,11 +197,16 @@ func TestCheckDeliveryHighRisk(t *testing.T) {
 	deliverCommit(t, root)
 	deliverTested(t, root, "pass", "")
 	c := deliverRun(t, root)
-	if c.Ready || !deliverReason(c, `^the change is high risk \(a/a\.go: code changed and no test touched\) and has no independent verification: a verify-report\.md stating verdict: pass \(the jhon-checker agent\)$`) {
+	if c.Ready || !deliverReason(c, `^the change is high risk \(a/a\.go: code changed and no test touched \(add the test; keep the code\)\) and has no independent verification: a verify-report\.md stating verdict: pass \(the jhon-checker agent\)$`) {
 		t.Errorf("unverified: %+v", c.Reasons)
 	}
 	write(t, filepath.Join(root, deliverDir, "verify-report.md"), "**Verdict**: PASS\n")
+	// The rest the merge holds since T272: the record, the RED before GREEN,
+	// and the Prism review risk high asks for.
+	write(t, filepath.Join(root, deliverDir, "tasks.md"), "No spec change: a limit.\n\n- [x] done\n")
+	write(t, filepath.Join(root, deliverDir, "review-prism.md"), "facets: behavior\nverdict: pass\n")
 	deliverCommit(t, root)
+	deliverTested(t, root, "pass", `"history": [{"timestamp": "2026-01-01T00:00:00.000Z", "passed": false}], `)
 	c = deliverRun(t, root)
 	if !c.Ready || c.VerifiedBy == nil || *c.VerifiedBy != "verify-report.md (verdict: pass)" || len(c.Notes) != 1 || c.Notes[0] != "high risk, independently verified by verify-report.md (verdict: pass)" {
 		t.Errorf("verified: %+v", c)

@@ -47,7 +47,7 @@ func TestRiskLeavesAnUntrackedTreeOverTheBudgetUnread(t *testing.T) {
 	support.Git(t, repo, "add", "src/a.py")
 	r = support.Jhon(t, repo, env, "risk", "--base", "main")
 	want := "risk: high (base main)\n" +
-		"  high    src/a.py: code changed and no test touched\n" +
+		"  high    src/a.py: code changed and no test touched (add the test; keep the code)\n" +
 		"  medium  the working tree holds 10002 untracked files (10 B) git does not ignore, over the 10000 files a check hashes in its time: docs/, out-2/, out-1/; when they are build or test output, add them to .gitignore (docs/, out-2/, out-1/), else commit them; its untracked files are not judged\n"
 	if r.Code != 0 || r.Stdout != want {
 		t.Errorf("over the budget: exit %d, stderr %q, stdout:\n%s\nwant:\n%s", r.Code, r.Stderr, firstLines(r.Stdout, 6), want)

@@ -221,6 +221,11 @@ func TestDeliverHighRiskNeedsVerification(t *testing.T) {
 	support.Git(t, root, "checkout", "-q", "-b", "feat")
 	support.Write(t, root, map[string]string{"a/a.go": "package a\n\nvar Limit = 10\n"})
 	commit(t, root, "code without a test")
+	// Its RED first, as the merge check holds it (T272).
+	support.Write(t, root, map[string]string{"openspec/config.yaml": "test_command_override:\n  a: \"false\"\n"})
+	jhonGit(t, root, "executions", "run", deliverChange, "--json")
+	support.Write(t, root, map[string]string{"openspec/config.yaml": "test_command_override:\n  a: \"true\"\n"})
+	support.Git(t, root, "update-index", "-q", "--refresh")
 	tested(t, root)
 	r := check(t, root)
 	equal(t, r.Code, 1, r.Out())
@@ -231,7 +236,9 @@ func TestDeliverHighRiskNeedsVerification(t *testing.T) {
 	commit(t, root, "failed verify")
 	equal(t, check(t, root).Code, 1, "a failing verdict verifies nothing")
 
-	support.Write(t, root, map[string]string{deliverDir + "/verify-report.md": "# Verify\n\n**Verdict**: PASS WITH WARNINGS\n"})
+	support.Write(t, root, map[string]string{deliverDir + "/verify-report.md": "# Verify\n\n**Verdict**: PASS WITH WARNINGS\n",
+		// The record and the Prism review risk high asks for, which the merge holds (T272).
+		deliverDir + "/tasks.md": "No spec change: a limit.\n\n- [x] done\n", deliverDir + "/review-prism.md": "facets: behavior\nverdict: pass\n"})
 	commit(t, root, "verify")
 	v := check(t, root)
 	equal(t, v.Code, 0, v.Out())

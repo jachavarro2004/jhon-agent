@@ -95,5 +95,5 @@ func TestStatusReviewRequiredUnreadable(t *testing.T) {
 		"src/other.py": "X = 2\n", "tests/test_other.py": "def test_a(): pass\n"})
 	equal(t, reviews(t, root)["review_required"], map[string]any{"review": "review_required", "by": []any{"line 4: review: 5r"}, "done": false,
 		"why": "`5r` is not a review: checker or prism"}, "the unreadable entry")
-	match(t, jhonGit(t, root, "status").Stdout, "(?m)^review      review_required in openspec/config.yaml has an entry jhon cannot read \\(line 4: review: 5r\\): `5r` is not a review: checker or prism; fix it before the PR$")
+	match(t, jhonGit(t, root, "status").Stdout, "(?m)^review      review_required in openspec/config.yaml has an entry jhon cannot read \\(line 4: review: 5r\\): `5r` is not a review: checker or prism; fix it before the merge$")
 }

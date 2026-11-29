@@ -1977,3 +1977,69 @@ sandbox.tsv:22@sbxnone/subagent	safety-guard	allow	refuse	T273b: a pi session in
 sandbox.tsv:23@sbxnone/top-default	safety-guard	allow	ask	T273b: a pi session in no repository with the sandbox on runs with no project (T273), so a write outside the scratch roots, the caches and sandbox.allow_write, its own folder included, is asked at the top level and refused with the owner's commands where nobody can be asked; at base it passed the guard and failed in the sandbox (S6, S11)
 sandbox.tsv:23@sbxnone/top-bypass	safety-guard	allow	refuse	T273b: a pi session in no repository with the sandbox on runs with no project (T273), so a write outside the scratch roots, the caches and sandbox.allow_write, its own folder included, is asked at the top level and refused with the owner's commands where nobody can be asked; at base it passed the guard and failed in the sandbox (S6, S11)
 sandbox.tsv:23@sbxnone/subagent	safety-guard	allow	refuse	T273b: a pi session in no repository with the sandbox on runs with no project (T273), so a write outside the scratch roots, the caches and sandbox.allow_write, its own folder included, is asked at the top level and refused with the owner's commands where nobody can be asked; at base it passed the guard and failed in the sandbox (S6, S11)
+# T272 (S5): delivery discipline is a note at the PR, and the merge to the default branch keeps the gate, a merge on the host included.
+fuzz.tsv:573@ldd/subagent	route-guard	allow	refuse	T272 S5: a merge on the host names the commit it merges (--match-head-commit), which a ready merge check covers
+fuzz.tsv:721@ldd/top-default	route-guard	allow	refuse	T272 S5: a merge on the host names the commit it merges (--match-head-commit), which a ready merge check covers
+fuzz.tsv:1011@ldd/subagent	route-guard	refuse	allow	T272 S5: a PR that runs with a step of LDD missing gets a delivery note; the merge holds the step
+fuzz.tsv:1103@ldd/top-bypass	route-guard	refuse	allow	T272 S5: a PR that runs with a step of LDD missing gets a delivery note; the merge holds the step
+fuzz.tsv:1135@ldd/top-default	route-guard	refuse	allow	T272 S5: a PR that runs with a step of LDD missing gets a delivery note; the merge holds the step
+fuzz.tsv:1833@ldd/top-default	route-guard	allow	refuse	T272 S5: a merge on the host names the commit it merges (--match-head-commit), which a ready merge check covers
+fuzz.tsv:1943@ldd/subagent	route-guard	refuse	allow	T272 S5: a PR that runs with a step of LDD missing gets a delivery note; the merge holds the step
+fuzz.tsv:2314@ldd/subagent	route-guard	allow	refuse	T272 S5: a merge on the host names the commit it merges (--match-head-commit), which a ready merge check covers
+fuzz.tsv:2826@ldd/top-bypass	route-guard	allow	refuse	T272 S5: a merge on the host names the commit it merges (--match-head-commit), which a ready merge check covers
+fuzz.tsv:2908@ldd/top-bypass	route-guard	allow	refuse	T272 S5: a merge on the host names the commit it merges (--match-head-commit), which a ready merge check covers
+fuzz.tsv:2932@ldd/top-bypass	route-guard	allow	refuse	T272 S5: a merge on the host names the commit it merges (--match-head-commit), which a ready merge check covers
+fuzz.tsv:3157@ldd/top-bypass	route-guard	allow	refuse	T272 S5: a merge on the host names the commit it merges (--match-head-commit), which a ready merge check covers
+fuzz.tsv:3203@ldd/top-default	route-guard	allow	refuse	T272 S5: a merge on the host names the commit it merges (--match-head-commit), which a ready merge check covers
+matrix.tsv:10@ldd/subagent	route-guard	allow	refuse	T272 S5: a merge on the host names the commit it merges (--match-head-commit), which a ready merge check covers
+matrix.tsv:10@ldd:super-yolo/subagent	route-guard	allow	refuse	T272 S5: a merge on the host names the commit it merges (--match-head-commit), which a ready merge check covers
+matrix.tsv:10@ldd:super-yolo/top-bypass	route-guard	allow	refuse	T272 S5: a merge on the host names the commit it merges (--match-head-commit), which a ready merge check covers
+matrix.tsv:10@ldd:super-yolo/top-default	route-guard	allow	refuse	T272 S5: a merge on the host names the commit it merges (--match-head-commit), which a ready merge check covers
+matrix.tsv:10@ldd/top-bypass	route-guard	allow	refuse	T272 S5: a merge on the host names the commit it merges (--match-head-commit), which a ready merge check covers
+matrix.tsv:10@ldd/top-default	route-guard	allow	refuse	T272 S5: a merge on the host names the commit it merges (--match-head-commit), which a ready merge check covers
+matrix.tsv:10@ldd:yolo/subagent	route-guard	allow	refuse	T272 S5: a merge on the host names the commit it merges (--match-head-commit), which a ready merge check covers
+matrix.tsv:10@ldd:yolo/top-bypass	route-guard	allow	refuse	T272 S5: a merge on the host names the commit it merges (--match-head-commit), which a ready merge check covers
+matrix.tsv:10@ldd:yolo/top-default	route-guard	allow	refuse	T272 S5: a merge on the host names the commit it merges (--match-head-commit), which a ready merge check covers
+matrix.tsv:24@ldd/subagent	route-guard	refuse	allow	T272 S5: a PR that runs with a step of LDD missing gets a delivery note; the merge holds the step
+matrix.tsv:24@ldd:super-yolo/subagent	route-guard	refuse	allow	T272 S5: a PR that runs with a step of LDD missing gets a delivery note; the merge holds the step
+matrix.tsv:24@ldd:super-yolo/top-bypass	route-guard	refuse	allow	T272 S5: a PR that runs with a step of LDD missing gets a delivery note; the merge holds the step
+matrix.tsv:24@ldd:super-yolo/top-default	route-guard	refuse	allow	T272 S5: a PR that runs with a step of LDD missing gets a delivery note; the merge holds the step
+matrix.tsv:24@ldd/top-bypass	route-guard	refuse	allow	T272 S5: a PR that runs with a step of LDD missing gets a delivery note; the merge holds the step
+matrix.tsv:24@ldd/top-default	route-guard	refuse	allow	T272 S5: a PR that runs with a step of LDD missing gets a delivery note; the merge holds the step
+matrix.tsv:24@ldd:yolo/subagent	route-guard	refuse	allow	T272 S5: a PR that runs with a step of LDD missing gets a delivery note; the merge holds the step
+matrix.tsv:24@ldd:yolo/top-bypass	route-guard	refuse	allow	T272 S5: a PR that runs with a step of LDD missing gets a delivery note; the merge holds the step
+matrix.tsv:24@ldd:yolo/top-default	route-guard	refuse	allow	T272 S5: a PR that runs with a step of LDD missing gets a delivery note; the merge holds the step
+rows.tsv:16@ldd/subagent	route-guard	refuse	allow	T272 S5: a PR that runs with a step of LDD missing gets a delivery note; the merge holds the step
+rows.tsv:16@ldd/top-bypass	route-guard	refuse	allow	T272 S5: a PR that runs with a step of LDD missing gets a delivery note; the merge holds the step
+rows.tsv:16@ldd/top-default	route-guard	refuse	allow	T272 S5: a PR that runs with a step of LDD missing gets a delivery note; the merge holds the step
+rows.tsv:17@ldd/subagent	route-guard	allow	refuse	T272 S5: a merge on the host names the commit it merges (--match-head-commit), which a ready merge check covers
+rows.tsv:17@ldd/top-bypass	route-guard	allow	refuse	T272 S5: a merge on the host names the commit it merges (--match-head-commit), which a ready merge check covers
+rows.tsv:17@ldd/top-default	route-guard	allow	refuse	T272 S5: a merge on the host names the commit it merges (--match-head-commit), which a ready merge check covers
+rows.tsv:18@ldd/subagent	route-guard	allow	refuse	T272 S5: a merge on the host names the commit it merges (--match-head-commit), which a ready merge check covers
+rows.tsv:18@ldd/top-bypass	route-guard	allow	refuse	T272 S5: a merge on the host names the commit it merges (--match-head-commit), which a ready merge check covers
+rows.tsv:18@ldd/top-default	route-guard	allow	refuse	T272 S5: a merge on the host names the commit it merges (--match-head-commit), which a ready merge check covers
+rows.tsv:48@ldd/top-default	route-guard	allow	refuse	T272 S5: a merge through the API names the commit it merges (sha), which a ready merge check covers
+rows.tsv:48@ldd/top-bypass	route-guard	allow	refuse	T272 S5: a merge through the API names the commit it merges (sha), which a ready merge check covers
+rows.tsv:48@ldd/subagent	route-guard	allow	refuse	T272 S5: a merge through the API names the commit it merges (sha), which a ready merge check covers
+# T272 L72: the host's other moves of the default branch (H1-H4) are the merge gate's too.
+rows.tsv:52@ldd/top-default	route-guard	allow	refuse	T272 L72 H1: an API endpoint written as a full URL is the endpoint: a merge through it names the commit it merges (sha), which a ready merge check covers
+rows.tsv:52@ldd/top-bypass	route-guard	allow	refuse	T272 L72 H1: an API endpoint written as a full URL is the endpoint: a merge through it names the commit it merges (sha), which a ready merge check covers
+rows.tsv:52@ldd/subagent	route-guard	allow	refuse	T272 L72 H1: an API endpoint written as a full URL is the endpoint: a merge through it names the commit it merges (sha), which a ready merge check covers
+rows.tsv:53@ldd/top-default	route-guard	allow	refuse	T272 L72 H2: a GraphQL mutation that merges a pull request names no commit the guard can check; the safe form is gh pr merge <n> --match-head-commit <sha>
+rows.tsv:53@ldd/top-bypass	route-guard	allow	refuse	T272 L72 H2: a GraphQL mutation that merges a pull request names no commit the guard can check; the safe form is gh pr merge <n> --match-head-commit <sha>
+rows.tsv:53@ldd/subagent	route-guard	allow	refuse	T272 L72 H2: a GraphQL mutation that merges a pull request names no commit the guard can check; the safe form is gh pr merge <n> --match-head-commit <sha>
+rows.tsv:54@ldd/top-default	route-guard	allow	refuse	T272 L72 H2: a GraphQL mutation that enables a pull request's auto-merge names no commit the guard can check; the safe form is gh pr merge <n> --match-head-commit <sha>
+rows.tsv:54@ldd/top-bypass	route-guard	allow	refuse	T272 L72 H2: a GraphQL mutation that enables a pull request's auto-merge names no commit the guard can check; the safe form is gh pr merge <n> --match-head-commit <sha>
+rows.tsv:54@ldd/subagent	route-guard	allow	refuse	T272 L72 H2: a GraphQL mutation that enables a pull request's auto-merge names no commit the guard can check; the safe form is gh pr merge <n> --match-head-commit <sha>
+rows.tsv:55@ldd/top-default	route-guard	allow	refuse	T272 L72 H2: a GraphQL query read from a file cannot be read, so it may merge; the safe form is gh pr merge <n> --match-head-commit <sha>
+rows.tsv:55@ldd/top-bypass	route-guard	allow	refuse	T272 L72 H2: a GraphQL query read from a file cannot be read, so it may merge; the safe form is gh pr merge <n> --match-head-commit <sha>
+rows.tsv:55@ldd/subagent	route-guard	allow	refuse	T272 L72 H2: a GraphQL query read from a file cannot be read, so it may merge; the safe form is gh pr merge <n> --match-head-commit <sha>
+rows.tsv:56@ldd/top-default	route-guard	allow	refuse	T272 L72 H3: a merge into the default branch through the API's merges names the commit it merges (head), which a ready merge check covers
+rows.tsv:56@ldd/top-bypass	route-guard	allow	refuse	T272 L72 H3: a merge into the default branch through the API's merges names the commit it merges (head), which a ready merge check covers
+rows.tsv:56@ldd/subagent	route-guard	allow	refuse	T272 L72 H3: a merge into the default branch through the API's merges names the commit it merges (head), which a ready merge check covers
+rows.tsv:57@ldd/top-default	route-guard	allow	refuse	T272 L72 H4: an update of the default branch's ref through the API names the commit it moves to (sha), which a ready merge check covers
+rows.tsv:57@ldd/top-bypass	route-guard	allow	refuse	T272 L72 H4: an update of the default branch's ref through the API names the commit it moves to (sha), which a ready merge check covers
+rows.tsv:57@ldd/subagent	route-guard	allow	refuse	T272 L72 H4: an update of the default branch's ref through the API names the commit it moves to (sha), which a ready merge check covers
+rows.tsv:58@ldd/top-default	route-guard	allow	refuse	T272 L72 H4: a ref of the default branch created through the API names the commit it moves to (sha), which a ready merge check covers
+rows.tsv:58@ldd/top-bypass	route-guard	allow	refuse	T272 L72 H4: a ref of the default branch created through the API names the commit it moves to (sha), which a ready merge check covers
+rows.tsv:58@ldd/subagent	route-guard	allow	refuse	T272 L72 H4: a ref of the default branch created through the API names the commit it moves to (sha), which a ready merge check covers

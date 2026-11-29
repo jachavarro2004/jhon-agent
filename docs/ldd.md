@@ -153,6 +153,92 @@ language, or a file that cannot be read. A document or a test that only names
 a migration (`docs/migration-guide.md`, `MIGRATING.md`, `test_migrate.py`),
 and vendored code under `vendor/` or `node_modules/`, keep their own reading.
 
+## Delivery: notes at the commit and the PR, the gate at the merge
+
+Delivery discipline is said, never refused, until the merge to the default
+branch (T272). A commit or a PR that runs with a step of LDD missing exits
+0 with a note for the agent that names the step, its command, and that the
+merge stops without it:
+
+```text
+delivery note (not a refusal; the call ran): this change alters behaviour, and its RED before GREEN is not on record (LDD, contracts/ldd.md, TDD always): run `jhon executions run <change> --affected <base>` while its new test fails (RED), ... Keep the work as it is: never undo, restore or stash code to redo a step; if the new test passes at once, tell the owner. Route: ... The merge to main stops without it.
+```
+
+The steps noted are a PR's record, its RED before GREEN, `docs_with_code`,
+the verify of the verified route, a review `review_required` or the risk asks
+for (an entry jhon cannot read included), a slice not done under `delivery:
+change`, a workspace member not ready or not named in the PR's body, a
+member's PR whose primary change lacks its RED before GREEN or its verify,
+and a slice-closing commit whose tree its last run did not test. Each note is
+said once per session, repository, change and rule; every call that ran with
+a step missing adds a line to `$XDG_STATE_HOME/jhon/modes/noted.jsonl` (the
+rule, the change, commit or pr, the session and the agent), and `jhon audit
+--all` counts them by rule (`delivery notes: 2 (red-green), 1 (record)`,
+`delivery_notes` with `--json`). A sub-agent gets the same notes. What stays
+a refusal: a commit or a PR in a repository with no layout (above), and the
+merge.
+
+The merge holds every step the notes name. `jhon deliver check <change>
+--action merge` is not ready without them, and every way of moving the
+default branch needs a ready check of the commit it moves to: git's own
+merge gate and route-guard's reading of a git line, as before; `gh pr merge`
+and `gh api -X PUT repos/<owner>/<repo>/pulls/<n>/merge`, which merge on the
+host, by the commit they name (`--match-head-commit <sha>`, the API's `sha`
+field); the API's other moves of the default branch, by the commit they name
+as well: `gh api -X POST repos/<owner>/<repo>/merges` whose `base` is the
+default branch (its `head`, a commit or a branch), and a PATCH or POST of the
+default branch's ref (`git/refs/heads/<default>`, or `git/refs` with
+`ref=refs/heads/<default>`; its `sha`); an endpoint written as a full URL
+(`https://api.github.com/repos/…`, a GitHub Enterprise host's
+`…/api/v3/repos/…`) is the same endpoint; and a push to a remote's default
+branch, a forced refspec (`+src:main`) or `--force` included. `gh api
+graphql` with a mutation that merges a pull request, enables its auto-merge
+or merges into, updates or creates a ref (`mergePullRequest`,
+`enablePullRequestAutoMerge`, `mergeBranch`, `updateRef`, `updateRefs`,
+`createRef`) names no commit the guard can check, and a query read from a
+file (`-F query=@file`), `--input` or the shell cannot be read: both are
+refused, ready check or not, with the form that names the commit, `gh pr
+merge <n> --match-head-commit <sha>`; any other GraphQL query runs as before.
+A merge with no commit named is refused with the commands, in order, that
+name one: the check, then `gh pr merge <n> --match-head-commit <sha>`
+(`--rebase` under `delivery: change`), or the same API line with its `sha`
+or `head`, the sha filled in from the worktree's HEAD, or, from the default
+branch, `gh pr view <n> --json headRefName,headRefOid` first; the refusal of
+a push names the change of the branch it pushes. A commit the default branch
+already holds merges as before. In a repository with no
+layout, in no repository, and for a gh given a repository outside the
+session's working set, nothing changes.
+
+Under `delivery: change` each slice-closing commit of the branch needs a
+passing run on record of its own tree, made at any time: the change's record
+as a later commit holds it counts, and so does the record a worktree of that
+commit keeps. A slice committed untested is repaired with no history
+rewritten, by the commands the check prints:
+
+```text
+git worktree add --detach <repo>-worktrees/<change>-<sha7> <sha>
+cd <repo>-worktrees/<change>-<sha7> && jhon executions run <change> --affected <slice base>
+```
+
+kept until the check is ready, then removed with `git worktree remove`; only
+when those tests fail on that tree is the slice the owner's to decide. A
+slice whose commit holds, but for the change's folder, the default branch's
+tree at the change's base (a slice another PR delivered, its box checked
+here) owes no run and gets no note. A slice that changes a declared
+data-access path is judged by the real-database reach its run recorded
+(`data_reach` in the execution record, written by `jhon executions run`); a
+run with no pytest-testmon record is not refused for it, as before. A record
+with no `data_reach` (an earlier jhon wrote it) is repaired by the same
+worktree run: for such a slice, a later run of the same tree that recorded
+its reach counts.
+
+Known gaps: the PR body's naming of each member's PR is a note only (the
+gate holds the members' readiness, not the PR's text); the light verify, a
+slice over the advisory size and a design the route now asks for stay
+advisories; a repair run's record lives in its worktree until the check is
+ready; the owner's own merge (on the host's page, or the owner's git) is
+never judged.
+
 ## A worktree per change
 
 By default a change works on its own branch in the main checkout.
@@ -267,14 +353,15 @@ joined is not ready, and is named with the owner's `jhon workspace join
 them in one line, `members     lib ready, web not ready  (`jhon deliver check
 c` in a member says why)`, and as `members` with `--json`.
 
-Route-guard opens the primary's PR (`gh pr create`) for such a change, an
-archived one included (its tasks.md and record read under the archive), only
-when every member is ready and the PR's body names, for each member, a pull
+Route-guard notes the primary's PR (`gh pr create`) for such a change, an
+archived one included (its tasks.md and record read under the archive),
+unless every member is ready and the PR's body names, for each member, a pull
 request of the repository its `origin` remote names,
 `https://<host>/<owner>/<repo>/pull/<n>` (read from the member's git config,
 with no network): the command line, a heredoc body included, or the file
-its `--body-file` names. A member with no hosted `origin` is refused with
-the command that shows it. A member's own PR keeps the rule above; a change
+its `--body-file` names (a note since T272; the merge check holds the
+members' readiness). A member with no hosted `origin` is noted with the
+command that shows it. A member's own PR keeps the rule above; a change
 with no member, a merge, and every repository outside a workspace are
 judged as before. A member's run is recorded while the change is active: for
 an archived change whose member is not ready, route-guard says to move it

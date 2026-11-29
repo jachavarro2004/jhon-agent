@@ -1,6 +1,8 @@
 package ldd
 
 import (
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/jachavarro2004/jhon-agent/test/support"
@@ -31,6 +33,12 @@ func t150Repo(t *testing.T, dir string) string {
 	commit(t, root, "base")
 	support.Git(t, root, "checkout", "-q", "-b", "c1")
 	support.Write(t, root, map[string]string{"a/b.go": "package a\n\nvar B = 1\n", "a/b_test.go": "package a\n"})
+	// Its RED first: the merge check holds the RED before GREEN (T272).
+	config := support.Read(t, filepath.Join(root, dir, "config.yaml"))
+	support.Write(t, root, map[string]string{dir + "/config.yaml": strings.Replace(config, "  a: \"true\"\n", "  a: \"false\"\n", 1)})
+	equal(t, jhonGit(t, root, "executions", "run", "c1").Code, 1, "RED")
+	support.Write(t, root, map[string]string{dir + "/config.yaml": config})
+	support.Git(t, root, "update-index", "-q", "--refresh")
 	r := jhonGit(t, root, "executions", "run", "c1")
 	equal(t, r.Code, 0, "GREEN", r.Out())
 	return root
