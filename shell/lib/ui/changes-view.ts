@@ -22,15 +22,24 @@
  * its first line; a removed one has nothing to open, and says so), r reads
  * again, d shows the diff alone, esc (q) closes.
  *
- * git runs when the view opens, on r, and when the editor returns
- * (loadChanges: one status, one numstat and one diff per worktree), never
- * per frame: a frame draws what the last load read.
+ * git runs when the view opens, on r, and when the editor returns, ended
+ * well or not (loadChanges: one status, one numstat and one diff per
+ * worktree), never per frame: a frame draws what the last load read. What a
+ * load does not hold is read when its file is chosen, once (loadDiff): an
+ * untracked file's text, off the event loop and its first MAX_COUNT_BYTES
+ * (T288 L10 A1, A3: counted from there, `+N…`, and its header says so), and,
+ * when a worktree's whole diff was over the buffer, each file's own diff (one
+ * still over it says DIFF_TOO_LARGE; L10 A2). A path git quotes or ends with
+ * a tab keeps its diff (L10 B1, A4: unquoteGitPath); a folder (a submodule,
+ * an untracked repository inside) has nothing to open.
  */
-import { readFileSync } from "node:fs";
+import { statSync } from "node:fs";
+import { lstat, open as openFile, readlink } from "node:fs/promises";
 import { join } from "node:path";
 import { Key, matchesKey, visibleWidth } from "@earendil-works/pi-tui";
 import { asciiText, clip } from "./primitives/index.ts";
-import { firstChangedLine, gitRun, readChanges, MAX_COUNT_BYTES, type ChangedPath, type GitRun, type TreeChanges } from "./changes-data.ts";
+import { firstChangedLine, gitRun, inexact, overBuffer, readChanges, unquoteGitPath, MAX_COUNT_BYTES, type ChangedPath, type GitRun, type ReadOptions, type TreeChanges } from "./changes-data.ts";
+import { NO_EDITOR } from "./jhon-panel-editor.ts";
 import { sanitizeTerminalText } from "./terminal-theme.ts";
 
 /** What one load read: each worktree's changed files, and each file's diff by `<root>\0<path>`. */
@@ -42,40 +51,82 @@ export interface ChangesSnapshot {
 const key = (root: string, path: string) => `${root}\0${path}`;
 /** The most lines of an untracked file the view shows. */
 const UNTRACKED_LINES = 2000;
+/** What a file whose diff is over the read's buffer says. */
+export const DIFF_TOO_LARGE = "diff too large to show";
+/** Where a count from a file's first MAX_COUNT_BYTES says so. */
+export const PARTIAL_NOTE = "lines counted from its first 1 MiB";
+/** The flags every diff is read with: the owner's diff settings (a mnemonic prefix, colour, an external diff) never shape what is parsed. */
+const DIFF_FLAGS = ["-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/"];
 
-/** The path a `diff --git` section is about: the new file's, or the old one's for a removal. */
-function sectionPath(section: string): string | undefined {
-	const plus = /^\+\+\+ b\/(.*)$/m.exec(section);
-	if (plus) return plus[1];
-	const minus = /^--- a\/(.*)$/m.exec(section);
-	if (minus) return minus[1];
-	return /^diff --git a\/.* b\/(.*)$/m.exec(section)?.[1];
+/** The path a `diff --git` section is about, as its `+++` line names it (the `---` one for a removal), unquoted. */
+export function sectionPath(section: string): string | undefined {
+	const side = (mark: "+++" | "---", prefix: string): string | undefined => {
+		const line = section.split("\n").find((l) => l.startsWith(`${mark} `));
+		if (!line) return undefined;
+		const path = unquoteGitPath(line.slice(4));
+		return path.startsWith(prefix) ? path.slice(prefix.length) : undefined;
+	};
+	return side("+++", "b/") ?? side("---", "a/");
 }
 
-/** An untracked text file as a diff: every line added. */
-function untrackedDiff(file: string): string {
+/** A file's diff, read when it is chosen: its text, and for an untracked file what counting it found. */
+export interface FileDiff {
+	text: string;
+	tooLarge?: true;
+	/** An untracked file's lines, and whether they are of its first MAX_COUNT_BYTES only. */
+	lines?: number;
+	partial?: true;
+}
+
+/** An untracked file as a diff, every line added, from its first MAX_COUNT_BYTES, off the event loop; a symlink's own text. */
+async function untrackedDiff(file: string): Promise<FileDiff> {
 	let text: string;
-	try { text = readFileSync(file).subarray(0, MAX_COUNT_BYTES).toString("utf8"); } catch { return ""; }
+	let partial = false;
+	try {
+		const info = await lstat(file);
+		if (info.isSymbolicLink()) text = `${await readlink(file)}\n`;
+		else {
+			const handle = await openFile(file, "r");
+			try {
+				const buffer = Buffer.alloc(Math.min(MAX_COUNT_BYTES, Math.max(1, info.size)));
+				const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+				text = buffer.subarray(0, bytesRead).toString("utf8");
+				partial = info.size > MAX_COUNT_BYTES;
+			} finally { await handle.close(); }
+		}
+	} catch { return { text: "" }; }
 	const lines = text.split("\n");
 	if (lines.at(-1) === "") lines.pop();
 	const shown = lines.slice(0, UNTRACKED_LINES);
-	return `@@ -0,0 +1,${lines.length} @@\n${shown.map((line) => `+${line}`).join("\n")}\n`;
+	return { text: `@@ -0,0 +1,${lines.length} @@\n${shown.map((line) => `+${line}`).join("\n")}\n`, lines: lines.length, ...(partial ? { partial: true as const } : {}) };
 }
 
-/** The session's worktrees' changes and their diffs: git once per worktree for each of status, numstat and diff. */
-export async function loadChanges(roots: readonly string[], run: GitRun = gitRun): Promise<ChangesSnapshot> {
-	const trees = await readChanges(roots, run);
+/** One file's diff: an untracked file's text, or its own `git diff`; DIFF_TOO_LARGE past the read's buffer. */
+export async function loadDiff(root: string, file: ChangedPath, run: GitRun = gitRun): Promise<FileDiff> {
+	if (file.state === "?") return untrackedDiff(join(root, file.path));
+	try {
+		return { text: await run([...DIFF_FLAGS, "HEAD", "--", ...(file.from ? [file.from] : []), file.path], root) };
+	} catch (error) {
+		return overBuffer(error) ? { text: "", tooLarge: true } : { text: "" };
+	}
+}
+
+/**
+ * The session's worktrees' changes and their tracked files' diffs: git once
+ * per worktree for each of status, numstat and diff. A worktree whose whole
+ * diff is over the buffer holds none; its files are read one by one when
+ * chosen (loadDiff). Untracked files' text is read when chosen too.
+ */
+export async function loadChanges(roots: readonly string[], run: GitRun = gitRun, options: ReadOptions = {}): Promise<ChangesSnapshot> {
+	const trees = await readChanges(roots, run, options);
 	const diffs = new Map<string, string>();
 	await Promise.all(trees.map(async (tree) => {
-		if (tree.files.some((file) => file.state !== "?" && !file.binary)) {
-			// The owner's diff settings (a mnemonic prefix, colour, an external diff) never shape what is parsed.
-			const out = await run(["-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", "HEAD", "--"], tree.root).catch(() => "");
-			for (const section of out.split(/^(?=diff --git )/m)) {
-				const path = sectionPath(section);
-				if (path) diffs.set(key(tree.root, path), section);
-			}
+		if (!tree.files.some((file) => file.state !== "?" && !file.binary)) return;
+		const out = await run([...DIFF_FLAGS, "HEAD", "--"], tree.root).catch(() => "");
+		for (const section of out.split(/^(?=diff --git )/m)) {
+			const path = sectionPath(section);
+			if (path) diffs.set(key(tree.root, path), section);
 		}
-		for (const file of tree.files) if (file.state === "?" && !file.binary) diffs.set(key(tree.root, file.path), untrackedDiff(join(tree.root, file.path)));
 	}));
 	return { trees, diffs };
 }
@@ -96,6 +147,8 @@ export interface ChangesViewDeps {
 	load: () => Promise<ChangesSnapshot>;
 	/** Opens a file in the owner's editor at a line; why it could not, or undefined. */
 	open: (file: string, line: number) => string | undefined;
+	/** Reads a chosen file's diff a load did not hold (loadDiff); without it, such a file shows none. */
+	diff?: (root: string, file: ChangedPath) => Promise<FileDiff>;
 	onClose: () => void;
 	requestRender: () => void;
 	ascii?: boolean;
@@ -118,6 +171,9 @@ export class ChangesView {
 	private message: string | undefined;
 	private readonly deps: ChangesViewDeps;
 	private loading = 0;
+	/** The diffs read one by one since the last load, and those being read. */
+	private readonly fetched = new Map<string, FileDiff>();
+	private readonly fetching = new Set<string>();
 
 	constructor(deps: ChangesViewDeps) {
 		this.deps = deps;
@@ -133,10 +189,12 @@ export class ChangesView {
 			if (seq !== this.loading) return;
 			this.snapshot = snapshot;
 			this.failed = undefined;
+			this.fetched.clear();
 			const items = this.items();
 			const again = was === undefined ? -1 : items.findIndex((item) => key(item.tree.root, item.file?.path ?? "") === was);
 			this.selected = again >= 0 ? again : Math.max(0, items.findIndex((item) => item.file !== undefined));
 			if (again < 0) this.diffTop = 0;
+			this.fetchChosen();
 			this.deps.requestRender();
 		}, (error: unknown) => {
 			if (seq !== this.loading) return;
@@ -157,9 +215,42 @@ export class ChangesView {
 
 	private text(value: string): string { return this.deps.ascii ? asciiText(value) : value; }
 
-	private lines(added: number, removed: number, binary = false): string {
+	/** `+2 −1`; `+10382…` counted from a file's start; nothing for a file not counted yet or a folder. */
+	private lines(added: number, removed: number, binary = false, inexactCount = false): string {
 		if (binary) return "bin";
-		return [added || !removed ? `+${added}` : "", removed ? `${this.deps.ascii ? "-" : "−"}${removed}` : ""].filter(Boolean).join(" ");
+		const more = inexactCount ? (this.deps.ascii ? "~" : "…") : "";
+		return [added || !removed ? `+${added}${more}` : "", removed ? `${this.deps.ascii ? "-" : "−"}${removed}` : ""].filter(Boolean).join(" ");
+	}
+
+	/** A file's diff: the load's, else the one read for it, else none yet. Never reads: a frame calls it. */
+	private diffOf(item: Item): FileDiff | undefined {
+		const k = key(item.tree.root, item.file!.path);
+		const whole = this.snapshot?.diffs.get(k);
+		return whole !== undefined ? { text: whole } : this.fetched.get(k);
+	}
+
+	/** Reads the chosen file's diff when the load did not hold it, once: on a choice or a load, never in a frame. */
+	private fetchChosen(): void {
+		const item = this.items()[this.selected];
+		const file = item?.file;
+		if (!item || !file || !this.deps.diff || file.binary || file.folder || this.diffOf(item)) return;
+		const k = key(item.tree.root, file.path);
+		if (!this.fetching.has(k)) {
+			this.fetching.add(k);
+			const seq = this.loading;
+			void this.deps.diff(item.tree.root, file).then((diff) => {
+				this.fetching.delete(k);
+				if (seq !== this.loading) return;
+				this.fetched.set(k, diff);
+				// Read now: an uncounted file's lines are known.
+				if (diff.lines !== undefined && file.state === "?") {
+					delete file.uncounted;
+					file.added = diff.lines;
+					if (diff.partial) file.partial = true;
+				}
+				this.deps.requestRender();
+			}, () => { this.fetching.delete(k); });
+		}
 	}
 
 	invalidate(): void {}
@@ -185,6 +276,7 @@ export class ChangesView {
 		if (index === this.selected || index < 0) return;
 		this.selected = index;
 		this.diffTop = 0;
+		this.fetchChosen();
 	}
 
 	/** Folds or unfolds the chosen row's worktree; the choice moves to it. */
@@ -202,12 +294,13 @@ export class ChangesView {
 		if (!item?.file) return;
 		const path = join(item.tree.root, item.file.path);
 		if (item.file.state === "D") { this.message = `${item.file.path} was removed: nothing to open`; return; }
-		const diff = this.snapshot?.diffs.get(key(item.tree.root, item.file.path)) ?? "";
+		if (item.file.folder || isFolder(path)) { this.message = `${item.file.path} is a folder: nothing to open`; return; }
+		const diff = this.diffOf(item)?.text ?? "";
 		const line = item.file.state === "?" ? 1 : firstChangedLine(diff);
 		const problem = this.deps.open(path, line);
-		if (problem) { this.message = `${problem} ${path}`; return; }
-		// Back from the editor: the file may have moved.
-		this.reload();
+		if (problem) this.message = `${problem} ${path}`;
+		// Back from the editor, ended well or not: the file may have moved. No editor ran: nothing moved.
+		if (problem !== NO_EDITOR) this.reload();
 	}
 
 	render(width: number): string[] {
@@ -222,7 +315,7 @@ export class ChangesView {
 		const rule = fg("border", (this.deps.ascii ? "-" : "─").repeat(w));
 		const trees = (this.snapshot?.trees ?? []).filter((tree) => tree.files.length);
 		const files = trees.reduce((n, tree) => n + tree.files.length, 0);
-		const totals = this.lines(trees.reduce((n, t) => n + t.added, 0), trees.reduce((n, t) => n + t.removed, 0));
+		const totals = this.lines(trees.reduce((n, t) => n + t.added, 0), trees.reduce((n, t) => n + t.removed, 0), false, trees.some((tree) => inexact(tree.files)));
 		const said = !this.snapshot ? (this.failed ?? "reading git…") : files ? `${files} ${files === 1 ? "file" : "files"} · ${totals}` : "nothing changed";
 		const right = trees.length > 1 ? `${trees.length} worktrees` : "";
 		const head = ` ${bold(fg("text", "Changes"))}  ${fg("muted", this.text(said))}`;
@@ -258,12 +351,13 @@ export class ChangesView {
 			return `${left}${" ".repeat(Math.max(1, cells - visibleWidth(left) - count.length))}${fg("dim", count)}`;
 		}
 		const file = item.file;
-		const at = file.path.lastIndexOf("/");
-		const name = clean(at >= 0 ? file.path.slice(at + 1) : file.path);
-		const folder = at >= 0 ? clean(file.path.slice(0, at)) : "";
-		const lines = this.lines(file.added, file.removed, file.binary);
+		const shown = file.path.replace(/\/+$/, "");
+		const at = shown.lastIndexOf("/");
+		const name = clean(at >= 0 ? shown.slice(at + 1) : shown);
+		const folder = at >= 0 ? clean(shown.slice(0, at)) : "";
+		const lines = file.uncounted || file.folder ? "" : this.lines(file.added, file.removed, file.binary, file.partial);
 		const role = (chosen ? "accent" : "text");
-		return `${mark}  ${fg(STATE_ROLE[file.state] ?? "dim", file.state)} ${fg(role, name)}  ${fg("muted", this.text(lines))}${folder ? `  ${fg("dim", folder)}` : ""}`;
+		return `${mark}  ${fg(STATE_ROLE[file.state] ?? "dim", file.state)} ${fg(role, `${name}${file.folder ? "/" : ""}`)}${lines ? `  ${fg("muted", this.text(lines))}` : ""}${folder ? `  ${fg("dim", folder)}` : ""}`;
 	}
 
 	private diffRows(item: Item | undefined, cells: number, body: number): string[] {
@@ -273,9 +367,13 @@ export class ChangesView {
 			return [fg("text", clean(item.tree.name)), fg("dim", clean(item.tree.root)), fg("muted", this.text(`${item.tree.files.length} files · ${this.lines(item.tree.added, item.tree.removed)}`))];
 		}
 		const file = item.file;
-		const header = `${fg("text", clean(file.path))}  ${fg("dim", STATE_WORD[file.state] ?? file.state)}${file.from ? fg("dim", ` from ${clean(file.from)}`) : ""}`;
+		const header = `${fg("text", clean(file.path))}  ${fg("dim", file.folder ? "a folder" : STATE_WORD[file.state] ?? file.state)}${file.from ? fg("dim", ` from ${clean(file.from)}`) : ""}${file.partial ? fg("dim", ` · ${PARTIAL_NOTE}`) : ""}`;
 		if (file.binary) return [header, "", fg("muted", "binary file: no diff to show")];
-		const text = this.snapshot?.diffs.get(key(item.tree.root, file.path)) ?? "";
+		if (file.folder) return [header, "", fg("muted", "a folder: nothing to show")];
+		const diff = this.diffOf(item);
+		if (diff?.tooLarge) return [header, "", fg("muted", DIFF_TOO_LARGE)];
+		if (!diff && this.deps.diff) return [header, "", fg("muted", "reading…")];
+		const text = diff?.text ?? "";
 		const lines = text.split("\n").filter((line) => line !== "" && !/^(diff --git |index |--- |\+\+\+ |new file mode|deleted file mode|similarity index|rename (from|to) )/.test(line));
 		if (!lines.length) return [header, "", fg("muted", "no diff to show")];
 		const room = Math.max(1, body - 1);
@@ -283,4 +381,9 @@ export class ChangesView {
 		const paint = (line: string) => fg(line.startsWith("+") ? "success" : line.startsWith("-") ? "error" : line.startsWith("@@") ? "accent" : "dim", clip(clean(line), cells, { ascii: this.deps.ascii ?? false }));
 		return [header, ...lines.slice(this.diffTop, this.diffTop + room).map(paint)];
 	}
+}
+
+/** Whether a path is a folder (a submodule): asked on enter, never in a frame. */
+function isFolder(path: string): boolean {
+	try { return statSync(path).isDirectory(); } catch { return false; }
 }

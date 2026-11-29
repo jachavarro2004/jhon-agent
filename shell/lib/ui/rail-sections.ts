@@ -28,7 +28,7 @@ import { clip, glyph, themePainter, type Painter, type Role, type ThemeLike } fr
 import { formatCost, formatTokens } from "./bars.ts";
 import { elapsed, indented, sectionHeader, type SectionView } from "./panel.ts";
 import { cacheHitPercent, type SessionStats, type UsageTotals } from "./session-stats.ts";
-import type { TreeChanges } from "./changes-data.ts";
+import { inexact, type TreeChanges } from "./changes-data.ts";
 import { sanitizeTerminalText } from "./terminal-theme.ts";
 
 /** The command the CHANGES section names: the changes view (T288, S7). */
@@ -86,11 +86,11 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 // ---------------------------------------------------------------- CHANGES
 
-/** `+120 −34`, `+40`, `−3`: the lines, the added ok and the removed bad. */
-function lines(added: number, removed: number, ascii: boolean, binary = false): Run[] {
+/** `+120 −34`, `+40`, `−3`: the lines, the added ok and the removed bad; `+10382…` when counted from a file's start (L10 A3). */
+function lines(added: number, removed: number, ascii: boolean, binary = false, inexactCount = false): Run[] {
 	if (binary) return [run("bin", "dim")];
 	const out: Run[] = [];
-	if (added || !removed) out.push(run(`+${added}`, "ok"));
+	if (added || !removed) out.push(run(`+${added}${inexactCount ? (ascii ? "~" : "…") : ""}`, "ok"));
 	if (removed) out.push(...(out.length ? [run(" ", "ink")] : []), run(`${ascii ? "-" : "−"}${removed}`, "bad"));
 	return out;
 }
@@ -108,7 +108,7 @@ export function renderChangesSection(trees: readonly TreeChanges[] | undefined, 
 	const added = changed.reduce((n, tree) => n + tree.added, 0);
 	const removed = changed.reduce((n, tree) => n + tree.removed, 0);
 	const body = indented(cells, (inner) => {
-		const rows = [line(p, lines(added, removed, ascii), [run(CHANGES_COMMAND, "soft")], inner, ascii)];
+		const rows = [line(p, lines(added, removed, ascii, false, changed.some((tree) => inexact(tree.files))), [run(CHANGES_COMMAND, "soft")], inner, ascii)];
 		if (folded) return rows;
 		const listed: Array<{ tree?: TreeChanges; file?: TreeChanges["files"][number] }> = [];
 		for (const tree of changed) {
@@ -119,10 +119,13 @@ export function renderChangesSection(trees: readonly TreeChanges[] | undefined, 
 		for (const item of kept) {
 			if (item.tree) { rows.push(line(p, [run(`${glyph("branch", ascii)} ${clean(item.tree.name)}`, "dim")], [], inner, ascii)); continue; }
 			const file = item.file!;
-			const at = file.path.lastIndexOf("/");
-			const name = clean(at >= 0 ? file.path.slice(at + 1) : file.path);
-			const dir = at >= 0 ? clean(file.path.slice(0, at)) : "";
-			rows.push(line(p, [run(`${file.state} `, STATE_ROLE[file.state] ?? "dim"), run(name, "ink"), ...(dir ? [run(`  ${dir}`, "dim")] : [])], lines(file.added, file.removed, ascii, file.binary), inner, ascii));
+			const shown = file.path.replace(/\/+$/, "");
+			const at = shown.lastIndexOf("/");
+			const name = clean(at >= 0 ? shown.slice(at + 1) : shown) + (file.folder ? "/" : "");
+			const dir = at >= 0 ? clean(shown.slice(0, at)) : "";
+			// A file not counted yet, or a folder, shows no count.
+			const count = file.uncounted || file.folder ? [] : lines(file.added, file.removed, ascii, file.binary, file.partial);
+			rows.push(line(p, [run(`${file.state} `, STATE_ROLE[file.state] ?? "dim"), run(name, "ink"), ...(dir ? [run(`  ${dir}`, "dim")] : [])], count, inner, ascii));
 		}
 		if (kept.length < listed.length) rows.push(line(p, [run(`${glyph("ellipsis", ascii)} ${listed.filter((i) => i.file).length - kept.filter((i) => i.file).length} more`, "dim")], [], inner, ascii));
 		return rows;
@@ -171,6 +174,8 @@ export function renderSessionSection(stats: SessionStats, theme: ThemeLike, cell
 		const names = modelNames([...stats.models.keys()]);
 		const models = [...stats.models.entries()].filter(([, u]) => u.cost > 0).sort((a, b) => b[1].cost - a[1].cost);
 		const agents = stats.subagents.runs > 0 ? 1 : 0;
+		// One model and no sub-agents: its cost is the footer's total (L10 A10).
+		if (models.length === 1 && !agents) return rows;
 		const room = MAX_COST_ROWS - agents;
 		const shown = models.length <= room ? models : models.slice(0, Math.max(0, room - 1));
 		for (const [key, u] of shown) rows.push(line(p, [run(names.get(key)!, "soft")], [run(formatCost(u.cost), "ink")], inner, ascii));

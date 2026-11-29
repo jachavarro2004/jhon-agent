@@ -40,7 +40,7 @@ import { createSessionStats } from "../lib/ui/session-stats.ts";
 import { sectionFold } from "../lib/ui/fold-store.ts";
 import { createChangesFeed, type ChangesFeed, type ChangesFeedOptions } from "../lib/ui/changes-data.ts";
 import { CHANGES_COMMAND, renderChangesSection, renderSessionSection } from "../lib/ui/rail-sections.ts";
-import { ChangesView, loadChanges } from "../lib/ui/changes-view.ts";
+import { ChangesView, loadChanges, loadDiff } from "../lib/ui/changes-view.ts";
 import { openInExternalEditor } from "../lib/ui/jhon-panel-editor.ts";
 
 // jhon-shell's UI: the visual layer Jhon puts on top of pi. It installs the
@@ -65,7 +65,7 @@ export type ShellDeps = {
 	/** The owner's permission mode the last lddStatus read of cwd reported (S31), for the status line's badge. */
 	permissionMode?(cwd: string): string | undefined;
 	/** What the last lddStatus read of cwd said when it selected no change (T288): the CHANGE section's empty state. */
-	lddIdle?(cwd: string): { next?: string; active: string[]; umbrellas: string[] } | undefined;
+	lddIdle?(cwd: string): { next?: string; active: string[]; umbrellas: string[]; git?: boolean } | undefined;
 	/** How CHANGES reads git and at what pace (lib/ui/changes-data.ts); tests count and time the reads. */
 	changes?: Partial<Pick<ChangesFeedOptions, "read" | "debounceMs" | "pollMs" | "setTimeout" | "clearTimeout">>;
 	/** How STATUS watches a directory: node's fs.watch. */
@@ -612,7 +612,7 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 	// (shareSelection, T29).
 	let ldd: LddStatus | undefined;
 	// What status said when it selected no change: the CHANGE section's next step (T288).
-	let idle: { next?: string; active: string[]; umbrellas: string[] } | undefined;
+	let idle: { next?: string; active: string[]; umbrellas: string[]; git?: boolean } | undefined;
 	// The session's changed files (CHANGES), read at events and on a slow timer, never per frame.
 	let changesFeed: ChangesFeed | undefined;
 	const sessionRoots = (ctx: ExtensionContext): string[] => {
@@ -1115,6 +1115,8 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 				theme,
 				rows: () => Math.max(0, tui.terminal?.rows ?? 24),
 				load: () => loadChanges(sessionRoots(ctx)),
+				// What the load did not hold: an untracked file's text, a file of a worktree whose whole diff was too large.
+				diff: (root, file) => loadDiff(root, file),
 				// The view steps aside while the editor runs, in the file's own folder.
 				open: (file, line) => openInExternalEditor(tui, file, process.env, spawnSync, dirname(file), line),
 				onClose: () => { close(null); changesFeed?.request(); },

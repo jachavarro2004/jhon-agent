@@ -153,10 +153,11 @@ export function umbrellasAt(cwd: string): string[] {
  * between, for the CHANGE section's empty state. On globalThis, as the modes.
  */
 const IDLE = Symbol.for("jhon-shell.ldd-idle");
-const idleReads = (): Map<string, { next?: string; active: string[]; umbrellas: string[] }> => ((globalThis as Record<symbol, Map<string, { next?: string; active: string[]; umbrellas: string[] }>>)[IDLE] ??= new Map());
+type IdleRead = { next?: string; active: string[]; umbrellas: string[]; git?: boolean };
+const idleReads = (): Map<string, IdleRead> => ((globalThis as Record<symbol, Map<string, IdleRead>>)[IDLE] ??= new Map());
 
 /** cwd's last status read when it selected no change; undefined before one, or when it selected one. */
-export function idleAt(cwd: string): { next?: string; active: string[]; umbrellas: string[] } | undefined {
+export function idleAt(cwd: string): IdleRead | undefined {
 	return idleReads().get(cwd);
 }
 
@@ -178,7 +179,7 @@ export async function readLddStatus(cwd: string, bin = process.env.JHON_BIN || "
 	if (typeof status?.change !== "string") {
 		const strings = (value: unknown) => (Array.isArray(value) ? value.filter((x): x is string => typeof x === "string") : []);
 		const ranked = strings(status?.rankedChanges);
-		idleReads().set(cwd, { ...(typeof status?.next === "string" && status.next ? { next: status.next } : {}), active: ranked.length ? ranked : strings(status?.activeChanges).filter((c) => !umbrellas.includes(c)), umbrellas });
+		idleReads().set(cwd, { ...(typeof status?.next === "string" && status.next ? { next: status.next } : {}), active: ranked.length ? ranked : strings(status?.activeChanges).filter((c) => !umbrellas.includes(c)), umbrellas, ...(status?.vcs?.state === "none" ? { git: false } : {}) });
 		return undefined;
 	}
 	idleReads().delete(cwd);

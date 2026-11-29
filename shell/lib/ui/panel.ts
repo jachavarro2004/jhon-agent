@@ -152,6 +152,8 @@ export interface LddIdle {
 	/** The active changes it could not choose between, by pending work. */
 	active: string[];
 	umbrellas: string[];
+	/** False in a folder that is no git repository (status's vcs state none): no branch to start a change on. */
+	git?: boolean;
 }
 
 /** The empty state's rows: the change to name, or how a change starts; the others folded to a count. */
@@ -161,6 +163,11 @@ function idleRows(paint: Painter, idle: LddIdle, width: number, ascii = false): 
 	const others = [idle.active.length ? `${idle.active.length} active ${idle.active.length === 1 ? "change" : "changes"}` : "", idle.umbrellas.length ? `${idle.umbrellas.length} ${idle.umbrellas.length === 1 ? "umbrella" : "umbrellas"}` : ""].filter(Boolean);
 	if (idle.next === "select-change" && idle.active.length) {
 		line([run("next ", "dim"), run("name one: ", "ink", true), run(`/jhon:status ${clean(idle.active[0]!)}`, "soft")]);
+	} else if (idle.git === false) {
+		// No git: as status's own note says, a change starts as its folder, and git only with consent (L10 A7).
+		line([run("No git repository here", "dim")]);
+		line([run("next ", "dim"), run("start one: ", "ink", true), run("a folder with tasks.md", "soft")]);
+		line([run("git init ", "soft"), run("only with your consent", "dim")]);
 	} else {
 		line([run("No change on this branch", "dim")]);
 		line([run("next ", "dim"), run("start one: ", "ink", true), run("git switch -c <name>", "soft")]);

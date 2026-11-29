@@ -9,6 +9,9 @@ import { spawnSync } from "node:child_process";
 /** The TUI as the editor launch needs it: stopped while the editor owns the terminal, started and repainted after. */
 export type ExternalEditorHost = { stop: () => void; start: () => void; requestRender: (force?: boolean) => void };
 
+/** What the launch says when neither $VISUAL nor $EDITOR is set: no editor ran. */
+export const NO_EDITOR = "No editor: set $VISUAL or $EDITOR.";
+
 /** The editor's own name: its command's first word, unquoted, without its folder. */
 function editorName(command: string): string {
 	const first = command.trim().match(/^"([^"]+)"|^'([^']+)'|^(\S+)/);
@@ -36,7 +39,7 @@ export function editorArguments(command: string, path: string, line?: number): s
  */
 export function openInExternalEditor(host: ExternalEditorHost, path: string, env: NodeJS.ProcessEnv = process.env, spawn: typeof spawnSync = spawnSync, cwd?: string, line?: number): string | undefined {
 	const command = env.VISUAL || env.EDITOR;
-	if (!command?.trim()) return "No editor: set $VISUAL or $EDITOR.";
+	if (!command?.trim()) return NO_EDITOR;
 	const args = editorArguments(command, path, line);
 	host.stop();
 	let r: ReturnType<typeof spawnSync>;
