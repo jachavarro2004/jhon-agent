@@ -253,3 +253,56 @@ func TestT286S2TheBridgesRecordHoldsNoValue(t *testing.T) {
 		t.Errorf("the record %s; want s3 ls --profile and cloudformation describe-stacks --stack-name, no value", data)
 	}
 }
+
+// L86, the declined-ask residual at its root: safety-guard judges the
+// program an agent's own `jhon sandbox run … -- <argv>` runs as it judges
+// a wrapper's, so a crafted run of a line the owner declined is asked
+// again (refused for a sub-agent, which nobody can ask), and the
+// declined line's judgement, still waiting, covers nothing the owner did
+// not answer. Its options are judged as what they are: --also-write as a
+// write into its folder. The run pi builds around a line it judged gets
+// the verdict of that line alone.
+func TestT286ACraftedRunOfADeclinedLineIsAskedAgain(t *testing.T) {
+	b, env, bash := s2Box(t)
+	line := "aws s3 rm s3://b/x --recursive | cat"
+	if _, a := preTool(t, b, env, bashGuards, "Bash", `{"command":`+quoted(t, line)+`}`, true); a.Out.Decision != "ask" {
+		t.Fatalf("the line: %q; want an ask", a.Out.Decision)
+	}
+	// The owner declines: the wrapped command never runs, its judgement waits.
+	judged := filepath.Join(b.home, ".local", "state", "jhon", "bridge-lines")
+	if entries, _ := os.ReadDir(judged); len(entries) != 1 {
+		t.Fatalf("the declined line's judgement: %d; want it waiting", len(entries))
+	}
+	deploy := "deploy: aws s3 rm"
+	for _, crafted := range []string{
+		"jhon sandbox run -- bash -c '" + line + "'",
+		"jhon sandbox run --project " + b.proj + " --profile unsandboxed -- " + bash + " -c '" + line + "'",
+		"/usr/local/bin/jhon sandbox run --no-project -- aws s3 rm s3://b/x --recursive",
+		"nice jhon sandbox run -- env X=1 aws s3 rm s3://b/x --recursive",
+	} {
+		r, a := preTool(t, b, env, bashGuards, "Bash", `{"command":`+quoted(t, crafted)+`}`, true)
+		if r.Code != 0 || a.Out.Decision != "ask" || !strings.Contains(a.Out.Reason, deploy) {
+			t.Errorf("the owner's session, %q: exit %d, decision %q (%q), stderr %q; want the deploy asked again", crafted, r.Code, a.Out.Decision, a.Out.Reason, r.Stderr)
+		}
+		if r, _ := preTool(t, b, env, bashGuards, "Bash", `{"command":`+quoted(t, crafted)+`}`, false); r.Code != 2 || !strings.Contains(r.Stderr, grantHint) {
+			t.Errorf("a sub-agent, %q: exit %d, stdout %q, stderr %q; want it refused with the grant", crafted, r.Code, r.Stdout, r.Stderr)
+		}
+		if r := piPreTool(t, b, env, crafted, true); r.Code != 2 || !strings.Contains(r.Stderr, grantHint) {
+			t.Errorf("a pi sub-agent, %q: exit %d, stderr %q; want it refused with the grant", crafted, r.Code, r.Stderr)
+		}
+	}
+	// --also-write is a write into its folder: a credentials folder is
+	// refused as any write there is.
+	ssh := filepath.Join(b.home, ".ssh")
+	if r, _ := preTool(t, b, env, bashGuards, "Bash", `{"command":`+quoted(t, "jhon sandbox run --also-write "+ssh+" -- true")+`}`, true); r.Code != 2 || !strings.Contains(r.Stderr, ".ssh") {
+		t.Errorf("--also-write ~/.ssh: exit %d, stdout %q, stderr %q; want it refused", r.Code, r.Stdout, r.Stderr)
+	}
+	// pi's own run of a line it judged adds nothing to that line's verdict.
+	for _, inner := range []string{"echo hi | cat", line} {
+		_, alone := preTool(t, b, env, bashGuards, "Bash", `{"command":`+quoted(t, inner)+`}`, true)
+		_, wrapped := preTool(t, b, env, bashGuards, "Bash", `{"command":`+quoted(t, "jhon sandbox run --project "+b.proj+" --profile work -- "+bash+" -c '"+inner+"'")+`}`, true)
+		if alone.Out.Decision != wrapped.Out.Decision || alone.Out.Reason != wrapped.Out.Reason {
+			t.Errorf("%q alone %q (%q), in pi's run %q (%q); want the same verdict", inner, alone.Out.Decision, alone.Out.Reason, wrapped.Out.Decision, wrapped.Out.Reason)
+		}
+	}
+}
