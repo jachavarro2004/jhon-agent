@@ -100,7 +100,7 @@ test("the clone is checked on every call: a folder that becomes a repository lat
 	await w.register(ctx, "/repo");
 	await assert.rejects(w.register(ctx, "/foreign"), /another repository cannot be one of its worktrees/);
 	assert.equal(w.entries.length, 1);
-	assert.equal(w.s.commands.has("jhon:changes"), false, "T174: no changes view");
+	assert.equal(w.s.commands.has("jhon:changes"), false, "T288: the folder was no repository when the shell loaded: no changes view");
 	assert.equal(ui.view, undefined);
 	await w.s.fire("session_shutdown", ctx);
 });
