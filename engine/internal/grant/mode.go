@@ -167,6 +167,40 @@ func ModeHistory() []ModeChange {
 	return out
 }
 
+// NotedFile is every delivery note route-guard gave a commit or a PR that
+// ran with a step of LDD missing (T272), one line each, beside the calls a
+// mode let through, which jhon audit counts by rule.
+func NotedFile() string { return filepath.Join(ModesDir(), "noted.jsonl") }
+
+// Noted is one line of the delivery notes' log: when, the repository and
+// the change, the rule whose step was missing (ldd.Due's), what ran (commit
+// or pr), the guard, and the session and agent that ran it.
+type Noted struct {
+	At      string `json:"at"`
+	Root    string `json:"root"`
+	Change  string `json:"change"`
+	Rule    string `json:"rule"`
+	What    string `json:"what"`
+	Guard   string `json:"guard"`
+	Session string `json:"session,omitempty"`
+	Agent   string `json:"agent,omitempty"`
+}
+
+// RecordNoted appends a delivery note to its log.
+func RecordNoted(n Noted) error { return appendLine(NotedFile(), n) }
+
+// NotedCalls is the delivery notes' log in the order written.
+func NotedCalls() []Noted {
+	var out []Noted
+	for _, l := range lines(NotedFile()) {
+		var n Noted
+		if json.Unmarshal([]byte(l), &n) == nil && n.Rule != "" {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
 // RecordAllowed appends a call a mode let through to the log.
 func RecordAllowed(a Allowed) error { return appendLine(AllowedFile(), a) }
 

@@ -22,6 +22,17 @@ with rebase after the last. The rest: `contracts/ldd.md`.
 Name `jhon deliver check`'s result when asking to deliver; an untested
 revision is called untested. Order: after the GREEN run, commit
 the tree it tested, then `jhon deliver check`.
+
+**The merge to the default branch is the gate.** A commit or a PR that
+runs with a step of LDD missing gets a note naming it and its command, never
+a refusal: do the step before the merge, which holds every one. Merge a PR
+by the commit its ready check saw: `jhon deliver check <change> --action
+merge` on its own line in the change's worktree, then `gh pr merge <n>
+--match-head-commit <the head it printed>` (`--rebase` under `delivery:
+change`; a push to the default branch is held the same way). A slice
+committed untested is repaired by the commands the check names: its tests
+on that commit, in a worktree of its own, never a history rewrite.
+
 A run whose tested tree is the commit's needs no re-run.
 A slice's commit holds exactly the tree of its last recorded passing run:
 RED, GREEN, recorded run, commit.

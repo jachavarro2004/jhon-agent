@@ -1,0 +1,73 @@
+package ldd
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/jachavarro2004/jhon-agent/engine/internal/execution"
+)
+
+// T272 (D3, data reach (c)): the run records its real-database reach, and
+// the merge check judges a data-access slice from the record of the run that
+// tested its tree, as the commit-time check judged it from pytest-testmon's
+// file: whatever the commit's check refused, the merge check refuses for
+// that slice; a record with no reach is repaired by a run on that commit; a
+// run that could not read the reach (no pytest-testmon record) is not
+// refused for it, as the commit was not.
+func TestMergeCheckJudgesASlicesDataReachFromItsRecord(t *testing.T) {
+	committed := func(t *testing.T, reach string) (root, commit string) {
+		t.Helper()
+		root = dataReachRepo(t, dataReachDeclared)
+		write(t, filepath.Join(root, "app/repo/query.py"), "def page(): return [(1, 2, 3, 4)]\n")
+		write(t, filepath.Join(root, "openspec/changes/c1/tasks.md"), scenarioFirst)
+		ranOnTree(t, root, testmonRun)
+		if reach != "" {
+			rec := execution.RecordFile(root, "c1")
+			bb, err := os.ReadFile(rec)
+			if err != nil {
+				t.Fatal(err)
+			}
+			b := string(bb)
+			write(t, rec, strings.TrimSuffix(strings.TrimSpace(b), "}")+`, "data_reach": `+reach+"}\n")
+		}
+		gitT(t, root, "add", "-A")
+		gitT(t, root, "commit", "-q", "-m", "slice 1")
+		head, _ := riskGit(root, "rev-parse", "HEAD")
+		return root, strings.TrimSpace(head)
+	}
+	// The commit-time reading stored: a real-database test reached the query.
+	root := dataReachRepo(t, dataReachDeclared)
+	testmonOf(t, root, map[string][]string{
+		"app/tests/unit/test_query.py::test_compiled_sql": {"app/repo/query.py"},
+		"app/tests/db/test_export.py::test_export":        {"app/repo/query.py"},
+	})
+	closeDataSlice(t, root, testmonRun)
+	if got := DataReachOf(root, "c1"); got == nil || !got.Checked || strings.Join(got.Reached, ",") != "app/repo/query.py" {
+		t.Errorf("the run's reach: %+v", got)
+	}
+	testmonOf(t, root, map[string][]string{"app/tests/unit/test_query.py::test_compiled_sql": {"app/repo/query.py"}})
+	if got := DataReachOf(root, "c1"); got == nil || !got.Checked || len(got.Reached) != 0 {
+		t.Errorf("no real-database test reached it: %+v", got)
+	}
+
+	root, _ = committed(t, `{"checked": true, "reached": ["app/repo/query.py"]}`)
+	if got := UntestedSlices(root, "c1"); len(got) != 0 {
+		t.Errorf("reached on record: %q", got)
+	}
+	root, _ = committed(t, `{"checked": false, "reached": []}`)
+	if got := UntestedSlices(root, "c1"); len(got) != 0 {
+		t.Errorf("as at the commit, a reach that could not be read is not refused: %q", got)
+	}
+	root, slice := committed(t, `{"checked": true, "reached": []}`)
+	want := "Slice 1: a of c1, committed at " + slice[:12] + ", changes app/repo/query.py under a declared data-access path (executions_data_access), and no test declared as real-database (executions_database_tests) reached it in the run that tested its tree: a run of that tree cannot reach it without a new test, so it is the owner's to decide; tell the owner, and never rewrite the branch for it."
+	if got := UntestedSlices(root, "c1"); len(got) != 1 || got[0] != want {
+		t.Errorf("not reached:\n got %q\nwant %q", got, want)
+	}
+	root, slice = committed(t, "")
+	got := UntestedSlices(root, "c1")
+	if len(got) != 1 || !strings.HasPrefix(got[0], "Slice 1: a of c1, committed at "+slice[:12]+", changes app/repo/query.py under a declared data-access path (executions_data_access), and the run that tested its tree records no real-database reach (an earlier jhon ran it). Run the change's tests on that commit, with no history rewritten:\n  git worktree add --detach ") {
+		t.Errorf("no reach on record names the repair: %q", got)
+	}
+}

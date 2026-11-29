@@ -393,8 +393,13 @@ func checkDelivery(t deliverTarget, action string, artifact *string) (DeliverChe
 		if left := SlicesLeft(root, change); len(left) > 0 {
 			reasons = append(reasons, left...)
 		} else {
-			notes = append(notes, "delivery: change: merge with rebase (gh pr merge <n> --rebase --delete-branch), so each slice stays its own commit on the default branch")
+			// The merge on the host names the commit this check saw (T272).
+			notes = append(notes, "delivery: change: merge with rebase (gh pr merge <n> --rebase --delete-branch --match-head-commit "+now.Commit+"), so each slice stays its own commit on the default branch")
 		}
+	}
+	// The merge holds every step a commit or a PR runs without (T272, S5).
+	if action == Merge() {
+		reasons = append(reasons, mergeDue(t, risk.Tier)...)
 	}
 	var testedTree, testedCommit *string
 	if run != nil {
@@ -407,6 +412,37 @@ func checkDelivery(t deliverTarget, action string, artifact *string) (DeliverChe
 		Risk: DeliverRisk{risk.Tier, risk.Base}, VerifiedBy: verified,
 		Reasons: reasons, Notes: notes,
 	}, nil
+}
+
+// mergeDue are the steps the merge of t's change waits on that the commit
+// and the PR only noted (T272): in a project, the branch's (BranchDue) but
+// what the check above already judges (the slices left, and verify at risk
+// high), and each slice commit's tested tree (UntestedSlices); in a joined
+// member, its primary change's (MemberDue).
+func mergeDue(t deliverTarget, tier Level) []string {
+	r, err := RouteOf(t.root)
+	if err != nil {
+		return []string{"the route cannot be read: " + err.Error()}
+	}
+	var due []Due
+	if t.member {
+		// The change the check names, which the member's PR named by its branch.
+		due, _ = MemberDue(t.root, t.home, t.change, r)
+	} else {
+		reads := NewReads()
+		due, _ = BranchDue(t.root, r, func() []Review { return BranchReviews(t.root, r, reads) }, reads)
+	}
+	var out []string
+	for _, d := range due {
+		if d.Rule == DueSlicesLeft || d.Rule == DueVerify && tier == High && !t.member {
+			continue
+		}
+		out = append(out, d.Text)
+	}
+	if !t.member {
+		out = append(out, UntestedSlices(t.root, t.change)...)
+	}
+	return out
 }
 
 // Delivery is the record a ready check leaves in delivery.json (DeliveryRecord).

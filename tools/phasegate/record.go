@@ -77,6 +77,12 @@ type Friction struct {
 	PerGuard    map[string]int       `json:"per_guard"`
 	PerClass    map[string]ClassRate `json:"per_class"`
 	PerWeek     map[string]*Count    `json:"per_week"`
+	// DeliveryNotes are the counted tool results, and Claude Code's hook
+	// attachments, that carry route-guard's delivery note (T272): a commit or
+	// a PR that ran with a step of LDD missing, which is no stop; NotesPer100
+	// is per 100 tool results. A record without them counted none.
+	DeliveryNotes int     `json:"delivery_notes"`
+	NotesPer100   float64 `json:"delivery_notes_per_100"`
 	// LeftOut are the sessions left out of the rest: "jhon" (a project
 	// folder whose name holds jhon: Jhon's own development) and "scratch".
 	LeftOut map[string]*Count `json:"left_out"`

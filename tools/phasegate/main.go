@@ -257,10 +257,10 @@ func summarize(w io.Writer, r *Record) (grew bool) {
 				runtimes = append(runtimes, fmt.Sprintf("%s %d/%d", rt, c.Stops, c.ToolResults))
 			}
 		}
-		fmt.Fprintf(w, "phasegate: friction since %s: %d stops in %d tool results (%s per 100), %d writer routings (not stops), %d sessions (%s); left out: jhon %d tool results, scratch %d, bridge mirrors %d, bridge copies %d, repeats %d\n",
+		fmt.Fprintf(w, "phasegate: friction since %s: %d stops in %d tool results (%s per 100), %d writer routings (not stops), %d sessions (%s); left out: jhon %d tool results, scratch %d, bridge mirrors %d, bridge copies %d, repeats %d; delivery notes (no stops): %d (%s per 100)\n",
 			f.Since, f.Stops, f.ToolResults, num(f.Per100), f.Routing, f.Sessions, strings.Join(runtimes, ", "),
 			f.LeftOut["jhon"].ToolResults, f.LeftOut["scratch"].ToolResults, f.LeftOut[bridgeMirror].ToolResults,
-			f.LeftOut[bridgeCopy].ToolResults, f.LeftOut[repeated].ToolResults)
+			f.LeftOut[bridgeCopy].ToolResults, f.LeftOut[repeated].ToolResults, f.DeliveryNotes, num(f.NotesPer100))
 	}
 	if len(r.Budgets) > 0 {
 		var keys []string

@@ -63,7 +63,7 @@ type Review struct {
 // Line is the review as status reads it: due and how, or done and by what.
 func (v Review) Line() string {
 	if v.Review == ReviewUnreadable {
-		return "review_required in openspec/config.yaml has an entry jhon cannot read (" + strings.Join(v.By, "; ") + "): " + v.Why + "; fix it before the PR"
+		return "review_required in openspec/config.yaml has an entry jhon cannot read (" + strings.Join(v.By, "; ") + "): " + v.Why + "; fix it before the merge"
 	}
 	name := map[string]string{ReviewChecker: "checker", ReviewPrism: "Prism review"}[v.Review]
 	why := strings.Join(v.By, "; ")

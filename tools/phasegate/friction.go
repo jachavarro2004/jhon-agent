@@ -47,6 +47,10 @@ var (
 	// builder (shell/lib/writer-guard.ts), the whole of the call's result:
 	// routing, not a guard's stop (T289 D6).
 	writerAnswer = regexp.MustCompile(`^jhon: writer mode: `)
+	// deliveryNote is route-guard's delivery note (T272), which opens a line
+	// or follows another note's "; ": a commit or a PR that ran with a step
+	// of LDD missing. It is no stop; the phase gate counts it apart.
+	deliveryNote = regexp.MustCompile(`(?m)(?:^|; )delivery note \(not a refusal; the call ran\): `)
 )
 
 // routing is whether a tool result is writer mode's answer to an edit past
@@ -281,17 +285,41 @@ func countFriction(roots map[string]string, since time.Time) (*Friction, error) 
 				}
 				defer file.Close()
 				// A file's results are kept until its entrypoint is known.
+				// A hook's note (result false) is no tool result: it counts a
+				// delivery note only.
 				type read struct {
 					at            time.Time
 					id            string
 					guard, class  string
 					stop, routing bool
+					note, result  bool
+					// text is a hook attachment's text.
+					text string
 				}
 				var reads []read
-				entrypoint := readTranscript(file, since, info.ModTime(), func(at time.Time, id, text string) {
+				// given are the hook texts the transcript holds as the hook's
+				// context; a hook's stdout giving the same note is that note.
+				given := map[string]bool{}
+				var stdout []int
+				entrypoint := readTranscript(file, since, info.ModTime(), func(at time.Time, id, text string, result bool) {
+					note := deliveryNote.MatchString(text)
+					if !result {
+						if strings.HasPrefix(id, stdoutID) {
+							stdout = append(stdout, len(reads))
+						} else {
+							given[text] = true
+						}
+						reads = append(reads, read{at: at, id: id, note: note, text: text})
+						return
+					}
 					guard, class, stop := classify(text)
-					reads = append(reads, read{at, id, guard, class, stop, !stop && routing(text)})
+					reads = append(reads, read{at: at, id: id, guard: guard, class: class, stop: stop, routing: !stop && routing(text), note: note, result: true})
 				})
+				for _, i := range stdout {
+					if given[reads[i].text] {
+						reads[i].note = false
+					}
+				}
 				out := out
 				if out == "" && runtime == "claude-code" && entrypoint == "sdk-ts" {
 					out = bridgeMirror
@@ -312,9 +340,12 @@ func countFriction(roots map[string]string, since time.Time) (*Friction, error) 
 					return repeated
 				}
 				session := count
-				if len(reads) > 0 {
+				if slices.ContainsFunc(reads, func(r read) bool { return r.result }) {
 					key := repeated
 					for _, r := range reads {
+						if !r.result {
+							continue
+						}
 						c := copyOf(r.id)
 						if c == "" {
 							key = ""
@@ -330,6 +361,15 @@ func countFriction(roots map[string]string, since time.Time) (*Friction, error) 
 				}
 				session.Sessions++
 				for _, r := range reads {
+					if !r.result {
+						if out == "" && copyOf(r.id) == "" && r.note {
+							f.DeliveryNotes++
+						}
+						if out == "" && r.id != "" {
+							counted[r.id] = runtime
+						}
+						continue
+					}
 					if c := copyOf(r.id); c != "" {
 						f.LeftOut[c].ToolResults++
 						if r.stop {
@@ -346,6 +386,9 @@ func countFriction(roots map[string]string, since time.Time) (*Friction, error) 
 					}
 					if out != "" {
 						continue
+					}
+					if r.note {
+						f.DeliveryNotes++
 					}
 					if r.id != "" {
 						counted[r.id] = runtime
@@ -373,6 +416,7 @@ func countFriction(roots map[string]string, since time.Time) (*Friction, error) 
 		f.Stops += rt.Stops
 	}
 	f.Per100 = per100(f.Stops, f.ToolResults)
+	f.NotesPer100 = per100(f.DeliveryNotes, f.ToolResults)
 	for _, c := range f.PerRuntime {
 		c.Per100 = per100(c.Stops, c.ToolResults)
 	}
@@ -403,10 +447,12 @@ type transcriptLine struct {
 
 // readTranscript calls each for every tool result in r at or after since,
 // with its time (the line's, else modified), its tool call's id (pi's
-// toolCallId, Claude Code's tool_use_id, the same for one call) and its
-// text. It returns the entrypoint of the first entry that carries one, ""
-// when none does.
-func readTranscript(r io.Reader, since, modified time.Time, each func(at time.Time, id, text string)) (entrypoint string) {
+// toolCallId, Claude Code's tool_use_id, the same for one call), its text
+// and result true; and for every Claude Code hook attachment (a hook's
+// additionalContext, where a PreToolUse note reaches the model) with its
+// uuid, prefixed "attachment:", its text and result false. It returns the
+// entrypoint of the first entry that carries one, "" when none does.
+func readTranscript(r io.Reader, since, modified time.Time, each func(at time.Time, id, text string, result bool)) (entrypoint string) {
 	br := bufio.NewReaderSize(r, 1<<20)
 	decided := false
 	for {
@@ -419,6 +465,9 @@ func readTranscript(r io.Reader, since, modified time.Time, each func(at time.Ti
 				entrypoint, decided = *e.Entrypoint, true
 			}
 		}
+		if len(raw) > 0 && bytes.Contains(raw, []byte(`"attachment"`)) && bytes.Contains(raw, []byte(`"hook_`)) {
+			hookNote(raw, since, modified, each)
+		}
 		if len(raw) > 0 && (bytes.Contains(raw, []byte(`"tool_result"`)) || bytes.Contains(raw, []byte(`"toolResult"`))) {
 			var l transcriptLine
 			if json.Unmarshal(raw, &l) == nil && l.Message != nil {
@@ -429,7 +478,7 @@ func readTranscript(r io.Reader, since, modified time.Time, each func(at time.Ti
 				if !at.Before(since) {
 					switch {
 					case l.Type == "message" && l.Message.Role == "toolResult":
-						each(at, l.Message.ToolCallID, contentText(l.Message.Content))
+						each(at, l.Message.ToolCallID, contentText(l.Message.Content), true)
 					case l.Type == "user":
 						var parts []struct {
 							Type      string          `json:"type"`
@@ -439,7 +488,7 @@ func readTranscript(r io.Reader, since, modified time.Time, each func(at time.Ti
 						if json.Unmarshal(l.Message.Content, &parts) == nil {
 							for _, p := range parts {
 								if p.Type == "tool_result" {
-									each(at, p.ToolUseID, contentText(p.Content))
+									each(at, p.ToolUseID, contentText(p.Content), true)
 								}
 							}
 						}
@@ -451,6 +500,61 @@ func readTranscript(r io.Reader, since, modified time.Time, each func(at time.Ti
 			return entrypoint // the end, or an unreadable rest that counts as the end
 		}
 	}
+}
+
+// stdoutID prefixes the id of a hook attachment read from its stdout.
+const stdoutID = "attachment-stdout:"
+
+// hookNote calls each for raw when it is a Claude Code hook attachment
+// whose type starts with hook_ and that carries text (its content: a
+// string, strings, or text parts) at or after since. A hook_success with no
+// content carries its text in stdout, the hook's output as it printed it
+// (a PreToolUse line, L72): its additionalContext when that is JSON, else
+// the whole; its id is prefixed stdoutID, as the same text may also be
+// given as the hook's context (hook_additional_context).
+func hookNote(raw []byte, since, modified time.Time, each func(at time.Time, id, text string, result bool)) {
+	var l struct {
+		Type       string `json:"type"`
+		UUID       string `json:"uuid"`
+		Timestamp  string `json:"timestamp"`
+		Attachment *struct {
+			Type    string          `json:"type"`
+			Content json.RawMessage `json:"content"`
+			Stdout  string          `json:"stdout"`
+		} `json:"attachment"`
+	}
+	if json.Unmarshal(raw, &l) != nil || l.Type != "attachment" || l.Attachment == nil || !strings.HasPrefix(l.Attachment.Type, "hook_") {
+		return
+	}
+	text := contentText(l.Attachment.Content)
+	var texts []string
+	if text == "" && json.Unmarshal(l.Attachment.Content, &texts) == nil {
+		text = strings.Join(texts, "\n")
+	}
+	prefix := "attachment:"
+	if text == "" && l.Attachment.Type == "hook_success" && l.Attachment.Stdout != "" {
+		prefix, text = stdoutID, l.Attachment.Stdout
+		var out struct {
+			Specific struct {
+				Context string `json:"additionalContext"`
+			} `json:"hookSpecificOutput"`
+		}
+		if json.Unmarshal([]byte(text), &out) == nil {
+			text = out.Specific.Context
+		}
+	}
+	at := modified
+	if t, err := time.Parse(time.RFC3339Nano, l.Timestamp); err == nil {
+		at = t.Local()
+	}
+	if text == "" || at.Before(since) {
+		return
+	}
+	id := ""
+	if l.UUID != "" {
+		id = prefix + l.UUID
+	}
+	each(at, id, text, false)
 }
 
 func boolInt(b bool) int {

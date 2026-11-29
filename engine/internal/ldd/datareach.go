@@ -39,6 +39,33 @@ var quotedPy = lazyre.New(`'[^']*\.py'`)
 // pytest-testmon record, all of them (unchecked). Both are empty without the
 // declaration, without a recorded run, or when the slice changes none.
 func (g gitReads) dataReach(top, change string) (unreached, unchecked []string) {
+	base, ok := g.sliceBase(top, change)
+	if !ok {
+		return nil, nil
+	}
+	touched, tests := g.dataTouched(top, base)
+	if len(touched) == 0 {
+		return nil, nil
+	}
+	reached, checked, recorded := reachedBy(top, change, tests, touched)
+	if !recorded {
+		return nil, nil
+	}
+	if !checked {
+		return nil, touched
+	}
+	for _, f := range touched {
+		if !reached[f] {
+			unreached = append(unreached, f)
+		}
+	}
+	return unreached, nil
+}
+
+// dataTouched is the files the working tree at top changes since base under
+// a declared data-access path, and the declared real-database tests; none
+// without the declaration.
+func (g gitReads) dataTouched(top, base string) (touched, tests []string) {
 	config, err := project.ReadLddConfig(top)
 	if err != nil {
 		return nil, nil
@@ -47,22 +74,51 @@ func (g gitReads) dataReach(top, change string) (unreached, unchecked []string) 
 	if len(access) == 0 {
 		return nil, nil
 	}
-	tests := contract.InlineList(contract.Scalar(config, "executions_database_tests"))
-	base, ok := g.sliceBase(top, change)
-	if !ok {
-		return nil, nil
-	}
+	tests = contract.InlineList(contract.Scalar(config, "executions_database_tests"))
 	files, _ := g.addedOutsideRecord(top, base)
-	var touched []string
 	for _, f := range files {
 		// A deleted file is reached by no test.
 		if !slices.Contains(touched, f) && project.Exists(filepath.Join(top, f)) && matchesAny(access, f) {
 			touched = append(touched, f)
 		}
 	}
-	if len(touched) == 0 {
-		return nil, nil
+	return touched, tests
+}
+
+// DataReachOf is the real-database reach of change's run just recorded at
+// top (execution.DataReach, T272): of the files the change changes since
+// its base under a declared data-access path, those a declared
+// real-database test reached in that run, by pytest-testmon's record now;
+// nil with no such file. The run stores it in its record, where the merge
+// check reads a slice's reach.
+func DataReachOf(top, change string) *execution.DataReach {
+	g := gitReads(nil)
+	base, _, ok := g.baseOf(top, nil)
+	if !ok {
+		return nil
 	}
+	touched, tests := g.dataTouched(top, base)
+	if len(touched) == 0 {
+		return nil
+	}
+	reached, checked, recorded := reachedBy(top, change, tests, touched)
+	if !recorded {
+		return nil
+	}
+	out := &execution.DataReach{Checked: checked, Reached: []string{}}
+	for _, f := range touched {
+		if reached[f] {
+			out.Reached = append(out.Reached, f)
+		}
+	}
+	return out
+}
+
+// reachedBy is which of touched a declared real-database test reached in
+// change's recorded run at top, by pytest-testmon's record; checked is
+// false when no test project of the run has a usable one, recorded false
+// when the change has no record to read.
+func reachedBy(top, change string, tests, touched []string) (reached map[string]bool, checked, recorded bool) {
 	b, err := os.ReadFile(execution.RecordFile(top, change))
 	var record struct {
 		Executions []struct {
@@ -72,10 +128,10 @@ func (g gitReads) dataReach(top, change string) (unreached, unchecked []string) 
 			Status  string `json:"status"`
 		} `json:"executions"`
 	}
+	reached = map[string]bool{}
 	if err != nil || json.Unmarshal(b, &record) != nil {
-		return nil, nil
+		return reached, false, false
 	}
-	reached, checked := map[string]bool{}, false
 	for _, e := range record.Executions {
 		data := execution.TestmonData(top, e.Project)
 		if e.Kind != "" || execution.TestmonRecord(data) != execution.RecordUsable {
@@ -95,15 +151,7 @@ func (g gitReads) dataReach(top, change string) (unreached, unchecked []string) 
 			}
 		}
 	}
-	if !checked {
-		return nil, touched
-	}
-	for _, f := range touched {
-		if !reached[f] {
-			unreached = append(unreached, f)
-		}
-	}
-	return unreached, nil
+	return reached, checked, true
 }
 
 // matchesAny is whether one of globs (GlobRegex) matches the path f.

@@ -62,8 +62,9 @@ func TestRouteGuardFindsTheLayoutAtTheGitRoot(t *testing.T) {
 	env := support.Env("XDG_STATE_HOME="+realTemp(t), "JHON_ROOT="+support.Root())
 	pr := hook(t, env, "route-guard", nil, map[string]any{"hook_event_name": "PreToolUse", "tool_name": "Bash",
 		"tool_input": map[string]any{"command": "gh pr create --title x --body y"}, "cwd": filepath.Join(root, "src"), "session_id": "s"})
-	if pr.Code != 2 || !strings.HasPrefix(pr.Stderr, "route-guard: ") || strings.Contains(pr.Stderr, "LDD is not set up") {
-		t.Errorf("a PR without RED→GREEN in an openspec repository: exit %d %s", pr.Code, pr.Stderr)
+	// T272: judged as a project under LDD: its missing RED before GREEN is a note.
+	if pr.Code != 0 || !strings.Contains(pr.Stdout, "its RED before GREEN is not on record") || strings.Contains(pr.Stdout+pr.Stderr, "LDD is not set up") {
+		t.Errorf("a PR without RED→GREEN in an openspec repository: exit %d %s%s", pr.Code, pr.Stdout, pr.Stderr)
 	}
 }
 

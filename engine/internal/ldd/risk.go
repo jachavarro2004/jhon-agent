@@ -369,7 +369,7 @@ func classify(changed []Changed, rules []Rule, read content) []Reason {
 		}
 		d := defaultLevelOf(c, read)
 		if d.code && !testTouched {
-			out = append(out, Reason{High, c.File, "code changed and no test touched"})
+			out = append(out, Reason{High, c.File, "code changed and no test touched (add the test; keep the code)"})
 			continue
 		}
 		out = append(out, d.Reason)

@@ -104,10 +104,10 @@ func TestRouteGuardRecordBeforeThePR(t *testing.T) {
 	r := newRG(t, "")
 	support.Write(t, r.p, map[string]string{"src/app.py": "X = 2\n"})
 	res := r.call(t, "Bash", pr, true)
-	code(t, res, 2, "a code change with no record")
+	res.Stderr = noted(t, res, "a code change with no record")
 	matches(t, res.Stderr, `this change alters behaviour, and the branch carries no change with its record`, "why")
 	support.Write(t, r.p, map[string]string{"openspec/changes/c1/tasks.md": "## Slice 1: a\n- [x] 1.1 a\n"})
-	code(t, r.call(t, "Bash", pr, true), 2, "tasks without a spec delta")
+	noted(t, r.call(t, "Bash", pr, true), "tasks without a spec delta")
 	redGreen(t, r.p, "openspec/changes/c1/execution-record.json")
 	support.Write(t, r.p, map[string]string{"openspec/changes/c1/tasks.md": "No spec change: a rename that keeps every behaviour.\n\n## Slice 1: a\n- [x] 1.1 a\n"})
 	// Untested code is risk high, the verified route: its verification is on record.
@@ -133,11 +133,11 @@ func TestRouteGuardOneLineRecord(t *testing.T) {
 	std := newRG(t, "delivery: change\n")
 	support.Write(t, std.p, map[string]string{"src/app.py": "X = 2\n", "tests/test_app.py": "def test_x(): pass\n"})
 	res := std.call(t, "Bash", pr, true)
-	code(t, res, 2, "a standard change with no record")
+	res.Stderr = noted(t, res, "a standard change with no record")
 	// It needs no tasks.md (T31): its record is its RED before GREEN.
-	matches(t, res.Stderr, "^route-guard: this change alters behaviour, and its RED before GREEN is not on record \\(LDD, contracts/ldd.md, TDD always\\): run `jhon executions run <change> --affected <base>` while its new test fails \\(RED\\), a unit's run \\(`--affected`\\) between, and `--affected <base>` again once it passes \\(GREEN\\), where <base> is the commit the slice started from \\(with none, a full `jhon executions run <change>`\\), before the PR. Route: standard: ", "the refusal names the RED and GREEN runs")
+	matches(t, res.Stderr, "(?:^|; )delivery note \\(not a refusal; the call ran\\): this change alters behaviour, and its RED before GREEN is not on record \\(LDD, contracts/ldd.md, TDD always\\): run `jhon executions run <change> --affected <base>` while its new test fails \\(RED\\), a unit's run \\(`--affected`\\) between, and `--affected <base>` again once it passes \\(GREEN\\), where <base> is the commit the slice started from \\(with none, a full `jhon executions run <change>`\\). Keep the work as it is: never undo, restore or stash code to redo a step; if the new test passes at once, tell the owner. Route: standard: ", "the refusal names the RED and GREEN runs")
 	support.Write(t, std.p, map[string]string{"openspec/changes/c1/tasks.md": "## Intent\nWhy: X is wrong\n"})
-	code(t, std.call(t, "Bash", pr, true), 2, "an Intent without Delivers, and no runs")
+	noted(t, std.call(t, "Bash", pr, true), "an Intent without Delivers, and no runs")
 	redGreen(t, std.p, "openspec/changes/c1/execution-record.json")
 	support.Write(t, std.p, oneLine)
 	res = std.call(t, "Bash", pr, true)
@@ -148,14 +148,14 @@ func TestRouteGuardOneLineRecord(t *testing.T) {
 	support.Write(t, std.p, map[string]string{"openspec/changes/c1/tasks.md": "No spec change: a rename.\n"})
 	code(t, std.call(t, "Bash", pr, true), 0, "No spec change still stands")
 	support.Write(t, std.p, map[string]string{"openspec/changes/c1/tasks.md": "## Intent\nDelivers: X is 2\n\n## Slice 1: a\n- [ ] 1.1 a\n"})
-	code(t, std.call(t, "Bash", pr, true), 2, "delivery: change still waits for every task")
+	noted(t, std.call(t, "Bash", pr, true), "delivery: change still waits for every task")
 
 	high := newRG(t, "")
 	support.Write(t, high.p, map[string]string{"src/app.py": "X = 2\n", "openspec/changes/c1/verify-report.md": "verdict: pass\n", "openspec/changes/c1/review-prism.md": "facets: safety\nverdict: pass\n"})
 	support.Write(t, high.p, oneLine)
 	res = high.call(t, "Bash", pr, true)
-	code(t, res, 2, "a one-line record at risk high")
-	matches(t, res.Stderr, "^route-guard: this change alters behaviour, and the branch carries no change with its record \\(LDD, contracts/ldd.md\\): write its tasks.md and spec delta under openspec/changes/<change>/ before the PR, or state `No spec change: <why>` in tasks.md when its behaviour stays. Route: verified: ", "risk high keeps today's rule")
+	res.Stderr = noted(t, res, "a one-line record at risk high")
+	matches(t, res.Stderr, "(?:^|; )delivery note \\(not a refusal; the call ran\\): this change alters behaviour, and the branch carries no change with its record \\(LDD, contracts/ldd.md\\): write its tasks.md and spec delta under openspec/changes/<change>/, or state `No spec change: <why>` in tasks.md when its behaviour stays. Route: verified: ", "risk high keeps today's rule")
 	support.Write(t, high.p, map[string]string{"openspec/changes/c1/specs/a/spec.md": "# a\n"})
 	redGreen(t, high.p, "openspec/changes/c1/execution-record.json")
 	code(t, high.call(t, "Bash", pr, true), 0, "a spec delta at risk high")
@@ -175,7 +175,7 @@ func TestRouteGuardDocsWithCode(t *testing.T) {
 	support.Write(t, r.p, record)
 	support.Write(t, r.p, map[string]string{"svc/src/api.py": "X = 2\n", "lib/src/util.py": "Y = 1\n"})
 	res := r.call(t, "Bash", pr, true)
-	code(t, res, 2, "svc's code changed and its docs did not")
+	res.Stderr = noted(t, res, "svc's code changed and its docs did not")
 	matches(t, res.Stderr, `docs_with_code: svc change\(s\) code but not its docs/`, "the refusal names only the project with docs/")
 	support.Write(t, r.p, map[string]string{"svc/docs/api.md": "# api\n\nX is 2.\n"})
 	code(t, r.call(t, "Bash", pr, true), 0, "its docs changed with it")
@@ -196,22 +196,23 @@ func TestRouteGuardVerifiedRoute(t *testing.T) {
 	// The PR opens once the branch's change has a spec and tasks, all checked.
 	pr := cmd("gh pr create --title x --body y")
 	res := r.call(t, "Bash", pr, true)
-	code(t, res, 2, "no spec or tasks yet")
+	res.Stderr = noted(t, res, "no spec or tasks yet")
 	matches(t, res.Stderr, `carries no change with its record`, "why")
 	support.Write(t, r.p, map[string]string{"openspec/changes/c1/tasks.md": "## Slice 1: a\n- [x] 1.1 a\n- [ ] 1.2 b\n", "openspec/changes/c1/specs/a/spec.md": "# a\n"})
 	redGreen(t, r.p, "openspec/changes/c1/execution-record.json")
 	res = r.call(t, "Bash", pr, true)
-	code(t, res, 2, "an unchecked task under delivery: change")
-	matches(t, res.Stderr, `^route-guard: c1: delivery: change in openspec/config\.yaml merges the change once, after its last slice; 1 task\(s\) of tasks\.md are unchecked \(1\.2 b\)`, "why")
+	res.Stderr = noted(t, res, "an unchecked task under delivery: change")
+	matches(t, res.Stderr, `(?:^|; )delivery note \(not a refusal; the call ran\): c1: delivery: change in openspec/config\.yaml merges the change once, after its last slice; 1 task\(s\) of tasks\.md are unchecked \(1\.2 b\)`, "why")
 	support.Write(t, r.p, map[string]string{"openspec/changes/c1/tasks.md": "## Slice 1: a\n- [x] 1.1 a\n- [x] 1.2 b\n"})
 	res = r.call(t, "Bash", pr, true)
-	code(t, res, 2, "every task checked, but no independent verification")
+	res.Stderr = noted(t, res, "every task checked, but no independent verification")
 	matches(t, res.Stderr, `the route is verified \(.*\): verify is due before delivery`, "why")
 	support.Write(t, r.p, map[string]string{"openspec/changes/c1/verify-report.md": "verdict: pass\n"})
 	support.Write(t, r.p, map[string]string{"openspec/changes/c1/review-prism.md": "facets: safety\nverdict: pass\n"})
 	code(t, r.call(t, "Bash", pr, true), 0, "every task checked")
 	code(t, r.call(t, "Bash", cmd("gh pr merge 5 --squash"), true), 2, "a merge without rebase")
-	code(t, r.call(t, "Bash", cmd("gh pr merge 5 --rebase --delete-branch"), true), 0, "a merge with rebase")
+	// T272: the merge on the host names the commit it merges; one main holds merges nothing new.
+	code(t, r.call(t, "Bash", cmd("gh pr merge 5 --rebase --delete-branch --match-head-commit "+strings.TrimSpace(support.Git(t, r.p, "rev-parse", "HEAD"))), true), 0, "a merge with rebase")
 }
 
 // The verify agent may always be launched (S22): a verify the session
@@ -437,12 +438,12 @@ func TestRouteGuardVerifyDueBeforeThePR(t *testing.T) {
 	support.Write(t, r.p, map[string]string{"src/app.py": "X = 2\n", "src/migrations/0001_add.sql": "alter table a drop column b;\n", "tests/test_app.py": "def test_a(): pass\n"})
 	support.Write(t, r.p, record)
 	res := r.call(t, "Bash", pr, true)
-	code(t, res, 2, "a verified route without a verification")
-	matches(t, res.Stderr, `^route-guard: the route is verified \(risk high reaches the verified tier`, "the refusal names the route's reason")
+	res.Stderr = noted(t, res, "a verified route without a verification")
+	matches(t, res.Stderr, `(?:^|; )delivery note \(not a refusal; the call ran\): the route is verified \(risk high reaches the verified tier`, "the refusal names the route's reason")
 	matches(t, res.Stderr, `verify is due before delivery`, "the refusal says verify is due")
 	matches(t, res.Stderr, "launch the `jhon-checker` agent and record its verify-report.md", "the refusal says how")
 	support.Write(t, r.p, map[string]string{"openspec/changes/c1/verify-report.md": "verdict: fail\n"})
-	code(t, r.call(t, "Bash", pr, true), 2, "a failing verify-report.md verifies nothing")
+	noted(t, r.call(t, "Bash", pr, true), "a failing verify-report.md verifies nothing")
 	support.Write(t, r.p, map[string]string{"openspec/changes/c1/verify-report.md": "# Verify\n\n**Verdict**: PASS\n"})
 	support.Write(t, r.p, map[string]string{"openspec/changes/c1/review-prism.md": "facets: safety\nverdict: pass\n"})
 	code(t, r.call(t, "Bash", pr, true), 0, "a passing verify-report.md")
@@ -451,7 +452,7 @@ func TestRouteGuardVerifyDueBeforeThePR(t *testing.T) {
 	support.Write(t, jd.p, map[string]string{"src/app.py": "X = 2\n", "src/migrations/0001_add.sql": "alter table a drop column b;\n"})
 	support.Write(t, jd.p, record)
 	support.Write(t, jd.p, map[string]string{"openspec/changes/c1/judgments/2026-11-03.md": "## CLOSE\n\n```json\n{\"verdict\":\"APPROVED\"}\n```\n"})
-	code(t, jd.call(t, "Bash", pr, true), 2, "a Judgment Day record verifies nothing (T172)")
+	noted(t, jd.call(t, "Bash", pr, true), "a Judgment Day record verifies nothing (T172)")
 
 	std := newRG(t, "")
 	support.Write(t, std.p, map[string]string{"src/app.py": "X = 2\n", "tests/test_app.py": "def test_x(): pass\n"})
@@ -477,7 +478,7 @@ func TestRouteGuardSliceCommitNoticeOnVerifiedRoute(t *testing.T) {
 	res := r.call(t, "Bash", commit, false)
 	code(t, res, 0, "the slice commit is never refused for verify")
 	matches(t, res.Stdout, `"hookEventName":"PreToolUse"`, "a PreToolUse note")
-	matches(t, res.Stdout, `"additionalContext":"route verified \(risk high reaches the verified tier[^"]*\): verify is due before delivery; launch the jhon-checker agent and record verify-report.md before the PR"`, "the note")
+	matches(t, res.Stdout, `"additionalContext":"route verified \(risk high reaches the verified tier[^"]*\): verify is due before delivery; launch the jhon-checker agent and record verify-report.md before the merge"`, "the note")
 	code(t, r.call(t, "Bash", cmd("git commit -m 'wip'"), false), 0, "a commit")
 	support.Write(t, r.p, map[string]string{"openspec/changes/c1/verify-report.md": "verdict: pass\n"})
 	res = r.call(t, "Bash", commit, false)
@@ -645,7 +646,7 @@ func TestRouteGuardSliceCommitOverTheAdvisorySize(t *testing.T) {
 	if n := strings.Count(res.Stdout, "hookSpecificOutput"); n != 1 {
 		t.Errorf("one note, got %d: %s", n, res.Stdout)
 	}
-	matches(t, res.Stdout, `"additionalContext":"route verified \(risk high reaches the verified tier \(high\)\): verify is due before delivery; launch the jhon-checker agent and record verify-report.md before the PR; slice 1 adds 451 lines of code, over the advisory 400`, "both sentences in one note")
+	matches(t, res.Stdout, `"additionalContext":"route verified \(risk high reaches the verified tier \(high\)\): verify is due before delivery; launch the jhon-checker agent and record verify-report.md before the merge; slice 1 adds 451 lines of code, over the advisory 400`, "both sentences in one note")
 
 	docs := newRG(t, "")
 	closing(docs, map[string]string{"docs/guide.md": big})
@@ -671,13 +672,13 @@ func TestRouteGuardPrismByRisk(t *testing.T) {
 	support.Write(t, r.p, record)
 	support.Write(t, r.p, map[string]string{"openspec/changes/c1/verify-report.md": "verdict: pass\n"})
 	res := r.call(t, "Bash", pr, true)
-	code(t, res, 2, "risk high with verify and no Prism review")
-	matches(t, res.Stderr, `^route-guard: Prism review is due before delivery \(risk high reaches the verified tier \(high\)\): run the pertinent facets`, "the refusal names Prism review and why")
+	res.Stderr = noted(t, res, "risk high with verify and no Prism review")
+	matches(t, res.Stderr, `(?:^|; )delivery note \(not a refusal; the call ran\): Prism review is due before delivery \(risk high reaches the verified tier \(high\)\): run the pertinent facets`, "the refusal names Prism review and why")
 	matches(t, res.Stderr, "record openspec/changes/c1/review-prism.md with the facets it ran \\(`facets: safety`\\) and `verdict: pass`", "the refusal says how")
 	support.Write(t, r.p, map[string]string{"openspec/changes/c1/review-prism.md": "facets: safety\nverdict: fail\n"})
-	code(t, r.call(t, "Bash", pr, true), 2, "a failing Prism review")
+	noted(t, r.call(t, "Bash", pr, true), "a failing Prism review")
 	support.Write(t, r.p, map[string]string{"openspec/changes/c1/review-prism.md": "verdict: pass\n"})
-	code(t, r.call(t, "Bash", pr, true), 2, "a Prism review that names no facet")
+	noted(t, r.call(t, "Bash", pr, true), "a Prism review that names no facet")
 	support.Write(t, r.p, map[string]string{"openspec/changes/c1/review-prism.md": "facets: safety, failure\nverdict: pass\n"})
 	code(t, r.call(t, "Bash", pr, true), 0, "verify and Prism review on record")
 
@@ -721,9 +722,9 @@ func TestRouteGuardReviewRequired(t *testing.T) {
 	support.Write(t, r.p, small)
 	support.Write(t, r.p, record)
 	res := r.call(t, "Bash", pr, true)
-	code(t, res, 2, "a standard route whose change requires verify")
-	matches(t, res.Stderr, `^route-guard: checker is due before delivery \(review_required: change c1\): `, "the refusal names the rule")
-	matches(t, res.Stderr, "record its verify-report.md \\(`verdict: pass`\\) under openspec/changes/c1/ before the PR \\(contracts/ldd.md", "the refusal says how")
+	res.Stderr = noted(t, res, "a standard route whose change requires verify")
+	matches(t, res.Stderr, `(?:^|; )delivery note \(not a refusal; the call ran\): checker is due before delivery \(review_required: change c1\): `, "the refusal names the rule")
+	matches(t, res.Stderr, "record its verify-report.md \\(`verdict: pass`\\) under openspec/changes/c1/ \\(contracts/ldd.md", "the refusal says how")
 	support.Write(t, r.p, map[string]string{"openspec/changes/c1/verify-report.md": "verdict: pass\n"})
 	code(t, r.call(t, "Bash", pr, true), 0, "the required verify on record")
 
@@ -736,8 +737,8 @@ func TestRouteGuardReviewRequired(t *testing.T) {
 	support.Write(t, area.p, small)
 	support.Write(t, area.p, record)
 	res = area.call(t, "Bash", pr, true)
-	code(t, res, 2, "an area the diff touches")
-	matches(t, res.Stderr, `^route-guard: Prism review is due before delivery \(review_required: area src/\*\*\)`, "the refusal names the area")
+	res.Stderr = noted(t, res, "an area the diff touches")
+	matches(t, res.Stderr, `(?:^|; )delivery note \(not a refusal; the call ran\): Prism review is due before delivery \(review_required: area src/\*\*\)`, "the refusal names the area")
 	res = area.call(t, "Agent", map[string]any{"subagent_type": "prism-behavior", "prompt": "x"}, true)
 	if code(t, res, 0, "a required Prism reviewer"); res.Stdout != "" {
 		t.Errorf("a pertinent Prism reviewer review_required asks for runs without asking (L46): %q", res.Stdout)
@@ -755,8 +756,8 @@ func TestRouteGuardReviewRequired(t *testing.T) {
 	support.Write(t, verify.p, record)
 	code(t, verify.call(t, "Agent", map[string]any{"subagent_type": "verify", "prompt": "x"}, true), 0, "a required verify on a standard route")
 	res = verify.call(t, "Bash", pr, true)
-	code(t, res, 2, "a required verify")
-	matches(t, res.Stderr, `^route-guard: checker is due before delivery \(review_required: area src/\*\*\)`, "the refusal names the area")
+	res.Stderr = noted(t, res, "a required verify")
+	matches(t, res.Stderr, `(?:^|; )delivery note \(not a refusal; the call ran\): checker is due before delivery \(review_required: area src/\*\*\)`, "the refusal names the area")
 }
 
 // review_required is read in the YAML forms a person writes: a list at
@@ -779,8 +780,8 @@ func TestRouteGuardReviewRequiredYAMLForms(t *testing.T) {
 		support.Write(t, r.p, small)
 		support.Write(t, r.p, record)
 		res := r.call(t, "Bash", pr, true)
-		code(t, res, 2, "review_required "+strings.ReplaceAll(config, "\n", `\n`))
-		matches(t, res.Stderr, `^route-guard: checker is due before delivery \(review_required: change c1\): `, "the refusal names the rule")
+		res.Stderr = noted(t, res, "review_required "+strings.ReplaceAll(config, "\n", `\n`))
+		matches(t, res.Stderr, `(?:^|; )delivery note \(not a refusal; the call ran\): checker is due before delivery \(review_required: change c1\): `, "the refusal names the rule")
 		support.Write(t, r.p, map[string]string{"openspec/changes/c1/verify-report.md": "verdict: pass\n"})
 		code(t, r.call(t, "Bash", pr, true), 0, "the verify report passes, "+strings.ReplaceAll(config, "\n", `\n`))
 	}
@@ -806,8 +807,8 @@ func TestRouteGuardReviewRequiredUnreadable(t *testing.T) {
 		support.Write(t, r.p, small)
 		support.Write(t, r.p, record)
 		res := r.call(t, "Bash", pr, true)
-		code(t, res, 2, "an unreadable entry "+line)
-		matches(t, res.Stderr, `^route-guard: review_required in openspec/config.yaml has an entry jhon cannot read \(`+regexp.QuoteMeta(line)+`\): .+; fix it before the PR`, "the refusal names the line")
+		res.Stderr = noted(t, res, "an unreadable entry "+line)
+		matches(t, res.Stderr, `(?:^|; )delivery note \(not a refusal; the call ran\): review_required in openspec/config.yaml has an entry jhon cannot read \(`+regexp.QuoteMeta(line)+`\): .+; fix it before the merge\.`, "the refusal names the line")
 	}
 }
 
@@ -819,8 +820,8 @@ func TestRouteGuardReviewRequiredRootedArea(t *testing.T) {
 		"openspec/changes/c1/tasks.md": "## Slice 1: a\n- [x] 1.1 a\n", "openspec/changes/c1/specs/a/spec.md": "# a\n",
 		"openspec/changes/c1/execution-record.json": redGreenRecord})
 	res := r.call(t, "Bash", cmd("gh pr create --title x --body y"), true)
-	code(t, res, 2, "a rooted area the diff touches")
-	matches(t, res.Stderr, `^route-guard: Prism review is due before delivery \(review_required: area /src/\*\*\)`, "the refusal names the area")
+	res.Stderr = noted(t, res, "a rooted area the diff touches")
+	matches(t, res.Stderr, `(?:^|; )delivery note \(not a refusal; the call ran\): Prism review is due before delivery \(review_required: area /src/\*\*\)`, "the refusal names the area")
 }
 
 // verify confirms a Prism review (S18, L19): when Prism review is due it runs on any route,
@@ -846,7 +847,7 @@ func TestRouteGuardPrismOnlyPertinentFacets(t *testing.T) {
 	support.Write(t, r.p, map[string]string{"openspec/changes/c1/tasks.md": "## Slice 1: a\n- [x] 1.1 a\n", "openspec/changes/c1/specs/a/spec.md": "# a\n", "openspec/changes/c1/verify-report.md": "verdict: pass\n",
 		"openspec/changes/c1/execution-record.json": redGreenRecord})
 	res := r.call(t, "Bash", cmd("gh pr create --title x --body y"), true)
-	code(t, res, 2, "Prism review due")
+	res.Stderr = noted(t, res, "Prism review due")
 	matches(t, res.Stderr, "run the pertinent facets \\(safety\\)", "the refusal names the facets the diff calls for")
 	matches(t, res.Stderr, "\\(`facets: safety`\\)", "the example is the pertinent facets")
 	ok := r.call(t, "Agent", map[string]any{"subagent_type": "prism-safety", "prompt": "x"}, false)
@@ -875,7 +876,7 @@ func TestRouteGuardPrismNativeInClaudeCode(t *testing.T) {
 	support.Write(t, r.p, map[string]string{"openspec/changes/c1/tasks.md": "## Slice 1: a\n- [x] 1.1 a\n", "openspec/changes/c1/specs/a/spec.md": "# a\n", "openspec/changes/c1/verify-report.md": "verdict: pass\n",
 		"openspec/changes/c1/execution-record.json": redGreenRecord})
 	res := r.call(t, "Bash", cmd("gh pr create --title x --body y"), true)
-	code(t, res, 2, "Prism review due")
+	res.Stderr = noted(t, res, "Prism review due")
 	matches(t, res.Stderr, "run the pertinent facets \\(safety\\) with the native review \\(`jhon_review` in pi, `jhon review run` in Claude Code; the facet agents when it cannot run\\)", "the refusal names the native review per runtime")
 	for _, c := range []string{"jhon review run", "jhon review run --base main", "cd " + r.p + " && jhon review run --change c1"} {
 		ok := r.call(t, "Bash", cmd(c), true)
@@ -913,8 +914,8 @@ func TestRouteGuardPRNeedsRedBeforeGreen(t *testing.T) {
 	support.Write(t, r.p, map[string]string{"src/app.py": "X = 2\n", "tests/test_app.py": "def test_x(): pass\n",
 		"openspec/changes/c1/tasks.md": "## Intent\nDelivers: X is 2\n"})
 	res := r.call(t, "Bash", pr, true)
-	code(t, res, 2, "a written record and no runs")
-	matches(t, res.Stderr, "^route-guard: this change alters behaviour, and its RED before GREEN is not on record \\(LDD, contracts/ldd.md, TDD always\\): run `jhon executions run c1 --affected <base>` while its new test fails \\(RED\\), a unit's run \\(`--affected`\\) between, and `--affected <base>` again once it passes \\(GREEN\\), where <base> is the commit the slice started from \\(with none, a full `jhon executions run c1`\\), before the PR. Route: standard: ", "the refusal names jhon executions")
+	res.Stderr = noted(t, res, "a written record and no runs")
+	matches(t, res.Stderr, "(?:^|; )delivery note \\(not a refusal; the call ran\\): this change alters behaviour, and its RED before GREEN is not on record \\(LDD, contracts/ldd.md, TDD always\\): run `jhon executions run c1 --affected <base>` while its new test fails \\(RED\\), a unit's run \\(`--affected`\\) between, and `--affected <base>` again once it passes \\(GREEN\\), where <base> is the commit the slice started from \\(with none, a full `jhon executions run c1`\\). Keep the work as it is: never undo, restore or stash code to redo a step; if the new test passes at once, tell the owner. Route: standard: ", "the refusal names jhon executions")
 	redGreen(t, r.p, "openspec/changes/c1/execution-record.json")
 	code(t, r.call(t, "Bash", pr, true), 0, "RED before GREEN on record")
 
@@ -926,9 +927,9 @@ func TestRouteGuardPRNeedsRedBeforeGreen(t *testing.T) {
 	support.Git(t, small.p, "checkout", "-q", "-b", "fix/small")
 	support.Write(t, small.p, map[string]string{"src/app.py": "X = 2\n", "tests/test_app.py": "def test_x(): pass\n"})
 	res = small.call(t, "Bash", pr, true)
-	code(t, res, 2, "a folderless change with no RED")
+	res.Stderr = noted(t, res, "a folderless change with no RED")
 	// T146h L4: a small change's refusal names the bare run, twice, nothing between.
-	matches(t, res.Stderr, "run `jhon executions run` while its new test fails \\(RED\\), then `jhon executions run` again once it passes \\(GREEN\\): two runs, nothing between, before the PR", "a small change is told the bare run")
+	matches(t, res.Stderr, "run `jhon executions run` while its new test fails \\(RED\\), then `jhon executions run` again once it passes \\(GREEN\\): two runs, nothing between. Keep the work as it is", "a small change is told the bare run")
 	redGreen(t, small.p, ".git/jhon/changes/fix-small/execution-record.json")
 	code(t, small.call(t, "Bash", pr, true), 0, "a folderless change with its RED before GREEN")
 
@@ -975,9 +976,10 @@ func TestRouteGuardPRReadsRedFromBeforeTheFolder(t *testing.T) {
 			"openspec/changes/c1/verify-report.md": "verdict: pass\n", "openspec/changes/c1/review-prism.md": "facets: safety\nverdict: pass\n",
 			"openspec/changes/c1/execution-record.json": green, ".git/jhon/changes/c1/execution-record.json": c.before})
 		res := r.call(t, "Bash", pr, true)
-		code(t, res, c.want, c.name)
-		if refused := strings.Contains(res.Stderr, "its RED before GREEN is not on record"); refused != (c.want != 0) {
-			t.Errorf("%s: refused for its RED %v: %q", c.name, refused, res.Stderr)
+		// T272: a missing RED before GREEN is a note on the PR.
+		code(t, res, 0, c.name)
+		if noted := strings.Contains(res.Stdout, "its RED before GREEN is not on record"); noted != (c.want != 0) {
+			t.Errorf("%s: noted for its RED %v: %q", c.name, noted, res.Stdout)
 		}
 	}
 }
@@ -1026,7 +1028,7 @@ func TestRouteGuardPRLightVerifyIsAnAdvisory(t *testing.T) {
 	support.Write(t, high.p, map[string]string{"src/app.py": "X = 2\n", "src/migrations/0001_add.sql": "alter table a drop column b;\n", "tests/test_app.py": "def test_a(): pass\n", "openspec/changes/c1/tasks.md": "## Slice 1: a\n- [x] 1.1 a\n",
 		"openspec/changes/c1/specs/a/spec.md": "# a\n", rec: redGreenUnverified("")})
 	res = high.call(t, "Bash", pr, true)
-	code(t, res, 2, "verified route without its verify-report")
+	res.Stderr = noted(t, res, "verified route without its verify-report")
 	matches(t, res.Stderr, `the route is verified \(.*\): verify is due before delivery`, "the verified route's own rule")
 	support.Write(t, high.p, map[string]string{"openspec/changes/c1/verify-report.md": "verdict: pass\n", "openspec/changes/c1/review-prism.md": "facets: safety\nverdict: pass\n"})
 	res = high.call(t, "Bash", pr, true)
@@ -1077,8 +1079,8 @@ func TestRouteGuardPrismSubject(t *testing.T) {
 	code(t, r.call(t, "Bash", pr, true), 0, "a record whose subject is the fresh one")
 	support.Write(t, r.p, map[string]string{"src/migrations/0001_add.sql": "alter table a drop column c;\n"})
 	res := r.call(t, "Bash", pr, true)
-	code(t, res, 2, "a stale record")
-	matches(t, res.Stderr, `^route-guard: Prism review is due before delivery`, "the stale record is no Prism review")
+	res.Stderr = noted(t, res, "a stale record")
+	matches(t, res.Stderr, `(?:^|; )delivery note \(not a refusal; the call ran\): Prism review is due before delivery`, "the stale record is no Prism review")
 	support.Write(t, r.p, map[string]string{"openspec/changes/c1/review-prism.md": "facets: safety\nverdict: pass\n"})
 	code(t, r.call(t, "Bash", pr, true), 0, "a record without subject:")
 }
@@ -1159,8 +1161,8 @@ func TestRouteGuardPrismSubjectEdges(t *testing.T) {
 	for _, c := range cases {
 		c.break_()
 		res := r.call(t, "Bash", pr, true)
-		code(t, res, 2, c.name)
-		matches(t, res.Stderr, `^route-guard: Prism review is due before delivery`, c.name+": the record is no Prism review")
+		res.Stderr = noted(t, res, c.name)
+		matches(t, res.Stderr, `(?:^|; )delivery note \(not a refusal; the call ran\): Prism review is due before delivery`, c.name+": the record is no Prism review")
 		c.mend()
 		code(t, r.call(t, "Bash", pr, true), 0, c.name+" undone")
 	}
@@ -1253,8 +1255,10 @@ func TestRouteGuardDeliveryMisses(t *testing.T) {
 	}
 	for _, c := range prs {
 		for rt, p := range rgPayloads(r.p, c) {
+			// A note is said once per session: each form is its own session.
+			p["session_id"] = rt + ":" + c
 			res := hook(t, r.env, "route-guard", nil, p)
-			code(t, res, 2, rt+" LDD branch: "+c)
+			res.Stderr = noted(t, res, rt+" LDD branch: "+c)
 			matches(t, res.Stderr, `this change alters behaviour`, rt+" LDD branch why: "+c)
 		}
 	}

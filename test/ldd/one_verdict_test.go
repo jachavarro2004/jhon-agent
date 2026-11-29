@@ -62,6 +62,12 @@ func TestCommitDeliverCheckAndPRAgree(t *testing.T) {
 
 	// Slice 1: its code, its passing run, then its task checked off.
 	support.Write(t, root, map[string]string{"a/feature.go": "package a\n", "a/feature_test.go": "package a\n"})
+	// Its RED first: the merge holds the RED before GREEN a PR notes (T272).
+	cfg := support.Read(t, config)
+	support.Write(t, root, map[string]string{"openspec/config.yaml": strings.Replace(cfg, "  a: true\n", "  a: \"false\"\n", 1)})
+	equal(t, jhonGit(t, root, "executions", "run", "c1").Code, 1, "the slice's RED")
+	support.Write(t, root, map[string]string{"openspec/config.yaml": cfg})
+	support.Git(t, root, "update-index", "-q", "--refresh")
 	equal(t, jhonGit(t, root, "executions", "run", "c1").Code, 0, "the slice's tests pass")
 	support.Write(t, root, map[string]string{"openspec/changes/c1/tasks.md": "## Slice 1: a\n\nDelivers: CA-01\n\n- [x] 1.1 a\n" + outlined})
 
@@ -77,7 +83,7 @@ func TestCommitDeliverCheckAndPRAgree(t *testing.T) {
 	support.Write(t, root, map[string]string{"a/feature.go": "package a\n\nvar X = 1\n"})
 	untested := "1 file(s) changed after its last test run (a/feature.go)"
 	r := guard("git add -A && git commit -m 'slice 1'")
-	equal(t, r.Code, 2, "the commit of an untested tree", r.Stderr)
+	r = noted(t, r, "the commit of an untested tree", r.Stderr)
 	if !strings.Contains(r.Stderr, untested) {
 		t.Errorf("the commit's refusal: %q", r.Stderr)
 	}
@@ -97,8 +103,8 @@ func TestCommitDeliverCheckAndPRAgree(t *testing.T) {
 	equal(t, code, 1, "deliver check with a slice left", reasons)
 	equal(t, strings.Join(reasons, "\n"), left, "deliver check's only reason")
 	r = guard("gh pr create --title x --body y")
-	equal(t, r.Code, 2, "the PR with a slice left", r.Stderr)
-	equal(t, r.Stderr, "route-guard: c1: "+left+".\n", "the PR's refusal is deliver check's reason")
+	r = noted(t, r, "the PR with a slice left", r.Stderr)
+	equal(t, r.Stderr, "delivery note (not a refusal; the call ran): c1: "+left+". The merge to main stops without it.", "the PR's note is deliver check's reason")
 
 	// Every slice done and committed: deliver check is ready, and the PR
 	// waits for no slice.

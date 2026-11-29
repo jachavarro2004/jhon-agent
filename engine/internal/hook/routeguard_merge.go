@@ -41,7 +41,7 @@ import (
 // top with its branch unknown, as on the default. A repository without
 // LDD's layout is not judged.
 func mergeGate(command, cwd, top string) string {
-	w := &mergeWalk{top: top, line: command, on: map[string]string{}, fetchHead: map[string]*fetched{},
+	w := &mergeWalk{top: top, cwd: cwd, line: command, on: map[string]string{}, fetchHead: map[string]*fetched{},
 		defaults: map[string][]string{}, gated: map[string]bool{}}
 	ps, err := sh.JudgeString(command, nil, nil, sh.Opts{})
 	if err != nil {
@@ -85,18 +85,18 @@ func mayMove(p sh.Program) bool {
 	if len(p.Argv) == 0 {
 		return false
 	}
-	return p.Name == "git" || p.Name == "jhon" || unnamed.MatchString(p.Argv[0]) || p.Code != nil || p.StdinOpaque != ""
+	return p.Name == "git" || p.Name == "jhon" || p.Name == "gh" || unnamed.MatchString(p.Argv[0]) || p.Code != nil || p.StdinOpaque != ""
 }
 
 // mergeWalk is what the line has done so far, per repository root: the
 // branch a checkout or a switch left it on ("?" when unknown), and what
 // the line's last fetch left in FETCH_HEAD.
 type mergeWalk struct {
-	top, line string
-	on        map[string]string
-	fetchHead map[string]*fetched
-	defaults  map[string][]string
-	gated     map[string]bool
+	top, cwd, line string
+	on             map[string]string
+	fetchHead      map[string]*fetched
+	defaults       map[string][]string
+	gated          map[string]bool
 }
 
 // fetched is what a fetch left in FETCH_HEAD for a merge: the default
@@ -141,6 +141,9 @@ func (w *mergeWalk) program(p sh.Program, root string, lost bool, depth int) str
 	case unnamed.MatchString(p.Argv[0]) || p.Name == "git":
 		// A program the reader cannot name may be git.
 		return w.git(p, p.Argv[1:], form, root, lost, depth)
+	case p.Name == "gh":
+		// A pull request merged on its host moves the default branch there (T272).
+		return w.gh(p, form, root)
 	case p.Name == "jhon":
 		inner, ok := sandboxCommand(p.Argv[1:])
 		if !ok {
@@ -500,13 +503,13 @@ func (w *mergeWalk) upstreamOf(root, branch string) (remote, merge string) {
 func (w *mergeWalk) push(g sh.Git, form, root string) string {
 	a := parseGit(g.Rest, "o", "--repo", "--push-option", "--receive-pack", "--exec")
 	if len(a.ops) < 2 {
-		return ""
+		return w.pushUpstream(a, form, root)
 	}
 	repo := a.ops[0]
 	// A push to a repository the guard cannot name may be a local one.
 	somewhere := unnamed.MatchString(repo)
 	if _, local := w.localRepo(root, repo); !local && !somewhere {
-		return ""
+		return w.pushRemote(a, form, root, repo)
 	}
 	for _, spec := range a.ops[1:] {
 		if unnamed.MatchString(spec) {
@@ -534,6 +537,107 @@ func (w *mergeWalk) push(g sh.Git, form, root string) string {
 		}
 	}
 	return ""
+}
+
+// pushRemote judges `git push <remote> <refspec>...` (T272): a refspec
+// whose destination is a default branch moves it on the remote, which the
+// merge gate holds as it holds a local move: to a commit the default branch
+// or its remote-tracking branch already holds, or one a ready merge check
+// covers. A deletion is the safety guard's.
+func (w *mergeWalk) pushRemote(a gitArgs, form, root, remote string) string {
+	if a.has("--all", "--mirror", "--tags", "-d", "--delete", "--dry-run", "-n") {
+		return ""
+	}
+	for _, spec := range a.ops[1:] {
+		if unnamed.MatchString(spec) {
+			return w.unknown(root, form, w.defaultOf(root), "its refspec `"+spec+"` is not written out", "")
+		}
+		src, dst, mapped := strings.Cut(strings.TrimPrefix(spec, "+"), ":")
+		if !mapped {
+			dst = src
+		}
+		if src == "" {
+			continue
+		}
+		branch, why := w.defaultDest(root, dst)
+		if branch == "" {
+			continue
+		}
+		if why != "" {
+			return w.unknown(root, form, branch, why, src)
+		}
+		if why := w.judgePushed(root, form, branch, src); why != "" {
+			return why
+		}
+	}
+	return ""
+}
+
+// pushUpstream judges a `git push` that names no refspec: it pushes the
+// branch it is on to its upstream, which moves a default branch when that
+// upstream is one and the branch is another.
+func (w *mergeWalk) pushUpstream(a gitArgs, form, root string) string {
+	if a.has("--all", "--mirror", "--tags", "-d", "--delete", "--dry-run", "-n") {
+		return ""
+	}
+	cur, known := w.current(root, false)
+	if !known || cur == "" || w.isDefault(root, cur) {
+		return ""
+	}
+	_, merge := w.upstreamOf(root, cur)
+	if branch := defaultNamed(merge); merge != "" && w.isDefault(root, branch) {
+		return w.judgePushed(root, form, branch, "refs/heads/"+cur)
+	}
+	return ""
+}
+
+// judgePushed is why pushing src to the default branch on a remote is
+// refused: allowed when the default branch, or its remote-tracking branch,
+// already holds the commit, or a ready merge check covers it.
+func (w *mergeWalk) judgePushed(root, form, branch, src string) string {
+	if unnamed.MatchString(src) {
+		return w.unknown(root, form, branch, "the revision it pushes is not written out", "")
+	}
+	rev := w.inLine(root, src)
+	commit, ok := project.ReadGit(root, "rev-parse", "--verify", "--quiet", "--end-of-options", rev+"^{commit}")
+	if !ok {
+		return w.unknown(root, form, branch, "`"+src+"` names no commit in "+root, "")
+	}
+	if w.heldByDefault(root, commit) || ldd.MergeChecked(root, commit) {
+		return ""
+	}
+	return w.refusal(form, branch, commit, w.changePushed(root, rev, commit))
+}
+
+// changePushed is the change a push of rev (commit) delivers: the branch rev
+// names, else a branch other than a default one at that commit, else, for
+// HEAD, the branch checked out; "<change>" when none is.
+func (w *mergeWalk) changePushed(root, rev, commit string) string {
+	if c := changeNamed(root, rev); c != "<change>" {
+		return c
+	}
+	names, _ := project.ReadGit(root, "for-each-ref", "--points-at", commit, "--format=%(refname:short)", "refs/heads/")
+	for _, b := range nonEmptyLines(names) {
+		if !w.isDefault(root, b) {
+			return execution.ChangeOfBranch(b)
+		}
+	}
+	if strings.HasPrefix(rev, "HEAD") {
+		if b, _ := project.ReadGit(root, "symbolic-ref", "--quiet", "--short", "HEAD"); b != "" && !w.isDefault(root, b) {
+			return execution.ChangeOfBranch(b)
+		}
+	}
+	return "<change>"
+}
+
+func nonEmptyLines(s string) []string {
+	var out []string
+	for _, l := range strings.Split(s, "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 // mentionsDefault is whether s names one of root's default branches.

@@ -138,8 +138,10 @@ func TestASourceEditBesideStudioFilesKeepsItsLddPrompt(t *testing.T) {
 		return guarded(t, env, repo, "Bash", map[string]any{"command": "gh pr create --title x --body y"})
 	}
 	gotPR, wantPR := pr(env, with), pr(envWithout, without)
-	if gotPR.Code != 2 || !strings.HasPrefix(gotPR.Stderr, "route-guard: this change alters behaviour") || gotPR.Stderr != wantPR.Stderr || gotPR.Stdout != wantPR.Stdout {
-		t.Errorf("gh pr create beside studio files: exit %d, stderr %q; want the refusal it gets without them, exit %d, %q", gotPR.Code, gotPR.Stderr, wantPR.Code, wantPR.Stderr)
+	// A note since T272: the same one with the studio's files or without.
+	if gotPR.Code != 0 || gotPR.Stderr != "" || !strings.Contains(gotPR.Stdout, "delivery note (not a refusal; the call ran): this change alters behaviour") ||
+		strings.ReplaceAll(gotPR.Stdout, with, "<repo>") != strings.ReplaceAll(wantPR.Stdout, without, "<repo>") || gotPR.Code != wantPR.Code {
+		t.Errorf("gh pr create beside studio files: exit %d, stdout %q; want the note it gets without them, exit %d, %q", gotPR.Code, gotPR.Stdout, wantPR.Code, wantPR.Stdout)
 	}
 	if _, err := os.Stat(filepath.Join(with, ".jhon", "studio", "tour", "script.json")); err != nil {
 		t.Errorf("the studio's files are left in place: %v", err)

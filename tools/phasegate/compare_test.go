@@ -224,3 +224,21 @@ func TestCompareMissingRecordIsAUsageError(t *testing.T) {
 		t.Errorf("stderr %q does not name the missing record", errs.String())
 	}
 }
+
+// T272: compare shows the delivery notes per 100 tool results beside the
+// stops, as information: a note is no stop, so it holds no record back.
+func TestCompareShowsTheDeliveryNotes(t *testing.T) {
+	noted := strings.Replace(newJSON, `"stops": 11, "per_100": 0.56,`, `"stops": 11, "per_100": 0.56, "delivery_notes": 30, "delivery_notes_per_100": 1.5,`, 1)
+	dir := writeRecords(t, map[string]string{"base": baseJSON, "new": noted})
+	var out, errs bytes.Buffer
+	if code := run([]string{"compare", "--base", "base", "--new", "new", "--out", dir}, &out, &errs); code != 1 {
+		t.Fatalf("exit %d, want 1 (the other measures); stderr %s", code, errs.String())
+	}
+	got := tableRow(t, out.String(), "delivery notes per 100 tool results")
+	if want := []string{"delivery notes per 100 tool results", "0", "1.5", "+1.5", "info"}; strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("row %q, want %q", got, want)
+	}
+	if !strings.Contains(out.String(), "phasegate: 9 worse") {
+		t.Errorf("a note made a measure worse:\n%s", out.String())
+	}
+}

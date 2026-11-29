@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -155,6 +156,95 @@ func TestClassifyLeavesOutWhatOnlyQuotesAGuard(t *testing.T) {
 		if guard, class, ok := classify(text); ok {
 			t.Errorf("classify(%q) = %q, %q, true; want no stop", text, guard, class)
 		}
+	}
+}
+
+// T272: a delivery note on a commit or a PR is not a stop. pi returns a
+// quiet `git commit -q`'s note alone as the call's result, so the note's
+// own words, first in the result, are what classify reads.
+func TestClassifyADeliveryNoteIsNoStop(t *testing.T) {
+	for _, text := range []string{
+		"delivery note (not a refusal; the call ran): this commit closes Slice 1: a of c1, and the change has no recorded test run. Run `jhon executions run c1 --affected <base>` on the slice as it will be committed, then commit: each slice of a `delivery: change` is a tested tree, not only the last one. The merge to main stops without it.",
+		"delivery note (not a refusal; the call ran): this change alters behaviour, and its RED before GREEN is not on record (LDD, contracts/ldd.md, TDD always): run `jhon executions run c1 --affected <base>` while its new test fails (RED). The merge to main stops without it.",
+		"[feat 1a2b3c4] slice 1\n 1 file changed\n\ndelivery note (not a refusal; the call ran): docs_with_code: svc change(s) code but not its docs/. The merge to main stops without it.",
+	} {
+		if guard, class, ok := classify(text); ok {
+			t.Errorf("classify(%q) = %q, %q, true; a note is no stop", text, guard, class)
+		}
+	}
+}
+
+// T272: the phase gate counts the delivery notes, which are no stops: a
+// counted tool result that carries one (pi returns the note in the call's
+// result, alone or after the program's output, notes joined by "; "), and
+// a Claude Code hook attachment that carries one (its additionalContext, or
+// a hook_success's stdout, the same note given both ways counted once),
+// each once; a result or an attachment that only quotes the note further in
+// a line, a copy, and the folders left out are not counted.
+func TestCountFrictionCountsTheDeliveryNotes(t *testing.T) {
+	dir := t.TempDir()
+	cc, pi := filepath.Join(dir, "claude"), filepath.Join(dir, "pi")
+	note := "delivery note (not a refusal; the call ran): this change alters behaviour, and its RED before GREEN is not on record. The merge to main stops without it."
+	attachment := func(ts, uuid, text string) m {
+		return m{"type": "attachment", "uuid": uuid, "timestamp": ts, "attachment": m{"type": "hook_additional_context", "hookName": "PreToolUse:Bash",
+			"content": []any{text}}}
+	}
+	jsonl(t, filepath.Join(pi, "--home-owner-work-acme--", "2026-11-17T10-00-00-000Z_p1.jsonl"),
+		m{"type": "session", "version": 3, "id": "p1", "timestamp": "2026-11-17T10:00:00Z", "cwd": "/home/owner/work/acme"},
+		piResultID("2026-11-17T10:00:01Z", "toolu_n1", note),
+		piResultID("2026-11-17T10:00:02Z", "toolu_n2", "[feat 1a2b3c4] slice 1\n 1 file changed\n\n"+note),
+		piResultID("2026-11-17T10:00:03Z", "toolu_n3", "a whole test suite run by hand; "+note),
+		piResultID("2026-11-17T10:00:04Z", "toolu_n4", "grep: docs/ldd.md:12: `"+note+"`"),
+		piResultID("2026-11-17T10:00:05Z", "toolu_n5", "route-guard: LDD is not set up in this project"),
+	)
+	// Claude Code's PreToolUse line as it is written (test/testdata/audit):
+	// a hook_success whose content is empty and whose stdout is the hook's
+	// output, the note in its additionalContext (L72).
+	success := func(ts, uuid, tool, text string) m {
+		out, _ := json.Marshal(m{"hookSpecificOutput": m{"hookEventName": "PreToolUse", "additionalContext": text}})
+		return m{"type": "attachment", "uuid": uuid, "timestamp": ts, "attachment": m{"type": "hook_success", "hookName": "PreToolUse:Bash",
+			"toolUseID": tool, "hookEvent": "PreToolUse", "content": "", "stdout": string(out), "stderr": "", "exitCode": 0,
+			"command": "jhon hook pre-tool --agent '*' safety-guard route-guard", "durationMs": 182}}
+	}
+	note2 := "delivery note (not a refusal; the call ran): slice 2 of c1 is committed and its tree is not the one the change's last run tested. The merge to main stops without it."
+	note3 := "delivery note (not a refusal; the call ran): the PR's body names no member PR. The merge to main stops without it."
+	acme := filepath.Join(cc, "-home-owner-work-acme")
+	jsonl(t, filepath.Join(acme, "a.jsonl"),
+		entry(ccResult("2026-11-18T10:00:00Z", withID{"toolu_c1", "[feat 9f8e7d6] slice 2"}), "cli"),
+		entry(attachment("2026-11-18T10:00:00Z", "u1", note), "cli"),
+		entry(attachment("2026-11-18T10:00:01Z", "u2", "jhon: gofmt reformatted a.go; read it again before the next edit"), "cli"),
+		entry(success("2026-11-18T10:00:03Z", "u3", "toolu_c3", note2), "cli"),
+		// The same note given both ways for one call counts once.
+		entry(success("2026-11-18T10:00:04Z", "u4", "toolu_c4", note3), "cli"),
+		entry(attachment("2026-11-18T10:00:04Z", "u5", note3), "cli"),
+		// A copy of a counted result: counted apart, its note too.
+		entry(ccResult("2026-11-18T10:00:02Z", withID{"toolu_n1", note}), "cli"))
+	// The resumed session copies the attachment it resumes.
+	jsonl(t, filepath.Join(acme, "b.jsonl"),
+		entry(attachment("2026-11-18T10:00:00Z", "u1", note), "cli"),
+		entry(ccResult("2026-11-19T10:00:00Z", withID{"toolu_c2", "ok"}), "cli"))
+	jsonl(t, filepath.Join(cc, "-home-owner-Projects-personal-jhon", "s.jsonl"),
+		entry(ccResult("2026-11-18T10:00:00Z", note), "cli"),
+		entry(attachment("2026-11-18T10:00:00Z", "u9", note), "cli"))
+	f, err := countFriction(map[string]string{"claude-code": cc, "pi": pi}, time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The notes change nothing the stops count.
+	if f.Sessions != 3 || f.ToolResults != 7 || f.Stops != 1 || f.PerClass["slice or delivery discipline"].Stops != 1 {
+		t.Errorf("sessions %d, tool results %d, stops %d, per class %v; want 3, 7, 1, one slice or delivery discipline stop", f.Sessions, f.ToolResults, f.Stops, f.PerClass)
+	}
+	if f.DeliveryNotes != 6 || f.NotesPer100 != 85.714 {
+		t.Errorf("delivery notes %d (%v per 100); want 6 (85.714 per 100)", f.DeliveryNotes, f.NotesPer100)
+	}
+	j, _ := json.Marshal(f)
+	if !strings.Contains(string(j), `"delivery_notes":6,"delivery_notes_per_100":85.714`) {
+		t.Errorf("the record's delivery notes: %s", j)
+	}
+	var out bytes.Buffer
+	summarize(&out, &Record{Friction: f})
+	if !strings.Contains(out.String(), "; delivery notes (no stops): 6 (85.714 per 100)\n") {
+		t.Errorf("the summary names the delivery notes:\n%s", out.String())
 	}
 }
 

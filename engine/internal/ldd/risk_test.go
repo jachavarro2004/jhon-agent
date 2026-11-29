@@ -66,7 +66,7 @@ func TestClassify(t *testing.T) {
 			t.Errorf("Classify(%q) = %q, want %q", c.file, g, c.want)
 		}
 	}
-	if got := why(Classify([]Changed{{"src/app.ts", ""}}, nil)); got != "high src/app.ts: code changed and no test touched" {
+	if got := why(Classify([]Changed{{"src/app.ts", ""}}, nil)); got != "high src/app.ts: code changed and no test touched (add the test; keep the code)" {
 		t.Errorf("code with no test touched: %q", got)
 	}
 	rules := []Rule{{"src/legacy/**", Passive}, {"src/**", High}}
@@ -109,7 +109,7 @@ func TestRiskOf(t *testing.T) {
 	gitT(t, root, "commit", "-q", "-am", "change")
 	write(t, filepath.Join(root, "new.sql"), "select 1;\n")
 	r, _ := RiskOf(root, nil)
-	if r.Tier != High || r.Base != "main" || why(r.Reasons) != "high src/app.ts: code changed and no test touched\nhigh new.sql: migration or schema" {
+	if r.Tier != High || r.Base != "main" || why(r.Reasons) != "high src/app.ts: code changed and no test touched (add the test; keep the code)\nhigh new.sql: migration or schema" {
 		t.Errorf("against the merge base with main: %+v", r)
 	}
 	head := "HEAD"

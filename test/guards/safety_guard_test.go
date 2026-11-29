@@ -142,7 +142,8 @@ func top() sgOpts { return sgOpts{top: true} }
 // noDecision fails when out holds a permission decision.
 func noDecision(t *testing.T, out, label string) {
 	t.Helper()
-	if _, _, ok := decision(t, out); ok {
+	// A note (additionalContext alone, T272's delivery notes) decides nothing.
+	if d, _, ok := decision(t, out); ok && d != "" {
 		t.Errorf("%s: a decision was printed: %s", label, out)
 	}
 }
