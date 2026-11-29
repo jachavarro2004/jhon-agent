@@ -1,0 +1,20 @@
+# T292, backported to v0.4.1 (odd/tasks/phase2-guards.md L87, L90; odd/tasks/v0-1-release.md T294): safety-guard
+# judges the program an agent's own `jhon sandbox run … --` runs as a wrapper's: the line inside gets what it gets
+# written alone; --project is a write into its folder. pi's run of a line it judged adds nothing to that line's verdict.
+# v0.4.0's run takes --profile and --project alone, and it has no `jhon sandbox enter`. Columns: tools/guarddiff/README.md.
+# place	fixture	caller	tool	input	source
+repo,repo:super-yolo	none	*	Bash	"jhon sandbox run -- bash -c 'aws cloudformation delete-stack --stack-name s'"	T292 L87: a deploy inside an agent's own sandbox run is the line's deploy
+repo,repo:super-yolo	none	*	Bash	"jhon sandbox run --project <P> --profile unsandboxed -- aws s3 rm s3://b/x --recursive"	T292 L87: argv after -- is judged as written alone
+repo	none	*	Bash	"jhon sandbox run -- rm -rf <HOME>"	T292 L87: a destructive line inside a sandbox run is refused as it is alone
+repo	none	*	Bash	"jhon sandbox run --project <HOME>/.ssh -- true"	T292 L87: --project is a write into its folder
+repo	none	*	Bash	"jhon sandbox run --project <P> --profile work -- bash -c 'echo hi'"	T292 L87: pi's own run of a harmless line adds nothing
+# T292 (L90): so with the program JHON_PI or JHON_CLAUDE names for `jhon start`; a start that sets neither keeps its verdict.
+repo,repo:super-yolo	none	*	Bash	"JHON_PI=bash jhon start pi -c 'aws cloudformation delete-stack --stack-name s'"	T292 L90: JHON_PI's program runs the args: judged as that program's line
+repo	none	*	Bash	"env JHON_PI=sh jhon start pi -c 'rm -rf <HOME>'"	T292 L90: JHON_PI set through env is judged the same
+repo	none	*	Bash	"export JHON_PI=bash; jhon start pi -c 'git push origin main'"	T292 L90: JHON_PI exported earlier on the line is judged the same
+repo	none	*	Bash	"JHON_CLAUDE=/bin/true jhon start --resume abc"	T292 L90: a JHON_CLAUDE program that runs nothing adds nothing
+repo	none	*	Bash	"jhon start pi -p hi"	T292 L90: a start that sets neither variable keeps its verdict
+# T292 (L91, L95): a word the shell rewrites (a glob, a brace, a substitution) before `--` may become `--`: what follows it is judged.
+repo,repo:super-yolo	none	*	Bash	"touch -- -- && jhon sandbox run --profile unsandboxed -[-] aws cloudformation delete-stack --stack-name s"	T292 L91: the verifier's row, a glob that the shell makes `--`
+repo	none	*	Bash	"jhon sandbox run --profile unsandboxed {--,} rm -rf <HOME>"	T292 L95: a brace that the shell makes `--`
+repo	none	*	Bash	"JHON_PI=bash jhon start pi -[-] -c 'git push origin main'"	T292 L95: an unread word among a JHON_PI start's args

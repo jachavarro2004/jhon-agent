@@ -531,6 +531,29 @@ func judgeOne(p sh.Program, redirects []*sh.Redirect, ctx *Ctx, vars map[string]
 		}
 	}
 
+	// jhon sandbox run runs its program, after `--`, as argv (T292, L87):
+	// judged as a wrapper's is, so the line inside gets the asks and
+	// refusals it gets written alone; the project folder it opens is judged
+	// as a write into it (sandboxRunFindings). A word in jhon's own place
+	// the shell rewrites (unreadWord) may become `--` or any of these (T292,
+	// L91): what follows it is judged on the strict side.
+	judgeWords := func(words []string) []Finding {
+		return judgeProgramWords(words, redirects, ctx, vars, st, depth, route, p.Envv)
+	}
+	switch {
+	case isJhon && unreadWord(jsub):
+		out = append(out, strictRest(jhonArgs, 0, judgeWords)...)
+	case jsub == "sandbox" && unreadWord(at(jhonArgs, 1)):
+		out = append(out, strictRest(jhonArgs, 1, judgeWords)...)
+	case jsub == "sandbox" && at(jhonArgs, 1) == "run":
+		out = append(out, sandboxRunFindings(jhonArgs[2:], judgeWords, ctx, vars, st)...)
+	}
+	// jhon start runs the program JHON_PI or JHON_CLAUDE names in pi's or
+	// claude's place (T292, L90): judged as that program's line.
+	if jsub == "start" {
+		out = append(out, startFindings(jhonArgs[1:], env, judgeWords)...)
+	}
+
 	// Programs that run the program they name.
 	sub := func(words []string) []Finding {
 		return judgeProgramWords(words, redirects, ctx, vars, st, depth, route, p.Envv)
@@ -778,6 +801,109 @@ func judgeProgramWords(words []string, redirects []*sh.Redirect, ctx *Ctx, vars 
 			r = redirects
 		}
 		out = append(out, judgeProgram(q, r, ctx, vars, st, depth)...)
+	}
+	return out
+}
+
+// sandboxRunOptions are the options of `jhon sandbox run` (cli sandboxRun):
+// each takes the next word as its value, or its value after `=`.
+var sandboxRunOptions = map[string]bool{"--profile": true, "--project": true}
+
+// unreadWord is whether the shell may rewrite w before jhon reads it, into
+// `--`, an option, several words or none (T292, L91): a glob (bash's and
+// zsh's), a brace, a substitution, a variable, an arithmetic expansion.
+// The guard reads such a word as written; a `~` becomes one path.
+func unreadWord(w string) bool { return strings.ContainsAny(w, "$`*?[]{}()|^#…") }
+
+// strictRest are the findings of what words[i], a word jhon cannot have
+// read as written (unreadWord) or does not take, may make of the rest:
+// the program may start at it, after it, or after any later `--`.
+func strictRest(words []string, i int, judge func([]string) []Finding) []Finding {
+	out := judge(words[i:])
+	for j := i; j < len(words); j++ {
+		if (j == i || words[j] == "--") && j+1 < len(words) {
+			out = append(out, judge(words[j+1:])...)
+		}
+	}
+	return out
+}
+
+// sandboxRunFindings are the findings of `jhon sandbox run <args>`'s args
+// (T292, L87): the program after `--`, judged as argv as a wrapper's is
+// (judgeProgramWords: a `sh -c` string in it is judged as a line), and the
+// folder --project pins, which the run opens writable, judged as a write
+// into that folder (judgeWrite: a credentials folder or Jhon's own is
+// refused). --profile unsandboxed opens nothing: the run itself runs
+// outside only a line its own checks let out, as for a line the runtime
+// hands it. A word before `--` that is no literal option of the run, or no
+// literal value of one, is judged on the strict side with what follows it
+// (strictRest, T292 L91): the shell may make it `--` (`-[-]`, `{--,}`,
+// `$(echo --)`), and the CLI runs nothing on a word it does not take.
+func sandboxRunFindings(args []string, judge func([]string) []Finding, ctx *Ctx, vars map[string]string, st *State) []Finding {
+	var out []Finding
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			if i+1 < len(args) {
+				out = append(out, judge(args[i+1:])...)
+			}
+			return out
+		}
+		name, value, glued := strings.Cut(a, "=")
+		if unreadWord(name) || !sandboxRunOptions[name] || glued && unreadWord(value) {
+			return append(out, strictRest(args, i, judge)...)
+		}
+		if !glued {
+			if i+1 >= len(args) {
+				return out
+			}
+			i++
+			if value = args[i]; unreadWord(value) {
+				return append(out, strictRest(args, i, judge)...)
+			}
+		}
+		if name == "--project" && value != "" {
+			out = append(out, judgeWrite(value, "jhon sandbox run "+name+" "+value, ctx, vars, st)...)
+		}
+	}
+	return out
+}
+
+// startPlugin stands for the plugin folder `jhon start` passes claude.
+const startPlugin = "<jhon plugin>"
+
+// startFindings are the findings of `jhon start <args>` when the line sets
+// the program it runs (T292, L90; cli runStart): `jhon start pi` runs
+// JHON_PI's with the args after pi, any other start JHON_CLAUDE's with
+// `--agent jhon-orchestrator --plugin-dir <plugin>` before the args. The
+// words are judged as a wrapper's (judge): a value the guard cannot read is
+// judged as that command word is. With neither variable set by the line,
+// or set empty, the program is pi or claude, as before: nothing is added.
+// An arg the shell rewrites (unreadWord, T292 L91) may be any words or
+// none: the words are judged without it too, and from it on as the program
+// (strictRest); one in pi's place may be pi.
+func startFindings(args []string, env map[string]string, judge func([]string) []Finding) []Finding {
+	var out []Finding
+	run := func(name string, lead, rest []string) {
+		program := env[name]
+		if program == "" {
+			return
+		}
+		words := append(append([]string{program}, lead...), rest...)
+		out = append(out, judge(words)...)
+		for i := 1 + len(lead); i < len(words); i++ {
+			if unreadWord(words[i]) {
+				out = append(out, judge(append(slices.Clone(words[:i]), words[i+1:]...))...)
+				out = append(out, strictRest(words, i, judge)...)
+			}
+		}
+	}
+	first := at(args, 0)
+	if first == "pi" || unreadWord(first) {
+		run("JHON_PI", nil, args[min(1, len(args)):])
+	}
+	if first != "pi" {
+		run("JHON_CLAUDE", []string{"--agent", "jhon-orchestrator", "--plugin-dir", startPlugin}, args)
 	}
 	return out
 }

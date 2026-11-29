@@ -93,10 +93,17 @@ func PreTool(args []string, io IO) int {
 	}
 	var ask []byte
 	var notes []string
+	// A Monitor call's command is a Bash line: Claude Code sends it to the
+	// hooks that take Bash (takes), and so does pre-tool to its guards
+	// (T292, L91).
+	judgedAs := tool
+	if tool == "Monitor" {
+		judgedAs = "Bash"
+	}
 	for _, g := range preToolGuards {
 		gargs, named := given[g.name]
 		// A payload that is not JSON goes to every guard, which refuses it.
-		if !named || (tool != "" && !slices.Contains(g.tools, tool) && !slices.Contains(g.tools, guard.All)) {
+		if !named || (tool != "" && !slices.Contains(g.tools, judgedAs) && !slices.Contains(g.tools, guard.All)) {
 			continue
 		}
 		var out, errs bytes.Buffer

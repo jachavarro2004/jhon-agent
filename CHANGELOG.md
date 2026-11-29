@@ -6,6 +6,12 @@ All notable changes to Jhon are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-11-29
+
+### Security
+
+- The Bash guards did not judge the program one of Jhon's own commands runs for an agent's line, nor the command of a Claude Code Monitor call. In 0.4.0 an agent's `jhon sandbox run [options] -- <command>` passed with no ask and no refusal whatever the command was, and with `--profile unsandboxed` that command could run outside the sandbox; so did `jhon start` and `jhon start pi` with `JHON_CLAUDE` or `JHON_PI` set on the line to another program, and a Monitor call ran its command with no guard judging it. Now the program behind `jhon sandbox run`, and behind a `jhon start` whose program the line names, gets the asks and refusals it gets written alone, in every mode and for every caller, however jhon is spelt; the folder `--project` opens is judged as a write into it; a word the shell may rewrite before jhon reads it (a glob, a brace, a substitution, a variable) no longer hides the program behind it; and a Monitor call's command is judged as the same Bash line by every guard that judges Bash (safety-guard, inspect-guard, framework-guard, scope-guard, route-guard), a sub-agent's wait loop in a Monitor that ends at its own timeout counting as bounded. A harmless line behind a run, a start that sets neither variable, and the runtimes' own wrap of a judged line keep their verdicts (T292, backported by T294).
+
 ## [0.4.0] - 2026-11-23
 
 Jhon orchestrates in any project and runtime: in pi it can delegate to sub-agents from a session's first request, on every provider, and in pi and Claude Code a session that starts lean switches to the full context as soon as its change is not small. It answers in the owner's language, and each sub-agent carries a label that says what it does. In the sandbox, the owner's deploy tools run outside it (`sandbox.deploy_tools`), and an `XDG_CONFIG_HOME`, `XDG_STATE_HOME` or `JHON_SETTINGS` in a writable folder can no longer turn it off. Three issues the certification found were fixed before the tag: a change that gets its folder mid-change keeps its RED (T208), the bench waits for background sub-agents (T209), and the safety guard no longer takes a module a script imports for a file it deletes (T210). The shell is built against pi 1.5.2 and type-checks with TypeScript 7.0.2. How this release was certified, what failed and why it shipped anyway: [docs/certification-v0.4.0.md](docs/certification-v0.4.0.md).

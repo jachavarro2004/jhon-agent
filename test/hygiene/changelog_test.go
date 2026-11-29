@@ -98,10 +98,16 @@ func removedOutsideRemoved(section string) []string {
 	return bad
 }
 
+// A newest section with no ### Removed block (an [Unreleased] that only
+// fixes, T217; a patch release with only ### Security, T294) names nothing
+// there; TestNewestSectionSlicing pins the slicing itself.
 func TestUnreleasedRemovedNamesNothingThatCameBack(t *testing.T) {
-	_, removed := unreleased(t)
-	if removed == "" {
-		t.Fatal("the newest section has no ### Removed block; the slicing is wrong")
+	section, removed := unreleased(t)
+	if !strings.Contains(section+removed, "\n### ") {
+		t.Fatal("the newest section has no ### block; the slicing is wrong")
+	}
+	if strings.Contains(section, "### Removed") && strings.TrimSpace(removed) == "" {
+		t.Fatal("the newest section has a ### Removed heading but its block was not sliced")
 	}
 	for _, bad := range restoredUnderRemoved(removed) {
 		t.Errorf("the newest section's ### Removed names a feature that is back: %.160s", bad)
@@ -110,8 +116,8 @@ func TestUnreleasedRemovedNamesNothingThatCameBack(t *testing.T) {
 
 func TestUnreleasedNamesRemovedFeaturesOnlyUnderRemoved(t *testing.T) {
 	section, _ := unreleased(t)
-	if !strings.Contains(section, "### Added") {
-		t.Fatal("the newest section lost its ### Added block; the slicing is wrong")
+	if !strings.Contains(section, "\n### ") {
+		t.Fatal("the newest section has no ### block outside ### Removed; the slicing is wrong")
 	}
 	for _, bad := range removedOutsideRemoved(section) {
 		t.Errorf("the newest section names a removed feature outside ### Removed: %.160s", bad)
@@ -147,6 +153,11 @@ func TestNewestSectionSlicing(t *testing.T) {
 			name:    "unreleased with entries is read, not the release below",
 			text:    head + "## [Unreleased]\n\n### Added\n\n- `/jhon:panel` opens.\n\n### Removed\n\n- x.\n\n## [0.4.0] - 2026-11-23\n\n### Added\n\n- New.\n\n### Removed\n\n- `alt+u` is gone.\n",
 			outside: true, added: true,
+		},
+		{
+			name:    "a patch section with only ### Security above the release just cut",
+			text:    head + "## [Unreleased]\n\n## [0.4.1] - 2026-11-29\n\n### Security\n\n- `/jhon:panel` fixed.\n\n## [0.4.0] - 2026-11-23\n\n### Added\n\n- New.\n\n### Removed\n\n- `alt+u` is gone.\n\n" + older,
+			outside: true,
 		},
 		{
 			name: "only an empty unreleased",
