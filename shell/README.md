@@ -150,7 +150,9 @@ tokens left before the session compacts (`· 38k to compact`, T288: Jhon's
 `compact_at` share of the window or its `compact_tokens` budget, whichever
 comes first, or pi's own point when that comes first or Jhon leaves it to pi;
 none while pi cannot say how full the context is, just after a compaction,
-or past the point) and `· compacts at N%` near it, the subscription's windows (T174-S5b): the week
+or past the point) and, from ten points before it, `· compacts at N%`, that
+same point as a share of the window (`20%` on a 1M window with the 200K
+budget), the subscription's windows (T174-S5b): the week
 with its meter, its percent and `· resets Thu 14:00`, and `5h N%` once the
 5-hour window reaches 70% (the reset then on the more urgent of the two),
 and the cost, thin `│` dividers between. Running agents and jobs are not on

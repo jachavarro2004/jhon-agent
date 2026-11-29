@@ -234,11 +234,12 @@ export function renderStatusBar(model: BarModel, theme: ThemeLike, cells: number
 	const badge = model.mode ? MODE_BADGES[model.mode] : undefined;
 	const profile = model.profile ? clean(model.profile) : "";
 	const percent = model.contextPercent === null ? null : Math.round(model.contextPercent);
-	const compacts = compactionPercent(model.contextWindow, options.compactAt === undefined ? compactAt() ?? null : options.compactAt);
+	// The real compaction point (lib/compaction.ts): the share, the token budget or pi's own, whichever is first.
+	const point = compactionTokens(model.contextWindow, options.compactAt === undefined ? compactAt() ?? null : options.compactAt, options.compactTokens ?? shellSettings().compactTokens());
+	const compacts = point === undefined || !model.contextWindow ? undefined : Math.round((100 * point) / model.contextWindow);
 	const note = compacts !== undefined && percent !== null && percent >= compacts - NOTE_FROM;
 	// The tokens left before the session compacts: none when pi cannot say how many it holds, or past the point.
 	const used = percent === null || model.contextTokens === undefined || !Number.isFinite(model.contextTokens) ? undefined : model.contextTokens;
-	const point = used === undefined ? undefined : compactionTokens(model.contextWindow, options.compactAt === undefined ? compactAt() ?? null : options.compactAt, options.compactTokens ?? shellSettings().compactTokens());
 	const toCompact = used !== undefined && point !== undefined && point > used ? point - used : undefined;
 	const effort = model.effort ? EFFORT_WORDS[model.effort] ?? clean(model.effort) : "";
 	// The `±N` stays with the branch: it is cut from the name, never dropped alone.
