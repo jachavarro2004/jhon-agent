@@ -261,9 +261,14 @@ after judging the call as its own line would be judged (an ask a script
 cannot answer is refused with the grant that covers it; an argument that
 reaches a credentials file, or the file `AWS_CONFIG_FILE` and its kin name,
 is refused in every mode), and records it in bridge.jsonl in Jhon's state
-folder (the subcommand and the options' names, never a value). The bridge does not
+folder (the subcommand and the options' names, never a value; `jhon audit`
+lists a session's). A call the agent's own line writes word for word is
+judged once: when you said yes to that line's ask (or your mode or a grant
+covers it), the bridge does not ask or refuse it again in that run; the
+safety guard's hard line still does (docs/safety-guard.md, the bridge). The bridge does not
 carry your cloud credentials yet, so such a call still fails without them
-and the run's note says so; run that line alone, or the script in your
+and the run's one note says so, in the deploy note's words (`aws ran in the
+sandbox, not outside it (through Jhon's bridge: 2 calls, …)`); run that line alone, or the script in your
 terminal. A run on a terminal has no bridge. A git or gh line whose leading `cd` names
 its folder with a `..` part stays in the sandbox too, and its failure gives the
 line with the folder's absolute path, which runs outside (`cd ../repo && git

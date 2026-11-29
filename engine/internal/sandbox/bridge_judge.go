@@ -133,25 +133,133 @@ func hiddenCredential(full string, dir bool) bool {
 	return false
 }
 
-// BridgeAuditWords are what the audit keeps of a call's arguments: its
-// subcommand (the words before the first option, two at most, as aws s3
-// sync or cdk deploy) and the names of its options, never a value.
-func BridgeAuditWords(args []string) []string {
+// subcommandDepth is how many words a tool's subcommand has: the service
+// and the operation for aws, az and gcloud (aws s3 rm), one for the rest
+// (cdk deploy). A word after them is an argument, which may hold a value
+// (a stack's name), and is never kept.
+var subcommandDepth = map[string]int{"aws": 2, "az": 2, "gcloud": 2}
+
+// BridgeSubcommand is tool's subcommand in args: its first words, before
+// any option, at most its depth (subcommandDepth), each a command's name
+// (a lowercase letter, then letters, digits and -): a path, a URL, a
+// number or a name with a capital ends it, as it may be a value.
+func BridgeSubcommand(tool string, args []string) []string {
+	depth := subcommandDepth[tool]
+	if depth == 0 {
+		depth = 1
+	}
 	var out []string
-	words := 0
-	for i, a := range args {
+	for _, a := range args {
+		if len(out) == depth || !commandWord(a) {
+			break
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
+// commandWord is whether w reads as a subcommand's name.
+func commandWord(w string) bool {
+	if w == "" || w[0] < 'a' || w[0] > 'z' {
+		return false
+	}
+	return strings.Trim(w, "abcdefghijklmnopqrstuvwxyz0123456789-") == ""
+}
+
+// BridgeAuditWords are what the audit keeps of a call of tool: its
+// subcommand (BridgeSubcommand, as aws s3 sync or cdk deploy) and the
+// names of its options, never a value.
+func BridgeAuditWords(tool string, args []string) []string {
+	out := BridgeSubcommand(tool, args)
+	for _, a := range args {
+		if a == "--" {
+			break
+		}
 		if strings.HasPrefix(a, "-") && a != "-" {
 			name, _, _ := strings.Cut(a, "=")
-			if name == "--" {
-				break
-			}
 			out = append(out, name)
-			continue
-		}
-		if words < 2 && !slices.ContainsFunc(args[:i], func(x string) bool { return strings.HasPrefix(x, "-") }) {
-			out = append(out, a)
-			words++
 		}
 	}
 	return out
+}
+
+// WrittenCalls are the calls of tools that line itself writes, each as its
+// program would get it: the tool's bare name and each argument as written,
+// a word whose every part is literal (bare, single-quoted, or
+// double-quoted with no $ or backquote) and holds no backslash, ~ at its
+// start, pattern or brace, so that the shell passes it as written. A call
+// with another word, one behind a variable, an alias or a wrapper
+// (command, env, xargs), and one in a script the line runs are not the
+// line's: the hook did not judge their words (T286 S2). nil when line does
+// not parse.
+func WrittenCalls(line string, tools []string) [][]string {
+	if len(tools) == 0 {
+		return nil
+	}
+	f, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(line), "")
+	if err != nil {
+		return nil
+	}
+	var out [][]string
+	syntax.Walk(f, func(n syntax.Node) bool {
+		c, ok := n.(*syntax.CallExpr)
+		if !ok || len(c.Args) == 0 {
+			return true
+		}
+		argv := make([]string, 0, len(c.Args))
+		for _, w := range c.Args {
+			v, ok := writtenWord(w)
+			if !ok {
+				return true
+			}
+			argv = append(argv, v)
+		}
+		name := filepath.Base(argv[0])
+		if slices.Contains(tools, name) && (argv[0] == name || filepath.IsAbs(argv[0])) {
+			argv[0] = name
+			if !slices.ContainsFunc(out, func(a []string) bool { return slices.Equal(a, argv) }) {
+				out = append(out, argv)
+			}
+		}
+		return true
+	})
+	return out
+}
+
+// writtenWord is w as the shell passes it, when it passes it as written
+// (WrittenCalls).
+func writtenWord(w *syntax.Word) (string, bool) {
+	var b strings.Builder
+	for i, p := range w.Parts {
+		switch x := p.(type) {
+		case *syntax.Lit:
+			if strings.ContainsAny(x.Value, "\\*?[{}$`") || i == 0 && strings.HasPrefix(x.Value, "~") {
+				return "", false
+			}
+			b.WriteString(x.Value)
+		case *syntax.SglQuoted:
+			if x.Dollar {
+				return "", false
+			}
+			b.WriteString(x.Value)
+		case *syntax.DblQuoted:
+			for _, q := range x.Parts {
+				l, ok := q.(*syntax.Lit)
+				if !ok || strings.ContainsAny(l.Value, "\\$`") {
+					return "", false
+				}
+				b.WriteString(l.Value)
+			}
+		default:
+			return "", false
+		}
+	}
+	return b.String(), true
+}
+
+// Written is whether call is one of written (WrittenCalls): the same tool
+// and the same arguments.
+func Written(call BridgeCall, written [][]string) bool {
+	argv := append([]string{call.Tool}, call.Args...)
+	return slices.ContainsFunc(written, func(a []string) bool { return slices.Equal(a, argv) })
 }

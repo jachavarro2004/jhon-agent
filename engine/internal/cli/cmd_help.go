@@ -1029,19 +1029,31 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            script's call of it (by its name, its path, from
                            Python or node) runs the real tool in a sandbox
                            of its own with the same view, judged first as
-                           its line of its own would be (an ask no script
-                           can answer is refused, naming the grant; an
-                           argument that reaches a credentials file, or the
-                           file a cloud tool's *_FILE variable names, is
-                           refused in every mode) and recorded, its
-                           subcommand and option names, never a value, in
-                           ~/.local/state/jhon/bridge.jsonl; it does not
-                           carry the owner's cloud credentials yet. Such a
-                           run ends, before the deploy note, with jhon
-                           sandbox: <tool> ran N times through Jhon's
-                           bridge, … and what the bridge refused (what ran
-                           is left to the deploy note when the line has
-                           one). The
+                           its line of its own would be where nobody can
+                           be asked (an ask is refused, naming the grant;
+                           an argument that reaches a credentials file, or
+                           the file a cloud tool's *_FILE variable names,
+                           is refused in every mode). A call the agent's
+                           line itself writes, word for word, is judged
+                           once: what pre-tool decided for that line (the
+                           owner's yes to its ask, a mode, a grant) holds
+                           for it in that run, and is not asked or
+                           refused again; the hard line still refuses it.
+                           Each call is recorded in bridge.jsonl in Jhon's
+                           state folder: its subcommand and its options'
+                           names, never a value, its output or its
+                           environment (jhon audit lists a session's).
+                           The bridge does not carry the owner's cloud
+                           credentials yet. Such a run ends with one note,
+                           the deploy note's words: <tool> ran in the
+                           sandbox, not outside it (through Jhon's bridge:
+                           N calls, each in a sandbox of its own, without
+                           the owner's cloud credentials): <why>; fix:
+                           <fix>; then what the line's judgement covered
+                           and what the bridge refused, each with its fix;
+                           a refused call says so on its stderr too: jhon
+                           sandbox: the bridge refused <tool> <subcommand>:
+                           <why>; fix: <fix>. The
                            runtimes' --profile unsandboxed runs <shell> -c
                            <line> with no sandbox when jhon sandbox profile
                            names the line unsandboxed and the shell, git,
@@ -1319,7 +1331,14 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            find, ls, and a shell command whose first program,
                            after an optional "cd <dir> &&", is cat, sed -n,
                            head, tail, grep, rg, ls or find) with CodeGraph's
-                           share, and its todo calls; --context prints the
+                           share, and its todo calls; the calls the
+                           sandbox's bridge took while one of the session's
+                           commands ran in its project (bridge.jsonl in
+                           Jhon's state folder, T286): the tool, its
+                           subcommand words and its exit or what refused
+                           it, never an option, a value or an argument
+                           (--json: bridged, only when there is one);
+                           --context prints the
                            context-use measurement; --html
                            prints the session as one self-contained page of the
                            dashboard component; --json and --view are cached in

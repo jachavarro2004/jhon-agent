@@ -18,7 +18,9 @@ func TestT251YADeployToolInTheRepositorySaysWhy(t *testing.T) {
 	script(t, filepath.Join(b.base, "t251-bin", "cdk"), "#!/bin/sh\nif [ \"$JHON_IN_SANDBOX\" = 1 ]; then echo 'cdk: no credentials' >&2; exit 1; fi\necho ran >> "+b.note+"\n")
 	r := b.outside(t, b.proj, b.env, "cd "+b.repo+" && cdk deploy")
 	want := "\ncdk ran in the sandbox, not outside it: cdk runs outside the sandbox only in the project, and " + b.repo + " is in a git repository inside a sandbox.allow_write folder, where only git and gh do; fix: run cdk on a line of its own, from the project or a session of that repository\n"
-	if exists(b.note) || !strings.HasSuffix(r.Stderr, want) || strings.Contains(r.Stderr, "run it alone") {
+	// Since T286 the bridge refuses the cdk call (deploy asks in normal
+	// mode), and the one note goes on to say so.
+	if exists(b.note) || !strings.Contains(r.Stderr, strings.TrimSuffix(want, "\n")+"; the bridge refused 1 call: cdk deploy: ") || strings.Contains(r.Stderr, "run it alone") {
 		t.Errorf("exit %d, ran outside %v, stderr %q; want it to end with %q", r.Code, exists(b.note), r.Stderr, want)
 	}
 }

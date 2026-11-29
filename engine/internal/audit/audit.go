@@ -340,6 +340,9 @@ type Result struct {
 	// Integrations is how each agent role used memory, CodeGraph and the
 	// todo list, in counts (integrations.go).
 	Integrations *Integrations
+	// Bridged are the calls the sandbox's bridge took for the session
+	// (bridged.go, T286 S2).
+	Bridged []BridgedCall
 }
 
 // Audit audits the session whose main transcript is mainPath. The checks
@@ -369,6 +372,7 @@ func Audit(mainPath string) *Result {
 	r.Timing = computeTiming(s)
 	r.Dialogue = computeDialogue(s)
 	r.Integrations = computeIntegrations(s)
+	r.Bridged = bridgedCalls(s)
 	facts := Facts(s)
 	r.Session = &facts
 	r.OK = !slices.ContainsFunc(r.Findings, func(f Finding) bool { return f.Severity == "violation" })

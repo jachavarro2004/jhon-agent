@@ -213,7 +213,7 @@ func (r *Result) Report() *js.Object {
 		}
 		efficiency = js.Obj("writers", writers)
 	}
-	return js.Obj("ok", r.OK, "status", r.Status, "version", ptr(r.Version, func(v string) any { return v }),
+	report := js.Obj("ok", r.OK, "status", r.Status, "version", ptr(r.Version, func(v string) any { return v }),
 		"session", ptr(r.Session, func(f SessionFacts) any {
 			o := js.Obj("sessionKind", f.SessionKind, "agentSetting", ptr(f.AgentSetting, func(v string) any { return v }))
 			if f.Delegation != "" {
@@ -225,6 +225,11 @@ func (r *Result) Report() *js.Object {
 		"authorizations", authorizations(r.Authorizations), "worked", worked(r.Worked),
 		"integrations", ptr(r.Integrations, func(x Integrations) any { return x.value() }), "timing", ptr(r.Timing, func(t Timing) any { return t.value() }),
 		"dialogue", ptr(r.Dialogue, func(d Dialogue) any { return d.value() }))
+	// Only a session the bridge took calls for has the key (T286 S2).
+	if len(r.Bridged) > 0 {
+		report.Set("bridged", bridged(r.Bridged))
+	}
+	return report
 }
 
 // measure is a measure as a value: null for NaN.
@@ -466,6 +471,9 @@ func Human(r *Result, target string, context bool) string {
 	}
 	for _, n := range r.Notes {
 		out = append(out, "  note  "+n)
+	}
+	for _, b := range r.Bridged {
+		out = append(out, bridgedLine(b))
 	}
 	if t := r.Timing; t != nil {
 		out = append(out, "  timing  main  "+timingLine(t.Main))

@@ -24,7 +24,12 @@ import (
 // empty, or none installed where a line of its own would run it). A
 // bridge that cannot be set up is said on stderr and the run goes on
 // without it, as before the bridge: a call then reaches what it reached.
-func runBridge(in sandbox.Input, bwrap string) *sandbox.Bridge {
+//
+// program is what the run runs (its words after `--`): the agent's line in
+// it (hook.WrappedCommand) and the hook's judgement of that line, which
+// the run takes once (grant.TakeJudgedLine), decide which calls the line's
+// own judgement covers (bridgeJudge).
+func runBridge(in sandbox.Input, bwrap string, program []string) *sandbox.Bridge {
 	if !supervisedOutput() || len(in.DeployTools) == 0 || sandbox.Inside() {
 		return nil
 	}
@@ -38,7 +43,8 @@ func runBridge(in sandbox.Input, bwrap string) *sandbox.Bridge {
 	}
 	var b *sandbox.Bridge
 	if err == nil {
-		b, err = sandbox.NewBridge(in, tools, jhon, sandbox.ToolSandbox(bwrap, in), bridgeJudge(in))
+		written, by := judgedCalls(tools, program)
+		b, err = sandbox.NewBridge(in, tools, jhon, sandbox.ToolSandbox(bwrap, in), bridgeJudge(in, written, by))
 	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "jhon sandbox: the bridge for sandbox.deploy_tools could not be set up (%v), so the command runs without it: a script's call of a deploy tool runs in this sandbox, as a line that is not alone does; fix: run the deploy tool on a line of its own\n", err)
@@ -46,6 +52,46 @@ func runBridge(in sandbox.Input, bwrap string) *sandbox.Bridge {
 	}
 	b.Audit(bridgeAudit)
 	return b
+}
+
+// judgedCalls are the calls of tools that the agent's line in program
+// writes (sandbox.WrittenCalls) when the pre-tool hook judged that line
+// for this run (grant.TakeJudgedLine), and what judged it: "the owner's
+// yes to the line" after an ask, "the line's judgement" when the guards let
+// it through. nil, "" when the line writes none, is no line the runtimes
+// build, or has no judgement waiting: each call is then judged in full.
+//
+// The judgement is the hook's, written outside every sandbox in Jhon's
+// state, which no sandboxed command can write and the guards refuse to an
+// agent as a grant is refused; the line is this run's own argument, which
+// nothing inside the sandbox can change. A script inside gains nothing
+// from it: a call it makes is covered only when its words are the very
+// call the line writes, which the hook judged and the owner said yes to.
+func judgedCalls(tools []sandbox.BridgeTool, program []string) ([][]string, string) {
+	line := hook.WrappedCommand(program)
+	if line == "" {
+		return nil, ""
+	}
+	names := make([]string, len(tools))
+	for i, t := range tools {
+		names[i] = t.Name
+	}
+	written := sandbox.WrittenCalls(line, names)
+	if len(written) == 0 {
+		return nil, ""
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		return nil, ""
+	}
+	j, ok := grant.TakeJudgedLine(line, wd, time.Now())
+	if !ok {
+		return nil, ""
+	}
+	if j.Decision == "ask" {
+		return written, "the owner's yes to the line"
+	}
+	return written, "the line's judgement"
 }
 
 // judging keeps the guards to one call at a time: they run in this
@@ -63,26 +109,43 @@ var judging sync.Mutex
 //     sub-agent where the run is one's): its refusal is the call's, and so
 //     is an ask, which nobody can answer inside a script (D2), its text
 //     naming the grant that covers it; a note (a mode that let it
-//     through, with the mode's own audit record) goes to the run's end.
-func bridgeJudge(in sandbox.Input) sandbox.Judge {
-	return func(call sandbox.BridgeCall) (refusal, kind, note string) {
+//     through, with the mode's own audit record) goes to the run's end;
+//   - one judgement, not two (T286 S2): a call the agent's line itself
+//     writes, when the hook judged that line for this run (written, by:
+//     judgedCalls), is not asked or refused again for what the hook
+//     decided: an ask its own line would raise is the line's, which the
+//     owner answered or a mode or grant covered, and the call runs with
+//     that said at the run's end. A refusal that holds in every mode (the
+//     credentials above, safety-guard's hard line) still refuses it.
+func bridgeJudge(in sandbox.Input, written [][]string, by string) sandbox.Judge {
+	return func(call sandbox.BridgeCall) sandbox.Verdict {
 		if why := sandbox.BridgeCredentialsReach(in.Fresh(), call); why != "" {
-			return why, "credentials", ""
+			return sandbox.Verdict{Refusal: why, Kind: "credentials"}
 		}
-		return bridgeGuards(call)
+		if by != "" && sandbox.Written(call, written) {
+			return bridgeGuards(call, by)
+		}
+		return bridgeGuards(call, "")
 	}
 }
 
-// bridgeGuards is safety-guard's judgement of call's line (bridgeJudge).
-func bridgeGuards(call sandbox.BridgeCall) (refusal, kind, note string) {
+// bridgeGuards is safety-guard's judgement of call's line (bridgeJudge);
+// by, for a call the line's own judgement covers, is what judged it: its
+// line is then judged as a call the owner could be asked about, and an
+// ask is covered by that judgement.
+func bridgeGuards(call sandbox.BridgeCall, by string) sandbox.Verdict {
 	line := sandbox.BridgeLine(call)
 	input := map[string]any{"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": map[string]any{"command": line}, "cwd": call.Cwd}
-	if os.Getenv("JHON_PI_CHILD") == "1" {
+	switch {
+	case by != "":
+		input["permission_mode"] = "default"
+	case os.Getenv("JHON_PI_CHILD") == "1":
 		input["agent_id"] = "pi-child"
 	}
+	refused := func(why string) sandbox.Verdict { return sandbox.Verdict{Refusal: why, Kind: "safety-guard"} }
 	payload, err := json.Marshal(input)
 	if err != nil {
-		return "its line could not be given to the guards (" + err.Error() + ")", "guards", ""
+		return sandbox.Verdict{Refusal: "its line could not be given to the guards (" + err.Error() + "); fix: run that line alone", Kind: "guards"}
 	}
 	var out, errs bytes.Buffer
 	judging.Lock()
@@ -94,7 +157,7 @@ func bridgeGuards(call sandbox.BridgeCall) (refusal, kind, note string) {
 		if text == "" {
 			text = fmt.Sprintf("it exited %d", code)
 		}
-		return judged + text, "safety-guard", ""
+		return refused(judged + text)
 	}
 	var answer struct {
 		Out struct {
@@ -104,12 +167,15 @@ func bridgeGuards(call sandbox.BridgeCall) (refusal, kind, note string) {
 		} `json:"hookSpecificOutput"`
 	}
 	if out.Len() > 0 && json.Unmarshal(out.Bytes(), &answer) != nil {
-		return judged + "its answer could not be read", "safety-guard", ""
+		return refused(judged + "its answer could not be read; fix: run that line alone")
+	}
+	if answer.Out.Decision == "ask" && by != "" {
+		return sandbox.Verdict{Covered: by}
 	}
 	if answer.Out.Decision == "ask" {
-		return judged + answer.Out.Reason + "; a call from a script has nobody to ask, so it runs once the owner's mode or a grant covers it", "safety-guard", ""
+		return refused(judged + answer.Out.Reason + "; fix: a call from a script has nobody to ask: the owner runs `jhon grant` for it, or the agent runs that line alone, where the owner is asked")
 	}
-	return "", "", answer.Out.Context
+	return sandbox.Verdict{Note: answer.Out.Context}
 }
 
 // bridgeAudit records a call the bridge took in the bridge's record
@@ -117,7 +183,8 @@ func bridgeGuards(call sandbox.BridgeCall) (refusal, kind, note string) {
 // value; a record that cannot be written refuses nothing.
 func bridgeAudit(e sandbox.BridgeEnded) {
 	root := project.Root(e.Call.Cwd)
-	rec := grant.BridgeCall{At: isodate.Format(time.Now()), Root: root, Run: os.Getpid(), Tool: e.Call.Tool, Call: sandbox.BridgeAuditWords(e.Call.Args),
+	now := time.Now()
+	rec := grant.BridgeCall{At: isodate.Format(now), Started: isodate.Format(now.Add(-e.Duration)), Root: root, Run: os.Getpid(), Tool: e.Call.Tool, Call: sandbox.BridgeAuditWords(e.Call.Tool, e.Call.Args),
 		Cwd: e.Call.Cwd, Ran: e.Refused == "", Refused: e.Refused, Mode: grant.ModeOf(root).Mode}
 	if rec.Call == nil {
 		rec.Call = []string{}

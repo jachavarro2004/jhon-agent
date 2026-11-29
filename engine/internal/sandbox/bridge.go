@@ -133,12 +133,19 @@ type BridgeCall struct {
 // do once it ended; or why it cannot start. ToolSandbox is the run's.
 type Starter func(call BridgeCall) (cmd *exec.Cmd, done func(), problem string)
 
-// Judge decides about a call the bridge took before the tool starts
-// (T286 S2): refusal is why it does not run, "" when it runs, and kind
-// what refused it, for the audit (the guard, the rule); note is what the
-// guards say of a call that runs (a mode that let it through), for the
-// run's end. nil runs every call.
-type Judge func(call BridgeCall) (refusal, kind, note string)
+// Verdict is what a Judge decides about a call: Refusal is why it does not
+// run, "" when it runs, and Kind what refused it, for the audit (the guard,
+// the rule); Note is what the guards say of a call that runs (a mode that
+// let it through), and Covered, for a call the line's own judgement
+// covers (one the line writes, judged by the hook before the run: T286
+// S2), what judged it; both for the run's end.
+type Verdict struct {
+	Refusal, Kind, Note, Covered string
+}
+
+// Judge decides about a call the bridge took before the tool starts (T286
+// S2). nil runs every call.
+type Judge func(call BridgeCall) Verdict
 
 // BridgeEnded is a call the bridge took, once it ended or was refused:
 // what the audit records of it (Bridge.Audit).
@@ -236,70 +243,121 @@ func readMessage(r io.Reader, head []byte, v any) error {
 }
 
 // callProblem is why the run does not take call, "" when it may: a tool
-// it carries, named by its bare name, and an absolute folder.
+// it carries, named by its bare name, and an absolute folder; each with
+// its fix (S11).
 func callProblem(call BridgeCall, tools []BridgeTool) string {
 	if !slices.ContainsFunc(tools, func(t BridgeTool) bool { return t.Name == call.Tool }) {
 		names := make([]string, len(tools))
 		for i, t := range tools {
 			names[i] = t.Name
 		}
-		return strconv.Quote(call.Tool) + " is not one of the deploy tools this bridge carries (" + strings.Join(names, ", ") + ")"
+		return strconv.Quote(call.Tool) + " is not one of the deploy tools this bridge carries (" + strings.Join(names, ", ") + "); fix: run " + call.Tool + " itself: only the tools of sandbox.deploy_tools go through the bridge"
 	}
 	if !filepath.IsAbs(call.Cwd) || filepath.Clean(call.Cwd) != call.Cwd {
-		return "the call names no absolute folder to run in"
+		return "the call names no absolute folder to run in; fix: call it from a folder that exists"
 	}
 	return ""
 }
 
-// BridgeNote is the line a run with a bridge ends with (T286): how many
-// times each tool ran through it, in ran's order, and the calls it
-// refused with why; "" when it took no call. Until the bridge carries the
-// owner's credentials (T286 S3) it says that a call that needs them fails
-// in the tool's sandbox as in this one, and the way out.
-func BridgeNote(ran []string, counts map[string]int, refused []string) string {
-	if len(ran) == 0 && len(refused) == 0 {
-		return ""
-	}
-	var said []string
-	for _, tool := range ran {
-		said = append(said, tool+" "+times(counts[tool]))
-	}
-	note := "jhon sandbox: "
-	if len(said) > 0 {
-		note += joinAnd(said) + " through Jhon's bridge, each call in a sandbox of its own with this one's view; the bridge does not carry the owner's cloud credentials yet, so a call that needs them fails there as it does here; fix: run that line alone (a deploy tool alone on its line runs outside the sandbox), or run the script yourself in a terminal"
-	}
-	if len(refused) > 0 {
-		if len(said) > 0 {
-			note += "; "
-		}
-		calls := "1 call"
-		if len(refused) > 1 {
-			calls = strconv.Itoa(len(refused)) + " calls"
-		}
-		note += "the bridge refused " + calls + ": " + strings.Join(refused, "; ")
-	}
-	return note
+// BridgeCallLabel is how the notes name call: the tool and its subcommand
+// words (BridgeSubcommand), as in aws s3 rm; never a value.
+func BridgeCallLabel(call BridgeCall) string {
+	return strings.Join(append([]string{call.Tool}, BridgeSubcommand(call.Tool, call.Args)...), " ")
 }
 
-// bridgeNoted is the guards' notes of the calls that ran (Judge's note),
-// each once, after a run's note: what the owner's mode let through.
-func bridgeNoted(note string, noted []string) string {
-	if note == "" || len(noted) == 0 {
-		return note
-	}
-	var said []string
-	for _, n := range noted {
-		said = append(said, strings.TrimPrefix(n, "note (not a refusal; the call ran): "))
-	}
-	return note + "; the guards' notes on those calls: " + strings.Join(said, "; ")
+// BridgeEnd is what a run's bridge has to say at its end (BridgeNote).
+type BridgeEnd struct {
+	// Ran are the tools that ran through it, in the order each first ran,
+	// and Counts how many calls of each.
+	Ran    []string
+	Counts map[string]int
+	// Refused are the calls it refused, each "<label>: <why>", the why
+	// ending with its fix.
+	Refused []string
+	// Covered are the calls the line's own judgement covered (the line
+	// writes them; Verdict.Covered), each "<label> (<what judged it>)".
+	Covered []string
+	// Noted are the guards' notes on calls that ran (a mode that let one
+	// through).
+	Noted []string
 }
 
-// times is "ran once", "ran 2 times".
-func times(n int) string {
+// BridgeNote is the one line a run with a bridge ends with (T286 S2), in
+// the deploy note's own words (DeployNoteAt): which tools ran in the
+// sandbox and not outside it, with how many calls went through Jhon's
+// bridge, each in a sandbox of its own without the owner's cloud
+// credentials; why the tool was not outside and the fix; what the line's
+// own judgement covered; what the bridge refused, each with its fix; and
+// the guards' notes. deployNote is the line's own deploy note, "" when it
+// has none: when one is given the two are one note, and with no call
+// through the bridge it is that note alone; with none, the bridge says
+// why itself (a script or program the line runs called the tool). "" when
+// there is nothing to say.
+func BridgeNote(e BridgeEnd, deployNote string) string {
+	var parts []string
+	if len(e.Ran) > 0 {
+		total := 0
+		var each []string
+		for _, tool := range e.Ran {
+			total += e.Counts[tool]
+			each = append(each, tool+" "+calls(e.Counts[tool]))
+		}
+		// Each tool's calls by name: where the note names other tools.
+		named := joinAnd(each) + ", each in a sandbox of its own"
+		if total == 1 {
+			named = joinAnd(each) + ", in a sandbox of its own"
+		}
+		said := named
+		switch {
+		case len(e.Ran) == 1 && total == 1:
+			said = "1 call, in a sandbox of its own"
+		case len(e.Ran) == 1:
+			said = strconv.Itoa(total) + " calls, each in a sandbox of its own"
+		}
+		names := joinAnd(e.Ran)
+		where := names + " ran in the sandbox, not outside it"
+		bridged := where + " (through Jhon's bridge: " + said + ", without the owner's cloud credentials)"
+		switch {
+		case strings.Contains(deployNote, " ran in the sandbox, not outside it"):
+			head, tail, _ := strings.Cut(deployNote, " ran in the sandbox, not outside it")
+			if head != names {
+				said = named
+			}
+			parts = append(parts, head+" ran in the sandbox, not outside it (through Jhon's bridge: "+said+", without the owner's cloud credentials)"+tail)
+		case deployNote != "":
+			parts = append(parts, bridged+": "+deployNote)
+		default:
+			it, run, own := "it", "runs", "its own"
+			if len(e.Ran) > 1 {
+				it, run, own = "them", "run", "their own"
+			}
+			parts = append(parts, bridged+": a script or program the line runs called "+it+", and "+names+" "+run+" outside the sandbox only on a line of "+own+"; fix: run the script in your own terminal, or each of its "+names+" lines alone")
+		}
+	} else if deployNote != "" {
+		parts = append(parts, deployNote)
+	}
+	if len(e.Covered) > 0 {
+		parts = append(parts, "the line's own judgement covers "+joinAnd(e.Covered))
+	}
+	if len(e.Refused) > 0 {
+		parts = append(parts, "the bridge refused "+calls(len(e.Refused))+": "+strings.Join(e.Refused, "; "))
+	}
+	if len(e.Noted) > 0 && len(e.Ran) > 0 {
+		var said []string
+		for _, n := range e.Noted {
+			said = append(said, strings.TrimPrefix(n, "note (not a refusal; the call ran): "))
+		}
+		parts = append(parts, "the guards' notes on those calls: "+strings.Join(said, "; "))
+	}
+	return strings.Join(parts, "; ")
+}
+
+// calls is "1 call", "2 calls".
+func calls(n int) string {
 	if n == 1 {
-		return "ran once"
+		return "1 call"
 	}
-	return "ran " + strconv.Itoa(n) + " times"
+	return strconv.Itoa(n) + " calls"
 }
 
 // joinAnd is a, b and c.
