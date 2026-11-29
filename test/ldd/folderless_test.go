@@ -57,6 +57,128 @@ func TestFolderlessChangeIsTheBranchs(t *testing.T) {
 	match(t, human, `(?m)^change      feat-small-fix  \(no folder: branch feat/small-fix names it\)$`)
 }
 
+// smallRepoBeside is smallRepo with the active folder changes named
+// committed on main before the branch leaves it: changes the branch does
+// not name and its own commits never touch.
+func smallRepoBeside(t *testing.T, changes ...string) string {
+	t.Helper()
+	root := support.GitRepo(t, temp(t))
+	files := map[string]string{
+		"a/go.mod": "module example.com/a\n",
+		"a/a.go":   "package a\n",
+		"openspec/config.yaml": "test_command_override:\n  a: \"test ! -f ../red\"\n" +
+			"lint_command_override:\n  a: \"true\"\nformat_command_override:\n  a: \"true\"\n",
+	}
+	for _, c := range changes {
+		files["openspec/changes/"+c+"/tasks.md"] = "## Slice 1: " + c + "\n- [ ] 1.1 " + c + "\n"
+	}
+	support.Write(t, root, files)
+	commit(t, root, "base")
+	support.Git(t, root, "checkout", "-q", "-b", smallBranch)
+	support.Write(t, root, map[string]string{"a/b.go": "package a\n\nvar B = 1\n", "a/b_test.go": "package a\n"})
+	return root
+}
+
+// selected is the change bare `jhon status --json` selects in root, nil for none.
+func selected(t *testing.T, root string) any {
+	t.Helper()
+	r := jhonGit(t, root, "status", "--json")
+	return object(t, r.Stdout)["change"]
+}
+
+// T288 (S4): with other folder changes active that the branch neither
+// names, edits nor commits to, bare status selects the branch's own small
+// change, as `jhon status <change>` does, rather than asking for a name.
+func TestFolderlessBesideSeveralActiveChanges(t *testing.T) {
+	t.Parallel()
+	root := smallRepoBeside(t, "alpha", "beta")
+	r := jhonGit(t, root, "status", "--json")
+	equal(t, r.Code, 0, r.Stderr)
+	s := object(t, r.Stdout)
+	equal(t, s["ok"], true, s)
+	equal(t, s["change"], smallChange, s)
+	equal(t, s["folder"], false, s)
+	_, ranked := s["rankedChanges"]
+	equal(t, ranked, false, "a selected change lists no candidates")
+	named := object(t, jhonGit(t, root, "status", smallChange, "--json").Stdout)
+	equal(t, named["change"], smallChange, "the name selects the same change")
+	// The human answer and an agent's unnamed run read the same selection.
+	human := jhonGit(t, root, "status")
+	equal(t, human.Code, 0, human.Out())
+	match(t, human.Stdout, `(?m)^change      feat-small-fix  \(no folder: branch feat/small-fix names it\)$`)
+	run := jhonGit(t, root, "executions", "run", "--json")
+	equal(t, run.Code, 0, run.Out())
+	equal(t, object(t, run.Stdout)["record"], smallRecord, run.Stdout)
+	// The branch without code changes is no small change: the choice stays the caller's.
+	os.Remove(filepath.Join(root, "a/b.go"))
+	os.Remove(filepath.Join(root, "a/b_test.go"))
+	idle := jhonGit(t, root, "status", "--json")
+	equal(t, idle.Code, 1, idle.Stdout)
+	equal(t, object(t, idle.Stdout)["change"], nil)
+	equal(t, object(t, idle.Stdout)["next"], "select-change")
+}
+
+// A change the caller names still wins over the branch's small one.
+func TestFolderlessBesideANamedChange(t *testing.T) {
+	t.Parallel()
+	root := smallRepoBeside(t, "alpha", "beta")
+	r := jhonGit(t, root, "status", "beta", "--json")
+	equal(t, r.Code, 0, r.Out())
+	s := object(t, r.Stdout)
+	equal(t, s["change"], "beta", s)
+	equal(t, s["folder"], true, s)
+}
+
+// A folder change on its own branch is still the branch's, beside others
+// and with code changes (feat/small-fix names small-fix).
+func TestFolderlessBesideTheBranchsFolderChange(t *testing.T) {
+	t.Parallel()
+	root := smallRepoBeside(t, "alpha", "small-fix")
+	r := jhonGit(t, root, "status", "--json")
+	equal(t, r.Code, 0, r.Out())
+	s := object(t, r.Stdout)
+	equal(t, s["change"], "small-fix", s)
+	equal(t, s["folder"], true, s)
+}
+
+// Several active changes on the default branch, which names none and
+// carries no small change: the choice stays the caller's.
+func TestFolderlessSeveralActiveOnTheDefaultBranch(t *testing.T) {
+	t.Parallel()
+	root := smallRepoBeside(t, "alpha", "beta")
+	support.Git(t, root, "checkout", "-q", "main")
+	r := jhonGit(t, root, "status", "--json")
+	equal(t, r.Code, 1, r.Out())
+	s := object(t, r.Stdout)
+	equal(t, s["change"], nil, s)
+	equal(t, s["next"], "select-change", s)
+	match(t, jhonGit(t, root, "status").Stdout, `2 active changes; name one: `)
+}
+
+// The only active folder change is still the session's (T288 keeps it).
+func TestFolderlessBesideTheOnlyActiveChange(t *testing.T) {
+	t.Parallel()
+	equal(t, selected(t, smallRepoBeside(t, "alpha")), "alpha")
+}
+
+// The one change with uncommitted files still wins over the branch's small one.
+func TestFolderlessBesideAnEditedChange(t *testing.T) {
+	t.Parallel()
+	root := smallRepoBeside(t, "alpha", "beta")
+	support.Write(t, root, map[string]string{"openspec/changes/beta/tasks.md": "## Slice 1: beta\n- [x] 1.1 beta\n"})
+	equal(t, selected(t, root), "beta")
+}
+
+// A lane branch keeps the change its own commits touched, its code changes
+// notwithstanding.
+func TestFolderlessBesideALaneChange(t *testing.T) {
+	t.Parallel()
+	root := smallRepoBeside(t, "alpha", "beta")
+	support.Write(t, root, map[string]string{"openspec/changes/alpha/tasks.md": "## Slice 1: alpha\n- [x] 1.1 alpha\n"})
+	commit(t, root, "alpha 1.1")
+	equal(t, selected(t, root), "alpha")
+}
+
 // The idle case stays: the default branch, or a branch that changes no
 // file outside openspec/.
 func TestFolderlessIdle(t *testing.T) {
