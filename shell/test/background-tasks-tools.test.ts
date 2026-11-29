@@ -393,6 +393,30 @@ test("the running-tasks event carries no sub-agent spend; each running agent sti
 	assert.deepEqual(emitted.at(-1).finished.map((task: any) => [task.kind, task.status, task.tokens, typeof task.endedAt]), [["agent", "completed", 1000, "number"], ["agent", "completed", 1000, "number"]]);
 });
 
+// T288 (S6): the session's stats add up its sub-agents' cost, so each agent carries
+// what it cost so far, running or finished; one that cost nothing carries none.
+test("each sub-agent in the running-tasks event carries its cost when it has one (T288)", async () => {
+	const emitted: any[] = [];
+	const handlers = new Map<string, Handler>();
+	const pi = { registerTool: () => {}, registerCommand: () => {}, registerShortcut: () => {}, registerMessageRenderer: () => {}, on: (name: string, fn: Handler) => handlers.set(name, fn), sendMessage: () => {}, events: { emit: (name: string, value: any) => { if (name === TASKS_EVENT) emitted.push(value); }, on: () => () => {} } };
+	const paid = { type: "message_end", message: { role: "assistant", content: [], usage: { totalTokens: 1000, cost: { total: 0.25 } } } };
+	const free = { type: "message_end", message: { role: "assistant", content: [], usage: { totalTokens: 10, cost: { total: 0 } } } };
+	let release!: () => void;
+	const held = new Promise<void>((resolve) => { release = resolve; });
+	const background = registerBackgroundTasks(pi as any, { env: {}, outputDir: () => tmpdir(), now: () => 1_000,
+		runAgent: async (_a: AgentDef, task: string, _c: string, options: any) => { options.onEvent(task === "a" ? paid : free); if (task === "a") await held; return { ok: true, text: "done" }; } });
+	await handlers.get("session_start")!({}, { sessionManager: { getSessionId: () => "main" }, ui: { setStatus: () => {} } });
+	background!.startAgent(worker, "a", tmpdir(), "main");
+	background!.startAgent(worker, "b", tmpdir(), "main");
+	await settle();
+	const running = emitted.at(-1);
+	assert.deepEqual(running.tasks.map((task: any) => [task.tokens, task.cost]), [[1000, 0.25]], "the running one, with its cost");
+	assert.deepEqual(running.finished.map((task: any) => [task.tokens, "cost" in task]), [[10, false]], "one that cost nothing carries none");
+	release();
+	await settle();
+	assert.deepEqual(emitted.at(-1).finished.map((task: any) => [task.tokens, task.cost ?? null]).sort(), [[10, null], [1000, 0.25]], "finished, it keeps it");
+});
+
 // T115b (L691, L692): a completion notice enters the agent's context and is re-read on every later
 // turn, so a long result arrives bounded, with a pointer to task_result, which keeps the whole of it.
 async function agentNotice(result: string) {

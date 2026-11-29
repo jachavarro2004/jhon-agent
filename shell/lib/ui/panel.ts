@@ -27,8 +27,9 @@ export type RunningJobDisplay = {
 	startedAt: number;
 	/** A sub-agent's latest step. */
 	step?: string;
-	/** A sub-agent's tokens so far. */
+	/** A sub-agent's tokens so far, and its cost when it has one. */
 	tokens?: number;
+	cost?: number;
 	/** A finished task: when it ended, how, and its exit code. */
 	endedAt?: number;
 	status?: "exited" | "completed" | "failed" | "stopped";

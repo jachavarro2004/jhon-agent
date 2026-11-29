@@ -72,6 +72,21 @@ test("an open esc confirmation takes the right end, idle too", () => {
 	assert.match(renderWorkingLine(60, { state: PROMPT_STATE.WORKING, tick: 0, escHint: "esc again stops it" }, plain), /^ 力 Working…  thinking · 0s +esc again stops it $/);
 });
 
+test("at rest the line's right end holds the last answer's rates, the values muted and the dots dim; they give way from the right, and never show while working (T288, S6)", () => {
+	const rates = ["38s", "4 requests", "61 tok/s", "first 1.4s", "cache 91%", "$0.041"];
+	const idle = (width: number, extra = {}) => renderWorkingLine(width, { state: PROMPT_STATE.IDLE, tick: 0, rates, ...extra }, plain);
+	assert.equal(idle(100), ` 力 ready for you${" ".repeat(100 - 17 - 62)}38s · 4 requests · 61 tok/s · first 1.4s · cache 91% · $0.041 `);
+	assert.equal(visibleWidth(idle(100)), 100);
+	assert.match(renderWorkingLine(100, { state: PROMPT_STATE.IDLE, tick: 0, rates }, { fg: tag }), /<muted>38s<\/muted><dim> · <\/dim><muted>4 requests<\/muted>/);
+	assert.match(idle(60), /^ 力 ready for you +38s · 4 requests · 61 tok\/s · first 1\.4s $/, "narrow: the last parts go first");
+	assert.match(idle(24), /^ 力 ready for you +38s $/);
+	assert.match(idle(20), /^ 力 ready for you +$/, "no room: none");
+	assert.match(idle(100, { escHint: "esc again clears it" }), /^ 力 ready for you +esc again clears it $/, "an open esc confirmation takes the right end");
+	assert.match(renderWorkingLine(100, { state: PROMPT_STATE.WORKING, tick: 0, rates }, plain), /^ 力 Working…  thinking · 0s +esc interrupts $/);
+	assert.match(idle(100, { ascii: true }), /^ \* ready for you +38s - 4 requests - 61 tok\/s - first 1\.4s - cache 91% - \$0\.041 $/, "ASCII: its dots");
+	assert.match(idle(100, { rates: [] }), /^ 力 ready for you +$/, "no rates: nothing");
+});
+
 test("a rule is exactly the width, a scroll note at its right end when it fits", () => {
 	assert.equal(renderPromptRule(20, (t) => t), "─".repeat(20));
 	assert.equal(renderPromptRule(20, (t) => t, "↓ 3 more"), `${"─".repeat(9)} ↓ 3 more ─`);

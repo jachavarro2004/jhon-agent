@@ -10,8 +10,11 @@
  * height when a turn starts and ends: idle it reads `力 ready for you`, working
  * `力 Working…` with what the agent does and for how long, queued it adds
  * `queued`. Its right end says how esc stops the turn, or the open esc
- * confirmation. pi's editor draws the input (rendered PROMPT_INDENT cells
- * narrower); this file draws everything around it. Pure: rows in, rows out.
+ * confirmation; at rest, how the last answer ran (T288, S6:
+ * `38s · 4 requests · 61 tok/s · first 1.4s · cache 91% · $0.041`, from
+ * lib/ui/session-stats.ts), its last parts giving way first. pi's editor
+ * draws the input (rendered PROMPT_INDENT cells narrower); this file draws
+ * everything around it. Pure: rows in, rows out.
  */
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { stripAnsi } from "./primitives/fit.ts";
@@ -106,6 +109,8 @@ export interface WorkingLineInput {
 	escHint?: string;
 	/** shell.behaviour.double_esc_cancel: the interrupt hint reads `esc esc`. */
 	doubleEsc?: boolean;
+	/** At rest, the last answer's rates (lib/ui/session-stats.ts answerRates), in order; as many as fit, from the first. */
+	rates?: readonly string[];
 	ascii?: boolean;
 }
 
@@ -143,12 +148,12 @@ export function renderWorkingLine(width: number, input: WorkingLineInput, theme:
 		}
 		if (input.state === PROMPT_STATE.QUEUED) left.push([fold(" · "), (t) => theme.fg("dim", t)], [QUEUED_LABEL, (t) => theme.fg("warning", t)]);
 	}
+	const leftWidth = partsWidth(left);
 	const right: Part[] = input.escHint
 		? [[input.escHint, (t) => theme.fg("muted", t)]]
 		: busy
 			? (([keys, word]) => [[keys, (t: string) => theme.fg("muted", t)], [` ${word}`, (t: string) => theme.fg("dim", t)]] as Part[])(interruptHint(input.doubleEsc ?? false))
-			: [];
-	const leftWidth = partsWidth(left);
+			: restingRates(input.rates ?? [], width - leftWidth - 3, ascii, theme);
 	const rightWidth = right.length ? partsWidth(right) + 1 : 0;
 	if (right.length && leftWidth + 2 + rightWidth <= width) {
 		return `${paintParts(left)}${" ".repeat(width - leftWidth - rightWidth)}${paintParts(right)} `;
@@ -157,6 +162,29 @@ export function renderWorkingLine(width: number, input: WorkingLineInput, theme:
 	if (leftWidth <= width) return paintParts(left) + " ".repeat(width - leftWidth);
 	const cut = truncateToWidth(paintParts(left), width, "");
 	return cut + " ".repeat(Math.max(0, width - visibleWidth(cut)));
+}
+
+// The last fit: the rates change once per answer and the room with the width,
+// so a frame at rest measures nothing again (S5).
+let fitted: { rates: readonly string[]; room: number; ascii: boolean; texts: string[] } | undefined;
+
+/** The rates that fit in `room` cells, from the first: each value muted, the dots between dim. */
+function restingRates(rates: readonly string[], room: number, ascii: boolean, theme: PromptTheme): Part[] {
+	if (!rates.length) return [];
+	if (fitted?.rates !== rates || fitted.room !== room || fitted.ascii !== ascii) {
+		const texts: string[] = [];
+		let used = 0;
+		for (const rate of rates) {
+			const text = ascii ? asciiText(rate) : rate;
+			const more = (texts.length ? 3 : 0) + visibleWidth(text);
+			if (used + more > room) break;
+			texts.push(text);
+			used += more;
+		}
+		fitted = { rates, room, ascii, texts };
+	}
+	const dot = ascii ? " - " : " · ";
+	return fitted.texts.flatMap((text, index): Part[] => [...(index ? [[dot, (t: string) => theme.fg("dim", t)] as Part] : []), [text, (t) => theme.fg("muted", t)]]);
 }
 
 // --- the prompt around pi's editor --------------------------------------------------
