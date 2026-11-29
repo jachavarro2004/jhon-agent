@@ -426,8 +426,54 @@ var homeSockets = []string{".config/herdr"}
 
 // CredentialVariables are the variables that carry a credential: gh's and
 // git's tokens, the SSH agent socket, and the programs git and ssh ask for
-// a secret. The sandbox unsets them (F4, D4).
-var CredentialVariables = []string{"GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "SSH_AUTH_SOCK", "GIT_ASKPASS", "SSH_ASKPASS"}
+// a secret (F4, D4); and the clouds' keys, tokens and passwords, AWS's,
+// Google Cloud's and Azure's (T287, S10), as ~/.aws and ~/.config/gcloud
+// are hidden: a service account's key itself (GOOGLE_CREDENTIALS) and the
+// address of the container credentials endpoint (L69 A6) among them. The sandbox unsets them. A variable that only picks or
+// places (AWS_PROFILE, AWS_REGION, AZURE_CLIENT_ID) is no credential.
+var CredentialVariables = []string{"GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "SSH_AUTH_SOCK", "GIT_ASKPASS", "SSH_ASKPASS",
+	"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "AWS_SECURITY_TOKEN", "AWS_CONTAINER_AUTHORIZATION_TOKEN", "AWS_BEARER_TOKEN_BEDROCK",
+	"GOOGLE_OAUTH_ACCESS_TOKEN", "CLOUDSDK_AUTH_ACCESS_TOKEN",
+	"AZURE_CLIENT_SECRET", "AZURE_CLIENT_CERTIFICATE_PASSWORD", "AZURE_PASSWORD", "AZURE_STORAGE_KEY", "AZURE_STORAGE_CONNECTION_STRING", "AZURE_STORAGE_SAS_TOKEN",
+	"ARM_CLIENT_SECRET", "ARM_ACCESS_KEY", "ARM_SAS_TOKEN", "ARM_CLIENT_CERTIFICATE_PASSWORD",
+	"GOOGLE_CREDENTIALS", "AWS_CONTAINER_CREDENTIALS_FULL_URI", "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI"}
+
+// CredentialFileVariables are the variables that name a file the clouds'
+// tools read credentials from, in place of the home's (T287, S10): AWS's
+// shared credentials and config files (a config holds credential_process
+// and SSO settings), its web identity token, Google Cloud's application
+// credentials, and Azure's federated token and client certificate. The
+// sandbox hides the file each names (credentialFiles): an empty read-only
+// file stands in its place, so a write there fails, with a note that names
+// the variable (L69 A7).
+var CredentialFileVariables = []string{"AWS_SHARED_CREDENTIALS_FILE", "AWS_CONFIG_FILE", "AWS_WEB_IDENTITY_TOKEN_FILE", "GOOGLE_APPLICATION_CREDENTIALS",
+	"CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE", "CLOUDSDK_AUTH_ACCESS_TOKEN_FILE", "AZURE_FEDERATED_TOKEN_FILE", "AZURE_CLIENT_CERTIFICATE_PATH", "ARM_CLIENT_CERTIFICATE_PATH"}
+
+// credentialFiles are the files CredentialFileVariables name in in.Env,
+// each with its variable, as the tools read them: an absolute path, one under the home (`~/`), or one
+// relative to the folder the command starts in. Only a file is one: a
+// value that names a folder (the project, the home), nothing, nothing that
+// exists, or a path in /dev, /proc or /sys hides nothing, as the variables
+// are the caller's.
+func (in Input) credentialFiles() [][2]string {
+	var out [][2]string
+	for _, v := range CredentialFileVariables {
+		p := in.Env[v]
+		switch {
+		case p == "":
+			continue
+		case strings.HasPrefix(p, "~/"):
+			p = in.under(p[2:])
+		case !filepath.IsAbs(p) && filepath.IsAbs(in.Cwd):
+			p = filepath.Join(in.Cwd, p)
+		}
+		system := []string{"/dev", "/proc", "/sys"}
+		if r, dir, ok := in.Stat(p); ok && !dir && filepath.IsAbs(p) && !within(filepath.Clean(p), system) && !within(r, system) {
+			out = append(out, [2]string{v, p})
+		}
+	}
+	return out
+}
 
 // A mount's kind, the weakest first: for one path the strongest wins.
 const (
@@ -466,6 +512,10 @@ type mount struct {
 	// folder, an empty read-only mount point the run makes and removes
 	// again (MadeMountPoints, T273b).
 	made bool
+	// named is the variable that names a hidden file (CredentialFileVariables):
+	// an empty read-only file in its place, not the null device, so that a
+	// write fails and its note names the variable (L69 A7).
+	named string
 }
 
 // worktreeFix is how to move or remove folder, which the sandbox keeps in
@@ -679,6 +729,9 @@ func layout(in Input, withPath bool) (mounts []mount, tmpdir bool) {
 					m.note = old.note
 				}
 				m.pin = old.pin || m.pin
+				if m.named == "" {
+					m.named = old.named
+				}
 				mounts[i] = m
 				return
 			}
@@ -783,6 +836,10 @@ func layout(in Input, withPath bool) (mounts []mount, tmpdir bool) {
 		if moved, ok := strings.CutPrefix(rel, ".config/"); ok {
 			add(filepath.Join(config, moved), mount{kind: hide, sealed: true})
 		}
+	}
+	// Hidden: the files the clouds' credential variables name (T287).
+	for _, f := range in.credentialFiles() {
+		add(f[1], mount{kind: hide, sealed: true, named: f[0]})
 	}
 	// Hidden: the snapshots, a second copy of all of the above (F5).
 	for _, p := range slices.Concat(snapshots, []string{in.under(".snapshots")}) {
@@ -1257,6 +1314,11 @@ func writable(in Input) []string {
 // (T248).
 func Args(in Input) []string {
 	args, _ := build(in, func(m mount) ([]string, *Problem) {
+		if m.named != "" {
+			// Read-only, by path (Open copies an empty file in its place,
+			// --ro-bind-data).
+			return []string{"--ro-bind", "/dev/null", m.path}, nil
+		}
 		if m.kind == write {
 			return []string{"--bind", m.path, m.path}, nil
 		}
@@ -1288,7 +1350,9 @@ func build(in Input, bind func(m mount) ([]string, *Problem), hide func(m mount)
 		}
 		kept = append(kept, m)
 		switch {
-		case m.kind == write || m.kind == read:
+		case m.kind == write || m.kind == read || m.named != "" && !m.dir:
+			// A file a variable names: bind gives its empty read-only
+			// stand-in.
 			b, p := bind(m)
 			if p != nil {
 				return nil, p
@@ -1304,7 +1368,7 @@ func build(in Input, bind func(m mount) ([]string, *Problem), hide func(m mount)
 			// would refuse the read).
 			args = append(args, "--dev-bind", "/dev/null", m.path)
 		}
-		if hide != nil && m.kind != write && m.kind != read {
+		if hide != nil && m.kind != write && m.kind != read && (m.named == "" || m.dir) {
 			hide(m)
 		}
 	}

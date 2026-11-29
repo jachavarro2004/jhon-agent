@@ -90,6 +90,18 @@ func Open(in Input) (*Bound, *Problem) {
 	}
 	b := &Bound{}
 	args, p := build(in, func(m mount) ([]string, *Problem) {
+		if m.named != "" {
+			// A file a variable names (L69 A7): bubblewrap copies the null
+			// device's nothing into an empty file it binds read-only there,
+			// so a write fails, where the null device took it.
+			f, err := os.Open(os.DevNull)
+			if err != nil {
+				return nil, &Problem{Reason: "the null device cannot be opened to hide " + m.path + " (" + err.Error() + ")", Fix: "run the command again"}
+			}
+			b.Files = append(b.Files, f)
+			b.expect = append(b.expect, m.path+"="+expectEmpty+",ro")
+			return []string{"--ro-bind-data", strconv.Itoa(int(f.Fd())), m.path}, nil
+		}
 		f, p := openBind(in, m)
 		if p != nil {
 			return nil, p

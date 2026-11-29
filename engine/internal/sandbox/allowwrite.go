@@ -343,6 +343,9 @@ func refusal(in Input, path string, missing []MissingFolder) string {
 			return head + exists + "; no folder the sandbox opens for writing holds it, and no setting should open it: it lies directly in the home folder; whether to write it is the owner's decision" + stop
 		}
 		return head + exists + "; no folder the sandbox opens for writing holds it: sandbox.allow_write opens it, or a folder that holds it, from the next command (jhon settings set sandbox.allow_write <folder>,…)" + stop
+	case m.named != "" && m.path == real:
+		// A file a cloud credential variable names (L69 A7).
+		return head + exists + "; " + where(m) + ", the file " + m.named + " names, which the sandbox hides as credentials, empty and read-only inside: no setting opens it" + stop
 	case m.sealed && !m.shown:
 		return head + "; " + where(m) + ", which the sandbox hides (credentials, session sockets, snapshots): no setting opens it" + stop
 	case m.pin && m.path == real:

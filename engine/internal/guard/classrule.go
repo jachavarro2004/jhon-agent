@@ -196,6 +196,12 @@ func classFinding(p sh.Program, name string, args []string, ctx *Ctx, vars map[s
 				}
 				cst := &State{Dir: st.Dir, Lost: st.Lost, Links: st.Links.clone()}
 				for _, f := range judgeProgramWords(l[j:], nil, &inner, vars, cst, depth+1, append(append([]string(nil), p.Via...), name), p.Envv) {
+					// Credential contents stay the owner's whatever may run them (T287, S10).
+					if f.Level == "deny" && f.Content {
+						c := f
+						c.What = name + ", which may run `" + f.What + "`"
+						return &c
+					}
 					if f.Level == "deny" || f.Level == "ask" && f.Cls != unreadable {
 						end := min(j+4, len(l))
 						return classAsk(name, t.label, "`"+strings.Join(l[j:end], " ")+"`, which it would "+map[string]string{"deny": "refuse", "ask": "ask"}[f.Level])

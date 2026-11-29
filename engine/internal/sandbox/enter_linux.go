@@ -92,6 +92,10 @@ func mountedAsChecked(e expectation) bool {
 		if got.Mode&syscall.S_IFMT != syscall.S_IFCHR || got.Rdev != nullDevice {
 			return false
 		}
+	case expectEmpty:
+		if got.Mode&syscall.S_IFMT != syscall.S_IFREG || got.Size != 0 {
+			return false
+		}
 	default:
 		var want syscall.Stat_t
 		if err := syscall.Fstat(e.fd, &want); err != nil || got.Dev != want.Dev || got.Ino != want.Ino {

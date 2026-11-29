@@ -146,7 +146,7 @@ counts what each one costs).
 | Guard | Judges | Covers |
 |---|---|---|
 | `inspect-guard` | Bash | a reviewer changing what it reviews: Prism reviewers stay read-only |
-| `safety-guard` | Bash | a destructive or irreversible command (refused), a write or delete of a credentials file (refused), an outward-facing one without your consent (asked), a sub-agent's unbounded wait; a read, a write outside the project or one it cannot resolve is not limited (the sandbox bounds it) |
+| `safety-guard` | Bash | a destructive or irreversible command (refused), a write or delete of a credentials file, or one read, handed to any program as content or mounted into a container, such as `aws s3 cp ~/.aws/credentials …` or `docker run -v ./.env:/app/.env …` (refused; a key used as one, `ssh -i`, passes), an outward-facing one without your consent (asked), a sub-agent's unbounded wait; a read, a write outside the project or one it cannot resolve is not limited (the sandbox bounds it) |
 | `vcs-guard` | Edit, Write | a write into `.git/` or the grants, an agent writing Claude Code's settings, a write outside the project (asked at the top level); `jhon-scout`'s write beyond its record runs with a note |
 | `framework-guard` | Edit, Write, Bash | an agent editing Jhon or its installed release while it runs on it (Edit, Write), or running Jhon's own code by hand (Bash); a Bash write or git there is the sandbox's, where they are read-only |
 | `secrets-guard` | Read, Grep, Glob, Edit, Write | a file that holds credentials (`.env`, keys) or a home credentials directory; a template such as `.env.example` passes |
@@ -164,7 +164,15 @@ wrapped as usual and fail with bubblewrap's own message if it cannot start,
 and `jhon doctor` warns. With it on, an
 allowed command runs inside `jhon sandbox run` (bubblewrap): the project, the
 temporary folders, the caches and `sandbox.allow_write` are writable,
-everything else is read-only, and the home's credentials are not there.
+everything else is read-only, and the home's credentials are not there:
+neither are the files `AWS_SHARED_CREDENTIALS_FILE`, `AWS_CONFIG_FILE`,
+`GOOGLE_APPLICATION_CREDENTIALS` and their kin name (an empty read-only
+file stands in each one's place, so a write to it fails, with a note that
+names the variable), nor the tokens and the clouds' credential variables
+(`GH_TOKEN`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
+`AWS_SESSION_TOKEN`, `GOOGLE_CREDENTIALS`,
+`AWS_CONTAINER_CREDENTIALS_FULL_URI`, `AZURE_CLIENT_SECRET`, …);
+`AWS_PROFILE` and `AWS_REGION` stay.
 Each folder it binds is opened last with no link followed (`openat2`) and
 handed to bubblewrap as a descriptor (`--bind-fd`, `--ro-bind-fd`), so a
 folder another sandboxed run swaps for a link after Jhon checked it is not
@@ -643,7 +651,7 @@ own terminal in pi).
 | `outside-write` | an Edit or Write outside the project and the scratch roots, asked at the top level and refused to a sub-agent (a shell write there is the sandbox's) |
 | `destroy` | a deletion that loses work (a forced branch delete, `reset --hard`); the rest of the destructive operations are never grantable |
 
-**The hard lines, in every mode.** Refused: credentials (by the file tools; by the shell, a write or delete), the
+**The hard lines, in every mode.** Refused: credentials (by the file tools; by the shell, a read, a write, a delete, or a file handed to any program), the
 never-grantable destructive operations, writes into `.git/`, the grants
 and the modes, Jhon's own files. Asked: a write to Claude Code's settings,
 and a `git config` that changes what git runs.

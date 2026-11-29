@@ -23,6 +23,9 @@ type Finding struct {
 	Root    string
 	// Write marks an ask that comes from a write's target.
 	Write bool
+	// Content marks the refusal of a credentials file's contents read or
+	// handed to a program (T271, T287): the class rule keeps it a refusal.
+	Content bool
 }
 
 const (
