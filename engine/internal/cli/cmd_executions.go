@@ -496,6 +496,16 @@ func runExecutions(argv []string) (int, error) {
 	// says the change reaches (execution.TestmonReach).
 	states := map[string]string{}
 	reaches := map[string]execution.Reach{}
+	// partial is a project whose usable record holds no test of collected
+	// test modules with at least half its test functions
+	// (execution.Unheld.Wide), which pytest-testmon runs whole
+	// whatever changed, and the run names no deadline: it runs as a wide one,
+	// never its whole suite under a deadline that cuts it (T291, L70).
+	partial := map[string]execution.Unheld{}
+	// unheld is what a project's usable record holds no test of, when worth
+	// saying (execution.Unheld.Named): a run of pytest-testmon over the whole
+	// project runs those modules whole (unheldSaid).
+	unheld := map[string]execution.Unheld{}
 	// firstRuns are the first runs' notes and their test counts.
 	firstRuns := map[string]firstRunJSON{}
 	firstNotes := map[string]string{}
@@ -517,6 +527,9 @@ func runExecutions(argv []string) (int, error) {
 		}
 		if untracked != "" {
 			return untracked + " changed, and pytest-testmon tracks Python files only", false
+		}
+		if u, ok := partial[p]; ok {
+			return unheldWhy(p, u), true
 		}
 		if r, ok := reaches[p]; ok && r.Total > 0 {
 			if r.Wide() {
@@ -543,6 +556,16 @@ func runExecutions(argv []string) (int, error) {
 		steps[p][i].long = true
 		steps[p][i].notes = append(steps[p][i].notes, n)
 		scopeReasons = append(scopeReasons, n)
+	}
+	// unheldSaid says, before step i of p runs pytest-testmon over the whole
+	// project, the test modules its record holds no test of, which it runs
+	// whole (T291).
+	unheldSaid := func(p string, i int) {
+		if u, ok := unheld[p]; ok {
+			n := unheldNote(p, u)
+			steps[p][i].notes = append(steps[p][i].notes, n)
+			scopeReasons = append(scopeReasons, n)
+		}
 	}
 	for _, p := range testable {
 		if !slices.ContainsFunc(selection, func(s execution.Selected) bool { return s.Project == p }) {
@@ -590,6 +613,15 @@ func runExecutions(argv []string) (int, error) {
 						scopeReasons = append(scopeReasons, n)
 					}
 				}
+				// Test modules the record holds no test of run whole, whatever
+				// changed: said before the run, and most of the tests make it
+				// a wide one unless the run names its deadline (T291).
+				if u, ok := execution.TestmonUnheld(top, root, p, read, testable, execution.OwnTests(root, p, changed)); ok && u.Named() {
+					unheld[p] = u
+					if u.Wide() && !explicit {
+						partial[p] = u
+					}
+				}
 			}
 			// Narrowing starts with a record: with none, or one that holds no
 			// fingerprints, the whole command runs once, collecting it.
@@ -602,7 +634,7 @@ func runExecutions(argv []string) (int, error) {
 				precise = append(precise, p)
 				continue
 			}
-			readers := execution.ProseReaders(root, p, docs, all)
+			readers := execution.ProseReaders(root, p, docs, all, testable)
 			if why, byReach := wide(p); why != "" {
 				touch := execution.OwnTests(root, p, changed)
 				own := slices.Clone(touch)
@@ -657,12 +689,16 @@ func runExecutions(argv []string) (int, error) {
 					// with a usable record and no module to run runs what the
 					// record holds stale, which may be nothing, and is then an
 					// execution on record. A unit's run never runs half the suite.
-					if !unit && states[p] == execution.RecordUsable {
+					// Not with a record that holds most of its tests none: that
+					// run is the whole suite again (partial).
+					_, half := partial[p]
+					if !unit && states[p] == execution.RecordUsable && !half {
 						steps[p][i].command = c
 						ran = "no test module of it changed, so pytest-testmon runs what its record holds stale"
 						narrowed[p], modules[p] = "testmon", 0
 						precise = append(precise, p)
 						failedOnly(p, i)
+						unheldSaid(p, i)
 					}
 				}
 				scopeReasons = append(scopeReasons, fmt.Sprintf("%s: %s; %s, and the rest is left to the PR's CI, whose green checks test the delivery", p, why, ran))
@@ -677,6 +713,7 @@ func runExecutions(argv []string) (int, error) {
 			narrowed[p] = "testmon"
 			precise = append(precise, p)
 			failedOnly(p, i)
+			unheldSaid(p, i)
 		}
 		steps[p] = slices.DeleteFunc(steps[p], func(s step) bool { return s.command == "" })
 		if len(steps[p]) == 0 {
@@ -1455,6 +1492,24 @@ func plural(n int, thing string) string {
 // tests failed (execution.Reach.MostlyFailed), why, and how to drop it.
 func mostlyFailedNote(p string, r execution.Reach) string {
 	return fmt.Sprintf("%s: pytest-testmon's record marks %d of its %d tests failed, and pytest-testmon runs every failed test again whatever changed: a run while the test services were down (connection refused) leaves such a record; with them up, a run that ends repairs it, or `jhon executions forget %s` drops it and the next run builds it again", p, r.Failed, r.Total, p)
+}
+
+// unheldWhy is why the run of the project at p is wide: its record holds no
+// test of collected test modules that define at least
+// execution.EnvFailureMin test functions and at least half the project's
+// (execution.Unheld.Wide), with the commands that let it end once (T291,
+// L70, L75).
+func unheldWhy(p string, u execution.Unheld) string {
+	return fmt.Sprintf("its pytest-testmon record holds tests of %d of the %d test modules pytest collects in it, and pytest-testmon would run every test of %d more (%s of its %d) whatever changed, which no recorded duration estimates: a run its deadline cuts writes no record, so every run would run them all again (the same run with `--timeout <minutes>` gives it the time to end once and complete the record; or `jhon executions forget %s` drops it, and `jhon executions prime --timeout <minutes>` builds it whole)",
+		u.Held, u.All, len(u.Modules), plural(u.Tests, "test function"), u.AllTests, p)
+}
+
+// unheldNote says pytest-testmon runs whole the test modules of p its record
+// holds no test of (execution.Unheld.Named), when they do not make the run
+// wide or the run names its deadline.
+func unheldNote(p string, u execution.Unheld) string {
+	return fmt.Sprintf("%s: pytest-testmon also runs every test of the %s pytest collects that its record holds none of (%s; new to it, or never run to the end under it) whatever changed, which no recorded duration estimates; a run that ends and whose record is kept records them: %s",
+		p, plural(len(u.Modules), "test module"), plural(u.Tests, "test function"), listShort(u.Modules))
 }
 
 // refusedNote says a project's run kept no pytest-testmon record, why being

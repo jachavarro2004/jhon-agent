@@ -513,8 +513,11 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            feat/x, also names; earlier runs are kept, so a
                            RED before GREEN shows); --affected selects the projects
                            changed since the base, those whose tests name a
-                           changed file's whole path or import path, or a
-                           changed document, and their dependents (every
+                           changed file's whole path or import path, unless
+                           the name resolves in their own project (a test
+                           module is the deepest project's that holds it and
+                           has a test command of its own), or a changed
+                           document, and their dependents (every
                            project, with the reason, when that cannot be
                            told; a changed project that brings two or more
                            projects in only as its dependents is said, with
@@ -547,7 +550,15 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            record that marks most tests failed is named with
                            jhon executions forget; a wide one runs only the
                            test modules the change touched, those its record
-                           holds narrowed by it;
+                           holds narrowed by it; so does, unless --timeout is
+                           given, one whose record holds no test of test
+                           modules pytest collects (by the project's testpaths,
+                           norecursedirs and addopts --ignore) that define at
+                           least 5 test functions and at least half the
+                           project's, which pytest-testmon would run whole:
+                           only the touched modules run here and the PR's CI
+                           runs the rest (said before it starts, with the
+                           commands that complete the record);
                            projects run in parallel, --jobs at a time
                            (executions_jobs in openspec/config.yaml, else the
                            CPUs, at most 4); the projects of one

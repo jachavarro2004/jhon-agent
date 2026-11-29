@@ -220,15 +220,18 @@ func TestHelpListsReviewRun(t *testing.T) {
 // T145 (L1174 E2): `jhon executions --help` says once that a unit's run (a
 // bare --affected) is the default for intermediate passes and the slice base
 // is for the RED record and the slice's close only; and how a wide run and a
-// test that names another project's file are read (E1, E3).
+// test that names another project's file are read (E1, E3), a name that
+// resolves in the test's own project, and a record that holds few of a
+// project's test modules (T291).
 func TestExecutionsHelpNamesTheInnerLoop(t *testing.T) {
 	_, out := capture(t, []string{"executions", "--help"})
 	flat := strings.Join(strings.Fields(out), " ")
 	for _, want := range []string{
 		"with no base it is a unit's run, the default for every intermediate pass: what changed since the change's last passing run, else since its base;",
 		"so the slice base (--affected <base-ref>, or a full run) is for the RED record and the slice's closing run only;",
-		"those whose tests name a changed file's whole path or import path, or a changed document,",
+		"those whose tests name a changed file's whole path or import path, unless the name resolves in their own project (a test module is the deepest project's that holds it and has a test command of its own), or a changed document,",
 		"a wide one runs only the test modules the change touched, those its record holds narrowed by it;",
+		"so does, unless --timeout is given, one whose record holds no test of test modules pytest collects (by the project's testpaths, norecursedirs and addopts --ignore) that define at least 5 test functions and at least half the project's, which pytest-testmon would run whole: only the touched modules run here and the PR's CI runs the rest (said before it starts, with the commands that complete the record);",
 	} {
 		if !strings.Contains(flat, want) {
 			t.Errorf("jhon executions --help lacks %q", want)
