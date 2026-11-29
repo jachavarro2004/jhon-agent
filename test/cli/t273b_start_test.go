@@ -47,11 +47,18 @@ func TestT273bStartWarnsWhenAModePassesWithTheSandboxOff(t *testing.T) {
 		{"yolo", "off", true},
 		{"normal", "off", false},
 		{"super-yolo", "on", false},
+		// No setting: the sandbox is on where it runs, and where it cannot
+		// run the owner cannot turn it on, so there is no line either way.
+		{"super-yolo", "", false},
 	} {
 		if r := support.Jhon(t, m.proj, m.env, "mode", c.mode); r.Code != 0 {
 			t.Fatalf("jhon mode %s: %+v", c.mode, r)
 		}
-		m.sandboxSettings(t, "mode = \""+c.sandbox+"\"\n")
+		if c.sandbox == "" {
+			m.sandboxSettings(t, "")
+		} else {
+			m.sandboxSettings(t, "mode = \""+c.sandbox+"\"\n")
+		}
 		for _, runtime := range [][]string{nil, {"pi"}} {
 			r := m.startStderr(t, runtime...)
 			want := strings.Replace(startWarning, "%s", c.mode, 1)

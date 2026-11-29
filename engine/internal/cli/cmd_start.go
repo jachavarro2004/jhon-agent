@@ -244,8 +244,11 @@ func startPi(argv []string, approve bool) (int, error) {
 // runtime starts (T273b), never changing what it does: each
 // sandbox.allow_write folder the sandbox does not open, with why
 // (sandbox.ClosedAllowWrite), and, when the project's mode is yolo or
-// super-yolo and the session's sandbox is off, that nothing contains a bad
-// line and how to turn it on. The setting stays the owner's.
+// super-yolo and the owner turned the sandbox off in the settings, that
+// nothing contains a bad line and how to turn it on. The setting stays the
+// owner's. Where the sandbox is off because it cannot run here (no
+// bubblewrap, another system) there is no line: the owner cannot turn it
+// on, and `jhon doctor` says why.
 func sandboxStartNotes() []string {
 	var out []string
 	in := sandboxInput("")
@@ -260,7 +263,7 @@ func sandboxStartNotes() []string {
 	if m.Mode != grant.ModeYolo && m.Mode != grant.ModeSuperYolo {
 		return out
 	}
-	if e := sandbox.Mode(sandboxHost(), func() sandbox.Input { return in }); e.Mode == "off" {
+	if mode, set := sandbox.OwnerMode(); set && mode == "off" {
 		out = append(out, "jhon: warning: this project's mode is "+m.Mode+" and the sandbox is off, so nothing contains a bad line: a command can write anywhere you can and use your SSH and cloud credentials; turn it on with jhon settings set sandbox.mode on")
 	}
 	return out

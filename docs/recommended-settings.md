@@ -50,7 +50,8 @@ into the hook command written in `~/.claude/agents/jhon-orchestrator.md`, with
 - **`sandbox.mode off` with super-yolo.** Nothing asks and nothing contains
   the command: one bad line can write to any repository and use your SSH and
   AWS credentials. Since T273b `jhon start` says so once, on stderr, when the
-  project's mode is yolo or super-yolo and the sandbox is off; the setting
+  project's mode is yolo or super-yolo and `sandbox.mode` is set to `off` (not where
+  the sandbox cannot run: `jhon doctor` says that); the setting
   stays yours.
 - **A hidden folder in `allow_write`** (`~/.local/share/<app>`,
   `~/.config/<tool>`, `~/.<tool>`). Since T273b the sandbox does not open it:
