@@ -933,6 +933,12 @@ func selectStatus(root string, name *string) (Status, error) {
 		// test-suite-tidyup-common): the branch names none, its own commits do.
 		name = new(g.laneChange(root, candidates))
 	case len(candidates) > 1:
+		// Several are active and none is the branch's, edited, or the lane's:
+		// a branch with code changes and no folder names a small change of
+		// its own, as `jhon status <change>` selects it (T288).
+		if fl, branch := g.folderless(root); fl != "" {
+			return derive(fl, branch)
+		}
 		set.ranked = RankChanges(root, candidates)
 		return idle(false, v.selectChange, fmt.Sprintf("%d active changes; name one: %s", len(candidates), strings.Join(set.ranked, ", ")), set, tdd, resolved, state), nil
 	default:
