@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { after } from "node:test";
 import { backgroundTasksKey, registerBackgroundTasks, TASK_NOTICE_TYPE, type BackgroundTasksDeps } from "../lib/background-tasks-tools.ts";
+import { publishRunningWork, runningWork } from "../lib/announce-stop.ts";
 import { OPEN_TASKS_EVENT, TASKS_EVENT } from "../lib/events.ts";
 import { UI_USE_ENTRY } from "../lib/ui-use.ts";
 import type { JobExecOperations } from "../lib/background-tasks.ts";
@@ -626,4 +627,60 @@ test("an open-tasks click with no context is not counted; a failing appendEntry 
 	broken.listeners.get(OPEN_TASKS_EVENT)?.({ ctx: { ...broken.ctx, hasUI: true, mode: "rpc", ui: { notify: (m: string) => { noted.push(m); } } } });
 	await settle();
 	assert.deepEqual(noted, ["The Agents view needs TUI mode."]);
+});
+
+// T290 (L58): announce-stop sends a left step back only when nothing runs; the
+// main session publishes what its agent waits on: its running jobs, monitors and
+// sub-agents, and the notices held for the turn's end, never the owner's own command.
+test("the main session publishes what its agent waits on: running jobs, monitors and sub-agents, and held notices; not the owner's command", async () => {
+	publishRunningWork(undefined);
+	const h = harness();
+	let idle = false;
+	(h.ctx as any).isIdle = () => idle;
+	await h.fire("session_start");
+	assert.equal(runningWork(), 0, "nothing runs yet");
+	await h.tools.get("bash_background").execute("call-1", { command: "make build", label: "build" }, undefined, undefined, h.ctx);
+	assert.equal(runningWork(), 1, "a job");
+	h.background!.startAgent(worker, "do it", h.ctx.cwd, "main");
+	assert.equal(runningWork(), 2, "and a sub-agent");
+	h.background!.startOwnerCommand("sleep 1", h.ctx.cwd, "main", "x", () => {});
+	assert.equal(runningWork(), 2, "the owner's own command is not the agent's to wait on");
+	h.shell.runs[0]!.finish(0);
+	await until(() => h.emitted.filter((e) => e.name === TASKS_EVENT).at(-1)?.value.tasks.length === 2);
+	await settle();
+	assert.equal(runningWork(), 2, "the job ended in the turn: its notice is held and will wake the agent");
+	idle = true;
+	await h.fire("agent_settled", { type: "agent_settled", aborted: false });
+	assert.equal(runningWork(), 1, "the notice went out; the sub-agent still runs");
+	h.answers[0]!({ ok: true, text: "done" });
+	await until(() => runningWork() === 0);
+	await h.fire("session_shutdown");
+	assert.equal(runningWork(), undefined, "a session that ended publishes nothing");
+	const child = harness({ JHON_PI_CHILD: "1" });
+	assert.equal(child.background, undefined);
+	assert.equal(runningWork(), undefined, "a sub-agent publishes nothing");
+});
+
+// T290 (L77 decision 4): after /new, a resume or a fork pi shuts the old
+// instance down and starts the session again; the count is published at each
+// session_start, and an old instance's shutdown never withdraws a newer one's.
+test("the running count is published again at session_start, and an old instance's shutdown leaves a newer one's in place", async () => {
+	publishRunningWork(undefined);
+	const h = harness();
+	await h.fire("session_start");
+	await h.fire("session_shutdown");
+	assert.equal(runningWork(), undefined, "shut down: nothing published");
+	await h.fire("session_start", { reason: "new" });
+	assert.equal(runningWork(), 0, "published again at session_start");
+	await h.tools.get("bash_background").execute("call-1", { command: "make build", label: "build" }, undefined, undefined, h.ctx);
+	assert.equal(runningWork(), 1, "and it counts this session's work");
+	const old = harness();
+	await old.fire("session_start");
+	const fresh = harness();
+	await fresh.fire("session_start", { reason: "resume" });
+	await old.fire("session_shutdown");
+	assert.equal(runningWork(), 0, "the newer instance's count stays");
+	await fresh.fire("session_shutdown");
+	await h.fire("session_shutdown");
+	publishRunningWork(undefined);
 });

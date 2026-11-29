@@ -521,14 +521,14 @@ func (e *engine) validate() []problem {
 		add(filepath.Join(e.root, "engine/internal/render/render.go"), 0, "runtime-boundaries", rb+" is not always on")
 	}
 	anchors(add, "runtime-boundaries", flat, []anchor{
-		{rb, `\*\*A safety refusal is a stop\.\*\*`, "that a safety refusal is a stop"},
+		{rb, `\*\*A safety refusal stops that path, not the work\.\*\*`, "that a safety refusal stops that path, not the work"},
 		{rb, `Report it verbatim`, "that a refusal is reported verbatim"},
 		{rb, `\*\*Never reach the same effect another way\.\*\* The criterion is the effect, not the command`, "that the same effect is never reached another way"},
 		{rb, `a delegate asked to do what the refusal prevented`, "that delegating the refused effect is the same bypass"},
 		{rb, `\*\*A refusal is not a failure\.\*\*`, "that an operational failure is not a refusal"},
 		{rb, `\*\*Record the refusal, never the way around it\*\*`, "that a way around a refusal is never recorded"},
 		{rb, `using the allowed form is compliance, not a bypass\.`, "that a form the same authority allows is compliance, not a bypass"},
-		{rb, "\\*\\*The owner resolves it\\*\\*[^*]*`jhon grant <class>`", "that the owner resolves a refusal, with `jhon grant <class>` for an outward-facing class"},
+		{rb, "\\*\\*The owner resolves a refusal whose fix is theirs\\*\\*[^*]*`jhon grant <class>`", "that the owner resolves a refusal whose fix is theirs, with `jhon grant <class>` for an outward-facing class"},
 	}, e.prose)
 	if orch := filepath.Join(e.prose, "orchestrator.md"); !strings.Contains(flat(orch), "Never perform, propose, or instruct a bypass, including by re-delegating the same effect to another agent.") {
 		add(orch, 0, "runtime-boundaries", "does not forbid bypassing an executor's refusal (\"Executor refusals\")")

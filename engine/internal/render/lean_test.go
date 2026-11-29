@@ -18,7 +18,10 @@ const leanLimit = 5120
 // small path's RED and GREEN, the stop and the same effect, credentials,
 // remote work, the owner's decision, and what to read when.
 var leanCore = []string{
-	"Guards refuse or ask. A refusal is a stop. Never reach the same effect another way: other paths, shells, interpreters or delegates.",
+	"Guards refuse, ask or route. A refusal stops that path, not the work: apply the fix it names or do the rest. Never reach the same effect another way: other paths, shells, interpreters or delegates.",
+	// T290 (L58): the keep-going rule, and the clause that it widens nothing.
+	"**Continue.** Inside authorized work, keep going until done or truly blocked.",
+	"This widens nothing: refusals, destructive, outward and owner-only steps (a commit, push, PR or merge the rules give the owner) and read-only requests keep their rules.",
 	"Never touch credential files",
 	"Remote work needs the owner's explicit authorization. Ambient credentials are not permission.",
 	"Report success only when it was observed. Relay the owner's choices completely and never pick one for them.",

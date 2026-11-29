@@ -196,8 +196,14 @@ func TestOrchestratorResearchesDecisionsFirst(t *testing.T) {
 func TestOrchestratorKeepsWorkingAndPlansLifecycle(t *testing.T) {
 	e := engineAt(t, repo, "--validate")
 	wants := []string{
-		"**Continue.** Never end a turn announcing a next step that is already authorized: do it in the same turn.",
-		"End a turn only for an owner decision that is really needed, a refusal, or a blocker you cannot resolve; a progress message is no reason to stop.",
+		// T290 (L58): one keep-going rule, the lean text's own wording.
+		"**Continue.** Inside authorized work, keep going until done or truly blocked.",
+		"never on a step you announce or work left you can do now: do it.",
+		"This widens nothing: refusals, destructive, outward and owner-only steps (a commit, push, PR or merge the rules give the owner) and read-only requests keep their rules.",
+		// T290 (L56, L58): a refusal stops its path, not the work; a choice for the owner is a question with the ask tool.
+		"When an executor stops short (a refusal resolved by its fix or by the owner, a question answered),",
+		"A refusal stops that path, not the work (`contracts/runtime-boundaries.md`).",
+		"relay every option completely, in order, with its meaning, as a question with",
 		"Before launching a builder on a slice, map with CodeGraph (then reads) every integration point it touches",
 		"permissions and their categories or registries, permission seeds",
 		"A builder stopped on scope is a planning error: fix the plan, never ask the owner.",

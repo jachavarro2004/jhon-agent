@@ -34,6 +34,7 @@ import { TasksView } from "./ui/tasks-view.ts";
 import { createMonitorController, MONITOR_BATCH_MS, MONITOR_FLOOD_LINES, MONITOR_FLOOD_WINDOW_MS, MONITOR_LINES_PER_NOTICE, MONITOR_MAX_TIMEOUT_SECONDS, type MonitorBatch, type MonitorNotice, type MonitorStopReason } from "./ui/task-monitor.ts";
 import { sanitizeTerminalText } from "./ui/terminal-theme.ts";
 import { fromTheShell, withoutTheMark } from "./from-the-shell.ts";
+import { publishRunningWork } from "./announce-stop.ts";
 
 /** The custom message type of every task notice. */
 export const TASK_NOTICE_TYPE = "jhon-tasks.notice";
@@ -621,6 +622,7 @@ export function registerBackgroundTasks(pi: any, deps: BackgroundTasksDeps = {})
 
 	pi.on("session_start", (_event: unknown, ctx: ExtensionContext) => {
 		session = ctx;
+		publishRunningWork(runningWork);
 		announce();
 	});
 	pi.on("agent_settled", (event: { aborted?: boolean } | undefined, ctx: ExtensionContext) => {
@@ -636,6 +638,11 @@ export function registerBackgroundTasks(pi: any, deps: BackgroundTasksDeps = {})
 	// waits at its settle; each notice then goes out as a follow-up pi runs
 	// before settling, as in a terminal, until nothing runs or the wait ends.
 	const awaited = () => tasks.list(sessionId()).filter((task) => task.status === "running" && !ownersOwn(task));
+	// T290 (L58): announce-stop sends a left step back only when nothing runs:
+	// what the agent waits on is its running tasks and the notices held for the turn's end.
+	// Published again at each session_start (a /new, a resume or a fork starts the session anew, T290 L77).
+	const runningWork = () => awaited().length + held.length;
+	publishRunningWork(runningWork);
 	const configured = Number(env.JHON_HEADLESS_WAIT_SECONDS);
 	const headlessWaitMs = deps.headlessWaitMs ?? (configured > 0 ? configured : DEFAULT_HEADLESS_WAIT_SECONDS) * 1000;
 	const warn = deps.warn ?? ((line: string) => { process.stderr.write(`${line}\n`); });
@@ -675,6 +682,7 @@ export function registerBackgroundTasks(pi: any, deps: BackgroundTasksDeps = {})
 		const stopping = tasks.stopAll();
 		announce();
 		session = undefined;
+		publishRunningWork(undefined, runningWork);
 		await stopping;
 	});
 

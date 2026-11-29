@@ -12,6 +12,13 @@
  * owner turn (the owner's own message re-arms it, never the shell's); never in
  * a child, an aborted or failed run, or with `agents.act_on_announce` off (the
  * engine reads it). A failed or slow check sends nothing: the turn just ends.
+ *
+ * T290 (L58): a reply that ends on a step left for the agent ("revisaré…",
+ * "el siguiente paso es…", "queda…") is sent back too, only when nothing runs:
+ * the payload's `running_tasks` is what the session's agent waits on, as the
+ * main session's background tasks publish it (publishRunningWork,
+ * lib/background-tasks-tools.ts); unpublished, the field is left out and the
+ * engine sends no left step back.
  */
 import { spawn } from "node:child_process";
 
@@ -40,12 +47,39 @@ export function finalReply(messages: unknown): string | undefined {
 	return undefined;
 }
 
+/** What the session's agent waits on: a count, or undefined when nothing can say. */
+export type RunningWork = () => number;
+
+const RUNNING = Symbol.for("jhon-shell.running-work");
+const slot = globalThis as Record<symbol, RunningWork | undefined>;
+
+/**
+ * The main session's background tasks publish what its agent waits on; undefined withdraws it.
+ * With `only`, the withdrawal happens only while that count is the one published, so an old
+ * instance's shutdown after /new, a resume or a fork never withdraws the new instance's.
+ */
+export function publishRunningWork(count: RunningWork | undefined, only?: RunningWork): void {
+	if (count === undefined && only !== undefined && slot[RUNNING] !== only) return;
+	slot[RUNNING] = count;
+}
+
+/** The published count of what the agent waits on, or undefined when none is published or it fails. */
+export function runningWork(): number | undefined {
+	try {
+		const n = slot[RUNNING]?.();
+		return typeof n === "number" && Number.isInteger(n) && n >= 0 ? n : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
 /** The send-back of one main session: its latch, and the last run's reply. */
 export class AnnounceSendBack {
 	private sent = false;
 	private reply: string | undefined;
 	private readonly run: StopRunner;
-	constructor(run: StopRunner) { this.run = run; }
+	private readonly running: () => number | undefined;
+	constructor(run: StopRunner, running: () => number | undefined = runningWork) { this.run = run; this.running = running; }
 
 	/** The owner wrote: a new owner turn may be sent back once. */
 	ownerTurn(): void { this.sent = false; }
@@ -61,9 +95,11 @@ export class AnnounceSendBack {
 		const reply = this.reply;
 		this.reply = undefined;
 		if (aborted || this.sent || reply === undefined) return undefined;
+		// Read now, before the settle's other handlers send the held notices.
+		const running = this.running();
 		let out: string;
 		try {
-			out = await this.run(JSON.stringify({ hook_event_name: "Stop", stop_hook_active: false, last_assistant_message: reply, cwd }), cwd);
+			out = await this.run(JSON.stringify({ hook_event_name: "Stop", stop_hook_active: false, last_assistant_message: reply, cwd, ...(running === undefined ? {} : { running_tasks: running }) }), cwd);
 		} catch {
 			return undefined;
 		}

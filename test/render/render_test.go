@@ -613,7 +613,7 @@ func TestRenderValidateRules(t *testing.T) {
 	// holds the rule there.
 	for _, c := range []struct{ name, file, find, repl string }{
 		{"the contract without the stop rule", "contracts/runtime-boundaries.md",
-			"**A safety refusal is a stop.**", "**A safety refusal is a hint.**"},
+			"**A safety refusal stops that path, not the work.**", "**A safety refusal is a hint.**"},
 		{"the contract without the verbatim report", "contracts/runtime-boundaries.md",
 			"Report it verbatim;", "Summarise it;"},
 		{"the contract without the same-effect clause", "contracts/runtime-boundaries.md",
@@ -628,7 +628,7 @@ func TestRenderValidateRules(t *testing.T) {
 		{"the contract without the allowed-form clause", "contracts/runtime-boundaries.md",
 			"using the allowed form is compliance", "using the allowed form is optional"},
 		{"the contract without the owner's resolution", "contracts/runtime-boundaries.md",
-			"**The owner resolves it**", "**The agent resolves it**"},
+			"**The owner resolves a refusal whose fix is theirs**", "**The agent resolves it**"},
 		{"the orchestrator without the no-bypass rule for executor refusals", "orchestrator.md",
 			"Never perform,\n  propose, or instruct a bypass, including by re-delegating the same effect\n  to another agent.", ""},
 	} {
@@ -1869,7 +1869,7 @@ func TestRenderClaudeMd(t *testing.T) {
 
 	t.Run("a writer carries the always-on layer, as every agent does", func(t *testing.T) {
 		t.Parallel()
-		match(t, claudeAgent(t, renderedHome(t), "jhon-builder"), `\*\*A safety refusal is a stop\.\*\*`, "the worker's layer")
+		match(t, claudeAgent(t, renderedHome(t), "jhon-builder"), `\*\*A safety refusal stops that path, not the work\.\*\*`, "the worker's layer")
 	})
 }
 
@@ -2302,6 +2302,9 @@ func TestRenderOrchestratorBody(t *testing.T) {
 		match(t, b, `Once the owner accepts the plan, ask only a real doubt it does not\s+answer, one that changes the scope`, "the question triggers ride in the always-on layer")
 		match(t, b, `Every question names the answer you recommend and\s+why, from the project's context`, "each question carries a recommended answer (L179)")
 		match(t, b, `Inside an authorized change the next step is not a question`, "a slice's next phase follows its report")
+		// T290 (L56, L58): only a question asked with the ask tool waits for the owner.
+		match(t, b, "ask one clarification with `AskUserQuestion` and stay read-only until\\s+answered", "a clarification goes through the ask tool")
+		match(t, b, "only delivery \\(a push, a\\s+merge\\) and a question asked with `AskUserQuestion` wait for the owner", "only delivery and an ask-tool question wait")
 		match(t, delegation, `Size each builder slice to fit its context budget; the builder checkpoints its progress and partial state at its context notice and returns what is done and what remains: hand the remainder to a fresh builder`, "T131, L905, L908: no turn cap; the context budget sizes a slice")
 		noMatch(t, b, `(?i)turn cap|\d+-turn|before the cap`, "T131: the orchestrator names no turn cap")
 		noMatch(t, delegation, `(?i)turn cap|\d+-turn|before the cap`, "T131: the delegation rules name no turn cap")
@@ -2346,7 +2349,7 @@ func TestRenderOrchestratorBody(t *testing.T) {
 		for _, name := range []string{"jhon-checker", "prism-safety", "jhon-scout"} {
 			md := claudeAgent(t, home, name)
 			noMatch(t, md, `## Response Length Contract`, name+" carries the persona")
-			match(t, md, `\*\*A safety refusal is a stop\.\*\*`, name+" lacks the contracts")
+			match(t, md, `\*\*A safety refusal stops that path, not the work\.\*\*`, name+" lacks the contracts")
 		}
 	})
 
@@ -2360,7 +2363,7 @@ func TestRenderOrchestratorBody(t *testing.T) {
 			{"pi", support.Read(t, filepath.Join(pi, "jhon-orchestrator.md")), "ask_user", "AskUserQuestion"},
 		} {
 			b := flat(c.prompt)
-			match(t, b, "Every question that waits for the user goes through your ask tool \\(`"+c.tool+"`; without one, text\\): all of them in one round, up to four, each with options, recommended first, a typed answer allowed\\. Then stop and wait\\.", c.runtime+": the ask-tool rule, in its own tool's name")
+			match(t, b, "Every question that waits for the user goes through your ask tool \\(`"+c.tool+"`; without one, text\\): all of them in one round, up to four, each with options, recommended first, a typed answer allowed\\. Then stop and wait \\(only after such a question\\)\\.", c.runtime+": the ask-tool rule, in its own tool's name")
 			noMatch(t, b, c.foreign, c.runtime+": the other runtime's ask tool")
 			match(t, b, `No option menus, exhaustive lists, or multiple approaches in reply text without a real fork\.`, c.runtime+": menus are ruled in reply text only")
 			noMatch(t, b, `(?i)one question at a time`, c.runtime+": the old rule")
@@ -2477,7 +2480,7 @@ func TestRenderPi(t *testing.T) {
 		prompt := support.Read(t, c["orchestrator"].(string))
 		match(t, prompt, `(?m)^# Orchestrator$`)
 		match(t, prompt, `## Response Length Contract`, "the persona")
-		match(t, prompt, `\*\*A safety refusal is a stop\.\*\*`, "the contracts")
+		match(t, prompt, `\*\*A safety refusal stops that path, not the work\.\*\*`, "the contracts")
 		match(t, prompt, "Runtime guarantees in pi \\(agents\\.yaml `guarantees`\\): 5 enforced, 13 behavioural")
 	})
 
@@ -2555,7 +2558,7 @@ func TestRenderPi(t *testing.T) {
 			t.Error(ex)
 		}
 		for _, name := range []string{"jhon-builder", "jhon-checker"} {
-			match(t, support.Read(t, filepath.Join(pi, "agents", name+".md")), `\*\*A safety refusal is a stop\.\*\*`, name)
+			match(t, support.Read(t, filepath.Join(pi, "agents", name+".md")), `\*\*A safety refusal stops that path, not the work\.\*\*`, name)
 		}
 	})
 

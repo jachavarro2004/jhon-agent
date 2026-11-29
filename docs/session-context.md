@@ -6,8 +6,9 @@ A Jhon session starts with one of two fixed texts (T146h).
   It is `prose/lean.md`, rendered for each runtime, and stays under 5 KB
   (about 1.1k tokens). It holds four things:
   - identity, with the reply language (below);
-  - the limits that cannot be dropped: a refusal is a stop, credential
-    files, remote work, observed success, and the owner's choices;
+  - the limits that cannot be dropped: a refusal stops that path, not the
+    work, credential files, remote work, observed success, and the owner's
+    choices, and the rule to keep going (below);
   - the small change's steps;
   - what to read when the work grows.
 
@@ -21,6 +22,45 @@ A Jhon session starts with one of two fixed texts (T146h).
   `full-pi.md`.
 
 Sub-agents keep the full always-on layer in every case.
+
+## Keep going
+
+Both texts, on both runtimes, carry one rule in the same words (T290):
+inside work the owner authorized, keep going until it is done or truly
+blocked. A turn ends only on a question asked with the runtime's ask tool
+(`AskUserQuestion`, `ask_user`), a refusal the owner must resolve, a job or
+sub-agent being waited on, or the finished result; never on an announced
+step or a list of work left that the agent can do now. It widens nothing
+done without asking: refusals, destructive, outward and owner-only steps (a
+commit, push, PR or merge the rules give the owner) and a read-only or plan
+request keep their rules. A guard's refusal stops that path, not the work:
+the agent applies the fix its text names or does the rest; only the owner
+lifts the refusal. A question that waits for the owner goes through the ask
+tool, and only such a question makes a turn wait.
+
+When a main-session turn still ends on a step left for the agent ("revisaré
+…", "me falta …", "el siguiente paso es …", "queda …", "Próximos pasos:",
+"Next: …", "I'll …", "I still need to …", "slice 2 is next"), with nothing
+running and no question asked, `jhon hook announce-stop` sends it back once
+per owner turn (`agents.act_on_announce`). The reason never says to take
+the step unconditionally: if the step is the agent's, inside the work the
+owner authorized, it takes it now; if it is the owner's (a commit, push, PR
+or merge the rules give the owner; a mode, settings or grant change; sudo;
+credentials; a message that leaves the machine), someone else's or another
+task's, or nothing is left, it says so in one line and stops. What runs is
+pi's shell's count of the agent's running jobs, monitors and sub-agents and
+the notices held for the turn's end, published again at every session start
+(a `/new`, a resume or a fork), or in Claude Code the background calls in
+the transcript whose end no task notification reported; when neither can
+tell, nothing is sent back. Not sent back: a close whose left step is the
+owner's (delivery, a decision, the owner's review of a diff), on the hard
+line or outward (a mode or settings change, sudo, a key or token, an email,
+a comment on an issue), handed to the owner or to others ("the next step is
+yours", "falta que ejecutes …", QA by the team), of another task, worker or
+phase, about data that does not exist, or "none"; a refusal or a block, a
+stop, a new session, or a deletion. A closing list is judged by its items:
+it is sent back only when one of them is the agent's, and the reason names
+those.
 
 ## The reply language
 

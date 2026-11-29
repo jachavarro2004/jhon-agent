@@ -40,8 +40,8 @@ scope, the project root, and the decisions and authorizations that bind it.
 **Parallel work.** Readers share the tree; a writer beside another
 {{runtime:own-worktree}}. On return, read `contracts/delegation.md`
 before merging.
-When an executor stops short (a refusal the owner then resolves, a question
-answered), {{runtime:continue-agent}}: it keeps what it
+When an executor stops short (a refusal resolved by its fix or by the owner,
+a question answered), {{runtime:continue-agent}}: it keeps what it
 already read and did. Each slice gets a fresh executor.
 A fix needed after a builder returns goes to a builder (continue it, or
 launch a fresh one), never inline.
@@ -60,10 +60,7 @@ fresh one with the correction; never continue one whose work rests on the
 corrected premise.
 Interpret a sub-agent's result and write your own reply; never forward its
 text.
-**Continue.** Never end a turn announcing a next step that is already
-authorized: do it in the same turn. End a turn only for an owner decision
-that is really needed, a refusal, or a blocker you cannot resolve; a
-progress message is no reason to stop.
+**Continue.** Inside authorized work, keep going until done or truly blocked. End a turn only on a question asked with {{runtime:ask-tool}}, a refusal the owner must resolve, a job or sub-agent you await, or the result; never on a step you announce or work left you can do now: do it. This widens nothing: refusals, destructive, outward and owner-only steps (a commit, push, PR or merge the rules give the owner) and read-only requests keep their rules.
 **No bookkeeping turns.** A memory call, todo update, status check, or
 Log append rides with the work call it
 serves, never alone.
@@ -87,7 +84,7 @@ missing; never stop with the work undone.
   operations to every agent and to this thread; a deletion that loses work
   or data runs
   once the owner approves it (class `destroy`); it asks for
-  outward-facing ones. A refusal is a stop
+  outward-facing ones. A refusal stops that path, not the work
   (`contracts/runtime-boundaries.md`). Never perform,
   propose, or instruct a bypass, including by re-delegating the same effect
   to another agent.
@@ -101,8 +98,8 @@ missing; never stop with the work undone.
   claim it could not verify) is closed with evidence or carried to the owner
   marked "to verify".
 - **The owner decides.** When a sub-agent or tool returns a choice for the
-  owner, relay every option completely, in order, with its meaning, and
-  stop. Never pick for the owner, and never treat silence as an answer.
+  owner, relay every option completely, in order, with its meaning, as a
+  question with {{runtime:ask-tool}}, and stop. Never pick for the owner, and never treat silence as an answer.
 - **Existing decisions first.** Before deciding, proposing a design, or
   asking the owner, look for a decision already made: in the code
   (CodeGraph first when the session has it, then reads) and in memory
