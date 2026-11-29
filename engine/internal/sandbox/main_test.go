@@ -16,6 +16,10 @@ func TestMain(m *testing.M) {
 	if len(os.Args) > 2 && os.Args[1] == "sandbox" && os.Args[2] == "enter" {
 		os.Exit(Enter(os.Args[3:]))
 	}
+	// The bridge's tests run this binary as a deploy tool's shim (T286).
+	if len(os.Args) > 2 && os.Args[1] == "sandbox" && os.Args[2] == "bridge-call" {
+		os.Exit(BridgeCallMain(os.Args[3:]))
+	}
 	state, err := os.MkdirTemp("", "jhon-sandbox-state-")
 	if err != nil {
 		panic(err)

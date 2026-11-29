@@ -237,14 +237,7 @@ func Outside(h Host, in Input, argv []string) (top string, kept *Problem, ok boo
 // area of in, and PATH has no relative folder.
 func trustProblem(h Host, in Input, shell string) *Problem {
 	open := writable(in)
-	trusted := func(file string) bool {
-		real, isDir, ok := in.Stat(file)
-		if !ok || isDir {
-			return false
-		}
-		folder, _, _ := in.Stat(filepath.Dir(file))
-		return !within(real, open) && !within(folder, open)
-	}
+	trusted := func(file string) bool { return trustedFile(in, open, file) }
 	if !trusted(shell) {
 		return &Problem{Reason: "the shell " + shell + " is not a file outside the folders a sandboxed command may write", Fix: "run the line with a shell installed for the whole system, such as /usr/bin/bash"}
 	}
@@ -254,21 +247,40 @@ func trustProblem(h Host, in Input, shell string) *Problem {
 		}
 	}
 	for _, name := range slices.Concat([]string{"git", "gh", "ssh", "docker", "docker-compose"}, in.DeployTools) {
-		for _, dir := range in.Path {
-			file := filepath.Join(dir, name)
-			if _, isDir, ok := in.Stat(file); !ok || isDir {
-				continue
-			}
-			if fi, err := h.Stat(file); err != nil || fi.Mode()&0o111 == 0 {
-				continue
-			}
-			if !trusted(file) {
-				return &Problem{Reason: name + " on PATH is " + file + ", a file a sandboxed command may write", Fix: "take " + dir + " off PATH, or put a folder that holds " + name + " and that no sandboxed command may write before it"}
-			}
-			break
+		if file, dir := onPath(h, in, name); file != "" && !trusted(file) {
+			return &Problem{Reason: name + " on PATH is " + file + ", a file a sandboxed command may write", Fix: "take " + dir + " off PATH, or put a folder that holds " + name + " and that no sandboxed command may write before it"}
 		}
 	}
 	return nil
+}
+
+// trustedFile is whether file, and the folder it is in, lie outside open,
+// the areas a sandboxed command may write (writable): a regular file no
+// sandboxed command may have written or swapped.
+func trustedFile(in Input, open []string, file string) bool {
+	real, isDir, ok := in.Stat(file)
+	if !ok || isDir {
+		return false
+	}
+	folder, _, _ := in.Stat(filepath.Dir(file))
+	return !within(real, open) && !within(folder, open)
+}
+
+// onPath is the file a shell finds first for name on in's PATH: the first
+// folder that holds an executable that is no folder, and that folder; ""
+// when none does.
+func onPath(h Host, in Input, name string) (file, dir string) {
+	for _, dir := range in.Path {
+		file := filepath.Join(dir, name)
+		if _, isDir, ok := in.Stat(file); !ok || isDir {
+			continue
+		}
+		if fi, err := h.Stat(file); err != nil || fi.Mode()&0o111 == 0 {
+			continue
+		}
+		return file, dir
+	}
+	return "", ""
 }
 
 // OutsidePath is PATH for a line that runs outside the sandbox (RunsOutside,

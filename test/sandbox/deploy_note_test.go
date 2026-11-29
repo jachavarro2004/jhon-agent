@@ -62,9 +62,13 @@ func TestAWorkLineWithADeployToolEndsWithTheNote(t *testing.T) {
 	if r.Code != 3 || r.Stderr != "oops\n"+tailNote {
 		t.Errorf("a failing line: exit %d, stderr %q; want 3 and the note after its stderr", r.Code, r.Stderr)
 	}
-	// Two listed tools: the plural note, in the setting's order.
-	if r := run("cdk deploy 2>/dev/null | cat; aws s3 ls 2>/dev/null | cat"); r.Code != 0 || r.Stderr != deployNotes {
-		t.Errorf("aws and cdk: exit %d, stderr %q; want 0 and the plural note", r.Code, r.Stderr)
+	// Two listed tools: the plural note, in the setting's order. Since
+	// T286 cdk and aws run through the bridge, which judges each call as
+	// its own line (D2): `cdk deploy` asks in normal mode, so the bridge
+	// refuses it, and says so before the line's note.
+	const refusedCdk = "jhon sandbox: the bridge refused 1 call: cdk: safety-guard judged it as the line `cdk deploy`: cdk deploy: deploy needs the owner's authorization."
+	if r := run("cdk deploy 2>/dev/null | cat; aws s3 ls 2>/dev/null | cat"); r.Code != 0 || !strings.HasSuffix(r.Stderr, "\n"+deployNotes) || !strings.HasPrefix(r.Stderr, refusedCdk) || strings.Count(r.Stderr, "\n") != 2 {
+		t.Errorf("aws and cdk: exit %d, stderr %q; want 0, the bridge's refusal of cdk deploy, then the plural note", r.Code, r.Stderr)
 	}
 }
 

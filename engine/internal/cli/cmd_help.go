@@ -1021,7 +1021,27 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            jhon settings set sandbox.docker true shows it;
                            and with telemetry on each run
                            records a jhon.sandbox event (its profile, work
-                           or unsandboxed, and the exit code). The
+                           or unsandboxed, and the exit code). A run with
+                           sandbox.deploy_tools set and not on a terminal
+                           carries them through Jhon's bridge (T286):
+                           inside the sandbox each listed tool a line of
+                           its own would run outside is a shim, so a
+                           script's call of it (by its name, its path, from
+                           Python or node) runs the real tool in a sandbox
+                           of its own with the same view, judged first as
+                           its line of its own would be (an ask no script
+                           can answer is refused, naming the grant; an
+                           argument that reaches a credentials file, or the
+                           file a cloud tool's *_FILE variable names, is
+                           refused in every mode) and recorded, its
+                           subcommand and option names, never a value, in
+                           ~/.local/state/jhon/bridge.jsonl; it does not
+                           carry the owner's cloud credentials yet. Such a
+                           run ends, before the deploy note, with jhon
+                           sandbox: <tool> ran N times through Jhon's
+                           bridge, … and what the bridge refused (what ran
+                           is left to the deploy note when the line has
+                           one). The
                            runtimes' --profile unsandboxed runs <shell> -c
                            <line> with no sandbox when jhon sandbox profile
                            names the line unsandboxed and the shell, git,

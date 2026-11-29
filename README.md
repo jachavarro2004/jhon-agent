@@ -253,7 +253,18 @@ what git, gh, docker or a deploy tool runs by its name;
 anything else on the line keeps it in the sandbox, and such a line ends, failed
 or not, with a note that the tool runs outside the sandbox only on a line of
 its own (`aws sts get-caller-identity --region us-east-1`, not `export
-AWS_REGION=…; aws … | tail -1`). A git or gh line whose leading `cd` names
+AWS_REGION=…; aws … | tail -1`). A script that calls one of them (your
+`./deploy.sh`, `npm run deploy` calling `aws`) stays in the sandbox, and
+so does the tool: inside the sandbox each listed tool is Jhon's bridge
+(T286), which runs the real one in a sandbox of its own with the same view,
+after judging the call as its own line would be judged (an ask a script
+cannot answer is refused with the grant that covers it; an argument that
+reaches a credentials file, or the file `AWS_CONFIG_FILE` and its kin name,
+is refused in every mode), and records it in bridge.jsonl in Jhon's state
+folder (the subcommand and the options' names, never a value). The bridge does not
+carry your cloud credentials yet, so such a call still fails without them
+and the run's note says so; run that line alone, or the script in your
+terminal. A run on a terminal has no bridge. A git or gh line whose leading `cd` names
 its folder with a `..` part stays in the sandbox too, and its failure gives the
 line with the folder's absolute path, which runs outside (`cd ../repo && git
 fetch origin` is told `cd /home/you/repo && git fetch origin`). The agent's always-on text says the same

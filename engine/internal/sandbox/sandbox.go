@@ -143,6 +143,15 @@ type Input struct {
 	// Empty is whether path is a folder with nothing in it; nil answers no.
 	// A runtime's empty folder in another worktree is not mounted (T250 B3).
 	Empty func(path string) bool
+	// Bridge is the bridge of a run that has one (T286, NewBridge): its
+	// folder, and each deploy tool's file with the shim shown over it, all
+	// read-only. nil for every other sandbox, the tool's own included.
+	Bridge *BridgeView
+	// Bridged is a bridged call's own sandbox (T286, toolInput): its
+	// program gets the call's environment, the script's, from which the
+	// run's sandbox already unset the owner's credential variables, so none
+	// is unset again: one set there is the script's own.
+	Bridged bool
 }
 
 // toolCaches are the caches and stores the common toolchains write outside
@@ -516,6 +525,9 @@ type mount struct {
 	// an empty read-only file in its place, not the null device, so that a
 	// write fails and its note names the variable (L69 A7).
 	named string
+	// source is what a read-only bind shows at path when it is not path
+	// itself: the bridge's shim over a deploy tool's file (BridgeView).
+	source string
 }
 
 // worktreeFix is how to move or remove folder, which the sandbox keeps in
@@ -1322,6 +1334,9 @@ func Args(in Input) []string {
 		if m.kind == write {
 			return []string{"--bind", m.path, m.path}, nil
 		}
+		if m.source != "" {
+			return []string{"--ro-bind", m.source, m.path}, nil
+		}
 		return []string{"--ro-bind", m.path, m.path}, nil
 	}, nil)
 	return args
@@ -1376,8 +1391,17 @@ func build(in Input, bind func(m mount) ([]string, *Problem), hide func(m mount)
 	for _, f := range folders {
 		args = append(args, "--remount-ro", f)
 	}
+	// The bridge's binds, last (T286): its folder in the private runtime
+	// dir, and its shim over each deploy tool's file.
+	for _, m := range in.Bridge.mounts() {
+		b, p := bind(m)
+		if p != nil {
+			return nil, p
+		}
+		args = append(args, b...)
+	}
 	for _, name := range CredentialVariables {
-		if _, set := in.Env[name]; set {
+		if _, set := in.Env[name]; set && !in.Bridged {
 			args = append(args, "--unsetenv", name)
 		}
 	}
