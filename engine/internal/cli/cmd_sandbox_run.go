@@ -263,7 +263,9 @@ var forwarded = []os.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, sys
 //     on a read-only FETCH_HEAD, and keep it;
 //   - any exit, a success too, not a signal's, ends with runNote after
 //     those, on a line of its own, when it is not "": sandbox.DeployNoteAt
-//     for a work line that holds one of sandbox.deploy_tools (T217);
+//     for a work line that holds one of sandbox.deploy_tools (T217); an
+//     exit above 128+64 is the program's own, as for failNote (aws exits
+//     253 on "Unable to locate credentials", T285), and keeps it;
 //   - any exit, a success too (a pipe to head), not a signal's, whose
 //     output (stdout or stderr) said docker could not reach its daemon
 //     (sandbox.DockerUnreached) ends with dockerNote last, on a line of its
@@ -351,7 +353,7 @@ func sandboxSupervised(path string, argv, env []string, profile, failNote, runNo
 	if failNote != "" && code != 0 && (code <= 128 || code > 128+64) && killedBy == 0 {
 		notes = append(notes, failNote)
 	}
-	if runNote != "" && code <= 128 && killedBy == 0 {
+	if runNote != "" && (code <= 128 || code > 128+64) && killedBy == 0 {
 		notes = append(notes, runNote)
 	}
 	if dockerNote != "" && code <= 128 && killedBy == 0 && watch.Docker() {

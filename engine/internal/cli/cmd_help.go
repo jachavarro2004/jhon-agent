@@ -421,10 +421,14 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            like, in any case and with any version suffix)
                            are refused: with one, any line would run
                            outside. A name Jhon does not know is taken:
-                           list only deploy tools. A work line that holds
-                           one, failed or not, ends with a note that it
-                           runs outside the sandbox only on a line of its
-                           own (jhon sandbox run). sandbox.docker (false by
+                           list only deploy tools. A pattern (* ? […]) or
+                           a brace in one's arguments, as in aws ... --query
+                           [A,B], keeps the line outside, the pattern passed
+                           as written, unless it names a file where the
+                           line runs. A work line that holds
+                           one, failed or not, ends with a note that names
+                           the word that kept it inside, why, and the fix
+                           (jhon sandbox run). sandbox.docker (false by
                            default) shows docker's and podman's sockets
                            inside the sandbox again: through one a
                            container can write anywhere you can and outlive
@@ -949,9 +953,18 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            whose leading cd names its folder with a ..
                            part is given the line with the folder's
                            absolute path, which runs outside); any exit but
-                           a signal's, a success too, of a line that holds
+                           a signal's (129 to 192), a success too, and a
+                           program's own above 192 (aws's 253 on "Unable
+                           to locate credentials"), of a line that holds
                            one of sandbox.deploy_tools ends after those
-                           with one line, <tool> runs outside the sandbox
+                           with one line: <tool> ran in the sandbox, not
+                           outside it: <the word that kept it inside and
+                           why>; fix: <the line rewritten, or quote it>,
+                           as in aws ran in the sandbox, not outside it:
+                           the line also runs tail, and aws runs outside
+                           the sandbox only on a line of its own; fix: run
+                           it alone, as in aws s3 ls; where Jhon cannot
+                           name the word, <tool> runs outside the sandbox
                            (sandbox.deploy_tools) only on a line of its
                            own, called by its name, with no pipes, ;, $(…),
                            ~, $VAR or VAR=value in front, or other
@@ -1074,7 +1087,11 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            update, import and export, or a program
                            sandbox.deploy_tools lists (the owner's deploy
                            tools, such as aws or cdk, by its bare name, any
-                           arguments), and the line redirects to no file;
+                           arguments: on a line bash or sh runs, an
+                           unquoted pattern (* ? […]) or brace in them
+                           too, which run outside passed as written,
+                           unless a pattern names a file where the line
+                           runs), and the line redirects to no file;
                            work for any other line, for one that puts
                            anything in the background (&, also in a
                            subshell, or a coprocess),

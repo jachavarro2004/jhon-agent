@@ -19,11 +19,17 @@ import (
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
-// deployNote is the note a work line that holds aws, of the listed tools,
-// ends with; deployNotes the one for aws and cdk.
+// deployNote is the note the owner's line (ownersLine), which holds aws, of
+// the listed tools, ends with; tailNote a line's that pipes aws to tail;
+// deployNotes the one for cdk piped to cat and aws. Since T285 each names
+// the word that kept the line inside, why and the fix, the line rewritten
+// (aws's AWS_REGION as --region); before, all three said that aws runs
+// outside the sandbox only on a line of its own, with no pipes, ;, $(…),
+// ~, $VAR or VAR=value in front, or other commands.
 const (
-	deployNote  = "aws runs outside the sandbox (sandbox.deploy_tools) only on a line of its own, called by its name, with no pipes, ;, $(…), ~, $VAR or VAR=value in front, or other commands: run it alone, as in aws <arguments>, and pass settings as options (--region, --profile), not variables\n"
-	deployNotes = "aws and cdk run outside the sandbox (sandbox.deploy_tools) only on a line of their own, called by their names, with no pipes, ;, $(…), ~, $VAR or VAR=value in front, or other commands: run each alone, as in aws <arguments>, and pass settings as options (--region, --profile), not variables\n"
+	deployNote  = "aws ran in the sandbox, not outside it: the line also runs export, and aws runs outside the sandbox only on a line of its own; fix: run it alone, as in aws sts get-caller-identity --query Account --output text --region us-east-1\n"
+	tailNote    = "aws ran in the sandbox, not outside it: the line also runs tail, and aws runs outside the sandbox only on a line of its own; fix: run it alone, as in aws s3 ls\n"
+	deployNotes = "aws and cdk ran in the sandbox, not outside it: the line also runs cat, and cdk runs outside the sandbox only on a line of its own; fix: run it alone, as in cdk deploy\n"
 )
 
 // ownersLine is the line the owner's agent ran (L1, L2).
@@ -53,7 +59,7 @@ func TestAWorkLineWithADeployToolEndsWithTheNote(t *testing.T) {
 	}
 	// A failure keeps its exit code and its own stderr before the note.
 	r = run("aws s3 ls 2>/dev/null | tail -1; echo oops >&2; exit 3")
-	if r.Code != 3 || r.Stderr != "oops\n"+deployNote {
+	if r.Code != 3 || r.Stderr != "oops\n"+tailNote {
 		t.Errorf("a failing line: exit %d, stderr %q; want 3 and the note after its stderr", r.Code, r.Stderr)
 	}
 	// Two listed tools: the plural note, in the setting's order.
@@ -89,7 +95,7 @@ func TestTheDeployNoteLeavesOtherLinesAsTheyAre(t *testing.T) {
 	if r := run("false"); r.Code != 1 || r.Stderr != "" {
 		t.Errorf("false: exit %d, stderr %q; want 1 and no note", r.Code, r.Stderr)
 	}
-	if r := run("aws s3 ls 2>/dev/null | tail -1; kill -TERM $$"); r.Code != 143 || strings.Contains(r.Stderr, deployNote) {
+	if r := run("aws s3 ls 2>/dev/null | tail -1; kill -TERM $$"); r.Code != 143 || strings.Contains(r.Stderr, tailNote) {
 		t.Errorf("a shell killed by SIGTERM: exit %d, stderr %q; want 143 and no note", r.Code, r.Stderr)
 	}
 	r := run("set -o pipefail; git fetch origin | cat")
@@ -97,7 +103,7 @@ func TestTheDeployNoteLeavesOtherLinesAsTheyAre(t *testing.T) {
 		t.Errorf("git fetch origin | cat: exit %d, stderr %q; want a failure ending with the git/gh note alone", r.Code, r.Stderr)
 	}
 	r = run("aws s3 ls 2>/dev/null | tail -1; git fetch origin")
-	if r.Code != 128 || !strings.HasSuffix(r.Stderr, "\n"+deliveryNote+deployNote) || strings.Count(r.Stderr, deployNote) != 1 {
+	if r.Code != 128 || !strings.HasSuffix(r.Stderr, "\n"+deliveryNote+tailNote) || strings.Count(r.Stderr, tailNote) != 1 {
 		t.Errorf("aws and git fetch: exit %d, stderr %q; want 128 ending with the git/gh note, then the deploy note", r.Code, r.Stderr)
 	}
 }

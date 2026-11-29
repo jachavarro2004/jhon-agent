@@ -56,11 +56,16 @@ func ProfileIn(in Input, command string) string {
 // runs when zsh is set: a relative cd folder gives work, as zsh may find it
 // through a cdpath ~/.zshenv sets (bash and sh take CDPATH only from the
 // environment, which an unsandboxed line runs without, UnsandboxedEnv).
+// A pattern in a deploy tool's argument that names a file where the line
+// runs gives work too (patternProblem, T285).
 func profileAt(in Input, command string, roots []string, zsh bool) string {
 	if classify(command, zsh, in.DeployTools) != Unsandboxed || !filepath.IsAbs(in.Cwd) {
 		return Work
 	}
 	if _, p := in.placeOf(command, roots, zsh); p != nil {
+		return Work
+	}
+	if in.patternProblem(command, in.DeployTools) != nil {
 		return Work
 	}
 	return Unsandboxed
@@ -215,6 +220,9 @@ func Outside(h Host, in Input, argv []string) (top string, kept *Problem, ok boo
 	top, p := in.placeOf(argv[2], in.ownRoots(), zsh)
 	if p == nil {
 		p = trustProblem(h, in, argv[0])
+	}
+	if p == nil {
+		p = in.patternProblem(argv[2], in.DeployTools)
 	}
 	if p != nil {
 		return "", p, false
@@ -477,7 +485,11 @@ func dockerDelivers(args []string) bool {
 // parameter, a command substitution, a
 // glob, a $ or a backtick, unquoted (literal); a single-quoted word, and a
 // double-quoted one with no $ or backtick, reaches its program as written
-// and is judged by its text (T128h2, L1338). So does any git global option but -C <folder>, --no-pager, -P and
+// and is judged by its text (T128h2, L1338). A deploy tool's arguments are
+// not judged, so a pattern (* ? […]) or a brace in one of them, on a line
+// bash or sh runs, does not give work (T285, deployArgument): the line
+// runs outside with its patterns passed as written (OutsideArgv), and only
+// where none names a file (patternProblem). So does any git global option but -C <folder>, --no-pager, -P and
 // --no-optional-locks; any option of the subcommand not in its list, by its
 // exact name (gitOptions); a word after `--` that starts with `-`, which
 // git pull and git remote update hand to fetch as an option (T128d3, L1254
@@ -495,7 +507,7 @@ func ProfileFor(command string) string { return classify(command, false, nil) }
 // (ProfileAt).
 func classify(command string, zsh bool, tools []string) string {
 	cmds, err := sh.Parse(command)
-	if err != nil || sh.DefinesFunction(command) || !literal(command, zsh) || !foreground(command) {
+	if err != nil || sh.DefinesFunction(command) || !literal(command, zsh, tools) || !foreground(command) {
 		return Work
 	}
 	for _, c := range cmds {
@@ -771,18 +783,46 @@ func withoutDotDot(line, cwd string) (string, bool) {
 // a shell that is not zsh; nor is a parameter, a substitution
 // or an extended glob, quoted or not; a single-quoted part ('…', $'…') is,
 // and so is a double-quoted one with no $ or backtick.
-func literal(command string, zsh bool) bool {
+//
+// An argument of a call of one of tools by its bare name (deployCall) on a
+// line bash or sh runs (zsh not set) may also hold a pattern character and
+// a brace outside quotes (deployArgument, T285): a deploy tool's arguments
+// are not judged, so their rewriting changes nothing that was.
+func literal(command string, zsh bool, tools []string) bool {
 	f, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(command), "")
 	if err != nil {
 		return false
 	}
 	ok := true
-	syntax.Walk(f, func(n syntax.Node) bool {
-		if w, isWord := n.(*syntax.Word); isWord && !literalWord(w, zsh) {
-			ok = false
+	var visit func(n syntax.Node) bool
+	visit = func(n syntax.Node) bool {
+		if !ok {
+			return false
+		}
+		switch x := n.(type) {
+		case *syntax.CallExpr:
+			if zsh || deployCall(x, tools) == "" {
+				break
+			}
+			// Its assignments are judged as any word; its name is a bare
+			// literal (deployCall).
+			for _, a := range x.Assigns {
+				syntax.Walk(a, visit)
+			}
+			for _, w := range x.Args[1:] {
+				if !deployArgument(w) {
+					ok = false
+				}
+			}
+			return false
+		case *syntax.Word:
+			if !literalWord(x, zsh) {
+				ok = false
+			}
 		}
 		return ok
-	})
+	}
+	syntax.Walk(f, visit)
 	return ok
 }
 
@@ -791,11 +831,38 @@ func literal(command string, zsh bool) bool {
 // project (git clone <url> ~/y, docker run -v ~/x:/x); after : it gives
 // work though bash expands it only in an assignment, to fail closed. With
 // zsh set any unquoted brace gives work.
-func literalWord(w *syntax.Word, zsh bool) bool {
+func literalWord(w *syntax.Word, zsh bool) bool { return wordAsWritten(w, zsh, false) }
+
+// deployArgument is literalWord for an argument of a deploy tool's call on
+// a line bash or sh runs (T285): an unquoted part may also hold a pattern
+// character (* ? [) and a brace. literalWord's ~ rules hold (a ~ at the
+// word's start, or after = or :), and a word whose unquoted parts hold a
+// brace and a ~ gives work too, as the brace may put the ~ at a word's
+// start (`{~,x}/y`); a ~ elsewhere in a word is no tilde expansion and is
+// passed as written (notes.txt~, s3://b/a~b), as at base.
+func deployArgument(w *syntax.Word) bool { return wordAsWritten(w, false, true) }
+
+// wordAsWritten is literalWord, or deployArgument with patterns set.
+func wordAsWritten(w *syntax.Word, zsh, patterns bool) bool {
+	brace, tilde := false, false
 	for i, p := range w.Parts {
 		switch x := p.(type) {
 		case *syntax.Lit:
-			if strings.ContainsAny(x.Value, "$`*?[") || i == 0 && strings.HasPrefix(x.Value, "~") || strings.Contains(x.Value, "=~") || strings.Contains(x.Value, ":~") {
+			if i == 0 && strings.HasPrefix(x.Value, "~") || strings.Contains(x.Value, "=~") || strings.Contains(x.Value, ":~") {
+				return false
+			}
+			if patterns {
+				if strings.ContainsAny(x.Value, "$`") {
+					return false
+				}
+				brace = brace || strings.ContainsAny(x.Value, "{}")
+				tilde = tilde || strings.Contains(x.Value, "~")
+				if brace && tilde {
+					return false
+				}
+				continue
+			}
+			if strings.ContainsAny(x.Value, "$`*?[") {
 				return false
 			}
 			if strings.ContainsAny(x.Value, "{}") && (zsh || !loneBraces(x.Value)) {
@@ -964,11 +1031,28 @@ func deployFound(argv, tools []string) []string {
 	var found []string
 	programs := linePrograms(argv)
 	for _, tool := range tools {
-		if slices.ContainsFunc(programs, func(p sh.Program) bool { return len(p.Argv) > 0 && filepath.Base(p.Argv[0]) == tool }) {
+		if slices.ContainsFunc(programs, func(p sh.Program) bool {
+			return len(p.Argv) > 0 && filepath.Base(p.Argv[0]) == tool || npxTool(p) == tool
+		}) {
 			found = append(found, tool)
 		}
 	}
 	return found
+}
+
+// npxTool is the program npx runs for p, a call of npx by its name or a
+// path to it: its first word that is no option (T285), "" when p is no
+// npx or names none.
+func npxTool(p sh.Program) string {
+	if len(p.Argv) == 0 || filepath.Base(p.Argv[0]) != "npx" {
+		return ""
+	}
+	for _, a := range p.Argv[1:] {
+		if !strings.HasPrefix(a, "-") {
+			return a
+		}
+	}
+	return ""
 }
 
 // DeployNoteAt is DeployNote for a run of argv in in that names the real
@@ -976,6 +1060,12 @@ func deployFound(argv, tools []string) []string {
 // else the reason Outside gives for its line (cdk run in a repository of
 // sandbox.allow_write, where only git and gh run outside); DeployNote's
 // "run it alone" only for a line kept inside for its shape.
+//
+// A line kept inside for its shape gets, where Jhon can tell it, the word
+// that kept it, why in plain words and the fix, the line rewritten where
+// Jhon can write it (shapeReason, T285): `aws ran in the sandbox, not
+// outside it: the line also runs tail, …; fix: run it alone, as in aws s3
+// ls`; DeployNote's text where it cannot.
 func DeployNoteAt(h Host, in Input, argv []string, kept *Problem) string {
 	note := DeployNote(argv, in.DeployTools)
 	if note == "" {
@@ -994,13 +1084,16 @@ func DeployNoteAt(h Host, in Input, argv []string, kept *Problem) string {
 			}
 		}
 	}
-	if p == nil {
-		return note
-	}
 	found := deployFound(argv, in.DeployTools)
 	names := found[0]
 	if len(found) > 1 {
 		names = strings.Join(found[:len(found)-1], ", ") + " and " + found[len(found)-1]
+	}
+	if p == nil {
+		if why := shapeNote(argv, in); why != nil {
+			return escapeControls(names + " ran in the sandbox, not outside it: " + why.Line())
+		}
+		return note
 	}
 	return names + " ran in the sandbox, not outside it: " + p.Line()
 }
