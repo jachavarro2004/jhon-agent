@@ -6,7 +6,8 @@
  * The status bar at the bottom says how it runs: the branch with `±N` (the
  * files the session changed), the sandbox, the owner's mode and what other
  * extensions report (an MCP adapter's servers) on the left; model · effort,
- * the context, the subscription's windows (the week, the 5h one from 70%;
+ * the context with the tokens left before the session compacts (T288),
+ * the subscription's windows (the week, the 5h one from 70%;
  * T174-S5b) and the cost on the right, the most volatile last, thin dividers
  * between.
  *
@@ -54,6 +55,8 @@ export interface BarModel {
 	profile?: string;
 	/** The context used, in percent (null when pi cannot say), and the window's size in tokens. */
 	contextPercent: number | null; contextWindow?: number;
+	/** The context used, in tokens, when pi can say (T288: what is left before the session compacts). */
+	contextTokens?: number;
 	costTotal: number;
 	/** The model is paid by subscription: the cost reads `sub`. */
 	subscription?: boolean;
@@ -70,6 +73,8 @@ export interface BarOptions {
 	narrow?: boolean;
 	/** Where Jhon compacts the session, percent, or null for pi's own; the setting by default. */
 	compactAt?: number | null;
+	/** The context tokens past which Jhon compacts it (shell.behaviour.compact_tokens; 0 is none); the setting by default. */
+	compactTokens?: number;
 }
 
 /** The status bar takes its narrow form under this many columns (design/system.md: the rail breakpoint). */
@@ -160,6 +165,19 @@ export function compactionPercent(contextWindow: number | undefined, at: number 
 	return at === null ? pis : Math.min(pis, at);
 }
 
+/**
+ * The context tokens at which the main session compacts (lib/compaction.ts):
+ * Jhon's share of the window or its token budget, whichever comes first, or
+ * pi's own point (the window less its reserve) when that comes first or Jhon
+ * leaves compaction to pi; undefined for an unknown window.
+ */
+export function compactionTokens(contextWindow: number | undefined, at: number | null = compactAt() ?? null, budget: number = shellSettings().compactTokens()): number | undefined {
+	if (!contextWindow || contextWindow <= COMPACTION_RESERVE_TOKENS) return undefined;
+	const pis = contextWindow - COMPACTION_RESERVE_TOKENS;
+	if (at === null) return pis;
+	return Math.min(pis, Math.round((contextWindow * at) / 100), budget > 0 ? budget : Number.POSITIVE_INFINITY);
+}
+
 // ---------------------------------------------------------------- the top row
 
 /** ` 力 acme_app  ~/acme_app`: the project's name and path, exactly width cells; the path is clipped first, then the name. */
@@ -196,7 +214,7 @@ export function renderTopRow(model: Pick<BarModel, "cwd" | "hostShowsPath">, the
  * in it. Of the subscription's windows the reset goes first, then the week's
  * meter, then the window without the reset, then the windows.
  */
-export const DROP_ORDER = ["why", "statuses", "profile", "resets", "usageMeter", "meter", "note", "window", "usage", "exec", "sandbox", "branch", "ctx", "mode"] as const;
+export const DROP_ORDER = ["why", "statuses", "profile", "resets", "usageMeter", "meter", "note", "toCompact", "window", "usage", "exec", "sandbox", "branch", "ctx", "mode"] as const;
 type Droppable = (typeof DROP_ORDER)[number];
 
 const METER_ROLE: Record<MeterTone, Role> = { success: "ok", warning: "warn", error: "bad", dim: "dim" };
@@ -218,6 +236,10 @@ export function renderStatusBar(model: BarModel, theme: ThemeLike, cells: number
 	const percent = model.contextPercent === null ? null : Math.round(model.contextPercent);
 	const compacts = compactionPercent(model.contextWindow, options.compactAt === undefined ? compactAt() ?? null : options.compactAt);
 	const note = compacts !== undefined && percent !== null && percent >= compacts - NOTE_FROM;
+	// The tokens left before the session compacts: none when pi cannot say how many it holds, or past the point.
+	const used = percent === null || model.contextTokens === undefined || !Number.isFinite(model.contextTokens) ? undefined : model.contextTokens;
+	const point = used === undefined ? undefined : compactionTokens(model.contextWindow, options.compactAt === undefined ? compactAt() ?? null : options.compactAt, options.compactTokens ?? shellSettings().compactTokens());
+	const toCompact = used !== undefined && point !== undefined && point > used ? point - used : undefined;
 	const effort = model.effort ? EFFORT_WORDS[model.effort] ?? clean(model.effort) : "";
 	// The `±N` stays with the branch: it is cut from the name, never dropped alone.
 	const dirty = model.dirty ? `±${model.dirty}` : "";
@@ -247,6 +269,7 @@ export function renderStatusBar(model: BarModel, theme: ThemeLike, cells: number
 			const ctx: Run[] = [{ role: "dim", text: "ctx" }, { role: "ink", text: " " }];
 			if (!narrow && shown("meter")) ctx.push({ role: METER_ROLE[meterTone(percent)], text: renderMeter(percent, undefined, ascii) }, { role: "ink", text: " " });
 			ctx.push({ role: "ink", text: percent === null ? "?%" : `${percent}%` });
+			if (toCompact !== undefined && shown("toCompact")) ctx.push({ role: "dim", text: `${dot().text}${formatTokens(toCompact)} to compact` });
 			if (note && shown("note")) ctx.push({ role: "dim", text: `${dot().text}compacts at ${compacts}%` });
 			right.push(ctx);
 		}
@@ -303,7 +326,7 @@ export interface BranchSource {
 	getExtensionStatuses?(): ReadonlyMap<string, string>;
 }
 
-interface Usage { costTotal: number; percent: number | null; contextWindow: number | undefined }
+interface Usage { costTotal: number; percent: number | null; tokens: number | undefined; contextWindow: number | undefined }
 interface UsageEntry { type?: string; message?: { role?: string; usage?: { cost?: { total?: number } } } }
 
 // The session's cost and context, computed again only when the session moved
@@ -318,7 +341,8 @@ function sessionUsage(ctx: ExtensionContext): Usage {
 			if (entry.type === "message" && entry.message?.role === "assistant") costTotal += entry.message.usage?.cost?.total ?? 0;
 		}
 		const context = ctx.getContextUsage();
-		return { costTotal, percent: context?.percent ?? null, contextWindow: context?.contextWindow ?? ctx.model?.contextWindow };
+		const tokens = context?.tokens;
+		return { costTotal, percent: context?.percent ?? null, tokens: typeof tokens === "number" && Number.isFinite(tokens) ? tokens : undefined, contextWindow: context?.contextWindow ?? ctx.model?.contextWindow };
 	};
 	// A host without a leaf id cannot say when the session moved: read every time.
 	if (typeof manager.getLeafId !== "function") return read();
@@ -343,6 +367,7 @@ export function barModel(pi: Pick<ExtensionAPI, "getThinkingLevel">, ctx: Extens
 		...(model?.reasoning ? { effort: pi.getThinkingLevel() } : {}),
 		contextPercent: usage.percent,
 		...(usage.contextWindow ? { contextWindow: usage.contextWindow } : {}),
+		...(usage.tokens !== undefined ? { contextTokens: usage.tokens } : {}),
 		costTotal: usage.costTotal,
 		subscription: model ? ctx.modelRegistry.isUsingOAuth(model) : false,
 		...extra,

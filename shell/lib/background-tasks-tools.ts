@@ -383,7 +383,8 @@ export function registerBackgroundTasks(pi: any, deps: BackgroundTasksDeps = {})
 		// The newest three finished commands or monitors (L168), and sub-agents (T174-S5b).
 		const ended = mine.filter((task) => task.status !== "running" && task.endedAt !== undefined && now() - task.endedAt < JOBS_FINISHED_TTL_MS).sort((a, b) => b.endedAt! - a.endedAt!);
 		const finished = [...ended.filter((task) => task.kind !== "agent").slice(0, 3), ...ended.filter((task) => task.kind === "agent").slice(0, 3)];
-		const tokens = (task: TaskRecord) => (task.kind === "agent" ? { tokens: task.tokens } : {});
+		// A sub-agent's tokens, and its cost when it has one (T288: the session's stats add them up).
+		const tokens = (task: TaskRecord) => (task.kind === "agent" ? { tokens: task.tokens, ...(task.cost > 0 ? { cost: task.cost } : {}) } : {});
 		pi.events?.emit?.(TASKS_EVENT, {
 			sessionId: sessionId(),
 			tasks: running.map((task) => {

@@ -17,7 +17,7 @@ import "./isolated-env.ts";
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { visibleWidth } from "@earendil-works/pi-tui";
-import { BRANCH_MIN_CELLS, NARROW_BELOW, NARROW_BRANCH_CELLS, compactAt, compactionPercent, formatCost, formatTokens, renderStatusBar, renderTopRow, tildePath, type BarModel } from "../lib/ui/bars.ts";
+import { BRANCH_MIN_CELLS, NARROW_BELOW, NARROW_BRANCH_CELLS, compactAt, compactionPercent, compactionTokens, formatCost, formatTokens, renderStatusBar, renderTopRow, tildePath, type BarModel } from "../lib/ui/bars.ts";
 import { chromeSurface, setChromeSurface } from "../lib/ui/shell-panel.ts";
 import { stripAnsi } from "../lib/ui/primitives/index.ts";
 import { assertRows, plainTheme, spread, padded } from "./rows.ts";
@@ -142,6 +142,30 @@ test("a filling context says where the session compacts, ten points before it", 
 	assert.match(at(55), /ctx ▰▰▰▰▱▱▱▱ 55% · compacts at 60% │ \$1\.42 $/);
 });
 
+test("beside the context percent, the tokens left before the session compacts: Jhon's share, its token budget or pi's point, whichever is first (T288)", (t) => {
+	useMemorySettings(t, {});
+	const at = (overrides: Partial<BarModel>, options = {}) => stripAnsi(renderStatusBar(acme(overrides), plainTheme, 180, options));
+	// 200K window, Jhon at 60%: 120K; 82K used.
+	assert.match(at({ contextPercent: 41, contextWindow: 200_000, contextTokens: 82_000 }), /ctx ▰▰▰▱▱▱▱▱ 41% · 38k to compact │ \$1\.42 $/);
+	// 1M window: the 200K token budget comes before 60%.
+	assert.match(at({ contextPercent: 15, contextWindow: 1_000_000, contextTokens: 150_000 }), /ctx ▰▱▱▱▱▱▱▱ 15% · 50k to compact │/);
+	assert.match(at({ contextPercent: 15, contextWindow: 1_000_000, contextTokens: 150_000 }, { compactTokens: 0 }), /15% · 450k to compact │/, "no budget: the share");
+	// Jhon leaves it to pi: pi's point, the window less its reserve.
+	assert.match(at({ contextPercent: 41, contextWindow: 200_000, contextTokens: 82_000 }, { compactAt: null }), /41% · 102k to compact │/);
+	// Near the point the note stays beside it.
+	assert.match(at({ contextPercent: 55, contextWindow: 200_000, contextTokens: 110_000 }), /55% · 10k to compact · compacts at 60% │/);
+	// Unknown tokens (just compacted), an unknown window, or past the point: no number.
+	for (const overrides of [{ contextPercent: null, contextWindow: 200_000 }, { contextPercent: 41, contextWindow: 200_000, contextTokens: undefined }, { contextPercent: 41, contextWindow: undefined, contextTokens: 82_000 }, { contextPercent: 62, contextWindow: 200_000, contextTokens: 124_000 }]) {
+		assert.doesNotMatch(at(overrides as Partial<BarModel>), /to compact/, JSON.stringify(overrides));
+	}
+	// It gives way after the compaction note, before the subscription's windows.
+	const full = acme({ contextPercent: 55, contextWindow: 200_000, contextTokens: 110_000, usage: [{ label: "week", percent: 40, meter: true, reset: false, resetAt: null }] });
+	const widths = (re: RegExp) => [...Array(221).keys()].filter((width) => re.test(stripAnsi(renderStatusBar(full, plainTheme, width))));
+	const last = (re: RegExp) => Math.min(...widths(re));
+	assert.ok(last(/compacts at/) > last(/to compact/), "the note goes first");
+	assert.ok(last(/to compact/) > last(/week/), "then it, before the window");
+});
+
 test("truncation: the branch shortens first; then the profile (B's order, T174-S5b), the meter, the note, model · effort, sandbox, the branch, ctx and the badge go, in that order; the cost goes last", (t) => {
 	useMemorySettings(t, {});
 	const data = acme({ mode: "yolo", profile: "team", contextPercent: 55, contextWindow: 200_000 });
@@ -206,6 +230,8 @@ test("the bar's numbers: tokens and cost kept short, and where the session compa
 	assert.deepEqual([formatCost(1.42), formatCost(9.49, true), formatCost(0.004)], ["$1.42", "$9.49 sub", "$0.004"]);
 	// Jhon compacts the main session at 60% (shell.behaviour.compactAt); pi's own point counts when it comes first.
 	assert.deepEqual([compactionPercent(200_000), compactionPercent(200_000, null), compactionPercent(20_000, 60), compactionPercent(undefined)], [60, 92, 18, undefined]);
+	// In tokens, with the budget (shell.behaviour.compact_tokens) too.
+	assert.deepEqual([compactionTokens(200_000, 60, 200_000), compactionTokens(1_000_000, 60, 200_000), compactionTokens(1_000_000, 60, 0), compactionTokens(200_000, null, 200_000), compactionTokens(16_000, 60, 0), compactionTokens(undefined, 60, 0)], [120_000, 200_000, 600_000, 183_616, undefined, undefined]);
 	const at = (value?: string) => compactAt(memorySettings({}, undefined, envOverrides(value === undefined ? {} : { JHON_SHELL_COMPACT_AT: value })));
 	assert.deepEqual([at(), at("70"), at("off"), at("x")], [60, 70, undefined, 60]);
 });

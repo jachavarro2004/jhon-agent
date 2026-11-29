@@ -145,8 +145,12 @@ and the permission mode when it is not normal
 (`YOLO` in amber, `SUPER YOLO` in red and bold), then what other extensions
 report on pi's status line (an MCP adapter's servers), in their own words and
 the bar's palette; on the right
-`model · effort · profile`, `ctx` with its 70/90 meter, the percent and
-`· compacts at N%` near it, the subscription's windows (T174-S5b): the week
+`model · effort · profile`, `ctx` with its 70/90 meter, the percent, the
+tokens left before the session compacts (`· 38k to compact`, T288: Jhon's
+`compact_at` share of the window or its `compact_tokens` budget, whichever
+comes first, or pi's own point when that comes first or Jhon leaves it to pi;
+none while pi cannot say how full the context is, just after a compaction,
+or past the point) and `· compacts at N%` near it, the subscription's windows (T174-S5b): the week
 with its meter, its percent and `· resets Thu 14:00`, and `5h N%` once the
 5-hour window reaches 70% (the reset then on the more urgent of the two),
 and the cost, thin `│` dividers between. Running agents and jobs are not on
@@ -155,7 +159,7 @@ the branch cut to 18 cells. Narrowing further, the branch shortens first (to
 8 cells); then why the sandbox is not running, the other extensions'
 statuses, the profile, the reset, the week's meter (the profile before the
 windows' meters and resets, as before T174), the context meter, the
-compaction note, the window without the reset, the windows, model · effort,
+compaction note, the tokens to compact, the window without the reset, the windows, model · effort,
 sandbox, the branch with its `±N`, ctx and the mode badge go in that order;
 the cost goes last. `shell.appearance.status = "hidden"` hides it, with the right pane and
 the strip.
@@ -266,7 +270,21 @@ the agent works (what it does: thinking, writing or the tool that runs; past
 a minute with no reply, `waiting for Claude API · 72s`; `· queued` while a
 message waits), with `esc esc interrupts` (or `esc interrupts`, with
 `shell.behaviour.double_esc_cancel` off) at its right end, or the open esc
-confirmation (`esc again stops it`, `esc again clears it`). Under it a rule,
+confirmation (`esc again stops it`, `esc again clears it`). At rest its right
+end says how the last answer ran (T288):
+`力 ready for you      38s · 4 requests · 61 tok/s · first 1.4s · cache 91% · $0.041`,
+the answer's time, its model requests, the output tokens per second they
+streamed after their first token (pi's `durationMs`; none from a stream under
+250 ms), the first request's time to its first token, the share of the tokens
+in the cache served and what it cost; each part only when pi measured it, the
+last ones giving way first on a narrow line, and nothing when the answer had
+no usage (stopped before any reply). `lib/ui/session-stats.ts` keeps these
+and the session's totals (per model its requests, tokens and cost; the model
+work outside the conversation: cache warming, the summaries, a tool's own
+model calls; tool calls and failures; sub-agent runs, tokens and cost;
+answers and their time, this shell's) in memory, moved at pi's events
+(message end, turn end, the answer's end, the tasks event), never read per
+frame. Under it a rule,
 `❯ <input>` (`write, or / for a command` while empty) and a rule; pi's scroll
 note and a selection's count ride the rules. `shift+home` and `shift+end`
 select to the line's start or end and `alt+a` or `alt+e` selects it all

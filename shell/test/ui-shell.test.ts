@@ -207,7 +207,7 @@ test("with a UI, the session start sets the footer: in a regular terminal one ro
 	assert.equal(typeof session.ui.footerFactory, "function", "the start set a footer");
 	const drawn = mountFooter(session.ui, { requestRender() {} }).render(120);
 	assert.equal(drawn.length, 1);
-	assert.match(drawn[0]!, /^ ⎇ main +claude-opus-5-5 · medium │ ctx 45% │ \$0\.000 sub $/, "under 140 columns the bar's narrow form");
+	assert.match(drawn[0]!, /^ ⎇ main +claude-opus-5-5 · medium │ ctx 45% · 41k to compact │ \$0\.000 sub $/, "under 140 columns the bar's narrow form, with the tokens left before compaction (T288)");
 });
 
 test("the fullscreen LDD rail and the bars carry live digests: a profile switch refreshes the status bar, never the top row; an extension status shows nowhere (T174)", async () => {
@@ -370,7 +370,7 @@ test("sections, the default: the prompt under a rule line, one status line at th
 		editor.setText("hola");
 		assert.match(editor.render(60).map(stripAnsi)[2], /^ ❯ hola +$/);
 		const footer = renderFooter(ui);
-		assert.match(footer, /^ ⎇ main +claude-opus-5-5 · medium │ ctx ▰▰▰▰▱▱▱▱ 45% │ \$0\.000 sub $/, "the cost closes the bar");
+		assert.match(footer, /^ ⎇ main +claude-opus-5-5 · medium │ ctx ▰▰▰▰▱▱▱▱ 45% · 41k to compact │ \$0\.000 sub $/, "the cost closes the bar");
 		assert.equal(handlers.has("after_provider_response"), true, "T174-S5b: the subscription windows are read from the replies again");
 		// The README teaches the keys; the prompt keeps none (L105).
 		assert.equal(ui.widgets.has("jhon-shell-key-hints"), false);
@@ -420,7 +420,7 @@ test("without the rail the status bar is exactly one row: other extensions' stat
 	const busy = statusRow();
 	assert.equal(busy.length, 1);
 	assert.equal(busy[0], rows[0], "a running job is the right pane's, not the bar's (T174-S3)");
-	assert.match(rows[0]!, /^ ⎇ main │ MCP: 2 servers +claude-opus-5-5 · medium │ ctx 45% │ \$0\.000 sub $/, "120 columns: the narrow form");
+	assert.match(rows[0]!, /^ ⎇ main │ MCP: 2 servers +claude-opus-5-5 · medium │ ctx 45% · 41k to compact │ \$0\.000 sub $/, "120 columns: the narrow form");
 });
 
 test("a regular (not fullscreen) terminal's footer is the status bar alone: branch and sandbox, other extensions' statuses, model, ctx and cost; no session name or jobs (T174-S3, S5b)", async (t) => {
@@ -432,7 +432,7 @@ test("a regular (not fullscreen) terminal's footer is the status bar alone: bran
 	await fire(handlers, "session_start", ctx);
 	const factory = ui.footerFactory as (tui: unknown, theme: ShellBarTheme, data: unknown) => { render(width: number): string[] };
 	const rows = factory(fakeTui, plainTheme, { ...footerData, getExtensionStatuses: () => new Map([["mcp", "MCP: 2 servers"]]) }).render(160);
-	assert.deepEqual(rows, [" ⎇ main │ MCP: 2 servers" + " ".repeat(79) + "claude-opus-5-5 · medium │ ctx ▰▰▰▰▱▱▱▱ 45% │ $0.000 sub "]);
+	assert.deepEqual(rows, [" ⎇ main │ MCP: 2 servers" + " ".repeat(62) + "claude-opus-5-5 · medium │ ctx ▰▰▰▰▱▱▱▱ 45% · 41k to compact │ $0.000 sub "]);
 	pi.events.emit("jhon-shell:tasks", { sessionId: ctx.sessionManager.getSessionId(), tasks: [{ id: "job-1", label: "build", startedAt: 1 }] });
 	assert.doesNotMatch(factory(fakeTui, plainTheme, footerData).render(160)[0]!, /⧗|job|Release notes/);
 	pi.events.emit(SANDBOX_EVENT, { mode: "on" });
@@ -501,11 +501,11 @@ test("the chrome: the top row and the status bar one row each; under 140 columns
 	try {
 		const parts = paneState(tui as unknown as TUI).parts;
 		assert.deepEqual(parts.get("header")!.render(160).map(stripAnsi), [" 力 repo  /repo".padEnd(159)], "the project and its path, nothing else");
-		assert.deepEqual(parts.get("statusbar")!.render(160).map(stripAnsi), [" ⎇ main" + " ".repeat(89) + "claude-opus-5-5 · medium · jhon │ ctx ▰▰▰▰▱▱▱▱ 45% │ $0.000 sub "]);
+		assert.deepEqual(parts.get("statusbar")!.render(160).map(stripAnsi), [" ⎇ main" + " ".repeat(72) + "claude-opus-5-5 · medium · jhon │ ctx ▰▰▰▰▱▱▱▱ 45% · 41k to compact │ $0.000 sub "]);
 		tui.terminal.columns = 100;
 		assert.deepEqual(parts.get("header")!.render(100).map(stripAnsi), [" 力 repo  /repo".padEnd(99)]);
 		assert.deepEqual(footer.render(100), [], "the footer steps aside for the statusbar row");
-		assert.deepEqual(parts.get("statusbar")!.render(100).map(stripAnsi), [" ⎇ main" + " ".repeat(38) + "claude-opus-5-5 · medium · jhon │ ctx 45% │ $0.000 sub "], "the narrow form: no meter");
+		assert.deepEqual(parts.get("statusbar")!.render(100).map(stripAnsi), [" ⎇ main" + " ".repeat(21) + "claude-opus-5-5 · medium · jhon │ ctx 45% · 41k to compact │ $0.000 sub "], "the narrow form: no meter");
 	} finally { footer.dispose(); await fire(handlers, "session_shutdown", ctx); }
 });
 

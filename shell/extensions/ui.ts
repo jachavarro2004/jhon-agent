@@ -36,6 +36,7 @@ import { drawnInputRows } from "../lib/ui/editor-access.ts";
 import { HOST_EVENT, hostShowsPath } from "../lib/host.ts";
 import { counted } from "../lib/ui-use.ts";
 import { installUsage } from "../lib/ui/usage-shell.ts";
+import { createSessionStats } from "../lib/ui/session-stats.ts";
 
 // jhon-shell's UI: the visual layer Jhon puts on top of pi. It installs the
 // status bar, the right pane, the prompt and customization.
@@ -153,6 +154,8 @@ type PromptSession = {
 	workingLabel?(): string | undefined;
 	/** What the agent does now (thinking, writing, a tool's name), read on every frame. */
 	activity?: () => string | undefined;
+	/** At rest, how the last answer ran (lib/ui/session-stats.ts), computed when it ended and read on every frame. */
+	rates?: () => readonly string[];
 };
 
 /** The prompt's dependencies: the session's, pi's theme painters and repaint, and the rows above the working line. */
@@ -328,6 +331,7 @@ export class JhonPromptEditor extends CustomEditor {
 			wait: this.working ? this.deps.workingLabel?.() : undefined,
 			escHint: hint === "stop" ? DOUBLE_ESC_CANCEL_HINT : hint === "clear" ? IDLE_ESC_CLEAR_HINT : undefined,
 			doubleEsc: this.deps.doubleEscCancelEnabled(),
+			...(!this.working && this.deps.rates ? { rates: this.deps.rates() } : {}),
 			ascii,
 		}, theme);
 		const framed = framePrompt(width, {
@@ -401,6 +405,7 @@ function claimPrompt(ctx: ExtensionContext, created: (prompt: JhonPromptEditor) 
 			dispatchQueuedText: wiring.dispatchQueuedText,
 			workingLabel: wiring.workingLabel,
 			activity: wiring.activity,
+			rates: wiring.rates,
 			topRows: wiring.topRows ? (width, hovered) => wiring.topRows!(tui, width, hovered) : undefined,
 			onTopRowClick: wiring.onTopRowClick ? (index) => wiring.onTopRowClick!(tui, index) : undefined,
 		});
@@ -501,6 +506,10 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 	let doubleEscCancelPolicy: DoubleEscCancelPolicy = loadDoubleEscCancelPolicy({ settings });
 	const apiWait = createApiWait(() => deps.now());
 	const activity = createWorkingActivity();
+	// The session's stats and the last answer's rates (T288): moved at pi's
+	// events and the tasks event, read by the frames from memory (S5).
+	const stats = createSessionStats({ now: () => deps.now() });
+	const syncStats = (ctx: ExtensionContext) => { try { stats.sync(ctx.sessionManager); } catch { /* The rates never break a turn. */ } };
 	// Stall recovery (lib/ui/stall-recovery.ts): past the threshold the turn is
 	// aborted as Esc does, and the continue rides the queued-text path above,
 	// sent once the aborted run settles.
@@ -551,6 +560,7 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 		if (!currentContext || event?.sessionId !== currentContext.sessionManager.getSessionId() || !Array.isArray(event.tasks)) return;
 		const finished = displays(event.finished).filter((job) => typeof job.endedAt === "number");
 		shownJobs = [...displays(event.tasks).filter((job) => job.endedAt === undefined), ...finished];
+		stats.subagents(event);
 		// The elapsed times run live: one redraw a second while a task runs or a
 		// finished one still shows, none when idle.
 		if (jobsLive() && !jobClock) {
@@ -709,6 +719,8 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 		}, () => ldd);
 	};
 	pi.on("turn_end", (_event, ctx) => {
+		// A turn's tool results are entries by now: the tool calls and failures follow.
+		syncStats(ctx);
 		if (ctx.hasUI && currentContext === ctx && deps.now() - lddReadAt >= 30_000) refreshLdd(ctx);
 	});
 	pi.on("session_start", async (_event, ctx) => {
@@ -717,6 +729,9 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 		profileReader.stop();
 		registry?.close();
 		currentContext = ctx;
+		// A new, resumed or forked session: its totals from its entries, no answer timed yet.
+		stats.reset();
+		syncStats(ctx);
 		const worktrees = new SessionWorktreeRegistry(pi, ctx.sessionManager, ctx.cwd, deps.resolveWorktree);
 		registry = worktrees;
 		worktrees.start();
@@ -852,6 +867,7 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 			dispatchQueuedText: queueAfterSettle,
 			workingLabel: () => apiWait.label(),
 			activity: () => activity.current(),
+			rates: () => stats.rates(),
 			// The narrow form's Running block (04): the agents and jobs while they run.
 			topRows: (tui, width, hovered) => {
 				if (!narrowChrome(tui)) return [];
@@ -1040,6 +1056,7 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 		// not sent here, mid-run; it goes out once, when this run settles.
 		prompt?.setWorking(true);
 		activity.start();
+		stats.agentStart();
 		apiWait.start();
 		stall.sync();
 	});
@@ -1047,9 +1064,9 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 	// on the working line; a running tool is not a wait on the API. Every
 	// change re-arms or clears the stall recovery's timer.
 	pi.on("turn_start", () => { apiWait.start(); stall.sync(); });
-	pi.on("message_start", () => { apiWait.event(); stall.sync(); });
-	pi.on("message_update", (event) => { activity.stream(event.assistantMessageEvent?.type); apiWait.event(); stall.sync(); });
-	pi.on("message_end", () => { apiWait.event(); stall.sync(); });
+	pi.on("message_start", (event) => { stats.messageStart(event?.message); apiWait.event(); stall.sync(); });
+	pi.on("message_update", (event) => { activity.stream(event.assistantMessageEvent?.type); stats.messageUpdate(event); apiWait.event(); stall.sync(); });
+	pi.on("message_end", (event, ctx) => { stats.messageEnd(event?.message); syncStats(ctx); apiWait.event(); stall.sync(); });
 	pi.on("tool_execution_start", (event) => { activity.toolStart(event.toolCallId, event.toolName); apiWait.toolStart(); stall.sync(); });
 	pi.on("tool_execution_end", (event) => { activity.toolEnd(event.toolCallId); apiWait.toolEnd(); stall.sync(); });
 	pi.on("ui_prompt_start", () => { openPrompts += 1; stall.sync(); });
@@ -1079,6 +1096,8 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 		}
 	});
 	pi.on("agent_end", async (_event, ctx) => {
+		stats.agentEnd();
+		syncStats(ctx);
 		apiWait.end();
 		stall.sync();
 		if (ctx.hasUI) refreshLdd(ctx);
