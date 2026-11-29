@@ -13,7 +13,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { AnnounceSendBack, engineStopRunner, finalReply } from "../lib/announce-stop.ts";
+import { AnnounceSendBack, engineStopRunner, finalReply, publishRunningWork } from "../lib/announce-stop.ts";
 import jhon, { CONFIG_FILE } from "../extensions/jhon.ts";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -158,6 +158,8 @@ test("L1063 KA2: an empty final reply (no text, or only thinking, and no tool ca
 
 test("L1063 KA2: pi hands the engine the empty reply and sends back its reason once per owner turn; never after an abort or an error, in a child, or with the setting off", async (t) => {
 	settingsFile(t);
+	// An earlier test's shell published what runs (T290); this payload is the one without it.
+	publishRunningWork(undefined);
 	const payloads: any[] = [];
 	const s = new AnnounceSendBack(async (payload) => { payloads.push(JSON.parse(payload)); return engineStopRunner(BIN)(payload, scratch); });
 	s.ended(reply(""));
@@ -191,4 +193,47 @@ test("L1063 KA2: pi hands the engine the empty reply and sends back its reason o
 	const off = new AnnounceSendBack(engineStopRunner(BIN));
 	off.ended(reply(""));
 	assert.equal(await off.settled(false, scratch), undefined, "agents.act_on_announce = false");
+});
+
+// T290 (L58): a reply that ends on a step left for the agent is sent back only
+// when nothing runs; the shell hands the engine what runs as running_tasks.
+const LEFT = "El slice 1 quedó en verde. Queda retomar el slice 2.";
+const LEFT_REASON = `Jhon: the turn ended on "Queda retomar el slice 2." with nothing running and no question asked. If that step is yours, inside the work the owner authorized, take it now. If it is the owner's (a commit, push, PR or merge the rules give them; a mode, settings or grant change; sudo; credentials; a message that leaves the machine), someone else's or another task's, or nothing is left, say so in one line and stop.`;
+
+test("T290: the payload carries what the session's agent waits on (running_tasks), and none when nothing published it", async () => {
+	const payloads: any[] = [];
+	const s = new AnnounceSendBack(async (payload) => { payloads.push(JSON.parse(payload)); return ""; });
+	publishRunningWork(() => 2);
+	s.ended(reply(LEFT));
+	await s.settled(false, "/p");
+	assert.deepEqual(payloads.at(-1), { hook_event_name: "Stop", stop_hook_active: false, last_assistant_message: LEFT, cwd: "/p", running_tasks: 2 });
+	publishRunningWork(() => { throw new Error("gone"); });
+	s.ended(reply(LEFT));
+	await s.settled(false, "/p");
+	assert.equal("running_tasks" in payloads.at(-1), false, "a count that fails is not said");
+	publishRunningWork(undefined);
+	s.ended(reply(LEFT));
+	await s.settled(false, "/p");
+	assert.deepEqual(payloads.at(-1), { hook_event_name: "Stop", stop_hook_active: false, last_assistant_message: LEFT, cwd: "/p" });
+});
+
+test("T290: the engine sends a left step back with nothing running, never while work runs or when the shell cannot say", async (t) => {
+	settingsFile(t);
+	const s = new AnnounceSendBack(engineStopRunner(BIN));
+	publishRunningWork(() => 0);
+	s.ended(reply(LEFT));
+	assert.equal(await s.settled(false, scratch), LEFT_REASON);
+	s.ownerTurn();
+	publishRunningWork(() => 1);
+	s.ended(reply(LEFT));
+	assert.equal(await s.settled(false, scratch), undefined, "a job, a monitor or a sub-agent runs");
+	publishRunningWork(undefined);
+	s.ended(reply(LEFT));
+	assert.equal(await s.settled(false, scratch), undefined, "nothing says what runs");
+	publishRunningWork(() => 0);
+	s.ended(reply("Queda abrir el PR."));
+	assert.equal(await s.settled(false, scratch), undefined, "a step only the owner takes");
+	s.ended(reply(ANNOUNCE));
+	assert.equal(await s.settled(false, scratch), REASON, "PRESERVE: an announce keeps its T135 reason");
+	publishRunningWork(undefined);
 });

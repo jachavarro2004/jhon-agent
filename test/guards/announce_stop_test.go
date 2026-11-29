@@ -101,3 +101,28 @@ func TestAnnounceStopFromTheTranscript(t *testing.T) {
 		}
 	}
 }
+
+// T290 (L58): a reply that ends on a step left for the agent is sent back once
+// with its own reason, only when the payload says nothing runs (pi's
+// running_tasks); never while work runs, nor when nothing says what runs.
+func TestAnnounceStopSendsLeftWorkBackOnlyWhenNothingRuns(t *testing.T) {
+	t.Parallel()
+	left := "Slice 1 is green. The next step is the migration for the orders table."
+	r := announceStopRun(t, "schema = 1\n", "last_assistant_message", left, "running_tasks", 0)
+	var j struct{ Decision, Reason string }
+	if r.Code != 0 || r.Stderr != "" || json.Unmarshal([]byte(r.Stdout), &j) != nil {
+		t.Fatalf("code %d stdout %q stderr %q", r.Code, r.Stdout, r.Stderr)
+	}
+	if want := `Jhon: the turn ended on "The next step is the migration for the orders table." with nothing running and no question asked. If that step is yours, inside the work the owner authorized, take it now. If it is the owner's (a commit, push, PR or merge the rules give them; a mode, settings or grant change; sudo; credentials; a message that leaves the machine), someone else's or another task's, or nothing is left, say so in one line and stop.`; j.Decision != "block" || j.Reason != want {
+		t.Errorf("got %+v; want block with %q", j, want)
+	}
+	for why, kv := range map[string][]any{
+		"work runs":                   {"last_assistant_message", left, "running_tasks", 1},
+		"nothing says what runs":      {"last_assistant_message", left},
+		"a step only the owner takes": {"last_assistant_message", "The next step is to push the branch.", "running_tasks", 0},
+	} {
+		if r := announceStopRun(t, "schema = 1\n", kv...); r.Code != 0 || r.Stdout != "" || r.Stderr != "" {
+			t.Errorf("%s: code %d stdout %q stderr %q; want the turn to end", why, r.Code, r.Stdout, r.Stderr)
+		}
+	}
+}

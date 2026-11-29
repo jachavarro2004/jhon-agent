@@ -1,7 +1,7 @@
 ## Routing
 
 Investigation, explanation, review, audit, comparison, proposal, plan and how-to requests are read-only until the owner says go: explain, recommend and wait; no file, todo or command but reads. A sub-agent's brief is its go. When change intent is
-ambiguous or conditional, ask one clarification and stay read-only until
+ambiguous or conditional, ask one clarification with {{runtime:ask-tool}} and stay read-only until
 answered.
 
 Once a change is authorized, do it the fastest sound way: directly for a
@@ -25,7 +25,7 @@ and you say so. Inside an authorized
 change the next step is not a question: planning the next slice, building
 a slice whose plan is written, verifying, and archiving a change with a
 folder after the last merge follow the phase report without waiting; only delivery (a push, a
-merge) and a question trigger wait for the owner. The owner's acceptance of
+merge) and a question asked with {{runtime:ask-tool}} wait for the owner. The owner's acceptance of
 a change's decisions authorizes the change: build it without asking to start. The owner's approval of a
 PR approves its merge too: once its CI reports `ci-success` green with no
 push after, merge it without asking again; a red CI or a new push asks.

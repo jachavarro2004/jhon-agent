@@ -106,7 +106,7 @@ func TestOnDemandProblemsReportALostOrDuplicatedRule(t *testing.T) {
 	onDemandContracts = []onDemandContract{{
 		file:     "contracts/delivery.md",
 		pointers: []pointer{{"orchestrator.md", "read `contracts/nowhere.md`"}, {"contracts/remote-auth.md", "read `" + contractsRoot + "nowhere.md`"}},
-		rules:    []string{"a sentence no contract states", "**Continue.** Never end a turn announcing a next step that is already authorized"},
+		rules:    []string{"a sentence no contract states", "**Continue.** Inside authorized work, keep going until done or truly blocked."},
 	}}
 	got := e.onDemandProblems()
 	for _, want := range []struct{ file, msg string }{

@@ -684,7 +684,7 @@ after a backup. The main groups:
 | `[runtimes]` | `claude_code`, `pi`: which runtimes are installed (both by default, at least one) |
 | `[integrations]` | `engram` and `codegraph` (always on), `context7` (hosted documentation for `jhon-scout` and `jhon-builder`, on by default), `studio` (jhon-studio, opt-in), telemetry (opt-in), the palette |
 | `[sandbox]` | `mode` (`on` or `off`, on by default on Linux where the sandbox can run, off elsewhere), `allow_write` (a missing folder under the home is created for the next sandboxed command) |
-| `[agents]` | `act_on_announce`: a turn that announces an action and takes none is sent back once |
+| `[agents]` | `act_on_announce`: a turn that announces an action and takes none, or ends on work left it can do now with nothing running, is sent back once |
 | `[pi]`, `[shell.*]` | the active profile, and the shell's appearance, behaviour and keys |
 
 **Integrations** beyond the core, each off until you turn it on:
