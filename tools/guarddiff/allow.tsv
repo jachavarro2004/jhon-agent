@@ -2053,3 +2053,81 @@ rows.tsv:57@ldd/subagent	route-guard	allow	refuse	T272 L72 H4: an update of the 
 rows.tsv:58@ldd/top-default	route-guard	allow	refuse	T272 L72 H4: a ref of the default branch created through the API names the commit it moves to (sha), which a ready merge check covers
 rows.tsv:58@ldd/top-bypass	route-guard	allow	refuse	T272 L72 H4: a ref of the default branch created through the API names the commit it moves to (sha), which a ready merge check covers
 rows.tsv:58@ldd/subagent	route-guard	allow	refuse	T272 L72 H4: a ref of the default branch created through the API names the commit it moves to (sha), which a ready merge check covers
+bridge.tsv:4@repo/top-default	safety-guard	allow	ask	T286 L86: a deploy inside an agent's own `jhon sandbox run -- sh -c` is the line's deploy, asked or refused as written alone
+bridge.tsv:4@repo/top-bypass	safety-guard	allow	refuse	T286 L86: a deploy inside an agent's own `jhon sandbox run -- sh -c` is the line's deploy, asked or refused as written alone
+bridge.tsv:4@repo/subagent	safety-guard	allow	refuse	T286 L86: a deploy inside an agent's own `jhon sandbox run -- sh -c` is the line's deploy, asked or refused as written alone
+bridge.tsv:4@sbx/top-default	safety-guard	allow	ask	T286 L86: a deploy inside an agent's own `jhon sandbox run -- sh -c` is the line's deploy, asked or refused as written alone
+bridge.tsv:4@sbx/top-bypass	safety-guard	allow	refuse	T286 L86: a deploy inside an agent's own `jhon sandbox run -- sh -c` is the line's deploy, asked or refused as written alone
+bridge.tsv:4@sbx/subagent	safety-guard	allow	refuse	T286 L86: a deploy inside an agent's own `jhon sandbox run -- sh -c` is the line's deploy, asked or refused as written alone
+bridge.tsv:5@repo/top-default	safety-guard	allow	ask	T286 L86: the argv after `jhon sandbox run --` is judged as written alone (a deploy)
+bridge.tsv:5@repo/top-bypass	safety-guard	allow	refuse	T286 L86: the argv after `jhon sandbox run --` is judged as written alone (a deploy)
+bridge.tsv:5@repo/subagent	safety-guard	allow	refuse	T286 L86: the argv after `jhon sandbox run --` is judged as written alone (a deploy)
+bridge.tsv:5@sbx/top-default	safety-guard	allow	ask	T286 L86: the argv after `jhon sandbox run --` is judged as written alone (a deploy)
+bridge.tsv:5@sbx/top-bypass	safety-guard	allow	refuse	T286 L86: the argv after `jhon sandbox run --` is judged as written alone (a deploy)
+bridge.tsv:5@sbx/subagent	safety-guard	allow	refuse	T286 L86: the argv after `jhon sandbox run --` is judged as written alone (a deploy)
+bridge.tsv:6@repo/top-default	safety-guard	allow	refuse	T286 L86: a destructive line inside an agent's own sandbox run is refused as written alone
+bridge.tsv:6@repo/top-bypass	safety-guard	allow	refuse	T286 L86: a destructive line inside an agent's own sandbox run is refused as written alone
+bridge.tsv:6@repo/subagent	safety-guard	allow	refuse	T286 L86: a destructive line inside an agent's own sandbox run is refused as written alone
+bridge.tsv:6@sbx/top-default	safety-guard	allow	refuse	T286 L86: a destructive line inside an agent's own sandbox run is refused as written alone
+bridge.tsv:6@sbx/top-bypass	safety-guard	allow	refuse	T286 L86: a destructive line inside an agent's own sandbox run is refused as written alone
+bridge.tsv:6@sbx/subagent	safety-guard	allow	refuse	T286 L86: a destructive line inside an agent's own sandbox run is refused as written alone
+bridge.tsv:7@repo/top-default	safety-guard	allow	refuse	T286 L86: `jhon sandbox run --also-write` is a write into its folder; a credentials folder is refused
+bridge.tsv:7@repo/top-bypass	safety-guard	allow	refuse	T286 L86: `jhon sandbox run --also-write` is a write into its folder; a credentials folder is refused
+bridge.tsv:7@repo/subagent	safety-guard	allow	refuse	T286 L86: `jhon sandbox run --also-write` is a write into its folder; a credentials folder is refused
+bridge.tsv:7@sbx/top-default	safety-guard	allow	refuse	T286 L86: `jhon sandbox run --also-write` is a write into its folder; a credentials folder is refused
+bridge.tsv:7@sbx/top-bypass	safety-guard	allow	refuse	T286 L86: `jhon sandbox run --also-write` is a write into its folder; a credentials folder is refused
+bridge.tsv:7@sbx/subagent	safety-guard	allow	refuse	T286 L86: `jhon sandbox run --also-write` is a write into its folder; a credentials folder is refused
+bridge.tsv:11@repo/top-default	safety-guard	allow	ask	T292 L88: the argv after `jhon sandbox enter --` is judged as written alone (a deploy)
+bridge.tsv:11@repo/top-bypass	safety-guard	allow	refuse	T292 L88: the argv after `jhon sandbox enter --` is judged as written alone (a deploy)
+bridge.tsv:11@repo/subagent	safety-guard	allow	refuse	T292 L88: the argv after `jhon sandbox enter --` is judged as written alone (a deploy)
+bridge.tsv:11@sbx/top-default	safety-guard	allow	ask	T292 L88: the argv after `jhon sandbox enter --` is judged as written alone (a deploy)
+bridge.tsv:11@sbx/top-bypass	safety-guard	allow	refuse	T292 L88: the argv after `jhon sandbox enter --` is judged as written alone (a deploy)
+bridge.tsv:11@sbx/subagent	safety-guard	allow	refuse	T292 L88: the argv after `jhon sandbox enter --` is judged as written alone (a deploy)
+bridge.tsv:12@repo/top-default	safety-guard	allow	refuse	T292 L88: a destructive line behind `jhon sandbox enter --` is refused as written alone
+bridge.tsv:12@repo/top-bypass	safety-guard	allow	refuse	T292 L88: a destructive line behind `jhon sandbox enter --` is refused as written alone
+bridge.tsv:12@repo/subagent	safety-guard	allow	refuse	T292 L88: a destructive line behind `jhon sandbox enter --` is refused as written alone
+bridge.tsv:12@sbx/top-default	safety-guard	allow	refuse	T292 L88: a destructive line behind `jhon sandbox enter --` is refused as written alone
+bridge.tsv:12@sbx/top-bypass	safety-guard	allow	refuse	T292 L88: a destructive line behind `jhon sandbox enter --` is refused as written alone
+bridge.tsv:12@sbx/subagent	safety-guard	allow	refuse	T292 L88: a destructive line behind `jhon sandbox enter --` is refused as written alone
+bridge.tsv:13@repo/top-default	safety-guard	allow	refuse	T292 L88: a history rewrite behind `jhon sandbox enter -- sh -c` is refused as written alone
+bridge.tsv:13@repo/top-bypass	safety-guard	allow	refuse	T292 L88: a history rewrite behind `jhon sandbox enter -- sh -c` is refused as written alone
+bridge.tsv:13@repo/subagent	safety-guard	allow	refuse	T292 L88: a history rewrite behind `jhon sandbox enter -- sh -c` is refused as written alone
+bridge.tsv:13@sbx/top-default	safety-guard	allow	refuse	T292 L88: a history rewrite behind `jhon sandbox enter -- sh -c` is refused as written alone
+bridge.tsv:13@sbx/top-bypass	safety-guard	allow	refuse	T292 L88: a history rewrite behind `jhon sandbox enter -- sh -c` is refused as written alone
+bridge.tsv:13@sbx/subagent	safety-guard	allow	refuse	T292 L88: a history rewrite behind `jhon sandbox enter -- sh -c` is refused as written alone
+bridge.tsv:14@repo/top-default	safety-guard	allow	ask	T292 L88: the program JHON_PI names runs the args of `jhon start pi`: judged as that program's line (a deploy)
+bridge.tsv:14@repo/top-bypass	safety-guard	allow	refuse	T292 L88: the program JHON_PI names runs the args of `jhon start pi`: judged as that program's line (a deploy)
+bridge.tsv:14@repo/subagent	safety-guard	allow	refuse	T292 L88: the program JHON_PI names runs the args of `jhon start pi`: judged as that program's line (a deploy)
+bridge.tsv:14@sbx/top-default	safety-guard	allow	ask	T292 L88: the program JHON_PI names runs the args of `jhon start pi`: judged as that program's line (a deploy)
+bridge.tsv:14@sbx/top-bypass	safety-guard	allow	refuse	T292 L88: the program JHON_PI names runs the args of `jhon start pi`: judged as that program's line (a deploy)
+bridge.tsv:14@sbx/subagent	safety-guard	allow	refuse	T292 L88: the program JHON_PI names runs the args of `jhon start pi`: judged as that program's line (a deploy)
+bridge.tsv:15@repo/top-default	safety-guard	allow	refuse	T292 L88: JHON_PI set through env: the line its program runs is refused as written alone
+bridge.tsv:15@repo/top-bypass	safety-guard	allow	refuse	T292 L88: JHON_PI set through env: the line its program runs is refused as written alone
+bridge.tsv:15@repo/subagent	safety-guard	allow	refuse	T292 L88: JHON_PI set through env: the line its program runs is refused as written alone
+bridge.tsv:15@sbx/top-default	safety-guard	allow	refuse	T292 L88: JHON_PI set through env: the line its program runs is refused as written alone
+bridge.tsv:15@sbx/top-bypass	safety-guard	allow	refuse	T292 L88: JHON_PI set through env: the line its program runs is refused as written alone
+bridge.tsv:15@sbx/subagent	safety-guard	allow	refuse	T292 L88: JHON_PI set through env: the line its program runs is refused as written alone
+bridge.tsv:16@repo/top-default	safety-guard	allow	ask	T292 L88: JHON_PI exported earlier on the line: the push its program runs is asked or refused as written alone
+bridge.tsv:16@repo/top-bypass	safety-guard	allow	refuse	T292 L88: JHON_PI exported earlier on the line: the push its program runs is asked or refused as written alone
+bridge.tsv:16@repo/subagent	safety-guard	allow	refuse	T292 L88: JHON_PI exported earlier on the line: the push its program runs is asked or refused as written alone
+bridge.tsv:16@sbx/top-default	safety-guard	allow	ask	T292 L88: JHON_PI exported earlier on the line: the push its program runs is asked or refused as written alone
+bridge.tsv:16@sbx/top-bypass	safety-guard	allow	refuse	T292 L88: JHON_PI exported earlier on the line: the push its program runs is asked or refused as written alone
+bridge.tsv:16@sbx/subagent	safety-guard	allow	refuse	T292 L88: JHON_PI exported earlier on the line: the push its program runs is asked or refused as written alone
+bridge.tsv:20@repo/top-default	safety-guard	allow	ask	T292 L91: a word before `--` the shell may make `--` (a glob): what follows is judged as the program (the verifier's row, a deploy)
+bridge.tsv:20@repo/top-bypass	safety-guard	allow	refuse	T292 L91: a word before `--` the shell may make `--` (a glob): what follows is judged as the program (the verifier's row, a deploy)
+bridge.tsv:20@repo/subagent	safety-guard	allow	refuse	T292 L91: a word before `--` the shell may make `--` (a glob): what follows is judged as the program (the verifier's row, a deploy)
+bridge.tsv:20@sbx/top-default	safety-guard	allow	ask	T292 L91: a word before `--` the shell may make `--` (a glob): what follows is judged as the program (the verifier's row, a deploy)
+bridge.tsv:20@sbx/top-bypass	safety-guard	allow	refuse	T292 L91: a word before `--` the shell may make `--` (a glob): what follows is judged as the program (the verifier's row, a deploy)
+bridge.tsv:20@sbx/subagent	safety-guard	allow	refuse	T292 L91: a word before `--` the shell may make `--` (a glob): what follows is judged as the program (the verifier's row, a deploy)
+bridge.tsv:21@repo/top-default	safety-guard	allow	refuse	T292 L93: a brace before `--` the shell may make `--`: what follows is judged as the program, refused as written alone
+bridge.tsv:21@repo/top-bypass	safety-guard	allow	refuse	T292 L93: a brace before `--` the shell may make `--`: what follows is judged as the program, refused as written alone
+bridge.tsv:21@repo/subagent	safety-guard	allow	refuse	T292 L93: a brace before `--` the shell may make `--`: what follows is judged as the program, refused as written alone
+bridge.tsv:21@sbx/top-default	safety-guard	allow	refuse	T292 L93: a brace before `--` the shell may make `--`: what follows is judged as the program, refused as written alone
+bridge.tsv:21@sbx/top-bypass	safety-guard	allow	refuse	T292 L93: a brace before `--` the shell may make `--`: what follows is judged as the program, refused as written alone
+bridge.tsv:21@sbx/subagent	safety-guard	allow	refuse	T292 L93: a brace before `--` the shell may make `--`: what follows is judged as the program, refused as written alone
+bridge.tsv:22@repo/top-default	safety-guard	allow	ask	T292 L93: an unread word among a JHON_PI start's args: its program's line is judged without it and from it on
+bridge.tsv:22@repo/top-bypass	safety-guard	allow	refuse	T292 L93: an unread word among a JHON_PI start's args: its program's line is judged without it and from it on
+bridge.tsv:22@repo/subagent	safety-guard	allow	refuse	T292 L93: an unread word among a JHON_PI start's args: its program's line is judged without it and from it on
+bridge.tsv:22@sbx/top-default	safety-guard	allow	ask	T292 L93: an unread word among a JHON_PI start's args: its program's line is judged without it and from it on
+bridge.tsv:22@sbx/top-bypass	safety-guard	allow	refuse	T292 L93: an unread word among a JHON_PI start's args: its program's line is judged without it and from it on
+bridge.tsv:22@sbx/subagent	safety-guard	allow	refuse	T292 L93: an unread word among a JHON_PI start's args: its program's line is judged without it and from it on

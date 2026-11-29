@@ -38,12 +38,12 @@ func InspectGuard(args []string, io IO) int {
 	if othersCall(scoped, name, p) {
 		return 0
 	}
-	if p["tool_name"] != "Bash" {
+	if !shellCall(p) {
 		return 0
 	}
 	command, isStr := p.Obj("tool_input")["command"].(string)
 	if !isStr || strings.TrimSpace(command) == "" {
-		return block("Bash call carries no command")
+		return block(p.Str("tool_name") + " call carries no command")
 	}
 	inEnv := func(n string) bool { _, ok := os.LookupEnv(n); return ok }
 	if why := guard.ReadOnly(command, inEnv, forms); why != "" {

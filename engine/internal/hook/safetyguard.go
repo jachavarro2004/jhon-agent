@@ -36,19 +36,19 @@ func SafetyGuard(args []string, io IO) int {
 	if othersCall(scoped, name, p) {
 		return 0
 	}
-	if p["tool_name"] != "Bash" {
+	if !shellCall(p) {
 		return 0
 	}
 	command, isStr := p.Obj("tool_input")["command"].(string)
 	if !isStr || strings.TrimSpace(command) == "" {
-		return block("Bash call carries no command")
+		return block(p.Str("tool_name") + " call carries no command")
 	}
 	// A sub-agent that ends or is stopped leaves an unbounded wait sleeping
 	// forever; the main session hears of its background commands ending.
 	// A pi child ends its commands with it (shell/lib/sandbox.ts,
 	// endWithAgent, T273) and says how in the environment this guard
 	// inherits from it, never a command's (waitEndsWithAgent).
-	if strings.TrimSpace(p.Str("agent_id")) != "" && guard.UnboundedWait(command) && !waitEndsWithAgent(command) {
+	if strings.TrimSpace(p.Str("agent_id")) != "" && guard.UnboundedWait(command) && !waitEndsWithAgent(command) && !monitorBounded(p) {
 		why := "refused: an `until` or `while` loop that sleeps with nothing bounding it. " +
 			"A sub-agent that ends or is stopped leaves it running, and only the owner can stop it. "
 		if os.Getenv(LinesEndWithAgent) == LinesEndForeground {
@@ -264,4 +264,29 @@ func passWithNotes(io IO, p Payload, passed []modePass, findings []guard.Finding
 		notes = append(notes, advisoryPrefix+strings.Join(advisories, "; "))
 	}
 	fmt.Fprint(io.Out, noteJSON(strings.Join(notes, "; ")))
+}
+
+// shellCall is whether a call starts a shell line the Bash guards judge
+// (T292, L91): a Bash call, and a Claude Code Monitor call with a
+// `command`, which Claude Code runs as one and sends to the hooks that take
+// Bash (takes). A Monitor with no command (a feed) runs none. pi has no
+// Monitor tool: its payloads name every command call Bash.
+func shellCall(p Payload) bool {
+	switch p.Str("tool_name") {
+	case "Bash":
+		return true
+	case "Monitor":
+		_, has := p.Obj("tool_input")["command"]
+		return has
+	}
+	return false
+}
+
+// monitorBounded is whether a Monitor call ends at its own timeout: not
+// persistent, with a timeout_ms, as `timeout 600 sh -c '<loop>'` ends, so a
+// wait loop it watches never outlives it (T292, L93).
+func monitorBounded(p Payload) bool {
+	in := p.Obj("tool_input")
+	ms, _ := in["timeout_ms"].(float64)
+	return p.Str("tool_name") == "Monitor" && in["persistent"] != true && ms > 0
 }

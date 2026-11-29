@@ -113,7 +113,7 @@ func RouteGuard(args []string, io IO) int {
 	top := project.Root(cwd)
 	// A command that moves the default branch is a merge: it runs after a
 	// ready merge check of that commit, on its own line (T219).
-	if command, _ := p.Obj("tool_input")["command"].(string); p.Str("tool_name") == "Bash" {
+	if command, _ := p.Obj("tool_input")["command"].(string); shellCall(p) {
 		// Git itself refuses what a line cannot show (S5): the merge gate is
 		// installed on the first guarded command, and nothing turns it off.
 		if top != "" && gatedRoot(top) {
@@ -130,7 +130,7 @@ func RouteGuard(args []string, io IO) int {
 		// Jhon always works under LDD (T72, L557): in a repository with no
 		// layout nothing is refused but delivery, a commit or a PR, until LDD
 		// is set up; a folder in no repository delivers nothing.
-		if command, _ := p.Obj("tool_input")["command"].(string); top != "" && p.Str("tool_name") == "Bash" && deliveryOf(command).any() {
+		if command, _ := p.Obj("tool_input")["command"].(string); top != "" && shellCall(p) && deliveryOf(command).any() {
 			return block(ldd.SetUpRefusal())
 		}
 		// A code edit runs with a note to set LDD up (T89, L646; T153): a
@@ -140,7 +140,7 @@ func RouteGuard(args []string, io IO) int {
 		// A write whose file the parser cannot name (inline interpreter
 		// code, git apply, patch, a variable target) counts as one in the
 		// repository when it runs there (T94, L652, L656).
-		if command, _ := p.Obj("tool_input")["command"].(string); !edits && top != "" && p.Str("tool_name") == "Bash" {
+		if command, _ := p.Obj("tool_input")["command"].(string); !edits && top != "" && shellCall(p) {
 			edits = slices.ContainsFunc(guard.UnresolvedWrites(command, cwd), func(u guard.UnresolvedWrite) bool { return unresolvedCode(top, u) })
 		}
 		if edits {
@@ -167,7 +167,11 @@ func RouteGuard(args []string, io IO) int {
 		return block(what + ": launch it from the main session, where the owner is asked.")
 	}
 
-	switch tool := p.Str("tool_name"); tool {
+	tool := p.Str("tool_name")
+	if shellCall(p) {
+		tool = "Bash"
+	}
+	switch tool {
 	case "Agent":
 		kind := rename.AgentNow(strings.TrimSpace(p.Obj("tool_input").Str("subagent_type")))
 		switch {
@@ -426,7 +430,7 @@ func judged(top string, reads *ldd.Reads) (routeOf func() ldd.Route, reviewsOf f
 // or a NotebookEdit's path, or what a Bash command writes as the safety
 // guard reads it (guard.WrittenFiles).
 func writtenBy(p Payload, cwd string) []string {
-	if p.Str("tool_name") == "Bash" {
+	if shellCall(p) {
 		command, _ := p.Obj("tool_input")["command"].(string)
 		var out []string
 		for _, f := range guard.WrittenFiles(command, cwd) {

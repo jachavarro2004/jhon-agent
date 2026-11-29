@@ -67,7 +67,7 @@ func FrameworkGuard(args []string, io IO) int {
 		return block("no protected paths were given; the render is broken")
 	}
 	tool := p.Str("tool_name")
-	if tool != "Edit" && tool != "MultiEdit" && tool != "Write" && tool != "Bash" {
+	if tool != "Edit" && tool != "MultiEdit" && tool != "Write" && !shellCall(p) {
 		return 0
 	}
 	input := p.Obj("tool_input")
@@ -92,7 +92,7 @@ func FrameworkGuard(args []string, io IO) int {
 		return ""
 	}
 
-	if tool != "Bash" {
+	if !shellCall(p) {
 		_, paths, _ := writes(p)
 		if len(paths) == 0 {
 			return block(tool + " call carries no file_path")
@@ -110,7 +110,7 @@ func FrameworkGuard(args []string, io IO) int {
 	// Jhon's own code is never run or imported by hand.
 	command, _ := input["command"].(string)
 	if strings.TrimSpace(command) == "" {
-		return block("Bash call carries no command")
+		return block(tool + " call carries no command")
 	}
 	cmds, err := sh.Parse(command)
 	if err != nil {
