@@ -280,7 +280,11 @@ own local-endpoint keys are used as they are. cdk and sam run your
 project's code beside those credentials: temporary, audited, behind your
 mode's deploy asks. The run's one note says what was handed, for which
 profile, to which calls (`the bridge handed credentials for profile prod to
-aws s3 sync (2 times)`). A run on a terminal has no bridge. A git or gh line whose leading `cd` names
+aws s3 sync (2 times)`). Only the profiles you list in
+`sandbox.deploy_profiles` are handed (empty by default:
+`jhon settings set sandbox.deploy_profiles prod`); what the tool prints of
+the credentials is replaced before the script reads it, and the tool keeps
+only a short list of the script's AWS variables. A run on a terminal has no bridge. A git or gh line whose leading `cd` names
 its folder with a `..` part stays in the sandbox too, and its failure gives the
 line with the folder's absolute path, which runs outside (`cd ../repo && git
 fetch origin` is told `cd /home/you/repo && git fetch origin`). The agent's always-on text says the same

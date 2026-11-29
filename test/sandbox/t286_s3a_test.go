@@ -31,6 +31,7 @@ case "$1 $2" in
   if [ -f <FIX>/sts-$AWS_ACCESS_KEY_ID.json ]; then cat <FIX>/sts-$AWS_ACCESS_KEY_ID.json; exit 0; fi
   echo "An error occurred (AccessDenied) when calling the GetSessionToken operation: MFA required" >&2; exit 254 ;;
 esac
+if [ "$1" = --version ]; then echo "ran --version" >> ran.log; echo aws-cli/fake; exit 0; fi
 p=${AWS_PROFILE:-default}; prev=
 for a in "$@"; do [ "$prev" = --profile ] && p=$a; prev=$a; done
 if [ -n "$AWS_ACCESS_KEY_ID" ]; then key=own:$AWS_ACCESS_KEY_ID
@@ -43,7 +44,20 @@ else
   printf %s "$out" > tool-out.txt
   tr '\0' '\n' < /proc/$$/environ > tool-env.txt
   cat "$AWS_CONFIG_FILE" "$AWS_SHARED_CREDENTIALS_FILE" > tool-files.txt
+  secret=$(printf %s "$out" | sed -n 's/.*"SecretAccessKey": *"\([^"]*\)".*/\1/p')
+  token=$(printf %s "$out" | sed -n 's/.*"SessionToken": *"\([^"]*\)".*/\1/p')
 fi
+case "$1 $2" in
+"s3 printcreds")
+  printf 'key %s secret %s token %s\n' "$key" "$secret" "$token"
+  printf %s "$secret" | head -c 7; sleep 0.3; printf %s "$secret" | tail -c +8; echo
+  printf '%s' "$token" | base64 -w0; echo
+  printf '%s' "$secret" | sed 's,/,%2F,g; s,+,%2B,g'; echo
+  printf '%s\n' "$secret" >&2
+  head -c 2000000 /dev/urandom; printf %s "$token"; head -c 2000000 /dev/urandom
+  exit 0 ;;
+"s3 stream") head -c 104857600 /dev/zero; exit 0 ;;
+esac
 vars=$(env | sed -n 's/^\(AWS_ENDPOINT_URL[A-Z0-9_]*\|HTTPS_PROXY\|AWS_CA_BUNDLE\|AWS_ROLE_ARN\|LD_PRELOAD\|PYTHONPATH\|NODE_OPTIONS\|PAGER\|AWS_PAGER\)=..*/\1/p' | tr '\n' ' ')
 echo "ran $* key=$key vars=$vars" >> ran.log
 `
@@ -55,10 +69,18 @@ echo "ran $* key=$key vars=$vars" >> ran.log
 // (which it does not). log is what the fake was asked outside.
 func brokerBox(t *testing.T) (b box, log string) {
 	t.Helper()
+	return brokerBoxListing(t, `"default", "prod", "perm", "nomfa"`)
+}
+
+// brokerBoxListing is brokerBox with sandbox.deploy_profiles listing
+// profiles (a TOML array's insides; "" for none: T286 S3b, L92).
+func brokerBoxListing(t *testing.T, profiles string) (b box, log string) {
+	t.Helper()
 	b = bridged(t, "aws")
+	b.settings(t, "schema = 1\n\n[sandbox]\ndeploy_tools = [\"aws\"]\ndeploy_profiles = ["+profiles+"]\n")
 	fix, log := filepath.Join(b.base, "fixtures"), filepath.Join(b.base, "aws-asked.log")
 	session := func(id string) string {
-		return `{"Version": 1, "AccessKeyId": "` + id + `", "SecretAccessKey": "FIXTURE-SESSION-SECRET", "SessionToken": "FIXTURE-SESSION-TOKEN", "Expiration": "2099-01-01T00:00:00+00:00"}`
+		return `{"Version": 1, "AccessKeyId": "` + id + `", "SecretAccessKey": "FIXTURE/SESSION+SECRET", "SessionToken": "FIXTURE-SESSION-TOKEN-` + strings.Repeat("x", 300) + `", "Expiration": "2099-01-01T00:00:00+00:00"}`
 	}
 	support.Write(t, fix, map[string]string{
 		"default.json":                      session("FIXTURE-DEFAULT-KEY-ID"),
@@ -193,13 +215,18 @@ func TestT286S3AAPermanentKeyNeverEnters(t *testing.T) {
 	if held := filesHolding(t, b.proj, "FIXTURE-PERMANENT"); len(held) > 0 {
 		t.Errorf("the permanent key reached the tool's sandbox: %q", held)
 	}
+	// Since S3b the credentials are fetched when the tool asks for them:
+	// a failed exchange fails the tool's credential_process with the reason
+	// and the fix, and nothing of the owner's CLI's error (L89 residual 7).
 	r = b.sh(t, b.proj, "", "sh nomfa.sh")
-	if want := "jhon sandbox: the bridge refused aws s3 ls: profile nomfa holds a permanent key, which the bridge exchanges for a one-hour session before anything enters the sandbox, and the exchange failed (An error occurred (AccessDenied) when calling the GetSessionToken operation: MFA required); fix: "; r.Stdout != "rc=126\n" || !strings.Contains(r.Stderr, want) || strings.Contains(r.Out(), "FIXTURE") {
-		t.Errorf("a failed exchange: stdout %q, stderr %q; want rc=126 and %q", r.Stdout, r.Stderr, want)
+	if want := "jhon sandbox: no credentials for profile nomfa: profile nomfa holds a permanent key, which the bridge exchanges for a one-hour session before anything enters the sandbox, and the exchange failed in the owner's AWS CLI; fix: "; r.Stdout == "rc=0\n" || !strings.Contains(r.Stderr, want) || strings.Contains(r.Out(), "FIXTURE") || strings.Contains(r.Out(), "AccessDenied") || strings.Contains(r.Out(), "MFA required") {
+		t.Errorf("a failed exchange: stdout %q, stderr %q; want the call failed with %q and no CLI error", r.Stdout, r.Stderr, want)
 	}
+	// A profile the owner did not list (S3b, L92) is refused with the
+	// command that lists it.
 	r = b.sh(t, b.proj, "", "sh nope.sh")
-	if want := "jhon sandbox: the bridge refused aws s3 ls: it uses the AWS profile nope, which the owner's AWS config does not name (it names default, nomfa, perm, prod); fix: name one of those with --profile"; r.Stdout != "rc=126\n" || !strings.Contains(r.Stderr, want) {
-		t.Errorf("an unknown profile: stdout %q, stderr %q; want rc=126 and %q", r.Stdout, r.Stderr, want)
+	if want := "jhon sandbox: the bridge refused aws s3 ls: it uses the AWS profile nope, which sandbox.deploy_profiles does not list (it lists default, prod, perm, nomfa); fix: the owner runs `jhon settings set sandbox.deploy_profiles default,prod,perm,nomfa,nope` in their own terminal"; r.Stdout != "rc=126\n" || !strings.Contains(r.Stderr, want) {
+		t.Errorf("an unlisted profile: stdout %q, stderr %q; want rc=126 and %q", r.Stdout, r.Stderr, want)
 	}
 }
 

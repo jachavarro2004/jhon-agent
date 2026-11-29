@@ -20,6 +20,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -186,28 +187,38 @@ func OwnCredentials(env []string) bool {
 	return envValue(env, "AWS_ACCESS_KEY_ID") != "" || envValue(env, "AWS_SECRET_ACCESS_KEY") != "" || envValue(env, "AWS_SESSION_TOKEN") != ""
 }
 
-// brokerDropped are the variables of the script's environment a call that
-// gets the owner's credentials runs without, the prefixed ones by their
-// start: each moves where requests or credentials go (the endpoints, the
-// CA, the proxies, another credential source), or puts code of the
-// script's into the tool's process, which holds the credentials (the
-// loader's, the interpreters', a shell's startup file, the pager the CLI
-// runs, which could ask the call's socket as the tool does). S3a's list;
-// S3b builds the full one.
+// brokerKept are the AWS_*, CDK_* and SAM_* variables of the script's
+// environment a call that gets the owner's credentials keeps (T286 S3b):
+// the profile's choice, the region, the output, retries, and settings that
+// hold no credential, no endpoint and nothing that runs. Every other one is
+// dropped and named in the note. The CDK_ and SAM_ ones are the documented
+// ones Jhon knows (the tools' own sources could not be read here).
+var brokerKept = []string{"AWS_PROFILE", "AWS_DEFAULT_PROFILE", "AWS_REGION", "AWS_DEFAULT_REGION", "AWS_DEFAULT_OUTPUT", "AWS_RETRY_MODE", "AWS_MAX_ATTEMPTS",
+	"AWS_EC2_METADATA_DISABLED", "AWS_STS_REGIONAL_ENDPOINTS", "AWS_SDK_LOAD_CONFIG", "AWS_NODEJS_CONNECTION_REUSE_ENABLED", "AWS_CLI_FILE_ENCODING",
+	"CDK_DEFAULT_ACCOUNT", "CDK_DEFAULT_REGION", "CDK_DISABLE_VERSION_CHECK", "SAM_CLI_TELEMETRY"}
+
+// brokerDropped are the other variables of the script's environment such a
+// call runs without, the prefixed ones by their start: each moves where
+// requests go (the proxies, the CA files) or puts code of the script's into
+// the tool's process, which holds the credentials (the loader's, the
+// interpreters', a shell's startup file, the pager or editor the CLI runs,
+// which could ask the call's socket as the tool does).
 var (
-	brokerDropped = []string{"AWS_CA_BUNDLE", "AWS_CREDENTIAL_EXPIRATION", "AWS_WEB_IDENTITY_TOKEN_FILE", "AWS_ROLE_ARN", "AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE",
-		"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE",
-		"AWS_DATA_PATH", "AWS_PAGER", "PAGER", "EDITOR", "VISUAL", "BASH_ENV", "ENV", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS"}
-	brokerPrefixes = []string{"AWS_ENDPOINT_URL", "AWS_CONTAINER_CREDENTIALS_", "LD_", "PYTHON", "NODE_", "PERL5", "RUBY"}
+	brokerDropped = []string{"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR",
+		"REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "PAGER", "EDITOR", "VISUAL", "BASH_ENV", "ENV", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS"}
+	brokerPrefixes = []string{"LD_", "PYTHON", "NODE_", "PERL5", "RUBY"}
 )
 
-// BrokerEnv is env without brokerDropped, and the names it dropped, each
-// once, AWS_CONFIG_FILE and AWS_SHARED_CREDENTIALS_FILE not among them
-// (the broker sets its own).
+// BrokerEnv is env as the tool of a call that gets the owner's credentials
+// gets it: its AWS_*, CDK_* and SAM_* variables on brokerKept alone, the
+// variables of brokerDropped out; and the names it dropped, each once,
+// AWS_CONFIG_FILE and AWS_SHARED_CREDENTIALS_FILE not among them (the
+// broker sets its own). BrokerSet are the variables the broker adds.
 func BrokerEnv(env []string) (kept, dropped []string) {
 	for _, kv := range env {
 		name, _, _ := strings.Cut(kv, "=")
-		if slices.Contains(brokerDropped, name) || slices.ContainsFunc(brokerPrefixes, func(p string) bool { return strings.HasPrefix(name, p) }) {
+		tool := strings.HasPrefix(name, "AWS_") || strings.HasPrefix(name, "CDK_") || strings.HasPrefix(name, "SAM_")
+		if tool && !slices.Contains(brokerKept, name) || slices.Contains(brokerDropped, name) || slices.ContainsFunc(brokerPrefixes, func(p string) bool { return strings.HasPrefix(name, p) }) {
 			if name != "AWS_CONFIG_FILE" && name != "AWS_SHARED_CREDENTIALS_FILE" && !slices.Contains(dropped, name) {
 				dropped = append(dropped, name)
 			}
@@ -218,30 +229,209 @@ func BrokerEnv(env []string) (kept, dropped []string) {
 	return kept, dropped
 }
 
-// mintingCalls are the aws subcommands that print credentials or mint new
-// ones (L49 D3): through the bridge they would hand the script what the
-// broker keeps from it. S3b builds the full list.
+// BrokerSet are the variables the tool of a call that gets the owner's
+// credentials runs with besides its config's: no pager and no prompt, so
+// the CLI runs nothing of the script's and waits for no one.
+func BrokerSet() []string { return []string{"AWS_PAGER=", "AWS_CLI_AUTO_PROMPT=off"} }
+
+// mintingCalls are the aws calls that print credentials, tokens, passwords
+// or signed URLs, or mint new ones (L49 D3): through the bridge they would
+// hand the script what the broker keeps from it. From the AWS CLI's own
+// command list: botocore's operations whose answer carries one (read from
+// the installed CLI's data, 2026-11-29) and the CLI's own commands that do
+// (its customizations). The account's stored values (D5) pass, as on a
+// line of their own.
 var mintingCalls = []string{
-	"configure export-credentials", "sts get-session-token", "sts assume-role", "sts assume-role-with-saml", "sts assume-role-with-web-identity",
-	"sts get-federation-token", "sso get-role-credentials", "sso-oidc create-token", "ecr get-login-password", "ecr get-authorization-token",
-	"ecr-public get-login-password", "ecr-public get-authorization-token", "codeartifact get-authorization-token", "eks get-token",
-	"iam create-access-key", "iam create-service-specific-credential", "iam create-login-profile", "rds generate-db-auth-token",
-	"redshift get-cluster-credentials", "redshift get-cluster-credentials-with-iam", "s3 presign", "cognito-identity get-credentials-for-identity",
+	// The CLI's own commands.
+	"configure export-credentials", "configure mfa-login", "configure sso", "login", "sso login", "ecr get-login-password", "ecr-public get-login-password",
+	"eks get-token", "rds generate-db-auth-token", "dsql generate-db-connect-auth-token", "dsql generate-db-connect-admin-auth-token", "codeartifact login",
+	"s3 presign", "iam create-virtual-mfa-device",
+	// botocore's operations.
+	"acm get-acme-external-account-binding-credentials",
+	"amplifybackend create-token",
+	"amplifybackend get-token",
+	"amplifyuibuilder exchange-code-for-token",
+	"amplifyuibuilder refresh-token",
+	"athena create-presigned-notebook-url",
+	"bedrock-agentcore get-resource-oauth2-token",
+	"bedrock-agentcore get-resource-payment-token",
+	"bedrock-agentcore get-workload-access-token",
+	"bedrock-agentcore get-workload-access-token-for-jwt",
+	"bedrock-agentcore get-workload-access-token-for-user-id",
+	"chime regenerate-security-token",
+	"cloudwatchomni get-space-credentials-for-organization",
+	"codeartifact get-authorization-token",
+	"codecatalyst create-access-token",
+	"cognito-identity get-credentials-for-identity",
+	"cognito-identity get-open-id-token",
+	"cognito-identity get-open-id-token-for-developer-identity",
+	"cognito-idp add-user-pool-client-secret",
+	"cognito-idp admin-initiate-auth",
+	"cognito-idp admin-respond-to-auth-challenge",
+	"cognito-idp associate-software-token",
+	"cognito-idp get-client-token",
+	"cognito-idp get-tokens-from-refresh-token",
+	"cognito-idp initiate-auth",
+	"cognito-idp respond-to-auth-challenge",
+	"connect create-auth-code",
+	"connect get-federation-token",
+	"connectparticipant get-authentication-url",
+	"datazone get-environment-credentials",
+	"datazone get-iam-portal-login-url",
+	"ec2 get-password-data",
+	"ecr get-authorization-token",
+	"ecr-public get-authorization-token",
+	"eks-auth assume-role-for-pod-identity",
+	"emr get-cluster-session-credentials",
+	"emr get-on-cluster-app-ui-presigned-url",
+	"emr get-persistent-app-ui-presigned-url",
+	"emr-containers get-managed-endpoint-session-credentials",
+	"finspace-data get-programmatic-access-credentials",
+	"gamelift get-compute-auth-token",
+	"gamelift request-upload-credentials",
+	"grafana create-workspace-service-account-token",
+	"iam create-access-key",
+	"iam create-login-profile",
+	"iam create-service-specific-credential",
+	"iam reset-service-specific-credential",
+	"iam update-login-profile",
+	"iotsecuretunneling open-tunnel",
+	"iotsecuretunneling rotate-tunnel-access-token",
+	"ivs-realtime create-participant-token",
+	"ivschat create-chat-token",
+	"kinesisanalyticsv2 create-application-presigned-url",
+	"kms derive-shared-secret",
+	"kms generate-data-key",
+	"kms generate-data-key-pair",
+	"lakeformation get-temporary-data-location-credentials",
+	"lakeformation get-temporary-glue-partition-credentials",
+	"lakeformation get-temporary-glue-table-credentials",
+	"lambda-microvms create-microvm-auth-token",
+	"lambda-microvms create-microvm-shell-auth-token",
+	"license-manager create-token",
+	"license-manager get-access-token",
+	"lightsail create-bucket-access-key",
+	"lightsail create-container-service-registry-login",
+	"lightsail get-relational-database-master-user-password",
+	"mwaa create-cli-token",
+	"mwaa create-web-login-token",
+	"pca-connector-scep get-challenge-password",
+	"qapps create-presigned-url",
+	"redshift get-cluster-credentials",
+	"redshift get-cluster-credentials-with-iam",
+	"redshift get-identity-center-auth-token",
+	"redshift-serverless get-credentials",
+	"redshift-serverless get-identity-center-auth-token",
+	"route53domains retrieve-domain-auth-code",
+	"route53globalresolver create-access-token",
+	"route53globalresolver get-access-token",
+	"sagemaker create-hub-content-presigned-urls",
+	"sagemaker create-partner-app-presigned-url",
+	"sagemaker create-presigned-domain-url",
+	"sagemaker create-presigned-mlflow-app-url",
+	"sagemaker create-presigned-mlflow-tracking-server-url",
+	"sagemaker create-presigned-notebook-instance-url",
+	"signin create-o-auth2-token",
+	"signin create-o-auth2-token-with-iam",
+	"ssm get-access-token",
+	"sso get-role-credentials",
+	"sso-oidc create-token",
+	"sso-oidc create-token-with-iam",
+	"storagegateway describe-chap-credentials",
+	"sts assume-role",
+	"sts assume-role-with-saml",
+	"sts assume-role-with-web-identity",
+	"sts get-delegated-access-token",
+	"sts get-federation-token",
+	"sts get-session-token",
+	"sts get-web-identity-token",
 }
 
 // MintingProblem is why call, one that would get the owner's credentials,
-// is refused for printing credentials or minting new ones, "" when it does
-// not (mintingCalls).
+// is refused for printing credentials or making new ones, or for granting
+// another account trust, "" when it does none of that: an aws call of
+// mintingCalls, `cdk bootstrap --trust` and `--trust-for-lookup`, and
+// `sam pipeline bootstrap` (which makes an IAM user with an access key).
 func MintingProblem(call BridgeCall) string {
-	if call.Tool != "aws" {
-		return ""
-	}
+	fix := "; fix: the owner runs it in their own terminal; a script uses the bridge's credentials through the AWS tools themselves"
 	sub := strings.Join(BridgeSubcommand(call.Tool, call.Args), " ")
-	if !slices.Contains(mintingCalls, sub) {
+	switch call.Tool {
+	case "aws":
+		// Its words after any global option (aws --region x sts …): its
+		// first (aws login), and every two that follow each other, so that
+		// an option Jhon does not know hides none (the strict side).
+		words := awsWords(call.Args)
+		for i := range words {
+			for _, w := range []string{words[0], strings.Join(words[i:min(i+2, len(words))], " ")} {
+				if slices.Contains(mintingCalls, w) {
+					return "aws " + w + " prints credentials or makes new ones, which the bridge never hands to a script (S10)" + fix
+				}
+			}
+		}
+	case "cdk":
+		if sub == "bootstrap" && slices.ContainsFunc(call.Args, func(a string) bool {
+			name, _, _ := strings.Cut(a, "=")
+			return name == "--trust" || name == "--trust-for-lookup"
+		}) {
+			return "cdk bootstrap --trust gives another account's credentials the trust to deploy into this one, which the bridge never hands to a script (S10)" + fix
+		}
+	case "sam":
+		if len(call.Args) >= 2 && call.Args[0] == "pipeline" && call.Args[1] == "bootstrap" {
+			return "sam pipeline bootstrap makes an IAM user with an access key, which the bridge never hands to a script (S10)" + fix
+		}
+	}
+	return ""
+}
+
+// awsValueOptions are the aws CLI's global options that take a value.
+var awsValueOptions = []string{"--region", "--profile", "--output", "--endpoint-url", "--query", "--color", "--cli-read-timeout", "--cli-connect-timeout", "--ca-bundle", "--cli-binary-format"}
+
+// awsWords are the words of an aws call's args that are no option and no
+// global option's value, before `--`.
+func awsWords(args []string) []string {
+	var out []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			break
+		}
+		if strings.HasPrefix(a, "-") {
+			if slices.Contains(awsValueOptions, a) {
+				i++
+			}
+			continue
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
+// BrokerProfiles are the owner's profiles (AWSProfiles) the owner listed
+// in sandbox.deploy_profiles (T286 S3b, L92): the only ones a call may be
+// handed credentials for, and the only ones its generated config names.
+func BrokerProfiles(owner map[string]string, listed []string) map[string]string {
+	out := map[string]string{}
+	for _, p := range listed {
+		if r, ok := owner[p]; ok {
+			out[p] = r
+		}
+	}
+	return out
+}
+
+// ListedProblem is why profile gets no credentials as listed does not hold
+// it, with the command the owner runs to list it; "" when listed holds it.
+func ListedProblem(profile string, listed []string) string {
+	if slices.Contains(listed, profile) {
 		return ""
 	}
-	return "aws " + sub + " prints credentials or makes new ones, which the bridge never hands to a script (S10); fix: the owner runs it in their own terminal; a script uses the bridge's credentials through the AWS tools themselves"
+	return "it uses the AWS profile " + profile + ", which sandbox.deploy_profiles does not list (it lists " + strings.Join(listed, ", ") + "); fix: the owner runs `jhon settings set sandbox.deploy_profiles " +
+		strings.Join(append(slices.Clone(listed), profile), ",") + "` in their own terminal (inside the sandbox Jhon's settings are read-only)"
 }
+
+// UnlistedNote is what the run's note says when its AWS calls got no
+// credentials because sandbox.deploy_profiles lists none.
+const UnlistedNote = "no AWS profile is listed in sandbox.deploy_profiles, so the bridge handed no credentials; the owner lists one with `jhon settings set sandbox.deploy_profiles <profile>`"
 
 // BrokerOptionProblem is why a call that would get the owner's credentials
 // may not run with its options, "" when it may: --endpoint-url, --ca-bundle
@@ -293,10 +483,13 @@ func (e *ExchangeError) Error() string { return e.Why }
 // SessionRefresh of their expiry, and dropped at the run's end (Forget).
 type Broker struct {
 	Profiles map[string]string
-	fetch    Fetcher
-	now      func() time.Time
-	mu       sync.Mutex
-	cache    map[string]Credentials
+	// Listed is sandbox.deploy_profiles as the owner set it (L92): only a
+	// profile on it is handed; with none listed nothing is.
+	Listed []string
+	fetch  Fetcher
+	now    func() time.Time
+	mu     sync.Mutex
+	cache  map[string]Credentials
 }
 
 // NewBroker is a broker for profiles whose credentials fetch gets.
@@ -339,26 +532,16 @@ func (b *Broker) Forget() {
 // assume-role and the login caches stay outside; a permanent key is
 // exchanged for a one-hour session (`aws sts get-session-token
 // --duration-seconds 3600`, the key given in the environment of that one
-// command), and only the session comes out. What the commands print on
-// stderr is said in the error, never what they print on stdout.
+// command), and only the session comes out. Nothing the commands print
+// goes into an error: their stderr is the owner's CLI's own, which may
+// name what the agent should not see (L89 residual 7), so an error says
+// only that the CLI failed, and the fix.
 func OwnerFetcher(aws string, env []string) Fetcher {
 	run := func(env []string, args ...string) ([]byte, error) {
 		cmd := exec.Command(aws, args...)
 		cmd.Env = env
-		var errs strings.Builder
-		cmd.Stderr = &errs
-		out, err := cmd.Output()
-		if err != nil {
-			why := strings.TrimSpace(errs.String())
-			if i := strings.IndexByte(why, '\n'); i >= 0 {
-				why = why[:i]
-			}
-			if why == "" {
-				why = err.Error()
-			}
-			return nil, errors.New(why)
-		}
-		return out, nil
+		cmd.Stderr = io.Discard
+		return cmd.Output()
 	}
 	base := slices.DeleteFunc(slices.Clone(env), func(kv string) bool {
 		name, _, _ := strings.Cut(kv, "=")
@@ -367,7 +550,7 @@ func OwnerFetcher(aws string, env []string) Fetcher {
 	return func(profile, region string) (Credentials, error) {
 		out, err := run(base, "configure", "export-credentials", "--profile", profile, "--format", "process")
 		if err != nil {
-			return Credentials{}, errors.New("the owner's AWS CLI gave no credentials for profile " + profile + " (" + err.Error() + "); fix: the owner signs in for that profile (aws sso login --profile " + profile + "), then the script runs again")
+			return Credentials{}, errors.New("the owner's AWS CLI gave no credentials for profile " + profile + "; fix: the owner signs in for that profile (aws sso login --profile " + profile + "), then the script runs again")
 		}
 		var c Credentials
 		if json.Unmarshal(out, &c) != nil || c.AccessKeyID == "" || c.SecretAccessKey == "" {
@@ -389,7 +572,7 @@ func OwnerFetcher(aws string, env []string) Fetcher {
 		out, err = run(key, args...)
 		c = Credentials{}
 		if err != nil {
-			return Credentials{}, &ExchangeError{"profile " + profile + " holds a permanent key, which the bridge exchanges for a one-hour session before anything enters the sandbox, and the exchange failed (" + err.Error() + "); fix: give the profile a session the owner signs in for (SSO, a role), or run that line alone, on a line of its own, where the owner's key is used outside"}
+			return Credentials{}, &ExchangeError{"profile " + profile + " holds a permanent key, which the bridge exchanges for a one-hour session before anything enters the sandbox, and the exchange failed in the owner's AWS CLI; fix: give the profile a session the owner signs in for (SSO, a role), or run that line alone, on a line of its own, where the owner's key is used outside"}
 		}
 		var s struct {
 			Credentials struct {
@@ -406,8 +589,8 @@ func OwnerFetcher(aws string, env []string) Fetcher {
 	}
 }
 
-// OwnerAWSConfig is the text of the owner's AWS config and shared
-// credentials files for in (AWS_CONFIG_FILE and
+// OwnerAWSConfig is the text of the owner's AWS config and the section
+// headers of the shared credentials file (credentialHeaders) for in (AWS_CONFIG_FILE and
 // AWS_SHARED_CREDENTIALS_FILE in in.Env, else ~/.aws/config and
 // ~/.aws/credentials), read outside the sandbox; "" for one that cannot be
 // read. Only the profiles' names and regions are kept of them
@@ -423,11 +606,32 @@ func OwnerAWSConfig(in Input) (config, credentials string) {
 		case !filepath.IsAbs(p):
 			p = filepath.Join(in.Cwd, p)
 		}
-		data, err := os.ReadFile(p)
-		if err != nil || len(data) > 1<<20 {
-			return ""
-		}
-		return string(data)
+		return p
 	}
-	return read("AWS_CONFIG_FILE", ".aws/config"), read("AWS_SHARED_CREDENTIALS_FILE", ".aws/credentials")
+	data, err := os.ReadFile(read("AWS_CONFIG_FILE", ".aws/config"))
+	if err == nil && len(data) <= 1<<20 {
+		config = string(data)
+	}
+	return config, credentialHeaders(read("AWS_SHARED_CREDENTIALS_FILE", ".aws/credentials"))
+}
+
+// credentialHeaders are the section headers of the shared credentials file
+// at p, each on its line, read line by line: every other line, a key's
+// value among them, is dropped as it is read (L89 residual 6). "" for a
+// file that cannot be read.
+func credentialHeaders(p string) string {
+	f, err := os.Open(p)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	var b strings.Builder
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 64<<10), 64<<10)
+	for sc.Scan() {
+		if l := strings.TrimSpace(sc.Text()); strings.HasPrefix(l, "[") && strings.HasSuffix(l, "]") {
+			b.WriteString(l + "\n")
+		}
+	}
+	return b.String()
 }

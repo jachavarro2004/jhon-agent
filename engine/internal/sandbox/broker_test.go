@@ -4,6 +4,7 @@ package sandbox
 
 import (
 	"errors"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -205,5 +206,68 @@ func TestACallsSocketAnswersOnlyItsSandboxForItsProfile(t *testing.T) {
 	cmd.Env = slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, InsideVariable+"=") })
 	if out, err := cmd.Output(); err == nil || len(out) != 0 {
 		t.Errorf("outside the sandbox: %q, %v; want nothing asked", out, err)
+	}
+}
+
+// The pre-commit race (L96): a caller the peer check refuses is told why,
+// whatever the order of its write and the listener's answer. The listener
+// reads the request before it answers, and the caller, its write or read
+// failing, still takes the answer it can read; with none, it is never told
+// to retry as if the bridge had failed.
+func TestARefusedCallerIsToldWhyWhateverTheOrder(t *testing.T) {
+	x := newBridgeBox(t, os.Getpid())
+	in := Input{RuntimeDir: filepath.Join(filepath.Dir(filepath.Dir(x.b.View().Folder)))}
+	fetched := 0
+	if err := x.b.SetBroker(NewBroker(map[string]string{"prod": ""}, func(string, string) (Credentials, error) {
+		fetched++
+		return Credentials{}, errors.New("no")
+	}), in, "/unused"); err != nil {
+		t.Fatal(err)
+	}
+	sleeper := exec.Command("sleep", "30")
+	if err := sleeper.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer sleeper.Process.Kill()
+	cl, err := x.b.newCallListener(BridgeCall{Tool: "aws", Args: []string{"s3", "sync"}}, "prod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cl.close()
+	cl.setRoot(sleeper.Process.Pid)
+	const outside = "it came from a process outside this run's sandbox"
+	for _, wait := range []time.Duration{0, 50 * time.Millisecond, 300 * time.Millisecond} {
+		for range 5 {
+			conn, err := net.DialUnix("unix", nil, &net.UnixAddr{Name: cl.socket, Net: "unix"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			// The caller writes after the listener could have answered.
+			time.Sleep(wait)
+			got, why := askCredentials(conn, "prod")
+			conn.Close()
+			if got != nil || !strings.Contains(why, outside) || strings.Contains(why, "could not be sent") || strings.Contains(why, "could not be read") {
+				t.Fatalf("written %v after the connection: %v, %q; want the refusal's own reason", wait, got, why)
+			}
+		}
+	}
+	// A caller that never writes is answered once the listener's short wait
+	// for its request is over; and one gone before any answer is told what
+	// happened, not to retry.
+	conn, err := net.DialUnix("unix", nil, &net.UnixAddr{Name: cl.socket, Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn.SetReadDeadline(time.Now().Add(10 * time.Second))
+	var a credentialsAnswer
+	if err := readMessage(conn, nil, &a); err != nil || !strings.Contains(a.Why, outside) {
+		t.Errorf("a caller that sends nothing: %v, %+v; want the refusal", err, a)
+	}
+	conn.Close()
+	if fetched != 0 {
+		t.Errorf("a refused caller made the broker fetch %d times; want none", fetched)
+	}
+	if why := noAnswer(errors.New("broken pipe")); strings.Contains(why, "run the command again") || !strings.Contains(why, "only to the call's own tool") || !strings.Contains(why, "; fix: ") {
+		t.Errorf("no answer at all: %q; want what happened and the fix that is true", why)
 	}
 }

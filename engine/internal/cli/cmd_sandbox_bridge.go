@@ -16,6 +16,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/isodate"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/sandbox"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/settings"
 )
 
 // runBridge is the bridge of a work run of in started with bwrap (T286,
@@ -84,8 +85,12 @@ func setBroker(b *sandbox.Bridge, in sandbox.Input, tools []sandbox.BridgeTool, 
 	}
 	env := slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, "PATH=") })
 	env = append(env, "PATH="+sandbox.OutsidePath(in))
-	profiles := sandbox.AWSProfiles(config, credentials)
-	return b.SetBroker(sandbox.NewBroker(profiles, sandbox.OwnerFetcher(aws, env)), in, jhon)
+	// Only the profiles the owner listed in sandbox.deploy_profiles, read
+	// here, outside the sandbox (T286 S3b, L92).
+	listed := settings.Names("sandbox.deploy_profiles")
+	br := sandbox.NewBroker(sandbox.BrokerProfiles(sandbox.AWSProfiles(config, credentials), listed), sandbox.OwnerFetcher(aws, env))
+	br.Listed = listed
+	return b.SetBroker(br, in, jhon)
 }
 
 // judgedCalls are the calls of tools that the agent's line in program

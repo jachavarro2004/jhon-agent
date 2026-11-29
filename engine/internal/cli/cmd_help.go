@@ -428,7 +428,13 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            line runs. A work line that holds
                            one, failed or not, ends with a note that names
                            the word that kept it inside, why, and the fix
-                           (jhon sandbox run). sandbox.docker (false by
+                           (jhon sandbox run). sandbox.deploy_profiles
+                           (empty by default) is the owner's AWS profiles
+                           the bridge may hand a script's aws, cdk or sam
+                           credentials for (jhon sandbox --help), names of
+                           letters, digits, '.', '_', '@' and '-', ""
+                           for none; it is read outside the sandbox, where
+                           a sandboxed line cannot change it. sandbox.docker (false by
                            default) shows docker's and podman's sockets
                            inside the sandbox again: through one a
                            container can write anywhere you can and outlive
@@ -1044,34 +1050,47 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            names, never a value, its output or its
                            environment (jhon audit lists a session's).
                            A call of aws, cdk or sam gets the owner's AWS
-                           credentials (T286 S3a) when the owner's AWS CLI
-                           is installed where a line of its own runs it and
+                           credentials (T286 S3a, S3b) when the owner's AWS
+                           CLI is installed where a line of its own runs it,
                            the owner has an AWS config or shared
-                           credentials file: its sandbox gets a generated
-                           AWS config, per profile the owner's names only
-                           its region and credential_process = jhon sandbox
-                           credentials --socket <the call's socket>
-                           <profile>, and an empty credentials file; the
-                           profile is the call's --profile, else the
-                           script's AWS_PROFILE, else default, and one the
-                           owner's config does not name is refused; the run
-                           gets that profile's credentials outside with
-                           aws configure export-credentials, in the owner's
+                           credentials file, and its profile is listed in
+                           sandbox.deploy_profiles (with none listed the
+                           calls run without credentials and the note says
+                           how to list one; a profile not listed is refused
+                           with the jhon settings set command the owner
+                           runs): its sandbox gets a generated AWS config,
+                           per listed profile only its region and
+                           credential_process = jhon sandbox credentials
+                           --socket <the call's socket> <profile>, and an
+                           empty credentials file; the profile is the
+                           call's --profile, else the script's AWS_PROFILE,
+                           else default; when the tool first asks, the run
+                           gets that profile's credentials outside with aws
+                           configure export-credentials, in the owner's
                            environment, keeps them in memory for the run
                            (fetched again 5 minutes before they expire),
                            and hands them only to a process of that call's
                            sandbox asking for that profile; a permanent key
                            is exchanged outside for a one-hour session (aws
-                           sts get-session-token), and the call is refused
-                           when the exchange fails (direct IAM calls then
-                           fail without MFA). The script never gets them:
-                           not in its environment, its home or its sandbox.
-                           Such a call runs without the script's endpoint,
-                           CA, proxy, loader, interpreter and pager
-                           variables, and is refused with --endpoint-url,
-                           --ca-bundle or --no-verify-ssl and for a call
-                           that prints or mints credentials (aws configure
-                           export-credentials, aws sts assume-role, …); one
+                           sts get-session-token), and when the exchange
+                           fails the tool gets none, with the fix (direct
+                           IAM calls fail without MFA with that session).
+                           The script never gets them: not in its
+                           environment, its home or its sandbox, and what
+                           the tool prints of them is replaced by [jhon: a
+                           credential the bridge handed was removed], the
+                           values as they are, base64- or URL-encoded. Such
+                           a call keeps of the script's AWS_*, CDK_* and
+                           SAM_* variables only a short list (the profile,
+                           the region, the output, retries), runs without
+                           its proxy, CA, loader, interpreter and pager
+                           variables, all named in the note, and is
+                           refused with --endpoint-url, --ca-bundle or
+                           --no-verify-ssl and for a call that prints or
+                           mints credentials, tokens or signed URLs (the
+                           AWS CLI's whole list: aws sts assume-role, aws
+                           ecr get-login-password, aws s3 presign, …; cdk
+                           bootstrap --trust; sam pipeline bootstrap); one
                            whose script sets AWS credentials of its own
                            gets none of the owner's. cdk and sam run the
                            project's code inside their sandbox, beside

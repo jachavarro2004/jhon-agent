@@ -55,6 +55,9 @@ type callListener struct {
 	mu                         sync.Mutex
 	handed                     int
 	served                     sync.WaitGroup
+	// out and err scan what the tool writes (Scanner): every credential
+	// handed for this call is added to them before the tool gets it.
+	out, err *Scanner
 }
 
 // credentialsRequest is what `jhon sandbox credentials` asks; and
@@ -159,14 +162,22 @@ func (cl *callListener) answer(conn *net.UnixConn) {
 		cl.b.mu.Unlock()
 		cl.b.ended(BridgeEnded{Call: cl.call, Refused: "a credentials request", Profile: cl.profile})
 	}
+	// The request is read first, whatever the peer check says (L96): an
+	// answer written and the socket closed before the caller's write would
+	// meet that write with a broken pipe, and the caller would never read
+	// why. Its frame is small and briefly waited for.
+	conn.SetReadDeadline(time.Now().Add(credentialsRequestWait))
+	var req credentialsRequest
+	readErr := readMessageLimit(conn, nil, &req, credentialsRequestLimit)
+	conn.SetReadDeadline(time.Time{})
+	// The peer check comes before anything is fetched, as before: a caller
+	// it refuses never makes the owner's CLI run.
 	if why := cl.b.peerProblem(conn, cl.call.Tool, cl.ready, func() int { return cl.root }); why != "" {
 		refuse(why)
 		return
 	}
-	conn.SetReadDeadline(time.Now().Add(10 * time.Second))
-	var req credentialsRequest
-	if err := readMessage(conn, nil, &req); err != nil {
-		refuse("the request could not be read (" + err.Error() + "); fix: run the command again")
+	if readErr != nil {
+		refuse("the request could not be read (" + readErr.Error() + "); fix: let the call's own tool ask, through the credential_process of its config")
 		return
 	}
 	if req.Profile != cl.profile {
@@ -180,8 +191,34 @@ func (cl *callListener) answer(conn *net.UnixConn) {
 	}
 	cl.mu.Lock()
 	cl.handed++
+	out, errs := cl.out, cl.err
 	cl.mu.Unlock()
+	for _, s := range []*Scanner{out, errs} {
+		if s != nil {
+			s.Add(c.AccessKeyID, c.SecretAccessKey, c.SessionToken)
+		}
+	}
 	writeMessage(conn, credentialsAnswer{Credentials: &c})
+}
+
+// askCredentials asks the call's socket on conn for profile's
+// credentials: the credentials, or nil and why there are none.
+// A write that fails does not end it: the listener may have answered
+// already, and its answer says why (L96).
+func askCredentials(conn *net.UnixConn, profile string) (*Credentials, string) {
+	writeErr := writeMessage(conn, credentialsRequest{Profile: profile})
+	conn.SetReadDeadline(time.Now().Add(2 * time.Minute))
+	var a credentialsAnswer
+	if err := readMessage(conn, nil, &a); err != nil {
+		if writeErr != nil {
+			err = writeErr
+		}
+		return nil, noAnswer(err)
+	}
+	if a.Credentials == nil {
+		return nil, a.Why
+	}
+	return a.Credentials, ""
 }
 
 // CredentialsMain is `jhon sandbox credentials --socket <socket>
@@ -207,18 +244,11 @@ func CredentialsMain(args []string) int {
 		return none("the bridge of this call cannot be reached (" + err.Error() + "); fix: run the command again")
 	}
 	defer conn.Close()
-	if err := writeMessage(conn, credentialsRequest{Profile: profile}); err != nil {
-		return none("the request could not be sent (" + err.Error() + "); fix: run the command again")
+	got, why := askCredentials(conn, profile)
+	if got == nil {
+		return none(why)
 	}
-	conn.SetReadDeadline(time.Now().Add(2 * time.Minute))
-	var a credentialsAnswer
-	if err := readMessage(conn, nil, &a); err != nil {
-		return none("the bridge's answer could not be read (" + err.Error() + "); fix: run the command again")
-	}
-	if a.Credentials == nil {
-		return none(a.Why)
-	}
-	c := *a.Credentials
+	c := *got
 	c.Version = 1
 	out, err := json.Marshal(c)
 	if err != nil {
@@ -226,4 +256,18 @@ func CredentialsMain(args []string) int {
 	}
 	os.Stdout.Write(append(out, '\n'))
 	return 0
+}
+
+// credentialsRequestWait is how long a call's listener waits for a
+// request's frame, and credentialsRequestLimit how large one may be.
+const (
+	credentialsRequestWait  = 2 * time.Second
+	credentialsRequestLimit = 4 << 10
+)
+
+// noAnswer is what a caller that got no answer frame is told (S11): what
+// happened, that the bridge hands credentials only to the call's own tool,
+// and the fix that is true for each who may see it.
+func noAnswer(err error) string {
+	return "no answer came from this call's bridge (" + err.Error() + "): it hands credentials only to the call's own tool, through the credential_process of the config it gave that call; fix: let the aws, cdk or sam call itself ask for them; a process outside that call gets none"
 }

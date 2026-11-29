@@ -95,10 +95,12 @@ const (
 	kPath  // an absolute path, or one under ~/
 	kPaths // a list of folders, each absolute or under ~/
 	kNames // a list of program names, each bare: no slash, no whitespace
+	// kProfiles is a list of AWS profile names (sandbox.deploy_profiles).
+	kProfiles
 )
 
 // kindNames are the kinds as `settings list --json` names them.
-var kindNames = map[kind]string{kBool: "bool", kInt: "int", kEnum: "enum", kName: "name", kKey: "key", kPath: "path", kPaths: "paths", kNames: "names"}
+var kindNames = map[kind]string{kBool: "bool", kInt: "int", kEnum: "enum", kName: "name", kKey: "key", kPath: "path", kPaths: "paths", kNames: "names", kProfiles: "profiles"}
 
 // spec is one key of the schema.
 type spec struct {
@@ -192,6 +194,10 @@ func schema() []spec {
 		// cdk, sam, terraform), which a line runs outside the sandbox as it
 		// runs docker (sandbox.ProfileAt); empty by default.
 		{key: "sandbox.deploy_tools", kind: kNames, def: []string{}},
+		// T286 S3b (L92, the owner's choice): the AWS profiles the bridge may
+		// hand a script's deploy tool credentials for; empty by default, and
+		// read outside the sandbox, where the settings are the owner's.
+		{key: "sandbox.deploy_profiles", kind: kProfiles, def: []string{}},
 		// T249 L37: whether a sandboxed command may reach the container
 		// sockets (rootless docker's and podman's under the runtime dir), off
 		// by default: through one a container can write anywhere the owner
@@ -325,6 +331,8 @@ func (s spec) accepted() string {
 		return "an absolute path, or one under ~/"
 	case kPaths:
 		return "a list of folders, each an absolute path or one under ~/, never /, the home folder or one above it; jhon settings set takes them separated by commas, and refuses a new one the sandbox does not open (a file, a hidden part in its path such as ~/.config or ~/.local, an XDG configuration, data or state home, or a path the sandbox hides or keeps read-only: jhon sandbox --help)"
+	case kProfiles:
+		return `a list of AWS profile names, each of letters, digits, '.', '_', '@' or '-', such as default,prod; jhon settings set takes them separated by commas, and "" for none`
 	case kNames:
 		return `a list of program names, each a bare name with no / and no whitespace, such as aws,cdk,sam, and none of the shells, wrappers, terminals, editors, interpreters, remote shells or script runners Jhon knows (bash, env, sudo, xargs, python, node, ssh, make, npx and the like, in any case and with any version suffix); jhon settings set takes them separated by commas, and "" for none`
 	}
@@ -366,6 +374,12 @@ func bareName(n string) bool {
 // deployTool is whether n may be a deploy tool (odd/tasks/sandbox-deploy-tools.md
 // S8): a bare name that is not one of runsAnything, with one of them any
 // line would run outside the sandbox.
+// awsProfile is whether n can be an AWS profile's name in a
+// sandbox.deploy_profiles list: letters, digits, '.', '_', '@' and '-'.
+func awsProfile(n string) bool { return profileRe.MatchString(n) }
+
+var profileRe = regexp.MustCompile(`^[A-Za-z0-9._@-]+$`)
+
 func deployTool(n string) bool {
 	if !bareName(n) {
 		return false
@@ -500,6 +514,8 @@ func (s spec) check(v any) (any, error) {
 		return s.list(v, openable)
 	case kNames:
 		return s.list(v, deployTool)
+	case kProfiles:
+		return s.list(v, awsProfile)
 	}
 	str, ok := v.(string)
 	if !ok {

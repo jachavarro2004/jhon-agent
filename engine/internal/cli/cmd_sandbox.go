@@ -916,6 +916,9 @@ func (d doctor) sandbox() {
 	for _, e := range s.AcceptedEscapes {
 		d.o.Warn(e)
 	}
+	if l := deployProfilesLine(settings.Names("sandbox.deploy_tools"), settings.Names("sandbox.deploy_profiles")); l != "" {
+		d.o.Warn(l)
+	}
 	if s.RunRefused != "" {
 		if s.Mode == "on" {
 			d.o.Bad(runRefusedLine + s.RunRefused + "; until then every command of the model is refused")
@@ -923,6 +926,15 @@ func (d doctor) sandbox() {
 			d.o.Warn(runRefusedLine + s.RunRefused)
 		}
 	}
+}
+
+// deployProfilesLine is doctor's line when the owner set deploy tools and
+// listed no AWS profile the bridge may hand (T286 S3b, L92); "" otherwise.
+func deployProfilesLine(tools, profiles []string) string {
+	if len(tools) == 0 || len(profiles) > 0 {
+		return ""
+	}
+	return "sandbox.deploy_tools is set and sandbox.deploy_profiles lists no AWS profile, so a script's deploy tool gets no credentials through the bridge; the owner lists one with `jhon settings set sandbox.deploy_profiles <profile>`"
 }
 
 // runRefusedLine opens what status and doctor say of a run refused for
