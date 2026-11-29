@@ -60,6 +60,11 @@ func Run(args []string) (int, error) {
 	if len(args) > 1 && args[0] == "sandbox" && args[1] == "enter" {
 		return sandbox.Enter(args[2:]), nil
 	}
+	// `jhon sandbox bridge-call` is a deploy tool's shim inside the sandbox
+	// (sandbox.BridgeCallMain, T286): it hands the call on, and nothing else.
+	if len(args) > 1 && args[0] == "sandbox" && args[1] == "bridge-call" {
+		return sandbox.BridgeCallMain(args[2:]), nil
+	}
 	// Outside Jhon's sandbox, first the state records queued inside it
 	// (T222 S1b): the hooks' calls too, so the next tool call saves them.
 	// A hook that reads a payload flushes its cwd's queue once it has read

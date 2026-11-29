@@ -110,7 +110,13 @@ func openBind(in Input, m mount) (*os.File, *Problem) {
 			}
 		}
 	}
-	f, err := openNoLink(m.path)
+	// The bridge's shim is shown over a deploy tool's file (T286): what is
+	// opened, and checked, is the shim.
+	source := m.path
+	if m.source != "" {
+		source = m.source
+	}
+	f, err := openNoLink(source)
 	if p := openat2Problem(err); p != nil {
 		return nil, p
 	}

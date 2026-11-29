@@ -369,6 +369,13 @@ func sandboxRun(argv []string) (int, error) {
 	if pinned != "" {
 		in.ProjectFrom = pinnedAs
 	}
+	// The bridge of sandbox.deploy_tools (T286): a script's call of one
+	// runs it in a sandbox of its own; none on a terminal or with no tool.
+	if br := runBridge(in, bwrap); br != nil {
+		defer br.Close()
+		in.Bridge = br.View()
+		runStarted, runEndNote = br.SetRoot, br.EndNote
+	}
 	// The empty read-only folders this run makes for a missing .claude or
 	// .pi of a repository top in an opened folder are removed again when
 	// it ends, each only while it is empty (T273b, B1).
