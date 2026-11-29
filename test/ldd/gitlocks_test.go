@@ -5,11 +5,13 @@
 package ldd
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -201,10 +203,20 @@ func TestDoctorNoWarningForALockHeldByGit(t *testing.T) {
 	if err := os.Chmod(filepath.Join(bin, "git"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	held := exec.Command(filepath.Join(bin, "git"))
-	held.Dir = root
-	if err := held.Start(); err != nil {
-		t.Fatal(err)
+	// A parallel test's fork can hold the script's write descriptor for a
+	// moment, and exec then answers "text file busy": try again.
+	var held *exec.Cmd
+	for try := 0; ; try++ {
+		held = exec.Command(filepath.Join(bin, "git"))
+		held.Dir = root
+		err := held.Start()
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, syscall.ETXTBSY) || try == 100 {
+			t.Fatal(err)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 	t.Cleanup(func() { _ = held.Process.Kill(); _ = held.Wait() })
 	if got := lockWarnings(t, root); len(got) != 0 {
