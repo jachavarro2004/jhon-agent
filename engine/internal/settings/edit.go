@@ -151,10 +151,10 @@ func fromCommandLine(s spec, raw string) any {
 		if n, err := strconv.ParseInt(raw, 10, 64); err == nil {
 			return n
 		}
-	case kPaths, kNames:
+	case kPaths, kNames, kProfiles:
 		// Comma-separated; an empty entry is one, and check refuses it. A
 		// list of names takes "" (or blanks) as none: the reset.
-		if s.kind == kNames && strings.TrimSpace(raw) == "" {
+		if (s.kind == kNames || s.kind == kProfiles) && strings.TrimSpace(raw) == "" {
 			return []string{}
 		}
 		items := strings.Split(raw, ",")

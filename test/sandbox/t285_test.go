@@ -86,8 +86,8 @@ func TestT285TheOwnersLineRunsOutsideWithItsPatternAsWritten(t *testing.T) {
 	support.Write(t, b.proj, map[string]string{"E": ""})
 	r = run()
 	note := "aws ran in the sandbox, not outside it: the word [ContentLength,LastModified,ETag] names a file here (E): the shell would put the names of the files it matches in its place, which the files' owner chooses, so it is passed as written only where it names none; fix: quote it, as in aws s3api head-object --bucket b --key index.html --query '[ContentLength,LastModified,ETag]' --output text, or name the files\n"
-	// The one note goes on to say the broker had no credentials (S3a).
-	if note = strings.TrimSuffix(viaBridge(note, 1), "\n"); r.Code != 253 || !strings.HasPrefix(r.Stderr, "Unable to locate credentials") || !strings.Contains(r.Stderr, "\n"+note+"; the bridge had no credentials to hand for aws s3api head-object: ") {
+	// The one note goes on to say no profile is listed for the broker (S3b).
+	if note = strings.TrimSuffix(viaBridge(note, 1), "\n"); r.Code != 253 || !strings.HasPrefix(r.Stderr, "Unable to locate credentials") || !strings.Contains(r.Stderr, "\n"+note+"; no AWS profile is listed in sandbox.deploy_profiles") {
 		t.Errorf("with a file E in the project: exit %d, stderr %q; want 253, aws's error, then the note\n%q", r.Code, r.Stderr, note)
 	}
 }
@@ -101,7 +101,7 @@ func TestT285AFailedDeployLineEndsWithItsNote(t *testing.T) {
 	b.settings(t, "schema = 1\n\n[sandbox]\ndeploy_tools = [\"aws\", \"cdk\", \"sam\"]\n")
 	r := support.Jhon(t, b.proj, b.env, "sandbox", "run", "--project", b.proj, "--profile", "unsandboxed", "--", realShell(t, "bash"), "-c", "AWS_PROFILE=prod "+t285Line)
 	note := "aws ran in the sandbox, not outside it: AWS_PROFILE=prod in front sets a variable for aws, which can change what it runs and where it sends its requests; fix: pass it as an option, as in " + strings.Replace(t285Line, "[ContentLength,LastModified,ETag]", "'[ContentLength,LastModified,ETag]'", 1) + " --profile prod\n"
-	if note = strings.TrimSuffix(viaBridge(note, 1), "\n"); r.Code != 253 || !strings.Contains(r.Stderr, "\n"+note+"; the bridge had no credentials to hand for aws s3api head-object: ") {
+	if note = strings.TrimSuffix(viaBridge(note, 1), "\n"); r.Code != 253 || !strings.Contains(r.Stderr, "\n"+note+"; no AWS profile is listed in sandbox.deploy_profiles") {
 		t.Errorf("AWS_PROFILE=prod in front: exit %d, stderr %q; want 253 ending with\n%q", r.Code, r.Stderr, note)
 	}
 }

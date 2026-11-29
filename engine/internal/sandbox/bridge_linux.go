@@ -53,7 +53,8 @@ type Bridge struct {
 	nextCall int
 	handed   []handedTo
 	dropped  []string
-	missing  []string
+	unlisted bool
+	removed  int
 	closed   bool
 	calls    sync.WaitGroup
 	slots    chan struct{}
@@ -152,7 +153,7 @@ func (b *Bridge) Note() string { return b.EndNote("") }
 func (b *Bridge) EndNote(deployNote string) string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return BridgeNote(BridgeEnd{Ran: b.ran, Counts: b.counts, Refused: b.refused, Covered: b.covered, Noted: b.noted, Handed: handedSaid(b.handed), Dropped: b.dropped, Missing: b.missing}, deployNote)
+	return BridgeNote(BridgeEnd{Ran: b.ran, Counts: b.counts, Refused: b.refused, Covered: b.covered, Noted: b.noted, Handed: handedSaid(b.handed), Dropped: b.dropped, Unlisted: b.unlisted, Removed: b.removed}, deployNote)
 }
 
 // Audit gives b what records each call once it ended or was refused
@@ -285,48 +286,44 @@ func (b *Bridge) call(conn *net.UnixConn) {
 	var cl *callListener
 	if b.broker != nil && slices.Contains(BrokeredTools, call.Tool) && !OwnCredentials(call.Env) {
 		profile := CallProfile(call)
-		why := MintingProblem(call)
-		if why == "" {
-			why = BrokerOptionProblem(call)
-		}
-		if why == "" {
-			why = ProfileProblem(profile, b.broker.Profiles)
-		}
-		missing := ""
-		if why == "" {
-			if _, err := b.broker.Get(profile); err != nil {
-				var exchange *ExchangeError
-				if errors.As(err, &exchange) {
-					why = err.Error()
-				} else {
-					missing = err.Error()
+		// With no profile listed (S3b, L92) the broker hands nothing: the
+		// call runs as before it, and the note says how to list one.
+		listed := len(b.broker.Listed) > 0
+		why := ""
+		if listed {
+			why = MintingProblem(call)
+			if why == "" {
+				why = BrokerOptionProblem(call)
+			}
+			if why == "" {
+				why = ListedProblem(profile, b.broker.Listed)
+			}
+			if why == "" {
+				why = ProfileProblem(profile, b.broker.Profiles)
+			}
+			// The credentials are fetched when the tool first asks
+			// (callListener.answer), not here (L89 residual 4).
+			if why == "" {
+				var err error
+				if cl, err = b.newCallListener(call, profile); err != nil {
+					why = "its credentials cannot be set up (" + err.Error() + "); fix: run the command again"
 				}
 			}
-		}
-		if why == "" && missing == "" {
-			var err error
-			if cl, err = b.newCallListener(call, profile); err != nil {
-				why = "its credentials cannot be set up (" + err.Error() + "); fix: run the command again"
-			}
+		} else {
+			b.mu.Lock()
+			b.unlisted = true
+			b.mu.Unlock()
 		}
 		if why != "" {
 			b.refuse(conn, stdio[2], call, why)
 			b.ended(BridgeEnded{Call: call, Refused: "credentials", Profile: profile})
 			return
 		}
-		if missing != "" {
-			// It runs without them, as before the broker; the note says why.
-			b.mu.Lock()
-			if m := BridgeCallLabel(call) + ": " + missing; !slices.Contains(b.missing, m) {
-				b.missing = append(b.missing, m)
-			}
-			b.mu.Unlock()
-		}
 	}
 	if cl != nil {
 		defer cl.close()
 		kept, dropped := BrokerEnv(call.Env)
-		call.Env = append(kept, "AWS_CONFIG_FILE="+cl.config, "AWS_SHARED_CREDENTIALS_FILE="+cl.creds, "AWS_PAGER=")
+		call.Env = append(append(kept, "AWS_CONFIG_FILE="+cl.config, "AWS_SHARED_CREDENTIALS_FILE="+cl.creds), BrokerSet()...)
 		call.Broker = cl.dir
 		b.mu.Lock()
 		for _, d := range dropped {
@@ -343,6 +340,15 @@ func (b *Bridge) call(conn *net.UnixConn) {
 	}
 	defer done()
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdio[0], stdio[1], stdio[2]
+	// What a brokered tool writes passes through the scanner, which takes
+	// out every credential the call was handed (S3b).
+	if cl != nil {
+		cl.mu.Lock()
+		cl.out, cl.err = NewScanner(stdio[1]), NewScanner(stdio[2])
+		cmd.Stdout, cmd.Stderr = cl.out, cl.err
+		cl.mu.Unlock()
+		cmd.WaitDelay = 5 * time.Second
+	}
 	// The tool ends with this process, killed or not: its parent-death
 	// signal is tied to the thread that starts it, which stays this
 	// goroutine's until it ended.
@@ -400,12 +406,17 @@ func (b *Bridge) call(conn *net.UnixConn) {
 			end.Exit, end.Killed = 128+int(ws.Signal()), int(ws.Signal())
 		}
 	}
+	if cl != nil {
+		cl.out.Close()
+		cl.err.Close()
+	}
 	writeMessage(conn, end)
 	ended := BridgeEnded{Call: call, Exit: end.Exit, Duration: time.Since(began)}
 	if cl != nil {
 		ended.Profile, ended.Handed = cl.profile, cl.count()
 		b.mu.Lock()
 		b.handed = addHanded(b.handed, cl.profile, BridgeCallLabel(call), ended.Handed)
+		b.removed += cl.out.Removed() + cl.err.Removed()
 		b.mu.Unlock()
 	}
 	b.ended(ended)
@@ -637,6 +648,13 @@ func BridgeCallMain(args []string) int {
 		_, err = conn.Write(msg[n:])
 	}
 	if err != nil {
+		// The bridge may have refused it already: its answer says why (L96).
+		var end bridgeEnd
+		conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+		if readMessage(conn, nil, &end) == nil && end.Why != "" {
+			fmt.Fprintf(os.Stderr, "jhon sandbox: the bridge refused %s: %s\n", BridgeCallLabel(BridgeCall{Tool: tool, Args: args[4:]}), end.Why)
+			return end.Exit
+		}
 		return fail("the call could not be sent (" + err.Error() + ")")
 	}
 	closeFds()

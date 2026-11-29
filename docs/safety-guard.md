@@ -451,13 +451,23 @@ call before its tool runs:
   (`AWS_CONFIG_FILE` and its kin), is refused, and so is anything
   safety-guard refuses in every mode.
 
-### The credentials broker (T286 S3a)
+### The credentials broker (T286 S3a, S3b)
 
 A call of `aws`, `cdk` or `sam` through the bridge gets the owner's AWS
 credentials, and nothing else does:
 
+- **Which profiles:** only those the owner lists in `sandbox.deploy_profiles`
+  (empty by default, the owner's choice, L92). With none listed nothing is
+  handed: the calls run without credentials, as before the broker, and the
+  note says how to list one. A call of a profile not listed is refused with
+  the command that lists it (`jhon settings set sandbox.deploy_profiles
+  <the list plus that profile>`), which the owner runs: the setting is read
+  outside the sandbox, and inside it Jhon's settings are read-only, so a
+  sandboxed line cannot list one (an agent's `jhon settings set sandbox.*`
+  is not refused by the guards today; with the sandbox off it would land,
+  T293). `jhon doctor` says when deploy tools are set and no profile is.
 - **What enters the call's sandbox:** a generated AWS config (one section per
-  profile the owner's config and shared credentials file name, holding only
+  listed profile the owner's config and shared credentials file name, holding only
   its region and `credential_process = <jhon> sandbox credentials --socket
   <the call's socket> <profile>`) and an empty shared credentials file, in a
   folder of that call's alone, shown read-only; the tool's environment
@@ -467,9 +477,22 @@ credentials, and nothing else does:
   AWS CLI (`aws configure export-credentials --profile <p> --format
   process`) in the owner's environment, with a PATH no sandboxed command
   may change, so SSO refresh, assume-role and the login caches stay outside.
-  They are kept in the run's memory, never written to disk, a log or the
-  audit, fetched again within 5 minutes of their expiry and dropped when the
-  run ends.
+  They are fetched when the tool first asks for them (a call that needs
+  none, `aws --version`, asks for none), kept in the run's memory, never
+  written to disk, a log or the audit, fetched again within 5 minutes of
+  their expiry and dropped when the run ends. Of the owner's shared
+  credentials file only the section headers are read, line by line; nothing
+  the owner's CLI prints goes into a refusal.
+- **What the tool prints of them:** everything the brokered tool writes to
+  stdout and stderr passes through a scanner in the run that replaces any
+  value it handed that call (the access key id, the secret, the session
+  token), as it is, base64-encoded (both alphabets, padded or not) or
+  URL-encoded, with `[jhon: a credential the bridge handed was removed]`,
+  wherever it falls, across writes; other bytes are unchanged and in order,
+  and only a possible start of a value is held back, never longer than the
+  longest value. The note counts the values removed. Measured: 489 MiB/s in
+  32 KiB writes in a unit test; 100 MiB of a tool's stdout through the
+  bridge took 0.35–0.44 s scanned against 0.26–0.29 s unscanned.
 - **Who gets them:** the call's socket answers only a process of that call's
   own sandbox (the same check as the bridge's caller: the user, its pidfd,
   descent from that call's bubblewrap, a PID namespace not the run's), only
@@ -480,27 +503,42 @@ credentials, and nothing else does:
 - **A permanent key** (no session token) is exchanged outside for a one-hour
   session (`aws sts get-session-token --duration-seconds 3600`); only the
   session enters. Its cost: an IAM call that needs MFA fails with that
-  session. When the exchange fails the call is refused with the reason and
-  the fix; the key never enters.
-- **What such a call runs without, or is refused for:** the script's
-  `AWS_ENDPOINT_URL*`, `AWS_CA_BUNDLE`, `AWS_CREDENTIAL_EXPIRATION`,
-  `AWS_WEB_IDENTITY_TOKEN_FILE`, `AWS_ROLE_ARN`, `AWS_CONTAINER_CREDENTIALS_*`,
-  `AWS_CONFIG_FILE`, `AWS_SHARED_CREDENTIALS_FILE`, `AWS_DATA_PATH`, the
-  proxies and CA variables, and what would put the script's code into the
+  session. When the exchange fails the tool's credential_process gets the
+  reason and the fix, and the key never enters.
+- **What such a call runs without, or is refused for:** of the script's
+  `AWS_*`, `CDK_*` and `SAM_*` variables only `AWS_PROFILE`,
+  `AWS_DEFAULT_PROFILE`, `AWS_REGION`, `AWS_DEFAULT_REGION`,
+  `AWS_DEFAULT_OUTPUT`, `AWS_RETRY_MODE`, `AWS_MAX_ATTEMPTS`,
+  `AWS_EC2_METADATA_DISABLED`, `AWS_STS_REGIONAL_ENDPOINTS`,
+  `AWS_SDK_LOAD_CONFIG`, `AWS_NODEJS_CONNECTION_REUSE_ENABLED`,
+  `AWS_CLI_FILE_ENCODING`, `CDK_DEFAULT_ACCOUNT`, `CDK_DEFAULT_REGION`,
+  `CDK_DISABLE_VERSION_CHECK` and `SAM_CLI_TELEMETRY` are kept (an
+  allowlist; the CDK and SAM ones from their documentation, as their
+  installed sources could not be read here); `AWS_PAGER` is empty and
+  `AWS_CLI_AUTO_PROMPT` off; every other one is dropped, and so are the
+  proxies, the CA variables and what would put the script's code into the
   tool's process (`LD_*`, `PYTHON*`, `NODE_*`, `PERL5*`, `RUBY*`,
-  `JAVA_TOOL_OPTIONS`, `BASH_ENV`, `ENV`, `PAGER`, `AWS_PAGER`, `EDITOR`,
-  `VISUAL`) are dropped, said in the note; `--endpoint-url`, `--ca-bundle`
-  and `--no-verify-ssl` are refused (run that line alone), and so is a call
-  that prints or mints credentials (`aws configure export-credentials`,
-  `aws sts get-session-token`, `assume-role*`, `get-federation-token`, `aws
-  ecr get-login-password`, `aws eks get-token`, `aws iam create-access-key`,
-  `aws s3 presign`, …). A script that sets AWS credentials of its own (a local
+  `JAVA_TOOL_OPTIONS`, `BASH_ENV`, `ENV`, `PAGER`, `EDITOR`, `VISUAL`),
+  each named in the note; `--endpoint-url`, `--ca-bundle` and
+  `--no-verify-ssl` are refused (run that line alone), and so is every call
+  that prints or mints credentials, tokens, passwords or signed URLs: the
+  AWS CLI's own list, built from the installed CLI's botocore data (98
+  operations: `sts assume-role*`, `get-session-token`, `sso
+  get-role-credentials`, `ecr get-authorization-token`, `kms
+  generate-data-key`, `cognito-idp initiate-auth`, the presigned URLs, …)
+  and its own commands (`configure export-credentials`, `configure
+  mfa-login`, `login`, `sso login`, `ecr get-login-password`, `eks get-token`,
+  `rds generate-db-auth-token`, `dsql generate-db-connect-*-auth-token`,
+  `codeartifact login`, `s3 presign`, `iam create-virtual-mfa-device`), after
+  any global option; `cdk bootstrap --trust` and `--trust-for-lookup`; `sam
+  pipeline bootstrap`. The account's stored values (Secrets Manager, SSM
+  parameters, D5) pass as on a line of their own. A script that sets AWS credentials of its own (a local
   endpoint's test key) gets none of the owner's, and its call runs as before.
 - **No broker** where the owner's AWS CLI is not installed outside every
   writable folder, or the owner has no AWS config and no shared credentials
   file: the calls run without credentials, as before. When the owner's CLI
-  gives none for a profile (not signed in), the call runs without them and
-  the note gives the fix (`aws sso login --profile <p>`).
+  gives none for a profile (not signed in), the tool's credential_process
+  gets the fix (`aws sso login --profile <p>`) and the note says so.
 - **The worst case (L49):** cdk and sam build and synthesize the project's
   own code inside the tool's sandbox, beside the brokered credentials: that
   code can ask the call's socket as the tool does. It is contained by the

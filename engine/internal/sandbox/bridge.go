@@ -248,13 +248,18 @@ func writeFrame(w io.Writer, data []byte) error {
 // readMessage reads one message into v; head is what was read of it
 // already (the first bytes of a call, read with its descriptors).
 func readMessage(r io.Reader, head []byte, v any) error {
+	return readMessageLimit(r, head, v, bridgeMessageLimit)
+}
+
+// readMessageLimit is readMessage for a message of at most limit bytes.
+func readMessageLimit(r io.Reader, head []byte, v any, limit uint32) error {
 	var size [4]byte
 	n := copy(size[:], head)
 	if _, err := io.ReadFull(r, size[n:]); err != nil {
 		return err
 	}
 	length := binary.BigEndian.Uint32(size[:])
-	if length > bridgeMessageLimit {
+	if length > limit {
 		return errors.New("a message of " + strconv.FormatUint(uint64(length), 10) + " bytes, more than the bridge takes")
 	}
 	data := make([]byte, length)
@@ -308,9 +313,11 @@ type BridgeEnd struct {
 	// the script's environment those calls ran without.
 	Handed  []string
 	Dropped []string
-	// Missing are the calls that ran without the owner's credentials for
-	// the owner's tooling gave none, each "<label>: <why>".
-	Missing []string
+	// Unlisted is whether an AWS call ran without credentials because
+	// sandbox.deploy_profiles lists none (UnlistedNote); Removed is how many
+	// handed values the scanner took out of what the tools wrote.
+	Unlisted bool
+	Removed  int
 }
 
 // handedTo is how many times the calls of one label took the credentials
@@ -424,8 +431,15 @@ func BridgeNote(e BridgeEnd, deployNote string) string {
 	if len(e.Handed) > 0 {
 		parts = append(parts, "the bridge handed "+strings.Join(e.Handed, "; "))
 	}
-	if len(e.Missing) > 0 {
-		parts = append(parts, "the bridge had no credentials to hand for "+strings.Join(e.Missing, "; "))
+	if e.Unlisted {
+		parts = append(parts, UnlistedNote)
+	}
+	if e.Removed > 0 {
+		values := "values"
+		if e.Removed == 1 {
+			values = "value"
+		}
+		parts = append(parts, "the bridge removed "+strconv.Itoa(e.Removed)+" credential "+values+" its tools printed")
 	}
 	if len(e.Dropped) > 0 {
 		parts = append(parts, "those calls ran without "+joinAnd(e.Dropped)+" from the script's environment, which move where requests or credentials go")
