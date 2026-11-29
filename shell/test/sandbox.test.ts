@@ -246,6 +246,25 @@ function suite(): void {
 		assert.equal(textOf(failed), "no\n\n\nCommand exited with code 3");
 	});
 
+	// T285 (L47): `jhon sandbox run` ends a work run with its note on stderr, after the program's own output; the owner's aws
+	// exited 253 ("Unable to locate credentials") and the agent read no note. A failed command's tool result holds it, last.
+	test("T285: the note a sandboxed run ends with reaches the tool result when the command fails", { skip: !bash && "needs /bin/bash" }, async (t) => {
+		const fake = fakeJhonAt(scratch(t, "jhon-sbx-fake-"), ON);
+		const note = "aws ran in the sandbox, not outside it: AWS_PROFILE=x in front sets a variable for aws; fix: pass it as an option, as in aws s3 ls --profile x";
+		const exit = "process.exit(r.status === null ? 1 : r.status);";
+		assert.ok(FAKE.includes(exit));
+		writeFileSync(fake.bin, FAKE.replace(exit, `process.stderr.write(${JSON.stringify(note)} + "\\n"); ${exit}`));
+		const d = project(t);
+		const { pi, tools, fire } = fakePi();
+		wireSandbox(pi, { jhon: fake.bin });
+		await fire("session_start", {}, ctxAt(d));
+		const failed = await tools.get("bash").execute("c1", { command: "echo 'Unable to locate credentials' >&2; exit 253" }, undefined, undefined, ctxAt(d));
+		assert.equal(failed.isError, true);
+		assert.equal(textOf(failed), `Unable to locate credentials\n${note}\n\n\nCommand exited with code 253`);
+		const ok = await tools.get("bash").execute("c2", { command: "echo listed" }, undefined, undefined, ctxAt(d));
+		assert.equal(textOf(ok), `listed\n${note}\n`);
+	});
+
 	test("rule 2: bash_background and monitor run their command the same way", { skip: !bash && "needs /bin/bash" }, async (t) => {
 		const fake = fakeJhonAt(scratch(t, "jhon-sbx-fake-"), ON);
 		const d = project(t);

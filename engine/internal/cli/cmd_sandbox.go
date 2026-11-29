@@ -296,8 +296,11 @@ func sandboxRun(argv []string) (int, error) {
 				}
 				kept = repositoryGitProblem(in, program[2], gate, top)
 			}
+			// A deploy tool's patterns reach it as written (sandbox.OutsideArgv,
+			// T285): no file named after the judgement becomes its option.
 			if kept == nil {
-				code, err := sandboxProgram(program[0], program, append(sandbox.UnsandboxedEnv(os.Environ(), ownerCredentialHelpers(), gate...), hook.AgentVariable+"=1"), sandbox.Unsandboxed, "", "", "", nil, nil, nil)
+				run := sandbox.OutsideArgv(program, in.DeployTools)
+				code, err := sandboxProgram(run[0], run, append(sandbox.UnsandboxedEnv(os.Environ(), ownerCredentialHelpers(), gate...), hook.AgentVariable+"=1"), sandbox.Unsandboxed, "", "", "", nil, nil, nil)
 				leave()
 				return code, err
 			}

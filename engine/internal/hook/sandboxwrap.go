@@ -142,21 +142,37 @@ func sandboxWrap(agent string, payload []byte) (updated map[string]json.RawMessa
 			also += " --also-write " + shellQuote(f)
 		}
 	}
-	run := shellWord(jhon) + " sandbox run --project " + shellQuote(os.Getenv(sandbox.ProjectEnv)) + also + " --profile " + profile + " -- " + shell + " -c "
-	line := run + shellQuote(command)
-	// A command that opens with - or + would be read as the shell's options.
-	if strings.HasPrefix(command, "-") || strings.HasPrefix(command, "+") {
-		line = run + "-- " + shellQuote(command)
+	file := ""
+	if profile == sandbox.Work && tool == "Bash" && foreground(input["run_in_background"]) {
+		file = lastDirFile()
 	}
-	if file := lastDirFile(); file != "" && profile == sandbox.Work && tool == "Bash" && foreground(input["run_in_background"]) {
-		line = run + shellQuote(fmt.Sprintf(reportLastDir, file)) + " " + shell + " " + shellQuote(command) + fmt.Sprintf(followLastDir, file)
-	}
+	line := wrappedLine(shellWord(jhon), os.Getenv(sandbox.ProjectEnv), also, profile, shell, command, file)
 	updated = map[string]json.RawMessage{}
 	for k, v := range input {
 		updated[k] = v
 	}
 	updated["command"] = json.RawMessage(marshal(line))
 	return updated, ""
+}
+
+// wrappedLine is the command Claude Code's shell runs for command (T285:
+// the one a test runs): jhon (a shell word) runs it with `sandbox run` in
+// the pinned project with the profile, also its --also-write options, in
+// shell (a shell word); with file, the inner shell reports the folder it
+// ended in there and the outer one follows it (reportLastDir,
+// followLastDir). Whatever `jhon sandbox run` prints on stderr, its notes
+// last, and its exit code are the line's: Claude Code puts them in the
+// tool result, on a failure too.
+func wrappedLine(jhon, project, also, profile, shell, command, file string) string {
+	run := jhon + " sandbox run --project " + shellQuote(project) + also + " --profile " + profile + " -- " + shell + " -c "
+	if file != "" {
+		return run + shellQuote(fmt.Sprintf(reportLastDir, file)) + " " + shell + " " + shellQuote(command) + fmt.Sprintf(followLastDir, file)
+	}
+	// A command that opens with - or + would be read as the shell's options.
+	if strings.HasPrefix(command, "-") || strings.HasPrefix(command, "+") {
+		return run + "-- " + shellQuote(command)
+	}
+	return run + shellQuote(command)
 }
 
 // A `cd` inside a wrapped command carries to the next call, as it does in
