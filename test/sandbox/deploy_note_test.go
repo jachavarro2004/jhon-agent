@@ -54,20 +54,22 @@ func TestAWorkLineWithADeployToolEndsWithTheNote(t *testing.T) {
 	b, note, run := deployBox(t)
 	b.settings(t, "schema = 1\n\n[sandbox]\ndeploy_tools = [\"aws\", \"cdk\", \"sam\"]\n")
 	r := run(ownersLine)
-	if r.Code != 0 || r.Stderr != deployNote || exists(note) {
+	// Since T286 the line's aws runs through the bridge: one note says so.
+	if r.Code != 0 || r.Stderr != viaBridge(deployNote, 1) || exists(note) {
 		t.Errorf("the owner's line: exit %d, stderr %q, aws ran unsandboxed %v; want 0, in the sandbox, and stderr the note alone", r.Code, r.Stderr, exists(note))
 	}
 	// A failure keeps its exit code and its own stderr before the note.
 	r = run("aws s3 ls 2>/dev/null | tail -1; echo oops >&2; exit 3")
-	if r.Code != 3 || r.Stderr != "oops\n"+tailNote {
+	if r.Code != 3 || r.Stderr != "oops\n"+viaBridge(tailNote, 1) {
 		t.Errorf("a failing line: exit %d, stderr %q; want 3 and the note after its stderr", r.Code, r.Stderr)
 	}
 	// Two listed tools: the plural note, in the setting's order. Since
 	// T286 cdk and aws run through the bridge, which judges each call as
 	// its own line (D2): `cdk deploy` asks in normal mode, so the bridge
-	// refuses it, and says so before the line's note.
-	const refusedCdk = "jhon sandbox: the bridge refused 1 call: cdk: safety-guard judged it as the line `cdk deploy`: cdk deploy: deploy needs the owner's authorization."
-	if r := run("cdk deploy 2>/dev/null | cat; aws s3 ls 2>/dev/null | cat"); r.Code != 0 || !strings.HasSuffix(r.Stderr, "\n"+deployNotes) || !strings.HasPrefix(r.Stderr, refusedCdk) || strings.Count(r.Stderr, "\n") != 2 {
+	// refuses it, and the one note says so after what ran.
+	refusedCdk := strings.Replace(strings.TrimSuffix(deployNotes, "\n"), " not outside it", " not outside it (through Jhon's bridge: aws 1 call, in a sandbox of its own, without the owner's cloud credentials)", 1) +
+		"; the bridge refused 1 call: cdk deploy: safety-guard judged it as the line `cdk deploy`: cdk deploy: deploy needs the owner's authorization."
+	if r := run("cdk deploy 2>/dev/null | cat; aws s3 ls 2>/dev/null | cat"); r.Code != 0 || !strings.HasPrefix(r.Stderr, refusedCdk) || strings.Count(r.Stderr, "\n") != 1 {
 		t.Errorf("aws and cdk: exit %d, stderr %q; want 0, the bridge's refusal of cdk deploy, then the plural note", r.Code, r.Stderr)
 	}
 }
@@ -107,7 +109,7 @@ func TestTheDeployNoteLeavesOtherLinesAsTheyAre(t *testing.T) {
 		t.Errorf("git fetch origin | cat: exit %d, stderr %q; want a failure ending with the git/gh note alone", r.Code, r.Stderr)
 	}
 	r = run("aws s3 ls 2>/dev/null | tail -1; git fetch origin")
-	if r.Code != 128 || !strings.HasSuffix(r.Stderr, "\n"+deliveryNote+tailNote) || strings.Count(r.Stderr, tailNote) != 1 {
+	if r.Code != 128 || !strings.HasSuffix(r.Stderr, "\n"+deliveryNote+viaBridge(tailNote, 1)) {
 		t.Errorf("aws and git fetch: exit %d, stderr %q; want 128 ending with the git/gh note, then the deploy note", r.Code, r.Stderr)
 	}
 }

@@ -90,15 +90,79 @@ func TestACallerMustDescendFromTheRunsBubblewrap(t *testing.T) {
 }
 
 func TestTheBridgesNoteSaysWhatRanAndWhatWasRefused(t *testing.T) {
-	if got := BridgeNote(nil, nil, nil); got != "" {
-		t.Errorf("no call: %q; want none", got)
+	const deploy = "aws ran in the sandbox, not outside it: the line also runs tail, and aws runs outside the sandbox only on a line of its own; fix: run it alone, as in aws s3 ls"
+	for _, c := range []struct {
+		name   string
+		end    BridgeEnd
+		deploy string
+		want   string
+	}{
+		{"nothing", BridgeEnd{}, "", ""},
+		{"the deploy note alone", BridgeEnd{}, deploy, deploy},
+		{"a script, two tools", BridgeEnd{Ran: []string{"aws", "cdk"}, Counts: map[string]int{"aws": 3, "cdk": 1}}, "",
+			"aws and cdk ran in the sandbox, not outside it (through Jhon's bridge: aws 3 calls and cdk 1 call, each in a sandbox of its own, without the owner's cloud credentials): a script or program the line runs called them, and aws and cdk run outside the sandbox only on a line of their own; fix: run the script in your own terminal, or each of its aws and cdk lines alone"},
+		{"one note with the line's", BridgeEnd{Ran: []string{"aws"}, Counts: map[string]int{"aws": 1}, Refused: []string{"terraform plan: no; fix: x"}}, deploy,
+			"aws ran in the sandbox, not outside it (through Jhon's bridge: 1 call, in a sandbox of its own, without the owner's cloud credentials): the line also runs tail, and aws runs outside the sandbox only on a line of its own; fix: run it alone, as in aws s3 ls; the bridge refused 1 call: terraform plan: no; fix: x"},
+		{"another tool than the line's", BridgeEnd{Ran: []string{"cdk"}, Counts: map[string]int{"cdk": 2}}, deploy,
+			"aws ran in the sandbox, not outside it (through Jhon's bridge: cdk 2 calls, each in a sandbox of its own, without the owner's cloud credentials): the line also runs tail, and aws runs outside the sandbox only on a line of its own; fix: run it alone, as in aws s3 ls"},
+		{"covered, noted", BridgeEnd{Ran: []string{"aws"}, Counts: map[string]int{"aws": 1}, Covered: []string{"aws s3 rm (the owner's yes to the line)"}, Noted: []string{"note (not a refusal; the call ran): allowed by yolo"}}, deploy,
+			"aws ran in the sandbox, not outside it (through Jhon's bridge: 1 call, in a sandbox of its own, without the owner's cloud credentials): the line also runs tail, and aws runs outside the sandbox only on a line of its own; fix: run it alone, as in aws s3 ls; the line's own judgement covers aws s3 rm (the owner's yes to the line); the guards' notes on those calls: allowed by yolo"},
+		{"refused only", BridgeEnd{Refused: []string{"a: b; fix: c", "d: e; fix: f"}}, "", "the bridge refused 2 calls: a: b; fix: c; d: e; fix: f"},
+	} {
+		if got := BridgeNote(c.end, c.deploy); got != c.want {
+			t.Errorf("%s:\n%q\nwant\n%q", c.name, got, c.want)
+		}
 	}
-	const rest = " through Jhon's bridge, each call in a sandbox of its own with this one's view; the bridge does not carry the owner's cloud credentials yet, so a call that needs them fails there as it does here; fix: run that line alone (a deploy tool alone on its line runs outside the sandbox), or run the script yourself in a terminal"
-	if got, want := BridgeNote([]string{"aws", "cdk"}, map[string]int{"aws": 3, "cdk": 1}, nil), "jhon sandbox: aws ran 3 times and cdk ran once"+rest; got != want {
-		t.Errorf("got %q\nwant %q", got, want)
+}
+
+// T286 S2 item 3: what the record keeps of a call is its subcommand (two
+// words for aws, az and gcloud, one for the rest) and its options' names:
+// never an argument after them, which may hold a value.
+func TestTheBridgesRecordKeepsTheSubcommandAndTheOptionsNames(t *testing.T) {
+	for _, c := range []struct {
+		tool string
+		args []string
+		want string
+	}{
+		{"aws", []string{"s3", "cp", "a", "s3://b/", "--profile", "p"}, "s3 cp --profile"},
+		{"aws", []string{"--region", "x", "s3", "ls"}, "--region"},
+		{"cdk", []string{"deploy", "prod-stack", "--require-approval", "never"}, "deploy --require-approval"},
+		{"sam", []string{"deploy", "--stack-name=s"}, "deploy --stack-name"},
+		{"terraform", []string{"apply", "plan.out", "--", "-x"}, "apply"},
+		{"aws", []string{"s3", "/home/u/secret", "--x"}, "s3 --x"},
+		{"cdk", []string{"Deploy"}, ""},
+	} {
+		if got := strings.Join(BridgeAuditWords(c.tool, c.args), " "); got != c.want {
+			t.Errorf("%s %q: %q; want %q", c.tool, c.args, got, c.want)
+		}
 	}
-	if got, want := BridgeNote([]string{"aws"}, map[string]int{"aws": 1}, []string{"terraform: no"}), "jhon sandbox: aws ran once"+rest+"; the bridge refused 1 call: terraform: no"; got != want {
-		t.Errorf("got %q\nwant %q", got, want)
+}
+
+// T286 S2 item 1: the calls a line writes are its calls of a tool by its
+// name (or its absolute path), every word passed as written; a word the
+// shell changes, a wrapper and a script are not the line's.
+func TestTheCallsALineWrites(t *testing.T) {
+	tools := []string{"aws", "cdk"}
+	got := WrittenCalls(`cd infra && cdk deploy 'my stack' | cat; x=$(aws sts get-caller-identity); /usr/bin/aws s3 rm "s3://b/x" --recursive; aws s3 ls $B; aws s3 ls x*; aws s3 ls ~/x; aws s3 ls {a,b}; aws s3 ls a\ b; command aws s3 ls; sh deploy.sh; terraform plan`, tools)
+	want := [][]string{{"cdk", "deploy", "my stack"}, {"aws", "sts", "get-caller-identity"}, {"aws", "s3", "rm", "s3://b/x", "--recursive"}}
+	if !slices.EqualFunc(got, want, slices.Equal) {
+		t.Errorf("WrittenCalls = %q; want %q", got, want)
+	}
+	if !Written(BridgeCall{Tool: "aws", Args: []string{"s3", "rm", "s3://b/x", "--recursive"}}, got) || Written(BridgeCall{Tool: "aws", Args: []string{"s3", "rm", "s3://b/y", "--recursive"}}, got) {
+		t.Error("Written does not match a call by its tool and its arguments")
+	}
+	if WrittenCalls("aws s3 ls", nil) != nil || WrittenCalls("aws 's3", tools) != nil {
+		t.Error("no tools, or a line that does not parse, writes no call")
+	}
+}
+
+// S11: every refusal of the bridge's own names its fix.
+func TestEveryRefusalOfTheBridgeNamesItsFix(t *testing.T) {
+	tools := []BridgeTool{{"aws", "/usr/bin/aws", "/usr/bin/aws"}}
+	for _, why := range []string{callProblem(BridgeCall{Tool: "terraform", Cwd: "/x"}, tools), callProblem(BridgeCall{Tool: "aws", Cwd: "x"}, tools)} {
+		if !strings.Contains(why, "; fix: ") {
+			t.Errorf("%q names no fix", why)
+		}
 	}
 }
 
@@ -174,7 +238,7 @@ func TestACallerInTheRunsOwnPIDNamespaceIsRefused(t *testing.T) {
 	x := newBridgeBoxIn(t, os.Getpid(), pidNamespace)
 	cmd, out, errs := x.call(t, t.TempDir(), "", "aws", "exit", "0")
 	code, _ := exitOf(cmd.Run())
-	if want := "jhon bridge: aws was refused: it came from a process outside this run's sandbox (its PID namespace is the run's own)\n"; code != 126 || out.String() != "" || errs.String() != want {
+	if want := "jhon sandbox: the bridge refused aws exit: it came from a process outside this run's sandbox (its PID namespace is the run's own); fix: call aws from the command this run started\n"; code != 126 || out.String() != "" || errs.String() != want {
 		t.Errorf("a caller in the run's namespace: exit %d, stdout %q, stderr %q; want 126 and %q", code, out, errs, want)
 	}
 	select {
@@ -328,16 +392,16 @@ func TestTheBridgeCarriesACallWithoutBubblewrap(t *testing.T) {
 	if code, sig := exitOf(cmd.Run()); sig != syscall.SIGTERM {
 		t.Errorf("a tool SIGTERM ended: the shim exited %d, signal %v, stderr %q; want it ended by SIGTERM", code, sig, errs)
 	}
-	if got := x.b.Note(); !strings.HasPrefix(got, "jhon sandbox: aws ran 7 times through Jhon's bridge") {
-		t.Errorf("note %q; want 7 runs", got)
+	if got := x.b.Note(); !strings.HasPrefix(got, "aws ran in the sandbox, not outside it (through Jhon's bridge: 7 calls, each in a sandbox of its own") {
+		t.Errorf("note %q; want 7 calls", got)
 	}
-	// A run whose own line ends with its deploy note (T285) is not told
-	// again that the tool ran in a sandbox.
-	if got, want := x.b.EndNote(false), x.b.Note(); got != want {
-		t.Errorf("EndNote(false) %q; want Note's %q", got, want)
+	// A run whose own line ends with its deploy note (T285) ends with one
+	// note, the two as one.
+	if got, want := x.b.EndNote(""), x.b.Note(); got != want {
+		t.Errorf("EndNote(\"\") %q; want Note's %q", got, want)
 	}
-	if got := x.b.EndNote(true); got != "" {
-		t.Errorf("EndNote(true) %q; want none", got)
+	if got, want := x.b.EndNote("aws ran in the sandbox, not outside it: x; fix: y"), "aws ran in the sandbox, not outside it (through Jhon's bridge: 7 calls, each in a sandbox of its own, without the owner's cloud credentials): x; fix: y"; got != want {
+		t.Errorf("EndNote with the line's note %q; want %q", got, want)
 	}
 }
 
@@ -348,7 +412,7 @@ func TestTheBridgeRefusesWhatItDoesNotCarry(t *testing.T) {
 	x := newBridgeBox(t, os.Getpid())
 	cmd, out, errs := x.call(t, t.TempDir(), "", "terraform", "plan")
 	code, _ := exitOf(cmd.Run())
-	if want := "jhon bridge: terraform was refused: \"terraform\" is not one of the deploy tools this bridge carries (aws)\n"; code != 126 || out.String() != "" || errs.String() != want {
+	if want := "jhon sandbox: the bridge refused terraform plan: \"terraform\" is not one of the deploy tools this bridge carries (aws); fix: run terraform itself: only the tools of sandbox.deploy_tools go through the bridge\n"; code != 126 || out.String() != "" || errs.String() != want {
 		t.Errorf("terraform: exit %d, stdout %q, stderr %q; want 126 and %q", code, out, errs, want)
 	}
 	sleeper := exec.Command("sleep", "30")
@@ -359,7 +423,7 @@ func TestTheBridgeRefusesWhatItDoesNotCarry(t *testing.T) {
 	other := newBridgeBox(t, sleeper.Process.Pid)
 	cmd, out, errs = other.call(t, t.TempDir(), "", "aws", "exit", "0")
 	code, _ = exitOf(cmd.Run())
-	if want := "jhon bridge: aws was refused: it came from a process outside this run's sandbox\n"; code != 126 || out.String() != "" || errs.String() != want {
+	if want := "jhon sandbox: the bridge refused aws exit: it came from a process outside this run's sandbox; fix: call aws from the command this run started\n"; code != 126 || out.String() != "" || errs.String() != want {
 		t.Errorf("an outsider: exit %d, stdout %q, stderr %q; want 126 and %q", code, out, errs, want)
 	}
 	select {
@@ -367,13 +431,13 @@ func TestTheBridgeRefusesWhatItDoesNotCarry(t *testing.T) {
 		t.Errorf("an outsider's call ran: %+v", c)
 	default:
 	}
-	if got := other.b.Note(); !strings.Contains(got, "the bridge refused 1 call: aws: it came from a process outside this run's sandbox") {
+	if got := other.b.Note(); !strings.Contains(got, "the bridge refused 1 call: aws exit: it came from a process outside this run's sandbox; fix: ") {
 		t.Errorf("note %q; want the refusal", got)
 	}
 	cmd, _, errs = x.call(t, t.TempDir(), "", "aws", "exit", "0")
 	cmd.Env = slices.DeleteFunc(cmd.Env, func(kv string) bool { return strings.HasPrefix(kv, InsideVariable+"=") })
 	code, _ = exitOf(cmd.Run())
-	if want := "jhon bridge: aws was not run: bridge-call runs only inside Jhon's sandbox, where it carries a deploy tool's call; outside it, run aws itself\n"; code != 126 || errs.String() != want {
+	if want := "jhon sandbox: the bridge did not run aws: bridge-call runs only inside Jhon's sandbox, where it carries a deploy tool's call; fix: outside it, run aws itself\n"; code != 126 || errs.String() != want {
 		t.Errorf("outside the sandbox: exit %d, stderr %q; want 126 and %q", code, errs, want)
 	}
 }

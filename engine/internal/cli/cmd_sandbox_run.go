@@ -240,13 +240,14 @@ func (b *limitedBuffer) Write(p []byte) (int, error) {
 }
 
 // runStarted, when set, is told the pid of the program a supervised run
-// started, and runEndNote gives a line the run ends with before its deploy
-// note, whatever its exit but a signal's, told whether that note is given
-// (lineNoted): the bridge's (T286, sandbox.Bridge.EndNote), which takes
-// calls only from what that program started and says what it ran.
+// started, and runEndNote gives the line the run ends with in place of
+// its deploy note, whatever its exit but a signal's, told that note ("" when
+// none is given): the bridge's (T286, sandbox.Bridge.EndNote), which takes
+// calls only from what that program started and says, with the deploy
+// note, in one line, what ran through it and what it refused.
 var (
 	runStarted func(pid int)
-	runEndNote func(lineNoted bool) string
+	runEndNote func(deployNote string) string
 )
 
 // pipeGrace is how long, after the program exits, its output pipes may stay
@@ -273,8 +274,9 @@ var forwarded = []os.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, sys
 //     on a read-only FETCH_HEAD, and keep it;
 //   - any exit, a success too, not a signal's, of a run with a bridge
 //     (T286) that took a call ends with the bridge's note after those, on
-//     a line of its own (runEndNote: what ran through it, unless runNote
-//     follows and says so, and what it refused);
+//     a line of its own, one with runNote (runEndNote: what ran through
+//     it, how many calls, why the tool was not outside and the fix, what
+//     it refused);
 //   - any exit, a success too, not a signal's, ends with runNote after
 //     those, on a line of its own, when it is not "": sandbox.DeployNoteAt
 //     for a work line that holds one of sandbox.deploy_tools (T217); an
@@ -370,16 +372,18 @@ func sandboxSupervised(path string, argv, env []string, profile, failNote, runNo
 	if failNote != "" && code != 0 && (code <= 128 || code > 128+64) && killedBy == 0 {
 		notes = append(notes, failNote)
 	}
-	// The bridge's note comes before the line's own deploy note, which
-	// names the fix for that line (T285) and stays after it.
-	lineNoted := runNote != "" && (code <= 128 || code > 128+64) && killedBy == 0
-	if runEndNote != nil && killedBy == 0 {
-		if n := runEndNote(lineNoted); n != "" {
+	// The bridge's note and the line's own deploy note (T285) are one.
+	deployNote := ""
+	if runNote != "" && (code <= 128 || code > 128+64) && killedBy == 0 {
+		deployNote = runNote
+	}
+	switch {
+	case runEndNote != nil && killedBy == 0:
+		if n := runEndNote(deployNote); n != "" {
 			notes = append(notes, n)
 		}
-	}
-	if lineNoted {
-		notes = append(notes, runNote)
+	case deployNote != "":
+		notes = append(notes, deployNote)
 	}
 	if dockerNote != "" && code <= 128 && killedBy == 0 && watch.Docker() {
 		notes = append(notes, dockerNote)

@@ -30,7 +30,7 @@ cat) cat ;;
 both) printf to-out; printf to-err >&2 ;;
 write) ( : > "$2" ) 2>/dev/null && echo wrote || echo write-refused ;;
 beat) while :; do date +%s%N > "$2"; sleep 0.1; done ;;
-s3) echo "ran $*" >> ran.log ;;
+s3|cloudformation|ec2) [ "$2" = ls ] || [ "$2" = describe-stacks ] || echo "ran $*" >> ran.log ;;
 var) eval "echo \${$2-none}" ;;
 peek) cat "$PEEK" | wc -c ;;
 esac
@@ -61,10 +61,12 @@ func bridged(t *testing.T, tools string) box {
 	return b
 }
 
-// bridgeNoteOf is the bridge's note in stderr, "" when there is none.
+// bridgeNoteOf is the run's end note that says what went through the
+// bridge (S2: one note with the line's deploy note), "" when there is none;
+// a call's own refusal, `jhon sandbox: the bridge refused …`, is not it.
 func bridgeNoteOf(stderr string) string {
 	for _, l := range strings.Split(stderr, "\n") {
-		if strings.HasPrefix(l, "jhon sandbox: ") && strings.Contains(l, "through Jhon's bridge") || strings.HasPrefix(l, "jhon sandbox: the bridge refused") {
+		if !strings.HasPrefix(l, "jhon sandbox: ") && (strings.Contains(l, "through Jhon's bridge") || strings.Contains(l, "the bridge refused ")) {
 			return l
 		}
 	}
@@ -115,7 +117,7 @@ python3 -I -c 'import subprocess,sys; sys.exit(subprocess.run(["aws","exit","4"]
 	if exists(outside) {
 		t.Error("aws wrote outside the sandbox's writable folders")
 	}
-	if got := bridgeNoteOf(r.Stderr); !strings.HasPrefix(got, "jhon sandbox: aws ran 8 times through Jhon's bridge") || strings.Count(r.Stderr, "through Jhon's bridge") != 1 {
+	if got := bridgeNoteOf(r.Stderr); !strings.HasPrefix(got, "aws ran in the sandbox, not outside it (through Jhon's bridge: 8 calls, each in a sandbox of its own") || strings.Count(r.Stderr, "through Jhon's bridge") != 1 {
 		t.Errorf("stderr %q; want one bridge note, 8 runs", r.Stderr)
 	}
 	node, err := exec.LookPath("node")
@@ -278,10 +280,9 @@ cd sub && PEEK=../aws.conf aws peek && PEEK=` + team + ` aws peek
 	if want := "none\nscript-own\np\n0\n0\n0\n"; r.Code != 0 || r.Stdout != want || strings.Contains(r.Out(), secret) {
 		t.Errorf("exit %d, stdout %q, stderr %q; want %q: the owner's key unset, the script's own kept, both files empty for the script and the tool", r.Code, r.Stdout, r.Stderr, want)
 	}
-	// The line's own deploy note (T285) says that aws ran in the sandbox
-	// and names the fix: the bridge does not say it again.
-	if notes := strings.Split(strings.TrimSuffix(r.Stderr, "\n"), "\n"); bridgeNoteOf(r.Stderr) != "" || !strings.HasPrefix(notes[len(notes)-1], "aws ran in the sandbox, not outside it: ") {
-		t.Errorf("stderr %q; want the line's deploy note last, and no bridge note", r.Stderr)
+	// The line's own deploy note (T285) and the bridge's are one (S2).
+	if want := "aws ran in the sandbox, not outside it (through Jhon's bridge: 5 calls, each in a sandbox of its own, without the owner's cloud credentials): the line also runs wc, "; !strings.HasPrefix(r.Stderr, want) || strings.Count(r.Stderr, "\n") != 1 {
+		t.Errorf("stderr %q; want one note opening %q", r.Stderr, want)
 	}
 	if m := support.Jhon(t, b.proj, b.env, "mode", "super-yolo"); m.Code != 0 {
 		t.Fatalf("jhon mode super-yolo: exit %d, %s", m.Code, m.Out())
@@ -295,7 +296,7 @@ cd sub && PEEK=../aws.conf aws peek && PEEK=` + team + ` aws peek
 		{".", "fileb://" + team, team, "AWS_SHARED_CREDENTIALS_FILE"},
 	} {
 		r := b.sh(t, b.proj, "", "cd "+c.cd+" && aws s3 cp '"+c.arg+"' s3://bucket/; echo \"rc=$?\"")
-		want := "jhon bridge: aws was refused: its argument " + strconv.Quote(c.arg) + " reaches " + c.file + ", the file " + c.variable + " names, which holds credentials and the sandbox hides"
+		want := "jhon sandbox: the bridge refused aws s3 cp: its argument " + strconv.Quote(c.arg) + " reaches " + c.file + ", the file " + c.variable + " names, which holds credentials and the sandbox hides"
 		if r.Stdout != "rc=126\n" || !strings.Contains(r.Stderr, want) || exists(ranLog) || exists(filepath.Join(b.proj, "sub", "ran.log")) {
 			t.Errorf("cd %s; aws s3 cp %s: stdout %q, stderr %q; want rc=126, nothing run and %q", c.cd, c.arg, r.Stdout, r.Stderr, want)
 		}
@@ -341,13 +342,13 @@ for i in $(seq 1 100); do [ -e done ] && break; sleep 0.1; done
 		Dir: b.proj, Env: append(append([]string{}, b.env...), "JHON_IN_SANDBOX=1")})
 	os.WriteFile(filepath.Join(b.proj, "done"), nil, 0o644)
 	cmd.Wait()
-	if want := "jhon bridge: terraform was refused: \"terraform\" is not one of the deploy tools this bridge carries (aws)\n"; out.String() != "rc=126\n" || !strings.HasPrefix(errs.String(), want) {
+	if want := "jhon sandbox: the bridge refused terraform plan: \"terraform\" is not one of the deploy tools this bridge carries (aws); fix: run terraform itself: only the tools of sandbox.deploy_tools go through the bridge\n"; out.String() != "rc=126\n" || !strings.HasPrefix(errs.String(), want) {
 		t.Errorf("terraform inside: stdout %q, stderr %q; want rc=126 and %q", out.String(), errs.String(), want)
 	}
-	if want := "jhon bridge: aws was refused: it came from a process outside this run's sandbox\n"; outsider.Code != 126 || outsider.Stderr != want || exists(written) {
+	if want := "jhon sandbox: the bridge refused aws write: it came from a process outside this run's sandbox; fix: call aws from the command this run started\n"; outsider.Code != 126 || outsider.Stderr != want || exists(written) {
 		t.Errorf("an outsider: exit %d, stderr %q, ran %v; want 126, %q and nothing run", outsider.Code, outsider.Stderr, exists(written), want)
 	}
-	if got := bridgeNoteOf(errs.String()); !strings.HasPrefix(got, "jhon sandbox: the bridge refused 2 calls: terraform: ") || !strings.Contains(got, "; aws: it came from a process outside this run's sandbox") {
+	if got := bridgeNoteOf(errs.String()); !strings.HasPrefix(got, "the bridge refused 2 calls: terraform plan: ") || !strings.Contains(got, "; aws write: it came from a process outside this run's sandbox") {
 		t.Errorf("note %q; want the two refusals", got)
 	}
 }
@@ -370,7 +371,7 @@ func TestNoBubblewrapNoBridge(t *testing.T) {
 	}
 	// Outside the sandbox the shim runs nothing.
 	r = support.Jhon(t, proj, env, "sandbox", "bridge-call", "--socket", "/nonexistent/sock", "--", "aws", "s3", "ls")
-	if want := "jhon bridge: aws was not run: bridge-call runs only inside Jhon's sandbox, where it carries a deploy tool's call; outside it, run aws itself\n"; r.Code != 126 || r.Stderr != want {
+	if want := "jhon sandbox: the bridge did not run aws: bridge-call runs only inside Jhon's sandbox, where it carries a deploy tool's call; fix: outside it, run aws itself\n"; r.Code != 126 || r.Stderr != want {
 		t.Errorf("bridge-call outside: exit %d, stderr %q; want 126 and %q", r.Code, r.Stderr, want)
 	}
 }

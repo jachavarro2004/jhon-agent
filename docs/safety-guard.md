@@ -425,6 +425,46 @@ judges it the same way, alone and inside `jhon hook pre-tool`; a Monitor
 with no command (a feed) runs nothing and is not judged, and a sub-agent's
 wait loop in a Monitor that ends at its own `timeout_ms` (not persistent)
 is bounded, as `timeout 600 sh -c '<loop>'` is. pi has no Monitor tool.
+## The bridge's calls (T286)
+
+With `sandbox.deploy_tools` set, a deploy tool a script calls inside the
+sandbox goes through Jhon's bridge (README, the sandbox), which judges the
+call before its tool runs:
+
+- by the same safety-guard as a Bash line, the call written as its own line
+  (`aws s3 rm s3://b/x --recursive`), with the project's mode and grants, in
+  the call's folder, where nobody can be asked: what that line would be
+  asked is refused with the grant that covers it (`jhon grant deploy`), as a
+  sub-agent's line is; a mode that covers it lets it run, with the mode's
+  note at the run's end and in the mode's record;
+- one judgement, not two: a call the agent's line itself writes, word for
+  word (bare or quoted words the shell passes as written, by the tool's name
+  or its absolute path, not behind a variable, a wrapper or a script), is
+  not asked or refused again when pre-tool judged that line for this run. The
+  hook leaves its judgement (the line, its folder, ask or allow) in
+  `bridge-lines/` in Jhon's state folder, where no sandboxed command can
+  write and the guards refuse an agent as they refuse a grant; the run of
+  that very line in that folder takes it once, within 30 minutes. A
+  script's call whose words the line does not write is judged in full;
+- in every mode, whatever the line's judgement: an argument that reaches a
+  credentials file, or the file a cloud tool's `*_FILE` variable names
+  (`AWS_CONFIG_FILE` and its kin), is refused, and so is anything
+  safety-guard refuses in every mode.
+
+The record of the calls is `bridge.jsonl` in Jhon's state folder
+(`~/.local/state/jhon/`): when each began and ended, its project, its folder,
+the tool, its subcommand words (two for aws, az and gcloud, one for the
+rest, each a command's name), its options' names, whether it ran and its
+exit code, or what refused it (`safety-guard`, `credentials`, …), and the
+project's mode. It never holds an argument's value, the call's environment,
+its input or its output. `jhon audit <session>` lists the calls made while
+one of the session's commands ran in its project: the tool, the subcommand
+words and the exit or what refused it, never an option.
+
+Known gap: a judgement left by an ask the owner declined waits its 30
+minutes; a run of that same line started outside the sandbox in that time,
+which only an agent whose lines are not sandboxed could start (the owner
+turned the sandbox off meanwhile), would take it.
 
 ## Read-only by construction: inspect-guard (T271)
 

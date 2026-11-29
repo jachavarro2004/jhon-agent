@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"fmt"
 	goio "io"
+	"os"
 	"slices"
 	"strings"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/guard"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/sandbox"
 )
 
 type preGuard struct {
@@ -137,6 +139,8 @@ func PreTool(args []string, io IO) int {
 	if updated != nil {
 		answer, ok := sandboxedJSON(ask, notes, updated, plan)
 		if ok {
+			// The wrapped line's run takes this judgement (T286 S2).
+			recordJudgedLine(payload, ask != nil)
 			fmt.Fprint(io.Out, answer)
 			return 0
 		}
@@ -162,6 +166,11 @@ func PreTool(args []string, io IO) int {
 	if name == "*" && tool == "Bash" {
 		if p, ok := read(bytes.NewReader(payload)); ok {
 			opened = openedFor(p)
+		}
+		// A session that pinned a project runs the line in the sandbox
+		// (shell/lib/sandbox.ts): its run takes this judgement (T286 S2).
+		if _, pinned := sandbox.ProjectFolder(os.Getenv(sandbox.ProjectEnv)); pinned {
+			recordJudgedLine(payload, ask != nil)
 		}
 	}
 	if ask == nil && len(notes) > 0 {

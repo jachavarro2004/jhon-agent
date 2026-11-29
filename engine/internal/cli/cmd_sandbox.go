@@ -371,7 +371,7 @@ func sandboxRun(argv []string) (int, error) {
 	}
 	// The bridge of sandbox.deploy_tools (T286): a script's call of one
 	// runs it in a sandbox of its own; none on a terminal or with no tool.
-	if br := runBridge(in, bwrap); br != nil {
+	if br := runBridge(in, bwrap, program); br != nil {
 		defer br.Close()
 		in.Bridge = br.View()
 		runStarted, runEndNote = br.SetRoot, br.EndNote

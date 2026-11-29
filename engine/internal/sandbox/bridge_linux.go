@@ -40,6 +40,7 @@ type Bridge struct {
 	ran     []string
 	counts  map[string]int
 	refused []string
+	covered []string
 	noted   []string
 	audit   func(BridgeEnded)
 	live    map[*exec.Cmd]struct{}
@@ -133,28 +134,15 @@ func (b *Bridge) SetRoot(pid int) {
 	})
 }
 
-// Note is the line the run ends with (BridgeNote), with the guards' notes
-// on the calls that ran.
-func (b *Bridge) Note() string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return bridgeNoted(BridgeNote(b.ran, b.counts, b.refused), b.noted)
-}
+// Note is what the bridge says at the run's end, alone (BridgeNote).
+func (b *Bridge) Note() string { return b.EndNote("") }
 
-// EndNote is the line a run ends with: Note, or, when the run's own line
-// ends with its deploy note (lineNoted: sandbox.DeployNoteAt, which says
-// the tool ran in the sandbox and names the fix for that line), Note
-// without what ran through the bridge, which that note already says,
-// unless a mode let one of those calls through (its notes go with it).
-// What the bridge refused is always said.
-func (b *Bridge) EndNote(lineNoted bool) string {
+// EndNote is the one line the run ends with (BridgeNote): the bridge's
+// note and deployNote, the line's own deploy note ("" for none), as one.
+func (b *Bridge) EndNote(deployNote string) string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	ran := b.ran
-	if lineNoted && len(b.noted) == 0 {
-		ran = nil
-	}
-	return bridgeNoted(BridgeNote(ran, b.counts, b.refused), b.noted)
+	return BridgeNote(BridgeEnd{Ran: b.ran, Counts: b.counts, Refused: b.refused, Covered: b.covered, Noted: b.noted}, deployNote)
 }
 
 // Audit gives b what records each call once it ended or was refused
@@ -218,10 +206,11 @@ func (b *Bridge) serve() {
 // refuse records why a call was refused, tells the caller on its stderr
 // when it is this sandbox's (stderr not nil) or in the answer when it is
 // not, and answers 126, a shell's "cannot execute". The record names the
-// tool and why, for the run's note.
-func (b *Bridge) refuse(conn *net.UnixConn, stderr *os.File, tool, why string) {
-	name := tool
-	if name == "" {
+// call (BridgeCallLabel) and why, its fix included, for the run's note,
+// in the words the caller was told.
+func (b *Bridge) refuse(conn *net.UnixConn, stderr *os.File, call BridgeCall, why string) {
+	name := BridgeCallLabel(call)
+	if call.Tool == "" {
 		name = "a call"
 	}
 	b.mu.Lock()
@@ -229,7 +218,7 @@ func (b *Bridge) refuse(conn *net.UnixConn, stderr *os.File, tool, why string) {
 	b.mu.Unlock()
 	end := bridgeEnd{Exit: 126}
 	if stderr != nil {
-		fmt.Fprintf(stderr, "jhon bridge: %s was refused: %s\n", name, why)
+		fmt.Fprintf(stderr, "jhon sandbox: the bridge refused %s: %s\n", name, why)
 	} else {
 		end.Why = why
 	}
@@ -249,17 +238,17 @@ func (b *Bridge) call(conn *net.UnixConn) {
 		}
 	}()
 	// A caller outside this sandbox is told nothing on its descriptors.
-	if why := b.peerProblem(conn); why != "" {
-		b.refuse(conn, nil, call.Tool, why)
+	if why := b.peerProblem(conn, call.Tool); why != "" {
+		b.refuse(conn, nil, call, why)
 		b.ended(BridgeEnded{Call: call, Refused: "a caller outside its sandbox"})
 		return
 	}
 	if err != nil {
-		b.refuse(conn, stdio[2], call.Tool, "the call could not be read ("+err.Error()+")")
+		b.refuse(conn, stdio[2], call, "the call could not be read ("+err.Error()+"); fix: call it again")
 		return
 	}
 	if why := callProblem(call, b.view.Tools); why != "" {
-		b.refuse(conn, stdio[2], call.Tool, why)
+		b.refuse(conn, stdio[2], call, why)
 		b.ended(BridgeEnded{Call: call, Refused: "not a tool it carries"})
 		return
 	}
@@ -268,19 +257,18 @@ func (b *Bridge) call(conn *net.UnixConn) {
 			call.File = t.File
 		}
 	}
-	note := ""
+	var verdict Verdict
 	if b.judge != nil {
-		why, kind, n := b.judge(call)
-		if why != "" {
-			b.refuse(conn, stdio[2], call.Tool, why)
-			b.ended(BridgeEnded{Call: call, Refused: kind})
+		verdict = b.judge(call)
+		if verdict.Refusal != "" {
+			b.refuse(conn, stdio[2], call, verdict.Refusal)
+			b.ended(BridgeEnded{Call: call, Refused: verdict.Kind})
 			return
 		}
-		note = n
 	}
 	cmd, done, problem := b.start(call)
 	if problem != "" {
-		b.refuse(conn, stdio[2], call.Tool, problem)
+		b.refuse(conn, stdio[2], call, problem)
 		return
 	}
 	defer done()
@@ -294,12 +282,12 @@ func (b *Bridge) call(conn *net.UnixConn) {
 	b.mu.Lock()
 	if b.closed {
 		b.mu.Unlock()
-		b.refuse(conn, stdio[2], call.Tool, "the run that holds the bridge is ending")
+		b.refuse(conn, stdio[2], call, "the run that holds the bridge is ending; fix: run the command again")
 		return
 	}
 	if err := cmd.Start(); err != nil {
 		b.mu.Unlock()
-		b.refuse(conn, stdio[2], call.Tool, "it cannot start ("+err.Error()+")")
+		b.refuse(conn, stdio[2], call, "it cannot start ("+err.Error()+"); fix: run the command again; if it fails the same way, run that "+call.Tool+" line alone")
 		return
 	}
 	b.live[cmd] = struct{}{}
@@ -307,8 +295,11 @@ func (b *Bridge) call(conn *net.UnixConn) {
 		b.ran = append(b.ran, call.Tool)
 	}
 	b.counts[call.Tool]++
-	if note != "" && !slices.Contains(b.noted, note) {
-		b.noted = append(b.noted, note)
+	if verdict.Note != "" && !slices.Contains(b.noted, verdict.Note) {
+		b.noted = append(b.noted, verdict.Note)
+	}
+	if c := BridgeCallLabel(call) + " (" + verdict.Covered + ")"; verdict.Covered != "" && !slices.Contains(b.covered, c) {
+		b.covered = append(b.covered, c)
 	}
 	b.mu.Unlock()
 	began := time.Now()
@@ -383,15 +374,16 @@ func receiveCall(conn *net.UnixConn) (BridgeCall, [3]*os.File, error) {
 // PID namespace that is not the run's own (L49). Its
 // process is held by a pidfd where the kernel gives one (SO_PEERPIDFD), so
 // a pid that a new process took meanwhile is not taken for the caller.
-func (b *Bridge) peerProblem(conn *net.UnixConn) string {
+func (b *Bridge) peerProblem(conn *net.UnixConn, tool string) string {
+	from := "; fix: call " + tool + " from the command this run started"
 	select {
 	case <-b.rootReady:
 	case <-time.After(10 * time.Second):
-		return "the sandbox it came from never started"
+		return "the sandbox it came from never started; fix: run the command again"
 	}
 	raw, err := conn.SyscallConn()
 	if err != nil {
-		return "its caller cannot be read"
+		return "its caller cannot be read; fix: call it again"
 	}
 	var cred *syscall.Ucred
 	pidfd := -1
@@ -405,17 +397,17 @@ func (b *Bridge) peerProblem(conn *net.UnixConn) string {
 		defer syscall.Close(pidfd)
 	}
 	if err != nil || cred == nil {
-		return "its caller cannot be read"
+		return "its caller cannot be read; fix: call it again"
 	}
 	if int(cred.Uid) != os.Getuid() {
-		return "it came from another user's process"
+		return "it came from another user's process" + from
 	}
 	pid := int(cred.Pid)
 	if pidfd >= 0 {
 		pid = pidOfPidfd(pidfd)
 	}
 	if !descends(pid, b.root, b.parent) {
-		return "it came from a process outside this run's sandbox"
+		return "it came from a process outside this run's sandbox" + from
 	}
 	// The run's bubblewrap starts its program in a PID namespace of its own
 	// (--unshare-pid): a caller in the run's, or one whose namespace cannot
@@ -423,14 +415,14 @@ func (b *Bridge) peerProblem(conn *net.UnixConn) string {
 	mine, ok := b.pidNamespace(os.Getpid())
 	theirs, ok2 := b.pidNamespace(pid)
 	if !ok || !ok2 {
-		return "it came from a process whose PID namespace cannot be read"
+		return "it came from a process whose PID namespace cannot be read" + from
 	}
 	if mine == theirs {
-		return "it came from a process outside this run's sandbox (its PID namespace is the run's own)"
+		return "it came from a process outside this run's sandbox (its PID namespace is the run's own)" + from
 	}
 	// The pid is still the caller's: no new process took it meanwhile.
 	if pidfd >= 0 && pidOfPidfd(pidfd) != pid {
-		return "it came from a process outside this run's sandbox"
+		return "it came from a process outside this run's sandbox" + from
 	}
 	return ""
 }
@@ -537,11 +529,11 @@ func BridgeCallMain(args []string) int {
 	}
 	socket, tool := args[1], args[3]
 	if !Inside() {
-		fmt.Fprintf(os.Stderr, "jhon bridge: %s was not run: bridge-call runs only inside Jhon's sandbox, where it carries a deploy tool's call; outside it, run %s itself\n", tool, tool)
+		fmt.Fprintf(os.Stderr, "jhon sandbox: the bridge did not run %s: bridge-call runs only inside Jhon's sandbox, where it carries a deploy tool's call; fix: outside it, run %s itself\n", tool, tool)
 		return 126
 	}
 	fail := func(why string) int {
-		fmt.Fprintf(os.Stderr, "jhon bridge: %s was not run: %s; fix: run the line alone (a deploy tool alone on its line runs outside the sandbox), or run the script yourself in a terminal\n", tool, why)
+		fmt.Fprintf(os.Stderr, "jhon sandbox: the bridge did not run %s: %s; fix: run the script in your own terminal, or each of its %s lines alone\n", tool, why, tool)
 		return 126
 	}
 	cwd, err := os.Getwd()
@@ -585,7 +577,7 @@ func BridgeCallMain(args []string) int {
 		return fail("the bridge's answer could not be read (" + err.Error() + ")")
 	}
 	if end.Why != "" {
-		fmt.Fprintf(os.Stderr, "jhon bridge: %s was refused: %s\n", tool, end.Why)
+		fmt.Fprintf(os.Stderr, "jhon sandbox: the bridge refused %s: %s\n", BridgeCallLabel(BridgeCall{Tool: tool, Args: args[4:]}), end.Why)
 	}
 	if end.Killed > 0 && end.Killed < 65 {
 		signal.Reset(syscall.Signal(end.Killed))

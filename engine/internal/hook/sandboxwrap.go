@@ -11,8 +11,11 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/grant"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/sandbox"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/settings"
 )
 
 // sandboxTools are Claude Code's tools that start a shell command of the
@@ -200,6 +203,65 @@ const (
 	followLastDir = `; __jhon_sandbox_s=$?; __jhon_sandbox_cd() { unset __jhon_sandbox_s; local d=; { IFS= builtin read -r -d '' d < %[1]s; } 2>/dev/null; command rm -f -- %[1]s 2>/dev/null; ` +
 		`d=${d%%$'\n'}; case $d in /*) builtin cd -- "$d" 2>/dev/null ;; esac; unset -f __jhon_sandbox_cd; return "$1"; }; __jhon_sandbox_cd "$__jhon_sandbox_s"`
 )
+
+// WrappedCommand is the agent's command in the program a run of `jhon
+// sandbox run` was started for (its words after `--`), as the runtimes
+// build it: `<shell> -c <command>` (pi, and Claude Code's wrap of a
+// background call), `<shell> -c -- <command>` (a command that opens with -
+// or +) and `<shell> -c <reportLastDir> <shell> <command>` (Claude Code's
+// wrap of a call in the foreground, wrappedLine). "" for any other
+// program: it names no command the hook judged (T286 S2).
+func WrappedCommand(program []string) string {
+	i := slices.Index(program, "-c")
+	switch {
+	case i < 1:
+		return ""
+	case i == len(program)-2:
+		return program[i+1]
+	case i == len(program)-3 && program[i+1] == "--":
+		return program[i+2]
+	case i == len(program)-4 && program[i+2] == program[0] && reportsLastDir(program[i+1]):
+		return program[i+3]
+	}
+	return ""
+}
+
+// reportsLastDir is whether script is reportLastDir with a file of
+// lastDirFile's.
+func reportsLastDir(script string) bool {
+	head, tail, _ := strings.Cut(reportLastDir, "%s")
+	file, ok := strings.CutPrefix(script, head+"/tmp/jhon-cwd-")
+	if !ok {
+		return false
+	}
+	file, ok = strings.CutSuffix(file, tail)
+	return ok && len(file) == 32 && strings.Trim(file, "0123456789abcdef") == ""
+}
+
+// recordJudgedLine records the guards' judgement of a command call that
+// writes a call of one of sandbox.deploy_tools and that the runtime runs
+// in the sandbox (grant.RecordJudgedLine, T286 S2): asked when the owner
+// is asked first. Its run takes it, so that the bridge does not ask or
+// refuse again the calls the line itself writes. A record that cannot be
+// written loses only that: the bridge then judges each call.
+func recordJudgedLine(payload []byte, asked bool) {
+	p, ok := read(bytes.NewReader(payload))
+	if !ok || !slices.Contains(sandboxTools, p.Str("tool_name")) {
+		return
+	}
+	command, _ := p.Obj("tool_input")["command"].(string)
+	if command == "" || !filepath.IsAbs(p.Cwd()) {
+		return
+	}
+	if len(sandbox.WrittenCalls(command, settings.Names("sandbox.deploy_tools"))) == 0 {
+		return
+	}
+	decision := "allow"
+	if asked {
+		decision = "ask"
+	}
+	_ = grant.RecordJudgedLine(grant.JudgedLine{Command: command, Cwd: p.Cwd(), Decision: decision}, time.Now())
+}
 
 // lastDirFile is a new name under /tmp for one call's last directory: /tmp
 // is the same folder inside the sandbox and outside, and 128 random bits no
