@@ -75,7 +75,10 @@ function want(row: Row, place: Place, mode: Mode, caller: Caller): "pass" | "all
   // T72 (L557): a repository without LDD delivers nothing until LDD is set up;
   // T89 (L646): any file written in it, outside .git and the layout's directory,
   // runs with route-guard's set-up note (refused until T153, L957).
-  if (row.kind === "refuse" || (row.kind === "delivery" && place !== "folder") || (row.kind === "commit" && place === "repo")) return "refuse";
+  // T272: under LDD a PR runs with a delivery note; a merge on the host names
+  // the commit it merges and needs its ready merge check, in every mode.
+  if (row.kind === "refuse" || (row.kind === "delivery" && place === "repo") || (row.kind === "commit" && place === "repo")) return "refuse";
+  if (row.name === "gh-write" && place === "ldd") return "refuse";
   if ((row.kind === "code" || row.kind === "code-bash") && place === "repo") return "set-up";
   // pi's folder is under the scratch roots, so its code writes are allowed.
   if (row.kind === "allow" || row.kind === "delivery" || row.kind === "commit" || row.kind === "code" || row.kind === "code-bash") return "allow";
@@ -140,6 +143,8 @@ for (const place of ["ldd", "repo", "folder"] as Place[]) {
                 break;
               case "allow":
                 assert.equal(got, null, `${cell}: ${JSON.stringify(got)}`);
+                // T272: the PR runs, and its delivery note reaches the call's result.
+                if (row.kind === "delivery" && place === "ldd") assert.ok(note?.startsWith("delivery note (not a refusal; the call ran): "), `${cell}: note ${note}`);
                 break;
               case "set-up":
                 assert.equal(got, null, `${cell}: ${JSON.stringify(got)}`);

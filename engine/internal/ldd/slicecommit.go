@@ -146,18 +146,39 @@ func ClosedSliceLines(top string, r Route) []SliceLines {
 // a declared real-database test that reached the changed file in that run
 // (dataReach). Any other commit passes.
 func SliceCommitRefusal(top string) string {
+	_, why := sliceCommitFinding(top)
+	return why
+}
+
+// SliceCommitDue is SliceCommitRefusal as the note a commit runs with
+// (T272, D3): the commit is never refused for it, and the merge check
+// (UntestedSlices) holds a passing run of its tree, which a run on that
+// commit in a worktree of its own may give later. A slice whose tree, but
+// for the change's folder, is the default branch's at the change's base (a
+// slice delivered by another PR, its box checked here) owes no run and gets
+// no note. ok is false when the commit owes nothing.
+func SliceCommitDue(top string) (Due, bool) {
+	change, why := sliceCommitFinding(top)
+	if why == "" {
+		return Due{}, false
+	}
+	return Due{DueSliceCommit, change, why + " If it is committed as it is, the merge check names the run that clears it: the change's tests on this commit, in a worktree of its own."}, true
+}
+
+// sliceCommitFinding is SliceCommitRefusal's finding and the change it names.
+func sliceCommitFinding(top string) (change, why string) {
 	if DeliveryUnit(top) != "change" {
-		return ""
+		return "", ""
 	}
 	active, _ := BranchChanges(top)
 	for _, change := range active {
 		closed := closedSlices(top, change)
-		if len(closed) == 0 {
+		if len(closed) == 0 || workingIsBase(top, change) {
 			continue
 		}
 		// The scenarios first: naming them edits the tests, which a run then tests.
 		if why := unnamedSliceScenarios(top, change); why != "" {
-			return fmt.Sprintf("this commit closes %s of %s, and of the scenarios the slice adds or edits in the change's spec deltas, %s: a test names the scenario it proves (its test name, or a `scenario: <name>` comment), then commit.",
+			return change, fmt.Sprintf("this commit closes %s of %s, and of the scenarios the slice adds or edits in the change's spec deltas, %s: a test names the scenario it proves (its test name, or a `scenario: <name>` comment), then commit.",
 				strings.Join(closed, ", "), change, why)
 		}
 		// The tree it records is judged as deliver check judges HEAD's (TestedTree).
@@ -169,15 +190,35 @@ func SliceCommitRefusal(top string) string {
 			if tt.Full {
 				run = "`jhon executions run " + change + "` (the full run)"
 			}
-			return fmt.Sprintf("this commit closes %s of %s, and %s. Run %s on the slice as it will be committed, then commit: each slice of a `delivery: change` is a tested tree, not only the last one.",
+			return change, fmt.Sprintf("this commit closes %s of %s, and %s. Run %s on the slice as it will be committed, then commit: each slice of a `delivery: change` is a tested tree, not only the last one.",
 				strings.Join(closed, ", "), change, why, run)
 		}
 		// The run is the tree's: what its tests reached is this slice's.
 		if why := gitReads(nil).dataReachRefusal(top, change, closed); why != "" {
-			return why
+			return change, why
 		}
 	}
-	return ""
+	return "", ""
+}
+
+// workingIsBase is whether the working tree at top, but for change's own
+// folder and a tool's data, is the tree of the change's base (the merge
+// base with the default branch): the slice it closes holds nothing the
+// default branch does not.
+func workingIsBase(top, change string) bool {
+	base, _, ok := ChangeBase(top)
+	if !ok {
+		return false
+	}
+	paths, ok := vcs.WorkingDiff(top, base)
+	return ok && len(outsideFolder(top, change, paths)) == 0
+}
+
+// outsideFolder is paths, relative to the git top level, but for change's
+// record files, the rest of its folder and a tool's own data (outsideRecord's).
+func outsideFolder(root, change string, paths []string) []string {
+	out, _ := outsideRecordBy(func(a, b string) ([]string, bool) { return paths, true }, root, change, "", "")
+	return out
 }
 
 // ChangeBase is the base the change on HEAD's branch is measured from: the

@@ -59,9 +59,10 @@ func TestRouteGuardMembersCheckOutOfTimeAsksOrRefusesWithTheCheck(t *testing.T) 
 	defer func(d time.Duration) { memberCheckTime = d }(memberCheckTime)
 	lead := "the change c delivers in members of the workspace too, one PR per repository, the primary's last: "
 
-	// Within its time the member is judged, as before: it has no run.
+	// Within its time the member is judged, as before: it has no run, a
+	// note on the PR since T272.
 	code, stdout, stderr := routeGuardPR(t, app, map[string]any{"agent_id": "a1"})
-	if code != 2 || stdout != "" || !strings.HasPrefix(stderr, "route-guard: "+lead+"member lib is not ready (no recorded test run: run jhon executions run c --repo lib ") {
+	if code != 0 || stderr != "" || !strings.Contains(stdout, deliveryNotePrefix+lead+"member lib is not ready (no recorded test run: run jhon executions run c --repo lib ") {
 		t.Fatalf("judged in time: exit %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
 

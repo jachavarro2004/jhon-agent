@@ -1175,6 +1175,16 @@ func runExecutions(argv []string) (int, error) {
 			return 1, err
 		}
 	}
+	// The run's real-database reach goes into its record (T272), where the
+	// merge check reads a slice's after later runs rewrote pytest-testmon's.
+	if !keep {
+		if reach := ldd.DataReachOf(top, change); reach != nil {
+			record.DataReach = reach
+			if err := execution.WriteRecord(abs, record); err != nil {
+				return 1, err
+			}
+		}
+	}
 	reportRecord(abs)
 	// A slice's data-access files whose real-database reach no testmon record
 	// can show (ldd.DataReachNote): said, never refused.

@@ -185,7 +185,7 @@ func TestReviewsOfUnreadable(t *testing.T) {
 	if len(got) != 1 || got[0].Review != ReviewUnreadable || got[0].Done {
 		t.Fatalf("an unreadable entry: %#v", got)
 	}
-	if line := got[0].Line(); line != "review_required in openspec/config.yaml has an entry jhon cannot read (line 3: review: 5r): `5r` is not a review: checker or prism; fix it before the PR" {
+	if line := got[0].Line(); line != "review_required in openspec/config.yaml has an entry jhon cannot read (line 3: review: 5r): `5r` is not a review: checker or prism; fix it before the merge" {
 		t.Errorf("the line: %q", line)
 	}
 }

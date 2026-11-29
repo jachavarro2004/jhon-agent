@@ -149,9 +149,9 @@ func TestRouteGuardMemberPRUsesThePrimarysRecord(t *testing.T) {
 	edit := map[string]any{"file_path": filepath.Join(w.lib, "src", "a.py"), "content": "X = 2\n"}
 	setUp := "^route-guard: .*LDD"
 	// Not joined: lib is a repository with no layout, as today.
-	noted := call(w.lib, "Write", edit)
-	code(t, noted, 0, "a code edit in lib before it joined")
-	if got := adviceOf(t, noted.Stdout); got != setUpNote() {
+	edited := call(w.lib, "Write", edit)
+	code(t, edited, 0, "a code edit in lib before it joined")
+	if got := adviceOf(t, edited.Stdout); got != setUpNote() {
 		t.Errorf("a code edit in lib before it joined: note %q", got)
 	}
 	matches(t, call(w.lib, "Bash", cmd("git commit -qam x")).Stderr, setUp, "a commit in lib before it joined")
@@ -164,8 +164,8 @@ func TestRouteGuardMemberPRUsesThePrimarysRecord(t *testing.T) {
 	code(t, call(w.lib, "Bash", cmd("git commit -qam x")), 0, "a commit in a joined member")
 	support.Write(t, w.lib, map[string]string{"src/a.py": "X = 2\n", "tests/test_a.py": "def test_x(): pass\n"})
 	res := call(w.lib, "Bash", pr)
-	code(t, res, 2, "a member's PR with no record in the primary")
-	lead := "^route-guard: this change alters behaviour in " + w.lib + ", a member of the workspace of " + w.app + ", and the primary's change feat-c1, which the member's branch names, "
+	res.Stderr = noted(t, res, "a member's PR with no record in the primary")
+	lead := "^delivery note \\(not a refusal; the call ran\\): this change alters behaviour in " + w.lib + ", a member of the workspace of " + w.app + ", and the primary's change feat-c1, which the member's branch names, "
 	matches(t, res.Stderr, lead+"has no RED before GREEN on record \\(LDD, contracts/ldd.md, TDD always\\): run `jhon executions run feat-c1 --affected <base>`", "the refusal names the primary's change")
 	rec := ".git/jhon/changes/feat-c1/execution-record.json"
 	support.Write(t, w.app, map[string]string{rec: redGreenUnverified("")})
@@ -179,14 +179,14 @@ func TestRouteGuardMemberPRUsesThePrimarysRecord(t *testing.T) {
 	code(t, call(w.app, "Bash", cmd("cd "+w.lib+" && gh pr create --title x --body y")), 0, "the member's PR from the primary's session")
 	// The record is the change the branch names: another branch has none.
 	support.Git(t, w.lib, "checkout", "-q", "-b", "feat/c2")
-	matches(t, call(w.lib, "Bash", pr).Stderr, "the primary's change feat-c2, which the member's branch names, has no RED before GREEN", "another branch names another change")
+	matches(t, adviceOf(t, call(w.lib, "Bash", pr).Stdout), "the primary's change feat-c2, which the member's branch names, has no RED before GREEN", "another branch names another change")
 
 	// web joined, but the primary no longer lists it: no member, fail closed.
 	support.Write(t, w.web, map[string]string{"src/a.py": "X = 2\n"})
 	matches(t, call(w.web, "Bash", pr).Stderr, setUp, "a PR in an unlisted sibling")
-	noted = call(w.web, "Write", map[string]any{"file_path": filepath.Join(w.web, "src", "b.py"), "content": "x"})
-	code(t, noted, 0, "a code edit in an unlisted sibling")
-	if got := adviceOf(t, noted.Stdout); got != setUpNote() {
+	edited = call(w.web, "Write", map[string]any{"file_path": filepath.Join(w.web, "src", "b.py"), "content": "x"})
+	code(t, edited, 0, "a code edit in an unlisted sibling")
+	if got := adviceOf(t, edited.Stdout); got != setUpNote() {
 		t.Errorf("a code edit in an unlisted sibling: note %q", got)
 	}
 	if strings.Contains(call(w.web, "Bash", pr).Stderr, "member") {

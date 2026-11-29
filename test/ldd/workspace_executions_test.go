@@ -189,6 +189,9 @@ func TestWorkspaceDeliverCheckInAMember(t *testing.T) {
 		return r, object(t, r.Stdout)
 	}
 	reasonsOf := func(c map[string]any) string { b, _ := json.Marshal(c["reasons"]); return string(b) }
+	// The primary's change has its RED before GREEN, which a member's merge
+	// check holds (T272, as its PR's refusal did).
+	support.Write(t, f.app, map[string]string{"ldd/changes/c/execution-record.json": `{"timestamp":"2026-01-01T00:01:00.000Z","complete":true,"scope":"full","executions":[{"project":"p","command":"true","status":"pass","exit_code":0}],"history":[{"timestamp":"2026-01-01T00:00:00.000Z","passed":false}]}` + "\n"})
 
 	// No entry yet.
 	r, c := check()
@@ -244,13 +247,22 @@ func TestWorkspaceDeliverCheckInAMember(t *testing.T) {
 	r, c = check()
 	equal(t, r.Code, 1, r.Out())
 	equal(t, c["reasons"], []any{"the candidate changed during the last test run: what was tested is not one revision; run the tests again"})
-	support.Write(t, f.app, map[string]string{"ldd/changes/c/execution-record.json": strings.Replace(original, `"complete": true`, `"complete": false`, 1)})
+	partial := object(t, original)
+	partial["repos"].(map[string]any)["lib"].(map[string]any)["complete"] = false
+	unfinished, _ := json.Marshal(partial)
+	support.Write(t, f.app, map[string]string{"ldd/changes/c/execution-record.json": string(unfinished)})
 	r, c = check()
 	equal(t, r.Code, 1, r.Out())
 	equal(t, c["reasons"], []any{"the last test run did not finish: its record is partial"})
 
-	// The primary's own check reads its own run, not the member's.
-	support.Write(t, f.app, map[string]string{"ldd/changes/c/execution-record.json": original})
+	// The primary's own check reads its own run, not the member's: with the
+	// primary's run taken out, it has none.
+	own := object(t, original)
+	for _, k := range []string{"timestamp", "complete", "scope", "executions", "history"} {
+		delete(own, k)
+	}
+	membersOnly, _ := json.Marshal(own)
+	support.Write(t, f.app, map[string]string{"ldd/changes/c/execution-record.json": string(membersOnly)})
 	r = f.run(t, f.app, "deliver", "check", "c", "--json")
 	equal(t, r.Code, 1, r.Out())
 	match(t, reasonsOf(object(t, r.Stdout)), regexp.QuoteMeta("no recorded test run: run jhon executions run c (ldd/changes/c/execution-record.json)"))

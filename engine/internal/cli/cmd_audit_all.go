@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"math"
@@ -167,6 +168,7 @@ func runAuditAll(argv []string) (int, error) {
 	caps := turnCaps()
 	f := audit.Aggregate(results, caps, cutoff)
 	allowed := audit.ModeAllowed(cutoff)
+	noted := audit.DeliveryNotes(cutoff)
 	if json {
 		agents := []any{}
 		for _, a := range f.AgentTypes {
@@ -178,6 +180,7 @@ func runAuditAll(argv []string) (int, error) {
 			"audit_errors", float64(f.Errors), "turn_caps", capsValue(caps), "findings", counts(f.Findings), "jhon_findings", counts(f.JhonFindings),
 			"agent_types", agents, "ui_use", uiUse(f.UIUse), "unguarded", unguarded(f.Unguarded),
 			"guards", guardsValue(f.Guards), "mode_allowed", js.Obj("yolo", float64(allowed["yolo"]), "super-yolo", float64(allowed["super-yolo"])),
+			"delivery_notes", notedValue(noted),
 			"integrations", f.Integrations.Value(), "jhon_integrations", f.JhonIntegrations.Value(), "ldd", lddValue(f.LDD), "dialogue", f.Dialogue.Value(), "jhon_dialogue", f.JhonDialogue.Value())))
 		return 0, nil
 	}
@@ -217,6 +220,9 @@ func runAuditAll(argv []string) (int, error) {
 	}
 	// The calls the owner's mode let through, from the modes' log (`jhon mode`).
 	lines = append(lines, fmt.Sprintf("  allowed by mode: %d (yolo), %d (super-yolo)", allowed["yolo"], allowed["super-yolo"]))
+	// The steps a commit or a PR ran without, by rule, from route-guard's
+	// delivery notes (T272): the merge gate held each.
+	lines = append(lines, "  delivery notes (a commit or a PR that ran with a step missing): "+notedLine(noted))
 	lines = append(lines, "  A guard that refuses nothing for rounds, or whose refusals cost more than they prevent, comes up to be removed or replaced (contracts/ldd.md, principle 3).")
 	lines = append(lines, "", fmt.Sprintf("Jhon sessions that ran tools with none of Jhon's hooks (Claude Code %s or later): %d", audit.PluginOnly, len(f.Unguarded)))
 	for _, p := range slices.Sorted(slices.Values(f.Unguarded)) {
@@ -470,4 +476,26 @@ func integrationLines(all, jhon audit.FleetIntegrations) []string {
 		}
 	}
 	return lines
+}
+
+// notedLine is the delivery notes by rule, the most first: "none" with none.
+func notedLine(noted map[string]int) string {
+	rules := slices.SortedFunc(maps.Keys(noted), func(a, b string) int { return cmp.Or(cmp.Compare(noted[b], noted[a]), cmp.Compare(a, b)) })
+	if len(rules) == 0 {
+		return "none"
+	}
+	parts := make([]string, len(rules))
+	for i, r := range rules {
+		parts[i] = fmt.Sprintf("%d (%s)", noted[r], r)
+	}
+	return strings.Join(parts, ", ")
+}
+
+// notedValue is the delivery notes by rule as --json prints them.
+func notedValue(noted map[string]int) any {
+	var kv []any
+	for _, r := range slices.Sorted(maps.Keys(noted)) {
+		kv = append(kv, r, float64(noted[r]))
+	}
+	return js.Obj(kv...)
 }

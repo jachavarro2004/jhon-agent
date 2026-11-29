@@ -43,11 +43,11 @@ func TestRouteGuardPrimaryPRWaitsForItsMembers(t *testing.T) {
 	support.Git(t, w.app, "commit", "-q", "-m", "c")
 	support.Git(t, w.lib, "checkout", "-q", "-b", "feat/c")
 	support.Git(t, w.lib, "remote", "add", "origin", "git@github.com:acme/lib.git")
-	lead := "^route-guard: the change c delivers in members of the workspace too, one PR per repository, the primary's last: "
+	lead := "(?:^|; )delivery note \\(not a refusal; the call ran\\): the change c delivers in members of the workspace too, one PR per repository, the primary's last: "
 
 	// No run of the member's: not ready.
 	r := call("gh pr create --title x --body 'see https://github.com/acme/lib/pull/7'")
-	code(t, r, 2, "a primary PR whose member has no run")
+	r.Stderr = noted(t, r, "a primary PR whose member has no run")
 	matches(t, r.Stderr, lead+"member lib is not ready \\(no recorded test run: run jhon executions run c --repo lib .*\\): run `jhon deliver check c` in "+w.lib+", open its PR, then the primary's\\.", "names the member and the command")
 
 	// The member's passing run of its HEAD: ready; the body names its PR.
@@ -55,20 +55,21 @@ func TestRouteGuardPrimaryPRWaitsForItsMembers(t *testing.T) {
 	support.Write(t, w.app, map[string]string{"openspec/changes/c/execution-record.json": `{"repos":{"lib":{"working_tree":"` + tree + `","after_working_tree":"` + tree +
 		`","executions":[{"project":"src","command":"true","cwd":"src","exit_code":0,"status":"pass","duration_ms":1}],"passed":true,"complete":true}}}` + "\n"})
 	r = call("gh pr create --title x --body 'nothing'")
-	code(t, r, 2, "a primary PR naming no member PR")
+	r.Stderr = noted(t, r, "a primary PR naming no member PR")
 	matches(t, r.Stderr, lead+"this PR's body names no pull request of member lib: open its PR first and name it, https://github\\.com/acme/lib/pull/<n>, in this PR's body\\.", "names the URL form")
-	code(t, call("gh pr create --title x --body 'see https://github.com/acme/other/pull/7'"), 2, "another repository's PR")
+	noted(t, call("gh pr create --title x --body 'see https://github.com/acme/other/pull/7'"), "another repository's PR")
 	code(t, call("gh pr create --title x --body 'see https://github.com/acme/lib/pull/7'"), 0, "the body names the member's PR")
 	code(t, call("gh pr create --title x --body \"$(cat <<'EOF'\nPart of github.com/acme/lib/pull/12\nEOF\n)\""), 0, "a heredoc body")
 	body := filepath.Join(filepath.Dir(w.app), "tmp", "body.md")
 	support.Write(t, filepath.Dir(body), map[string]string{"body.md": "Part of https://github.com/acme/lib/pull/3\n"})
 	code(t, call("gh pr create --title x --body-file "+body), 0, "a body file")
-	code(t, call("gh pr merge 3 --squash"), 0, "a merge is not judged by members")
+	// T272: a merge on the host names its commit; one main holds is judged by nothing else.
+	code(t, call("gh pr merge 3 --squash --match-head-commit "+strings.TrimSpace(support.Git(t, w.app, "rev-parse", "main"))), 0, "a merge is not judged by members")
 
 	// An origin that names no hosted repository: its PR cannot be named.
 	support.Git(t, w.lib, "remote", "set-url", "origin", filepath.Join(w.other, ".git"))
 	r = call("gh pr create --title x --body 'see https://github.com/acme/lib/pull/7'")
-	code(t, r, 2, "a member with no hosted origin")
+	r.Stderr = noted(t, r, "a member with no hosted origin")
 	matches(t, r.Stderr, lead+"member lib has no origin remote naming its repository on a host \\(`git -C "+w.lib+" remote get-url origin`\\)", "names the remote")
 }
 
@@ -92,8 +93,8 @@ func TestRouteGuardPrimaryPRWaitsForMembersOfAnArchivedChange(t *testing.T) {
 		return hook(t, w.env, "route-guard", nil, map[string]any{"tool_name": "Bash", "tool_input": cmd(command), "cwd": w.app, "permission_mode": "default"})
 	}
 	r := call("gh pr create --title c --body 'core work'")
-	code(t, r, 2, "an archived change whose member never ran")
-	matches(t, r.Stderr, "^route-guard: the change c \\(archived, "+archived+"\\) delivers in members of the workspace too, one PR per repository, the primary's last: member lib is not ready \\(no recorded test run: run jhon executions run c --repo lib \\(.*\\)\\): a member's run is recorded while the change is active: move "+archived+" back to openspec/changes/c/, run `jhon executions run c --repo lib`, open the member's PR, then the primary's\\.", "names the archive and the way back")
+	r.Stderr = noted(t, r, "an archived change whose member never ran")
+	matches(t, r.Stderr, "(?:^|; )delivery note \\(not a refusal; the call ran\\): the change c \\(archived, "+archived+"\\) delivers in members of the workspace too, one PR per repository, the primary's last: member lib is not ready \\(no recorded test run: run jhon executions run c --repo lib \\(.*\\)\\): a member's run is recorded while the change is active: move "+archived+" back to openspec/changes/c/, run `jhon executions run c --repo lib`, open the member's PR, then the primary's\\.", "names the archive and the way back")
 	if strings.Contains(r.Stderr, "jhon executions run archive/") {
 		t.Errorf("the inner reason names the archived folder for the run: %q", r.Stderr)
 	}
@@ -101,7 +102,7 @@ func TestRouteGuardPrimaryPRWaitsForMembersOfAnArchivedChange(t *testing.T) {
 	tree := strings.TrimSpace(support.Git(t, w.lib, "rev-parse", "HEAD^{tree}"))
 	support.Write(t, w.app, map[string]string{archived + "execution-record.json": `{"repos":{"lib":{"working_tree":"` + tree + `","after_working_tree":"` + tree +
 		`","executions":[{"project":"src","command":"true","cwd":"src","exit_code":0,"status":"pass","duration_ms":1}],"passed":true,"complete":true}}}` + "\n"})
-	code(t, call("gh pr create --title c --body 'core work'"), 2, "an archived change naming no member PR")
+	noted(t, call("gh pr create --title c --body 'core work'"), "an archived change naming no member PR")
 	code(t, call("gh pr create --title c --body 'see https://github.com/acme/lib/pull/7'"), 0, "the archived run is ready and its PR named")
 }
 
@@ -149,8 +150,8 @@ func TestRouteGuardPrimaryPRWaitsForMembersOfAChangeJhonArchived(t *testing.T) {
 	support.Git(t, w.app, "commit", "-q", "-m", "archive c")
 	support.Git(t, w.lib, "remote", "add", "origin", "git@github.com:acme/lib.git")
 	res := hook(t, w.env, "route-guard", nil, map[string]any{"tool_name": "Bash", "tool_input": cmd("gh pr create --title c --body 'core work'"), "cwd": w.app, "permission_mode": "default"})
-	code(t, res, 2, "a change jhon archived whose member never ran")
-	matches(t, res.Stderr, "^route-guard: the change c \\(archived, ldd/changes/archive/2026-11-18-c/\\) delivers in members of the workspace too, .*member lib is not ready", "names the member")
+	res.Stderr = noted(t, res, "a change jhon archived whose member never ran")
+	matches(t, res.Stderr, "(?:^|; )delivery note \\(not a refusal; the call ran\\): the change c \\(archived, ldd/changes/archive/2026-11-18-c/\\) delivers in members of the workspace too, .*member lib is not ready", "names the member")
 }
 
 // L1346: a member that has not joined is named with the owner's join once,
@@ -183,8 +184,8 @@ func TestRouteGuardPrimaryPRNamesAnUnjoinedMembersJoinOnce(t *testing.T) {
 	}
 
 	r := call()
-	code(t, r, 2, "an active change whose member has not joined")
-	matches(t, r.Stderr, "^route-guard: the change c delivers in members of the workspace too, one PR per repository, the primary's last: "+unjoined+"open its PR, then the primary's\\.", "names the join as the step")
+	r.Stderr = noted(t, r, "an active change whose member has not joined")
+	matches(t, r.Stderr, "(?:^|; )delivery note \\(not a refusal; the call ran\\): the change c delivers in members of the workspace too, one PR per repository, the primary's last: "+unjoined+"open its PR, then the primary's\\.", "names the join as the step")
 	once(r)
 
 	archived := "openspec/changes/archive/2026-11-18-c/"
@@ -194,8 +195,8 @@ func TestRouteGuardPrimaryPRNamesAnUnjoinedMembersJoinOnce(t *testing.T) {
 	support.Git(t, w.app, "mv", "openspec/changes/c", strings.TrimSuffix(archived, "/"))
 	support.Git(t, w.app, "commit", "-q", "-m", "archive c")
 	r = call()
-	code(t, r, 2, "an archived change whose member has not joined")
-	matches(t, r.Stderr, "^route-guard: the change c \\(archived, "+archived+"\\) delivers in members of the workspace too, one PR per repository, the primary's last: "+
+	r.Stderr = noted(t, r, "an archived change whose member has not joined")
+	matches(t, r.Stderr, "(?:^|; )delivery note \\(not a refusal; the call ran\\): the change c \\(archived, "+archived+"\\) delivers in members of the workspace too, one PR per repository, the primary's last: "+
 		strings.Replace(unjoined, "\\): ", "\\): a member's run is recorded while the change is active: ", 1)+
 		"move "+archived+" back to openspec/changes/c/, run `jhon executions run c --repo lib`, open the member's PR, then the primary's\\.", "the way back starts with the join")
 	once(r)
@@ -230,8 +231,8 @@ func TestRouteGuardMemberRunRecordedBeforeJhonArchiveCounts(t *testing.T) {
 		return hook(t, w.env, "route-guard", nil, map[string]any{"tool_name": "Bash", "tool_input": cmd(command), "cwd": w.app, "permission_mode": "default"})
 	}
 	r := call("gh pr create --title c --body 'core work'")
-	code(t, r, 2, "the archived run counts, but the body names no member PR")
-	matches(t, r.Stderr, "^route-guard: the change c \\(archived, ldd/changes/archive/2026-11-18-c/\\) delivers in members of the workspace too, one PR per repository, the primary's last: this PR's body names no pull request of member lib: open its PR first and name it, https://github\\.com/acme/lib/pull/<n>, in this PR's body\\.", "the member is ready, its PR unnamed")
-	code(t, call("gh pr create --title c --body 'see https://github.com/acme/other/pull/7'"), 2, "another repository's PR")
+	r.Stderr = noted(t, r, "the archived run counts, but the body names no member PR")
+	matches(t, r.Stderr, "(?:^|; )delivery note \\(not a refusal; the call ran\\): the change c \\(archived, ldd/changes/archive/2026-11-18-c/\\) delivers in members of the workspace too, one PR per repository, the primary's last: this PR's body names no pull request of member lib: open its PR first and name it, https://github\\.com/acme/lib/pull/<n>, in this PR's body\\.", "the member is ready, its PR unnamed")
+	noted(t, call("gh pr create --title c --body 'see https://github.com/acme/other/pull/7'"), "another repository's PR")
 	code(t, call("gh pr create --title c --body 'see https://github.com/acme/lib/pull/7'"), 0, "the body names the member's PR")
 }

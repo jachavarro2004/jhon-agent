@@ -1008,6 +1008,20 @@ func ModeAllowed(since time.Time) map[string]int {
 	return out
 }
 
+// DeliveryNotes counts the delivery notes route-guard gave since since (the
+// zero time: every one), by rule (T272): each a commit or a PR that ran
+// with a step of LDD missing, which the merge gate then held.
+func DeliveryNotes(since time.Time) map[string]int {
+	readTree(grantstore.NotedFile())
+	out := map[string]int{}
+	for _, n := range grantstore.NotedCalls() {
+		if t, ok := isodate.Parse(n.At); since.IsZero() || ok && !t.Before(since) {
+			out[n.Rule]++
+		}
+	}
+	return out
+}
+
 // onceWindow is how long after the owner's yes once its call may run.
 const onceWindow = 2 * time.Minute
 

@@ -6,6 +6,7 @@ package guards
 
 import (
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/jachavarro2004/jhon-agent/test/support"
@@ -41,20 +42,22 @@ var probePRForms = []string{
 
 func TestProbeT127RouteGuardPRForms(t *testing.T) {
 	t.Parallel()
-	want := "route-guard: c1: delivery: change in openspec/config.yaml merges the change once, after its last slice; 1 slice(s) of tasks.md are outlined with no tasks yet (Slice 2: b): commit each slice on the change's branch and merge when every slice is done."
+	want := "delivery note (not a refusal; the call ran): c1: delivery: change in openspec/config.yaml merges the change once, after its last slice; 1 slice(s) of tasks.md are outlined with no tasks yet (Slice 2: b): commit each slice on the change's branch and merge when every slice is done. The merge to main stops without it."
 	out := probeRG(t, "delivery: change\n", map[string]string{"c1": probeOutline})
 	done := probeRG(t, "delivery: change\n", map[string]string{"c1": probeDone})
 	perSlice := probeRG(t, "", map[string]string{"c1": probeOutline})
 	for _, c := range probePRForms {
 		for _, top := range []bool{true, false} {
 			res := out.call(t, "Bash", cmd(c), top)
-			code(t, res, 2, c)
-			matches(t, res.Stderr, "^"+regexp.QuoteMeta(want)+`\n?$`, c)
+			res.Stderr = noted(t, res, c)
+			matches(t, res.Stderr, "^"+regexp.QuoteMeta(want)+`$`, c)
 			code(t, done.call(t, "Bash", cmd(c), top), 0, c+" (every slice done)")
 			code(t, perSlice.call(t, "Bash", cmd(c), top), 0, c+" (no delivery: change)")
 		}
 	}
-	for _, c := range []string{"gh pr create --help", "gh pr view 1", "gh pr list", "gh pr merge 1 --rebase --delete-branch", "git status"} {
+	// T272: a merge on the host names its commit; one main holds opens no PR and delivers nothing.
+	held := strings.TrimSpace(support.Git(t, out.p, "rev-parse", "HEAD"))
+	for _, c := range []string{"gh pr create --help", "gh pr view 1", "gh pr list", "gh pr merge 1 --rebase --delete-branch --match-head-commit " + held, "git status"} {
 		code(t, out.call(t, "Bash", cmd(c), true), 0, c+" opens no PR")
 	}
 }
@@ -64,6 +67,6 @@ func TestProbeT127RouteGuardNamesTheChange(t *testing.T) {
 	four := "## Slice 1: a\nDelivers: A\n- [x] 1.1 a\n\n## Slice 2: b\nDelivers: B\n\n## Slice 3: c\nDelivers: C\n\n## Slice 4: d\nDelivers: D\n\n## Slice 5: e\nDelivers: E\n"
 	r := probeRG(t, "delivery: change\n", map[string]string{"c1": probeDone, "c2": four})
 	res := r.call(t, "Bash", cmd("gh pr create --fill"), true)
-	code(t, res, 2, "c2 outlined")
-	matches(t, res.Stderr, `^route-guard: c2: delivery: change in openspec/config\.yaml merges the change once, after its last slice; 4 slice\(s\) of tasks\.md are outlined with no tasks yet \(Slice 2: b, Slice 3: c, Slice 4: d, Slice 5: e\): `, "names c2 and its 4 slices")
+	res.Stderr = noted(t, res, "c2 outlined")
+	matches(t, res.Stderr, `(?:^|; )delivery note \(not a refusal; the call ran\): c2: delivery: change in openspec/config\.yaml merges the change once, after its last slice; 4 slice\(s\) of tasks\.md are outlined with no tasks yet \(Slice 2: b, Slice 3: c, Slice 4: d, Slice 5: e\): `, "names c2 and its 4 slices")
 }

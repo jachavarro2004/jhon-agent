@@ -77,7 +77,7 @@ instructions. An empty diff exits 2: never review an empty subject. Then
 
 Run only the facets the diff calls for: the engine derives them from the
 risk reasons (the route's `facets` in `jhon status --json`, and the Prism review
-refusal names them), and route-guard asks the owner before any other facet. A diff that calls for none gets `behavior`:
+note names them), and route-guard asks the owner before any other facet. A diff that calls for none gets `behavior`:
 
 | The change touches | Facet |
 |---|---|

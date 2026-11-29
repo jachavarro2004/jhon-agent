@@ -243,6 +243,14 @@ func frictionRows(base, new *Record) []row {
 	bv, bok := rate(b)
 	nv, nok := rate(n)
 	rows = append(rows, rateRow("stops per 100 tool results", bv, bok, nv, nok, true))
+	// The delivery notes (T272) are no stops: shown, never held to the base.
+	notes := func(f *Friction) float64 {
+		if f == nil {
+			return 0
+		}
+		return f.NotesPer100
+	}
+	rows = append(rows, rateRow("delivery notes per 100 tool results", notes(b), bok, notes(n), nok, false))
 	var classes []string
 	for _, f := range []*Friction{b, n} {
 		if f != nil {

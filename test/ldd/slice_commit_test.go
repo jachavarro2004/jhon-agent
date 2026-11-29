@@ -47,7 +47,7 @@ func TestASliceCommitCommitsTheTestedTree(t *testing.T) {
 	support.Write(t, root, map[string]string{"a/feature.go": "package a\n"})
 	support.Write(t, root, map[string]string{"openspec/changes/c1/tasks.md": closed})
 	r := commit()
-	equal(t, r.Code, 2, "a slice closed with no test run")
+	r = noted(t, r, "a slice closed with no test run")
 	match(t, r.Stderr, `closes Slice 1: a of c1, and the change has no recorded test run`, r.Stderr)
 
 	equal(t, jhonGit(t, root, "executions", "run", "c1").Code, 0, "the slice's tests pass")
@@ -55,7 +55,7 @@ func TestASliceCommitCommitsTheTestedTree(t *testing.T) {
 
 	support.Write(t, root, map[string]string{"a/feature.go": "package a\n\nvar X = 1\n"})
 	r = commit()
-	equal(t, r.Code, 2, "a file changed after the run")
+	r = noted(t, r, "a file changed after the run")
 	if !regexp.MustCompile(`1 file\(s\) changed after its last test run \(a/feature\.go\)`).MatchString(r.Stderr) {
 		t.Errorf("the refusal names the file: %s", r.Stderr)
 	}
@@ -114,7 +114,7 @@ func TestASliceCommitIsJudgedWhereItRuns(t *testing.T) {
 	}
 	refusedForC1 := func(r support.Result, why string) {
 		t.Helper()
-		equal(t, r.Code, 2, why, r.Stderr)
+		r = noted(t, r, why, r.Stderr)
 		match(t, r.Stderr, `closes Slice 1: a of c1`, why)
 	}
 	passes := func(r support.Result, why string) {
@@ -160,18 +160,19 @@ func TestASliceCommitIsJudgedWhereItRuns(t *testing.T) {
 
 	// K2: a PR from the other worktree waits for no task of the session's change.
 	r := run("gh pr create --title x")
-	equal(t, r.Code, 2, "the session's change has an unchecked task", r.Stderr)
+	r = noted(t, r, "the session's change has an unchecked task", r.Stderr)
 	match(t, r.Stderr, `c1: delivery: change .* 1 task\(s\) of tasks\.md are unchecked`, r.Stderr)
 	// It is judged by the other worktree's branch, which carries an
 	// unrecorded edit and no change of its own.
 	r = run("cd " + other + " && gh pr create --title x")
+	r = noted(t, r, "a PR from the other worktree")
 	noMatch(t, r.Stderr, `c1|unchecked task`, "a PR from the other worktree")
 	match(t, r.Stderr, `the branch carries no change with its record`, r.Stderr)
 	r = run("cd " + other + " && gh pr create -R o/r --title x")
-	equal(t, r.Code, 2, "a PR gh is given its repository for", r.Stderr)
+	r = noted(t, r, "a PR gh is given its repository for", r.Stderr)
 	match(t, r.Stderr, `c1: delivery: change .* 1 task\(s\) of tasks\.md are unchecked`, r.Stderr)
 	r = run(`cd "$X" && gh pr create --title x`)
-	equal(t, r.Code, 2, "a PR from a directory it cannot tell", r.Stderr)
+	r = noted(t, r, "a PR from a directory it cannot tell", r.Stderr)
 	match(t, r.Stderr, `c1: delivery: change .* 1 task\(s\) of tasks\.md are unchecked`, r.Stderr)
 
 	// K1: the other worktree's own closed, untested slice refuses its commit.
@@ -180,11 +181,11 @@ func TestASliceCommitIsJudgedWhereItRuns(t *testing.T) {
 	support.Git(t, other, "commit", "-q", "-m", "c2 starts")
 	support.Write(t, other, map[string]string{"openspec/changes/c2/tasks.md": "## Slice 1: c\n\nDelivers: CA-03\n\n- [x] 1.1 c\n"})
 	r = run("cd " + other + " && git commit -am x")
-	equal(t, r.Code, 2, "the other worktree's own slice", r.Stderr)
+	r = noted(t, r, "the other worktree's own slice", r.Stderr)
 	match(t, r.Stderr, `closes Slice 1: c of c2`, r.Stderr)
 	noMatch(t, r.Stderr, `of c1`, r.Stderr)
 	r = run("git -C " + other + " commit -am x")
-	equal(t, r.Code, 2, "the other worktree's own slice, by git -C", r.Stderr)
+	r = noted(t, r, "the other worktree's own slice, by git -C", r.Stderr)
 	match(t, r.Stderr, `closes Slice 1: c of c2`, r.Stderr)
 }
 
@@ -205,7 +206,9 @@ func TestASliceCommitFromAWorktreeIsJudgedAtTheMainCheckout(t *testing.T) {
 	support.Git(t, root, "checkout", "-q", "-b", "feat")
 	other := filepath.Join(filepath.Dir(root), "other")
 	support.Git(t, root, "worktree", "add", "-q", "-b", "chore", other, "main")
-	support.Write(t, root, map[string]string{"openspec/changes/c1/tasks.md": "## Slice 1: a\n\nDelivers: CA-01\n\n- [x] 1.1 a\n\n## Slice 2: b\n\nDelivers: CA-02\n\n- [ ] 2.1 b\n"})
+	// The slice holds code: one that holds nothing the default branch does
+	// not (delivered by another PR) owes no run, and gets no note (T272).
+	support.Write(t, root, map[string]string{"a/feature.go": "package a\n", "openspec/changes/c1/tasks.md": "## Slice 1: a\n\nDelivers: CA-01\n\n- [x] 1.1 a\n\n## Slice 2: b\n\nDelivers: CA-02\n\n- [ ] 2.1 b\n"})
 	run := func(cwd, command string) support.Result {
 		payload, _ := json.Marshal(map[string]any{"tool_name": "Bash", "tool_input": map[string]any{"command": command}, "cwd": cwd, "permission_mode": "default"})
 		return support.Run(t, support.Cmd{Args: []string{support.Bin(t), "hook", "route-guard"}, Env: support.Env(), Stdin: string(payload)})
@@ -213,11 +216,11 @@ func TestASliceCommitFromAWorktreeIsJudgedAtTheMainCheckout(t *testing.T) {
 	for _, c := range []string{"cd " + root + " && git commit -am x", "git -C " + root + " commit -am x",
 		"cd " + other + " && git --git-dir=" + root + "/.git --work-tree=" + root + " commit -m x"} {
 		r := run(other, c)
-		equal(t, r.Code, 2, c, r.Stderr)
+		r = noted(t, r, c, r.Stderr)
 		match(t, r.Stderr, `closes Slice 1: a of c1`, c)
 	}
 	r := run(root, "cd "+os.TempDir()+" && git commit -m x")
-	equal(t, r.Code, 2, "outside any repository", r.Stderr)
+	r = noted(t, r, "outside any repository", r.Stderr)
 	match(t, r.Stderr, `closes Slice 1: a of c1`, r.Stderr)
 }
 
@@ -256,6 +259,6 @@ func TestASliceCommitRefusesARecordWithNoAfterWorkingTree(t *testing.T) {
 	}
 	support.Write(t, root, map[string]string{record: string(out)})
 	r := commit()
-	equal(t, r.Code, 2, r.Stderr)
+	r = noted(t, r, r.Stderr)
 	match(t, r.Stderr, `closes Slice 1: a of c1, and its last test run recorded no working tree at its end, or another than at its start\. Run `+"`jhon executions run c1 --affected <base>`"+` on the slice as it will be committed, then commit`, r.Stderr)
 }

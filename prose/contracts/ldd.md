@@ -126,8 +126,8 @@ before its first behaviour-changing edit:
 A change's record holds only what it needs:
 
 - **Always:** its RED and GREEN runs in `jhon executions`, and the commit
-  or PR text that says what was asked. `jhon hook route-guard` refuses the
-  PR of a behaviour change without its RED before GREEN.
+  or PR text that says what was asked. A PR of a behaviour change without
+  its RED before GREEN runs with a note; the merge waits for it.
 - **tasks.md** when the work cannot be resumed from the diff. Jhon asks
   for it (`needs` in `jhon status --json`) over about 400 lines of code
   (record files not counted), at risk high, or when more than one
@@ -221,9 +221,9 @@ whole change:
    the owner authorizes). With `delivery: change` in
    `openspec/config.yaml`, a slice ends in a commit on the change's
    branch, and that commit is the tree its last test run tested (outside
-   `openspec/`): `jhon hook route-guard` refuses a commit that closes a
-   slice otherwise. The change is delivered once, after its last slice: one PR,
-   one CI run, merged with `gh pr merge <n> --rebase --delete-branch` so
+   `openspec/`); one that is not runs with a note, and the merge waits for
+   a passing run of that commit's tree, made then or later in a worktree of it. The change is delivered once, after its last slice: one PR,
+   one CI run, merged with `gh pr merge <n> --rebase --delete-branch --match-head-commit <sha>` so
    each slice stays its own commit; `jhon deliver check --action merge` is
    not ready while a task is unchecked. `jhon status` suggests `tasks`
    for the next slice once one is checked off. A slice's size is
@@ -241,8 +241,8 @@ whole change:
    says so.
 4. **The record is always; the rigor rises with the risk.** A change that
    alters behaviour (a file `jhon risk` reads above passive) carries the
-   record it needs ("The record"), and `jhon hook route-guard` refuses its
-   PR without its RED before GREEN. The route (`jhon status`,
+   record it needs ("The record"), and its merge waits for its RED before
+   GREEN. The route (`jhon status`,
    `ldd/route.go`) sets only the rigor, re-read on each slice's diff; it
    only rises: `verified` at the verified tier (`high`,
    `route_verified_tier`) or when `review_required` names `checker`,
@@ -402,8 +402,8 @@ review_required:
 ```
 
 It always wins: `jhon status` reports the reviews that apply to the
-selected change and which are missing, the route guard refuses the PR until
-each is on record, and a
+selected change and which are missing, the PR runs with a note and the merge
+waits until each is on record, and a
 reviewer it names runs without asking the owner, who configured it. The Prism review
 correction is a `jhon-builder` with its `## Allowed edit surfaces`, and `jhon-checker`
 confirms it, so it runs whenever Prism review is due (`contracts/review-prism.md`,

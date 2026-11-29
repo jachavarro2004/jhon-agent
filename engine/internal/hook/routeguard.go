@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jachavarro2004/jhon-agent/engine/internal/execution"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/guard"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
@@ -216,29 +215,53 @@ func RouteGuard(args []string, io IO) int {
 			return block(ldd.SetUpRefusal())
 		}
 		var notes []string
+		say := newNoter(p)
 		for _, root := range prRoots {
 			r, v := judgedAt(root)
-			why, note := "", ""
-			if primary := memberPrimary(root); primary != "" {
-				why, note = memberRefusal(root, primary, command, r)
-			} else if why, note = deliveryRefusal(root, command, r, v, reads); why == "" {
-				var late string
-				if why, late = membersRefusal(root, cwd, command, reads); late != "" {
-					// The members' check ran out of its time: the owner is
-					// asked where one can be; elsewhere the PR waits, with
-					// the check to run (T268).
-					if canAsk(p) {
-						fmt.Fprintln(io.Out, askJSON(layout.Words(root, late)))
-						return 0
+			primary := memberPrimary(root)
+			unit := root
+			if primary != "" {
+				unit = primary
+			}
+			// The merge method is the merge gate's: a refusal, at the merge.
+			if why := mergeMethod(unit, command); why != "" {
+				return block(why)
+			}
+			if !d.pr {
+				continue
+			}
+			// Every step the PR runs without is a note (T272, S5).
+			var due []ldd.Due
+			light := ""
+			if primary != "" {
+				branch, _ := project.ReadGit(root, "branch", "--show-current")
+				due, light = ldd.MemberDue(root, primary, branch, r())
+			} else {
+				due, light = ldd.BranchDue(root, r(), v, reads)
+				if len(due) == 0 {
+					why, late := membersRefusal(root, cwd, command, reads)
+					if late != "" {
+						// The members' check ran out of its time: the owner is
+						// asked where one can be; elsewhere the PR waits, with
+						// the check to run (T268).
+						if canAsk(p) {
+							fmt.Fprintln(io.Out, askJSON(layout.Words(root, late)))
+							return 0
+						}
+						return block(layout.Words(root, late))
 					}
-					why = late
+					if why != "" {
+						due = append(due, ldd.Due{Rule: ldd.DueMembers, Change: membersChange(root, reads), Text: why})
+					}
 				}
 			}
-			if why != "" {
-				return block(layout.Words(root, why))
+			for _, x := range due {
+				if n := say.say(root, "pr", x); n != "" {
+					notes = append(notes, n)
+				}
 			}
-			if note != "" {
-				notes = append(notes, layout.Words(root, note))
+			if len(due) == 0 && light != "" {
+				notes = append(notes, layout.Words(root, lightVerifyNote(light)))
 			}
 		}
 		if note := suiteNote(top, command, reads); note != "" {
@@ -249,9 +272,13 @@ func RouteGuard(args []string, io IO) int {
 			if notSetUp(roots) {
 				return block(ldd.SetUpRefusal())
 			}
+			// A slice closed on an untested tree is a note (T272, D3): the
+			// merge check holds a passing run of each slice commit's tree.
 			for _, root := range roots {
-				if why := ldd.SliceCommitRefusal(root); why != "" {
-					return block(layout.Words(root, why))
+				if x, ok := ldd.SliceCommitDue(root); ok {
+					if n := say.say(root, "commit", x); n != "" {
+						notes = append(notes, n)
+					}
 				}
 			}
 			// A slice closed on the verified route learns that verify is due,
@@ -262,8 +289,8 @@ func RouteGuard(args []string, io IO) int {
 				}
 				r, _ := judgedAt(root)
 				var due []string
-				if why, ok := verifyDue(root, r()); ok {
-					due = append(due, "route verified ("+why+"): verify is due before delivery; launch the jhon-checker agent and record verify-report.md before the PR")
+				if rr := r(); rr.Level == ldd.RouteVerified && !ldd.BranchVerified(root) {
+					due = append(due, "route verified ("+strings.Join(rr.Reasons, "; ")+"): verify is due before delivery; launch the jhon-checker agent and record verify-report.md before the merge")
 				}
 				due = append(due, ldd.DesignDueNotes(root, r())...)
 				for _, s := range ldd.ClosedSliceLines(root, r()) {
@@ -341,42 +368,24 @@ func memberPrimary(root string) string {
 	return ""
 }
 
-// memberRefusal is why a PR command in member, a joined member of primary's
-// workspace, is refused, "" when it may run (T57 slice 5, L1314), and the
-// note it runs with. Its change is the primary's change its branch names
-// (the branch's name, a slash a dash, as for a change with no folder), and
-// the primary's record judges it: a change that alters behaviour in the
-// member, by the member's route, opens its PR with that change's RED before
-// GREEN, and on the verified route its independent verification; on the
-// standard route one with no passing light verify runs with a note;
-// `delivery: change` in the primary merges with rebase.
-func memberRefusal(member, primary, command string, routeOf func() ldd.Route) (why, note string) {
-	if prMerge.MatchString(command) && ldd.DeliveryUnit(primary) == "change" && !rebase.MatchString(command) {
-		return "delivery: change merges with rebase, so each slice stays its own commit: run `gh pr merge <n> --rebase --delete-branch`.", ""
+// mergeMethod is why command, run in a repository whose delivery unit unit
+// sets (a joined member's primary, else the repository itself), is
+// refused: under `delivery: change` a `gh pr merge` merges with rebase, so
+// each slice stays its own commit; "" for any other command.
+func mergeMethod(unit, command string) string {
+	if prMerge.MatchString(command) && ldd.DeliveryUnit(unit) == "change" && !rebase.MatchString(command) {
+		return "delivery: change merges with rebase, so each slice stays its own commit: run `gh pr merge <n> --rebase --delete-branch`."
 	}
-	r := routeOf()
-	if !deliveryOf(command).pr || !r.Behaviour {
-		return "", ""
+	return ""
+}
+
+// membersChange is the change a members' note of the branch at top names:
+// its one active change, else "<change>".
+func membersChange(top string, reads *ldd.Reads) string {
+	if active, _ := reads.BranchChanges(top); len(active) == 1 {
+		return active[0]
 	}
-	branch, _ := project.ReadGit(member, "branch", "--show-current")
-	change := strings.ReplaceAll(branch, "/", "-")
-	lead := "this change alters behaviour in " + member + ", a member of the workspace of " + primary + ", and "
-	route := " Route: " + r.String() + "."
-	if change == "" {
-		return lead + "the member is on no branch, so it names no change of the primary: check out the branch named after the primary's change before the PR." + route, ""
-	}
-	lead += "the primary's change " + change + ", which the member's branch names, "
-	switch {
-	case !execution.RedBeforeGreen(primary, change):
-		return lead + "has no RED before GREEN on record (LDD, contracts/ldd.md, TDD always): " + ldd.RedGreenHint(change) + " in " + primary + ", before the PR." + route, ""
-	case r.Level == ldd.RouteStandard && !execution.LightVerified(primary, change):
-		return "", lightVerifyNote(change)
-	case r.Level == ldd.RouteVerified:
-		if ldd.IndependentVerification(primary, change) == nil {
-			return lead + "has no independent verification on record: the route is verified (" + strings.Join(r.Reasons, "; ") + "): launch the `jhon-checker` agent and record its verify-report.md (`verdict: pass`) for " + change + " in " + primary + " before the PR (contracts/ldd.md, \"Delivery\")." + route, ""
-		}
-	}
-	return "", ""
+	return "<change>"
 }
 
 // lightVerifyNote is the note a standard-route PR of change runs with when
@@ -405,7 +414,7 @@ func judged(top string, reads *ldd.Reads) (routeOf func() ldd.Route, reviewsOf f
 	var reviews *[]ldd.Review
 	reviewsOf = func() []ldd.Review {
 		if reviews == nil {
-			v := branchReviews(top, routeOf(), reads)
+			v := ldd.BranchReviews(top, routeOf(), reads)
 			reviews = &v
 		}
 		return *reviews
@@ -492,116 +501,6 @@ var (
 	rebase  = lazyre.New(`(?:^|\s)(?:--rebase|-r)(?:\s|$)`)
 )
 
-// deliveryRefusal is why a PR command is refused, "" when it may run, and
-// the note it runs with.
-func deliveryRefusal(top, command string, routeOf func() ldd.Route, reviewsOf func() []ldd.Review, reads *ldd.Reads) (refusal, note string) {
-	byChange := ldd.DeliveryUnit(top) == "change"
-	if prMerge.MatchString(command) && byChange && !rebase.MatchString(command) {
-		return "delivery: change merges with rebase, so each slice stays its own commit: run `gh pr merge <n> --rebase --delete-branch`.", ""
-	}
-	if !deliveryOf(command).pr {
-		return "", ""
-	}
-	active, archived := reads.BranchChanges(top)
-	lay := layout.For(top)
-	dir := func(c string) string { return layout.At(top, lay.ChangeDir(c)) }
-	if byChange {
-		// A slice not done, unchecked or outlined (T127), waits as
-		// `jhon deliver check --action merge` waits, in its words (T154).
-		for _, c := range active {
-			if left := ldd.SlicesLeft(top, c); len(left) > 0 {
-				return c + ": " + strings.Join(left, "; ") + ".", ""
-			}
-		}
-	}
-	if undocumented := reads.UndocumentedProjects(top); len(undocumented) > 0 {
-		return fmt.Sprintf("docs_with_code: %s change(s) code but not its docs/. Update the documentation the change makes stale before the PR, or state `No docs change: <why>` in the change's tasks.md.", strings.Join(undocumented, ", ")), ""
-	}
-	if r := routeOf(); r.Behaviour {
-		// The branch's changes: active, archived, and the one its name gives
-		// when it has no folder (ldd.FolderlessChange).
-		changes := slices.Clone(active)
-		for _, c := range archived {
-			changes = append(changes, filepath.Join("archive", c))
-		}
-		folderless := reads.FolderlessChange(top)
-		if folderless != "" {
-			changes = append(changes, folderless)
-		}
-		n := ldd.NeedsOf(top, r)
-		documented := slices.ContainsFunc(changes, func(c string) bool { return ldd.Recorded(top, c, dir(c), r, n) })
-		redGreen := slices.ContainsFunc(changes, func(c string) bool { return execution.RedBeforeGreen(top, c) })
-		named := "<change>"
-		if folderless != "" {
-			named = folderless
-		} else if len(active) == 1 {
-			named = active[0]
-		}
-		switch {
-		case (documented || !n.Tasks && !n.Spec) && !redGreen:
-			hint := ldd.RedGreenHint(named)
-			if folderless != "" && !n.Tasks {
-				// T146h L4: a small change's two runs are the bare one.
-				hint = ldd.SmallRedGreen
-			}
-			return "this change alters behaviour, and its RED before GREEN is not on record (LDD, contracts/ldd.md, TDD always): " + hint + ", before the PR. Route: " + r.String() + ".", ""
-		case documented:
-		case ldd.OneLineRecord(r.Tier):
-			return "this change alters behaviour, and the branch carries no change with its record (LDD, contracts/ldd.md): write its tasks.md under openspec/changes/<change>/ before the PR: at risk " + string(r.Tier) + " an `## Intent` line and a `Delivers:` line are enough, with a spec delta only when a main spec changes or is added. Route: " + r.String() + ".", ""
-		default:
-			return "this change alters behaviour, and the branch carries no change with its record (LDD, contracts/ldd.md): write its tasks.md and spec delta under openspec/changes/<change>/ before the PR, or state `No spec change: <why>` in tasks.md when its behaviour stays. Route: " + r.String() + ".", ""
-		}
-		// On the standard route the light verify at slice close stands in
-		// for the verified route's verify-report (T31.5); with none the PR
-		// runs with a note (T154).
-		// A small change (no folder, its record needs no tasks.md) keeps no
-		// light verify (T146g G3); a branch that also carries a change with a
-		// folder, under any name, is not one (L1289).
-		small := folderless != "" && len(active) == 0 && len(archived) == 0 && !n.Tasks
-		if r.Level == ldd.RouteStandard && !small && !slices.ContainsFunc(changes, func(c string) bool { return execution.LightVerified(top, c) }) {
-			note = lightVerifyNote(named)
-		}
-	}
-	if why, due := verifyDue(top, routeOf()); due {
-		return "the route is verified (" + why + "): verify is due before delivery: launch the `jhon-checker` agent and record its verify-report.md (`verdict: pass`) under openspec/changes/<change>/ before the PR (contracts/ldd.md, \"Delivery\").", ""
-	}
-	change := "<change>"
-	if active, _ := reads.BranchChanges(top); len(active) == 1 {
-		change = active[0]
-	}
-	r := routeOf()
-	byRisk := "risk " + string(r.Tier)
-	for _, v := range reviewsOf() {
-		if v.Done {
-			continue
-		}
-		why := strings.Join(v.By, "; ")
-		if v.Review == ldd.ReviewPrism {
-			why = strings.Replace(why, byRisk, fmt.Sprintf("%s reaches the verified tier (%s)", byRisk, r.VerifiedTier), 1)
-		}
-		switch v.Review {
-		case ldd.ReviewUnreadable:
-			return v.Line(), ""
-		case ldd.ReviewChecker:
-			return "checker is due before delivery (" + why + "): launch the `jhon-checker` agent and record its verify-report.md (`verdict: pass`) under openspec/changes/" + change + "/ before the PR (contracts/ldd.md, \"Delivery\").", ""
-		case ldd.ReviewPrism:
-			return "Prism review is due before delivery (" + why + "): run the pertinent facets (" + strings.Join(r.Facets, ", ") + ") with the native review (`jhon_review` in pi, `jhon review run` in Claude Code; the facet agents when it cannot run), only those its diff calls for (contracts/review-prism.md, \"Facets\"), and record openspec/changes/" + change + "/review-prism.md with the facets it ran (`facets: " + strings.Join(r.Facets, ", ") + "`) and `verdict: pass` before the PR.", ""
-		}
-	}
-	return "", note
-}
-
-// branchReviews is the reviews the branch's changes, active and archived,
-// owe on route r (ldd.ReviewsOf).
-func branchReviews(top string, r ldd.Route, reads *ldd.Reads) []ldd.Review {
-	active, archived := reads.BranchChanges(top)
-	changes := slices.Clone(active)
-	for _, c := range archived {
-		changes = append(changes, filepath.Join("archive", c))
-	}
-	return ldd.ReviewsOf(top, changes, r)
-}
-
 // owes is whether reviews include kind, due or done.
 func owes(reviews []ldd.Review, kind string) bool {
 	return slices.ContainsFunc(reviews, func(v ldd.Review) bool { return v.Review == kind })
@@ -625,15 +524,4 @@ func suiteNote(top, command string, reads *ldd.Reads) string {
 		change = active[0]
 	}
 	return "a whole test suite run by hand: `jhon executions run " + change + " --affected` runs the tests this unit's edits reach and records them (`--affected <base>` at the slice's close)"
-}
-
-// verifyDue is whether the branch's change takes the verified route, by its
-// diff, and has no independent verification on record yet
-// (ldd.BranchVerified); why is the route's reason. review_required naming
-// verify asks for it on any route (ldd.ReviewsOf).
-func verifyDue(top string, r ldd.Route) (why string, due bool) {
-	if r.Level != ldd.RouteVerified {
-		return "", false
-	}
-	return strings.Join(r.Reasons, "; "), !ldd.BranchVerified(top)
 }

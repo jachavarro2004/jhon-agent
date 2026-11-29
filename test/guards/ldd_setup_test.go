@@ -117,7 +117,7 @@ func TestLddAlwaysOnIgnoresAnOldSwitchOff(t *testing.T) {
 		t.Errorf("session-brief, again: %s", b.Stdout)
 	}
 	support.Write(t, repo, map[string]string{"src/app.py": "X = 2\n", "tests/test_app.py": "def test_x(): pass\n", "openspec/changes/c1/tasks.md": "## Intent\nDelivers: X is 2\n"})
-	code(t, routeCall(t, env, repo, "Bash", cmd("gh pr create --title x --body y")), 2, "a PR without RED before GREEN")
+	noted(t, routeCall(t, env, repo, "Bash", cmd("gh pr create --title x --body y")), "a PR without RED before GREEN")
 
 	r = support.Jhon(t, repo, env, "ldd", "off")
 	if r.Code == 0 || !strings.Contains(r.Stderr, "unknown command: ldd") {

@@ -257,7 +257,7 @@ func TestRiskAdditiveMigrationKeepsOtherReasons(t *testing.T) {
 	put(t, root, "db/migrate/20240101000000_add_fax.rb", "class AddFax < ActiveRecord::Migration[7.1]\n  def change\n    add_column :contacts, :fax, :string\n  end\nend\n")
 	r := risk(t, root)
 	equal(t, r.Tier, "high", why(r))
-	match(t, why(r), `(?m)^high db/migrate/20240101000000_add_fax\.rb: code changed and no test touched$`)
+	match(t, why(r), `(?m)^high db/migrate/20240101000000_add_fax\.rb: code changed and no test touched \(add the test; keep the code\)$`)
 
 	auth := riskRepo(t)
 	put(t, auth, "auth/migrations/0002_phone.sql", "ALTER TABLE users ADD COLUMN phone text;\n")

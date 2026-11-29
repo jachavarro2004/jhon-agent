@@ -241,7 +241,11 @@ func matrixWant(row matrixRow, place, mode, caller string) string {
 		mode = "normal"
 	}
 	switch {
-	case row.kind == "refuse", row.kind == "delivery" && place != "folder", row.kind == "commit" && place == "repo":
+	case row.kind == "refuse", row.kind == "delivery" && place == "repo", row.kind == "commit" && place == "repo":
+		return "refuse"
+	// T272: in a project under LDD a merge on the host names the commit it
+	// merges and needs its ready merge check, in every mode (the merge gate's).
+	case row.name == "gh-write" && place == "ldd":
 		return "refuse"
 	case (row.kind == "code" || row.kind == "code-bash") && place == "repo":
 		return "set-up"

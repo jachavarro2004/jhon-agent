@@ -64,10 +64,15 @@ func (m mgEnv) rev(t *testing.T, rev string) string {
 	return strings.TrimSpace(support.Git(t, m.p, "rev-parse", rev))
 }
 
-// tested records a passing run of the change and commits it, as a change
-// does before its check.
+// tested records the change's RED before GREEN, a failing run then a
+// passing one, and commits it, as a change does before its check: the
+// merge check holds the RED before GREEN the PR only notes (T272).
 func (m mgEnv) tested(t *testing.T) mgEnv {
 	t.Helper()
+	config := support.Read(t, filepath.Join(m.p, "openspec", "config.yaml"))
+	support.Write(t, m.p, map[string]string{"openspec/config.yaml": strings.Replace(config, `a: "true"`, `a: "false"`, 1)})
+	code(t, support.Jhon(t, m.p, m.env, "executions", "run", mgChange, "--json"), 1, "jhon executions run, RED")
+	support.Write(t, m.p, map[string]string{"openspec/config.yaml": config})
 	r := support.Jhon(t, m.p, m.env, "executions", "run", mgChange, "--json")
 	code(t, r, 0, "jhon executions run")
 	m.commit(t, "record")
@@ -266,8 +271,9 @@ func TestMergeGateCheckOnTheSameLine(t *testing.T) {
 
 // S3: what was allowed stays allowed: fetching a remote, moving or
 // creating another branch, updating main from its own remote, merging into
-// a branch that is not the default, `gh pr merge`, and a repository
-// without LDD.
+// a branch that is not the default, `gh pr merge` of a commit the default
+// branch already holds (T272: a merge on the host names its commit), and a
+// repository without LDD.
 func TestMergeGateAllowedStaysAllowed(t *testing.T) {
 	t.Parallel()
 	m := newMG(t).tested(t)
@@ -304,7 +310,7 @@ func TestMergeGateAllowedStaysAllowed(t *testing.T) {
 		{wtm, "git fetch origin main && git merge FETCH_HEAD"},
 		{wtm, "git merge --abort"},
 		{wtm, "git checkout " + b + " && git merge main"},
-		{m.p, "gh pr merge 1 --squash"},
+		{m.p, "gh pr merge 1 --squash --match-head-commit " + up},
 		{m.p, "git status && git log --oneline main.." + b},
 	} {
 		code(t, m.bash(t, c[0], c[1]), 0, c[1])

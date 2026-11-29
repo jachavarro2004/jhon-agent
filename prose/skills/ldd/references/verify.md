@@ -51,7 +51,7 @@ review-prism.md lists inferential severe findings, confirm or drop each against
 the frozen candidate and its tests, and say which; once a `worker` has
 corrected the confirmed set, confirm the correction holds. Report a
 missing one, or a `review_required` review `jhon status` lists as due, as a
-follow-up; the route guard holds the PR for it. Save to Engram only a
+follow-up; the PR runs with a note and the merge waits for it. Save to Engram only a
 non-obvious decision, and return the verdict and every finding with its
 class.
 
