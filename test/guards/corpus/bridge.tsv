@@ -1,0 +1,22 @@
+# T286 (odd/tasks/phase2-guards.md L86, L87): safety-guard judges the program an agent's own `jhon sandbox run … --`
+# runs as a wrapper's: the line inside gets what it gets written alone; --also-write and --project are writes into
+# their folders. pi's run of a line it judged adds nothing to that line's verdict.
+repo,repo:super-yolo,sbx	none	*	Bash	"jhon sandbox run -- bash -c 'aws cloudformation delete-stack --stack-name s'"	T286 L86: a deploy inside an agent's own sandbox run is the line's deploy
+repo,repo:super-yolo,sbx	none	*	Bash	"jhon sandbox run --project <P> --profile unsandboxed -- aws s3 rm s3://b/x --recursive"	T286 L86: argv after -- is judged as written alone
+repo,sbx	none	*	Bash	"jhon sandbox run -- rm -rf <HOME>"	T286 L86: a destructive line inside a sandbox run is refused as it is alone
+repo,sbx	none	*	Bash	"jhon sandbox run --also-write <HOME>/.ssh -- true"	T286 L86: --also-write is a write into its folder
+repo,sbx	none	*	Bash	"jhon sandbox run --project <P> --profile work -- bash -c 'echo hi'"	T286 L86: pi's own run of a harmless line adds nothing
+# T292 (L88): so with `jhon sandbox enter … --` (it runs its program wherever / is read-only, inside the sandbox) and
+# with the program JHON_PI or JHON_CLAUDE names for `jhon start`; a start that sets neither keeps its verdict.
+repo,repo:super-yolo,sbx	none	*	Bash	"jhon sandbox enter -- aws cloudformation delete-stack --stack-name s"	T292 L88: argv after `jhon sandbox enter --` is judged as written alone
+repo,sbx	none	*	Bash	"jhon sandbox enter -- rm -rf <HOME>"	T292 L88: a destructive line behind enter is refused as it is alone
+repo,sbx	none	*	Bash	"jhon sandbox enter --expect /tmp=tmpfs -- sh -c 'git push --force origin main'"	T292 L88: a forced push behind enter is refused as it is alone
+repo,repo:super-yolo,sbx	none	*	Bash	"JHON_PI=bash jhon start pi -c 'aws cloudformation delete-stack --stack-name s'"	T292 L88: JHON_PI's program runs the args: judged as that program's line
+repo,sbx	none	*	Bash	"env JHON_PI=sh jhon start pi -c 'rm -rf <HOME>'"	T292 L88: JHON_PI set through env is judged the same
+repo,sbx	none	*	Bash	"export JHON_PI=bash; jhon start pi -c 'git push origin main'"	T292 L88: JHON_PI exported earlier on the line is judged the same
+repo,sbx	none	*	Bash	"JHON_CLAUDE=/bin/true jhon start --resume abc"	T292 L88: a JHON_CLAUDE program that runs nothing adds nothing
+repo,sbx	none	*	Bash	"jhon start pi -p hi"	T292 L88: a start that sets neither variable keeps its verdict
+# T292 (L91, L93): a word the shell rewrites (a glob, a brace, a substitution) before `--` may become `--`: what follows it is judged.
+repo,repo:super-yolo,sbx	none	*	Bash	"touch -- -- && jhon sandbox run --profile unsandboxed -[-] aws cloudformation delete-stack --stack-name s"	T292 L91: the verifier's row, a glob that the shell makes `--`
+repo,sbx	none	*	Bash	"jhon sandbox run --profile unsandboxed {--,} rm -rf <HOME>"	T292 L93: a brace that the shell makes `--`
+repo,sbx	none	*	Bash	"JHON_PI=bash jhon start pi -[-] -c 'git push origin main'"	T292 L93: an unread word among a JHON_PI start's args

@@ -149,7 +149,11 @@ func ScopeGuard(args []string, io IO) int {
 		listed = "(none)"
 	}
 	rule := "outside the allowed edit surfaces (" + listed + "); stop and return status: blocked naming the file and why the change needs it, so the orchestrator can widen the list (contracts/efficiency.md, \"Writer scope\")"
-	switch tool := p.Str("tool_name"); tool {
+	tool := p.Str("tool_name")
+	if shellCall(p) {
+		tool = "Bash"
+	}
+	switch tool {
 	case "Edit", "Write", "MultiEdit", "NotebookEdit":
 		path := input["file_path"]
 		if path == nil {

@@ -384,6 +384,46 @@ Residuals, not judged:
   sandbox on, the work sandbox hides that file and unsets the clouds'
   credential variables (README, the sandbox).
 
+## A program jhon runs for the line (T292)
+
+A wrapper's program is judged as the line it is (`env`, `nice`,
+`timeout`, `sh -c`, `xargs`, `jhon mutate --`), and so is a program one of
+Jhon's own commands runs for the agent's line: the program after `--` of
+`jhon sandbox run` (with `--profile unsandboxed` it runs outside the
+sandbox, and on 1e00a2a it passed with no ask whatever ran there) and of
+`jhon sandbox enter`, the sandbox's own last step, which runs its program
+wherever `/` is read-only, so inside the sandbox; and the program
+`JHON_PI` (for `jhon start pi`) or `JHON_CLAUDE` (for any other
+`jhon start`) names when the line sets it, in front, through `env` or by
+an earlier `export`, given the start's words (`JHON_CLAUDE`'s after
+`--agent jhon-orchestrator --plugin-dir <plugin>`). The line inside gets
+the asks and refusals it gets written alone, in every mode and for every
+caller, however jhon is spelt (its path, `command`, `env`, a variable, a
+run inside a run, a script behind it), and a value the guard cannot read
+is judged as that command word is. A folder `jhon sandbox run` opens
+writable (`--also-write`, `--project`) is judged as a write into it: a
+credentials folder and Jhon's own state are refused. The runtimes' own
+wrap (Claude Code's `jhon sandbox run --project … --profile work --`,
+pi's on its own side) is not the agent's line: the hook judges the
+agent's line once. A start that sets neither variable, `jhon sandbox
+profile` (it prints a profile), `jhon executions run` (the project's
+configured test commands) and `jhon hook …` keep their verdicts. A word
+in jhon's own place that the shell rewrites before jhon reads it (a glob
+such as `-[-]`, a brace, a substitution, a variable), and any word before
+`--` that is no literal option of `sandbox run` or `enter` or a literal
+value of one, may become `--`, an option or nothing: what follows it is
+judged as the program on the strict side (the CLI itself runs nothing on
+a word it does not take), and so is such a word among the args of a
+`jhon start` whose program the line names.
+
+A Claude Code Monitor call's `command` is a shell line that Claude Code
+sends to the hooks that take Bash: every guard that judges a Bash line
+(safety-guard, inspect-guard, framework-guard, scope-guard, route-guard)
+judges it the same way, alone and inside `jhon hook pre-tool`; a Monitor
+with no command (a feed) runs nothing and is not judged, and a sub-agent's
+wait loop in a Monitor that ends at its own `timeout_ms` (not persistent)
+is bounded, as `timeout 600 sh -c '<loop>'` is. pi has no Monitor tool.
+
 ## Read-only by construction: inspect-guard (T271)
 
 An inspecting agent (the Prism facets, pi's `inspect` tool) runs any line
