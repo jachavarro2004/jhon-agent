@@ -47,7 +47,9 @@ func t285AWS(t *testing.T, b *box) (words string) {
 	t.Helper()
 	dir := filepath.Join(b.base, "aws-bin")
 	words = filepath.Join(b.base, "aws-words")
-	support.Write(t, b.home, map[string]string{".aws/credentials": "[default]\nnot-a-secret = 1\n"})
+	// Since T286 S3a the bridge's broker reads the profiles' names here,
+	// and asks this fake for them, which gives none.
+	support.Write(t, b.home, map[string]string{".aws/credentials": "[default]\nnot-a-secret = 1\n\n[prod]\nnot-a-secret = 1\n"})
 	support.Write(t, dir, map[string]string{"aws": "#!/bin/sh\nif [ -f \"$HOME/.aws/credentials\" ]; then printf '%s\\n' \"$@\" > " + words + "; exit 0; fi\necho 'Unable to locate credentials. You can configure credentials by running \"aws configure\".' >&2\nexit 253\n"})
 	if err := os.Chmod(filepath.Join(dir, "aws"), 0o755); err != nil {
 		t.Fatal(err)
@@ -84,7 +86,8 @@ func TestT285TheOwnersLineRunsOutsideWithItsPatternAsWritten(t *testing.T) {
 	support.Write(t, b.proj, map[string]string{"E": ""})
 	r = run()
 	note := "aws ran in the sandbox, not outside it: the word [ContentLength,LastModified,ETag] names a file here (E): the shell would put the names of the files it matches in its place, which the files' owner chooses, so it is passed as written only where it names none; fix: quote it, as in aws s3api head-object --bucket b --key index.html --query '[ContentLength,LastModified,ETag]' --output text, or name the files\n"
-	if note = viaBridge(note, 1); r.Code != 253 || !strings.HasPrefix(r.Stderr, "Unable to locate credentials") || !strings.HasSuffix(r.Stderr, "\n"+note) {
+	// The one note goes on to say the broker had no credentials (S3a).
+	if note = strings.TrimSuffix(viaBridge(note, 1), "\n"); r.Code != 253 || !strings.HasPrefix(r.Stderr, "Unable to locate credentials") || !strings.Contains(r.Stderr, "\n"+note+"; the bridge had no credentials to hand for aws s3api head-object: ") {
 		t.Errorf("with a file E in the project: exit %d, stderr %q; want 253, aws's error, then the note\n%q", r.Code, r.Stderr, note)
 	}
 }
@@ -98,7 +101,7 @@ func TestT285AFailedDeployLineEndsWithItsNote(t *testing.T) {
 	b.settings(t, "schema = 1\n\n[sandbox]\ndeploy_tools = [\"aws\", \"cdk\", \"sam\"]\n")
 	r := support.Jhon(t, b.proj, b.env, "sandbox", "run", "--project", b.proj, "--profile", "unsandboxed", "--", realShell(t, "bash"), "-c", "AWS_PROFILE=prod "+t285Line)
 	note := "aws ran in the sandbox, not outside it: AWS_PROFILE=prod in front sets a variable for aws, which can change what it runs and where it sends its requests; fix: pass it as an option, as in " + strings.Replace(t285Line, "[ContentLength,LastModified,ETag]", "'[ContentLength,LastModified,ETag]'", 1) + " --profile prod\n"
-	if note = viaBridge(note, 1); r.Code != 253 || !strings.HasSuffix(r.Stderr, "\n"+note) {
+	if note = strings.TrimSuffix(viaBridge(note, 1), "\n"); r.Code != 253 || !strings.Contains(r.Stderr, "\n"+note+"; the bridge had no credentials to hand for aws s3api head-object: ") {
 		t.Errorf("AWS_PROFILE=prod in front: exit %d, stderr %q; want 253 ending with\n%q", r.Code, r.Stderr, note)
 	}
 }

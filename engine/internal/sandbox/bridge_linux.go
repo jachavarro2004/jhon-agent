@@ -44,9 +44,19 @@ type Bridge struct {
 	noted   []string
 	audit   func(BridgeEnded)
 	live    map[*exec.Cmd]struct{}
-	closed  bool
-	calls   sync.WaitGroup
-	slots   chan struct{}
+	// broker hands the owner's credentials to the AWS tools' calls
+	// (SetBroker, S3a), nil for none; jhon is this program, which their
+	// credential_process runs; callsDir holds each such call's folder.
+	broker   *Broker
+	jhon     string
+	callsDir string
+	nextCall int
+	handed   []handedTo
+	dropped  []string
+	missing  []string
+	closed   bool
+	calls    sync.WaitGroup
+	slots    chan struct{}
 }
 
 // bridgeSlots is how many calls a bridge runs at once; one more waits.
@@ -142,7 +152,7 @@ func (b *Bridge) Note() string { return b.EndNote("") }
 func (b *Bridge) EndNote(deployNote string) string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return BridgeNote(BridgeEnd{Ran: b.ran, Counts: b.counts, Refused: b.refused, Covered: b.covered, Noted: b.noted}, deployNote)
+	return BridgeNote(BridgeEnd{Ran: b.ran, Counts: b.counts, Refused: b.refused, Covered: b.covered, Noted: b.noted, Handed: handedSaid(b.handed), Dropped: b.dropped, Missing: b.missing}, deployNote)
 }
 
 // Audit gives b what records each call once it ended or was refused
@@ -183,6 +193,10 @@ func (b *Bridge) Close() {
 	case <-time.After(2 * time.Second):
 	}
 	os.RemoveAll(b.view.Folder)
+	if b.broker != nil {
+		b.broker.Forget()
+		os.RemoveAll(b.callsDir)
+	}
 }
 
 // serve takes each call until b is closed.
@@ -238,7 +252,7 @@ func (b *Bridge) call(conn *net.UnixConn) {
 		}
 	}()
 	// A caller outside this sandbox is told nothing on its descriptors.
-	if why := b.peerProblem(conn, call.Tool); why != "" {
+	if why := b.peerProblem(conn, call.Tool, b.rootReady, func() int { return b.root }); why != "" {
 		b.refuse(conn, nil, call, why)
 		b.ended(BridgeEnded{Call: call, Refused: "a caller outside its sandbox"})
 		return
@@ -266,6 +280,62 @@ func (b *Bridge) call(conn *net.UnixConn) {
 			return
 		}
 	}
+	// An AWS tool's call gets the owner's credentials through a folder and
+	// a socket of its own (S3a), unless the script gave it its own.
+	var cl *callListener
+	if b.broker != nil && slices.Contains(BrokeredTools, call.Tool) && !OwnCredentials(call.Env) {
+		profile := CallProfile(call)
+		why := MintingProblem(call)
+		if why == "" {
+			why = BrokerOptionProblem(call)
+		}
+		if why == "" {
+			why = ProfileProblem(profile, b.broker.Profiles)
+		}
+		missing := ""
+		if why == "" {
+			if _, err := b.broker.Get(profile); err != nil {
+				var exchange *ExchangeError
+				if errors.As(err, &exchange) {
+					why = err.Error()
+				} else {
+					missing = err.Error()
+				}
+			}
+		}
+		if why == "" && missing == "" {
+			var err error
+			if cl, err = b.newCallListener(call, profile); err != nil {
+				why = "its credentials cannot be set up (" + err.Error() + "); fix: run the command again"
+			}
+		}
+		if why != "" {
+			b.refuse(conn, stdio[2], call, why)
+			b.ended(BridgeEnded{Call: call, Refused: "credentials", Profile: profile})
+			return
+		}
+		if missing != "" {
+			// It runs without them, as before the broker; the note says why.
+			b.mu.Lock()
+			if m := BridgeCallLabel(call) + ": " + missing; !slices.Contains(b.missing, m) {
+				b.missing = append(b.missing, m)
+			}
+			b.mu.Unlock()
+		}
+	}
+	if cl != nil {
+		defer cl.close()
+		kept, dropped := BrokerEnv(call.Env)
+		call.Env = append(kept, "AWS_CONFIG_FILE="+cl.config, "AWS_SHARED_CREDENTIALS_FILE="+cl.creds, "AWS_PAGER=")
+		call.Broker = cl.dir
+		b.mu.Lock()
+		for _, d := range dropped {
+			if !slices.Contains(b.dropped, d) {
+				b.dropped = append(b.dropped, d)
+			}
+		}
+		b.mu.Unlock()
+	}
 	cmd, done, problem := b.start(call)
 	if problem != "" {
 		b.refuse(conn, stdio[2], call, problem)
@@ -291,6 +361,9 @@ func (b *Bridge) call(conn *net.UnixConn) {
 		return
 	}
 	b.live[cmd] = struct{}{}
+	if cl != nil {
+		cl.setRoot(cmd.Process.Pid)
+	}
 	if b.counts[call.Tool] == 0 {
 		b.ran = append(b.ran, call.Tool)
 	}
@@ -328,7 +401,14 @@ func (b *Bridge) call(conn *net.UnixConn) {
 		}
 	}
 	writeMessage(conn, end)
-	b.ended(BridgeEnded{Call: call, Exit: end.Exit, Duration: time.Since(began)})
+	ended := BridgeEnded{Call: call, Exit: end.Exit, Duration: time.Since(began)}
+	if cl != nil {
+		ended.Profile, ended.Handed = cl.profile, cl.count()
+		b.mu.Lock()
+		b.handed = addHanded(b.handed, cl.profile, BridgeCallLabel(call), ended.Handed)
+		b.mu.Unlock()
+	}
+	b.ended(ended)
 }
 
 // receiveCall reads a call and the caller's three standard descriptors,
@@ -374,10 +454,10 @@ func receiveCall(conn *net.UnixConn) (BridgeCall, [3]*os.File, error) {
 // PID namespace that is not the run's own (L49). Its
 // process is held by a pidfd where the kernel gives one (SO_PEERPIDFD), so
 // a pid that a new process took meanwhile is not taken for the caller.
-func (b *Bridge) peerProblem(conn *net.UnixConn, tool string) string {
+func (b *Bridge) peerProblem(conn *net.UnixConn, tool string, ready <-chan struct{}, rootOf func() int) string {
 	from := "; fix: call " + tool + " from the command this run started"
 	select {
-	case <-b.rootReady:
+	case <-ready:
 	case <-time.After(10 * time.Second):
 		return "the sandbox it came from never started; fix: run the command again"
 	}
@@ -406,7 +486,7 @@ func (b *Bridge) peerProblem(conn *net.UnixConn, tool string) string {
 	if pidfd >= 0 {
 		pid = pidOfPidfd(pidfd)
 	}
-	if !descends(pid, b.root, b.parent) {
+	if !descends(pid, rootOf(), b.parent) {
 		return "it came from a process outside this run's sandbox" + from
 	}
 	// The run's bubblewrap starts its program in a PID namespace of its own

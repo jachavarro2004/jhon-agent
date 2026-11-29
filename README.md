@@ -265,11 +265,22 @@ folder (the subcommand and the options' names, never a value; `jhon audit`
 lists a session's). A call the agent's own line writes word for word is
 judged once: when you said yes to that line's ask (or your mode or a grant
 covers it), the bridge does not ask or refuse it again in that run; the
-safety guard's hard line still does (docs/safety-guard.md, the bridge). The bridge does not
-carry your cloud credentials yet, so such a call still fails without them
-and the run's one note says so, in the deploy note's words (`aws ran in the
-sandbox, not outside it (through Jhon's bridge: 2 calls, …)`); run that line alone, or the script in your
-terminal. A run on a terminal has no bridge. A git or gh line whose leading `cd` names
+safety guard's hard line still does (docs/safety-guard.md, the bridge). A
+call of `aws`, `cdk` or `sam` gets your AWS credentials through the bridge
+(T286 S3a) without the script ever holding them: its own sandbox gets a
+generated AWS config whose profiles hold only their region and a
+`credential_process` that asks that call's socket, and Jhon gets the
+credentials outside with your own `aws configure export-credentials` (SSO,
+roles and caches stay yours), keeps them in memory for the run and hands
+them only to that call's tool. A permanent key is exchanged first for a
+one-hour session (`aws sts get-session-token`), so direct IAM calls fail
+without MFA there; if the exchange fails the call is refused. Calls that
+print or mint credentials, and `--endpoint-url`, are refused; a script's
+own local-endpoint keys are used as they are. cdk and sam run your
+project's code beside those credentials: temporary, audited, behind your
+mode's deploy asks. The run's one note says what was handed, for which
+profile, to which calls (`the bridge handed credentials for profile prod to
+aws s3 sync (2 times)`). A run on a terminal has no bridge. A git or gh line whose leading `cd` names
 its folder with a `..` part stays in the sandbox too, and its failure gives the
 line with the folder's absolute path, which runs outside (`cd ../repo && git
 fetch origin` is told `cd /home/you/repo && git fetch origin`). The agent's always-on text says the same

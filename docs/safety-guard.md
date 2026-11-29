@@ -451,6 +451,64 @@ call before its tool runs:
   (`AWS_CONFIG_FILE` and its kin), is refused, and so is anything
   safety-guard refuses in every mode.
 
+### The credentials broker (T286 S3a)
+
+A call of `aws`, `cdk` or `sam` through the bridge gets the owner's AWS
+credentials, and nothing else does:
+
+- **What enters the call's sandbox:** a generated AWS config (one section per
+  profile the owner's config and shared credentials file name, holding only
+  its region and `credential_process = <jhon> sandbox credentials --socket
+  <the call's socket> <profile>`) and an empty shared credentials file, in a
+  folder of that call's alone, shown read-only; the tool's environment
+  points `AWS_CONFIG_FILE` and `AWS_SHARED_CREDENTIALS_FILE` at them. The
+  owner's own files stay hidden there as in the script's sandbox (T287).
+- **Where the credentials come from:** outside the sandbox, the owner's own
+  AWS CLI (`aws configure export-credentials --profile <p> --format
+  process`) in the owner's environment, with a PATH no sandboxed command
+  may change, so SSO refresh, assume-role and the login caches stay outside.
+  They are kept in the run's memory, never written to disk, a log or the
+  audit, fetched again within 5 minutes of their expiry and dropped when the
+  run ends.
+- **Who gets them:** the call's socket answers only a process of that call's
+  own sandbox (the same check as the bridge's caller: the user, its pidfd,
+  descent from that call's bubblewrap, a PID namespace not the run's), only
+  for the profile the call was started with (its `--profile`, else the
+  script's `AWS_PROFILE`, else `default`); anything else gets none, and the
+  refusal is in the note and the audit. The script's sandbox never shows a
+  call's folder or socket, and the run's own socket hands no credentials.
+- **A permanent key** (no session token) is exchanged outside for a one-hour
+  session (`aws sts get-session-token --duration-seconds 3600`); only the
+  session enters. Its cost: an IAM call that needs MFA fails with that
+  session. When the exchange fails the call is refused with the reason and
+  the fix; the key never enters.
+- **What such a call runs without, or is refused for:** the script's
+  `AWS_ENDPOINT_URL*`, `AWS_CA_BUNDLE`, `AWS_CREDENTIAL_EXPIRATION`,
+  `AWS_WEB_IDENTITY_TOKEN_FILE`, `AWS_ROLE_ARN`, `AWS_CONTAINER_CREDENTIALS_*`,
+  `AWS_CONFIG_FILE`, `AWS_SHARED_CREDENTIALS_FILE`, `AWS_DATA_PATH`, the
+  proxies and CA variables, and what would put the script's code into the
+  tool's process (`LD_*`, `PYTHON*`, `NODE_*`, `PERL5*`, `RUBY*`,
+  `JAVA_TOOL_OPTIONS`, `BASH_ENV`, `ENV`, `PAGER`, `AWS_PAGER`, `EDITOR`,
+  `VISUAL`) are dropped, said in the note; `--endpoint-url`, `--ca-bundle`
+  and `--no-verify-ssl` are refused (run that line alone), and so is a call
+  that prints or mints credentials (`aws configure export-credentials`,
+  `aws sts get-session-token`, `assume-role*`, `get-federation-token`, `aws
+  ecr get-login-password`, `aws eks get-token`, `aws iam create-access-key`,
+  `aws s3 presign`, …). A script that sets AWS credentials of its own (a local
+  endpoint's test key) gets none of the owner's, and its call runs as before.
+- **No broker** where the owner's AWS CLI is not installed outside every
+  writable folder, or the owner has no AWS config and no shared credentials
+  file: the calls run without credentials, as before. When the owner's CLI
+  gives none for a profile (not signed in), the call runs without them and
+  the note gives the fix (`aws sso login --profile <p>`).
+- **The worst case (L49):** cdk and sam build and synthesize the project's
+  own code inside the tool's sandbox, beside the brokered credentials: that
+  code can ask the call's socket as the tool does. It is contained by the
+  session's one hour (or the owner's own session's life), the audit (every
+  handing counted per call, never a value) and the mode's deploy asks; it is
+  narrower than a cdk line of its own, which runs that code outside with
+  everything the owner has.
+
 The record of the calls is `bridge.jsonl` in Jhon's state folder
 (`~/.local/state/jhon/`): when each began and ended, its project, its folder,
 the tool, its subcommand words (two for aws, az and gcloud, one for the
@@ -461,10 +519,19 @@ its input or its output. `jhon audit <session>` lists the calls made while
 one of the session's commands ran in its project: the tool, the subcommand
 words and the exit or what refused it, never an option.
 
-Known gap: a judgement left by an ask the owner declined waits its 30
-minutes; a run of that same line started outside the sandbox in that time,
-which only an agent whose lines are not sandboxed could start (the owner
-turned the sandbox off meanwhile), would take it.
+An agent's own `jhon sandbox run [options] -- <argv>` is judged as a
+wrapper is (env, nice, `sh -c`): the program after `--`, a `sh -c` string
+in it included, gets the asks and refusals it gets written alone, and the
+folders `--also-write` and `--project` open are judged as writes into them
+(a credentials folder or Jhon's own is refused, one outside the session's
+working set is asked as a write there is). `--no-project` and `--profile
+unsandboxed` open nothing: the run lets out only a line its own checks let
+out, as for a line the runtime hands it. So a run the agent writes of a line
+the owner declined is asked again (refused for a sub-agent, which nobody can
+ask), and the declined line's judgement, still waiting, covers only what the
+owner then answers. The runtimes' own runs are never judged: the guards see
+the agent's line, and Claude Code's wrap and pi's shell build the run after
+(the same verdict either way: pi's run of a line adds nothing to it).
 
 ## Read-only by construction: inspect-guard (T271)
 

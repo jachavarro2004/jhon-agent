@@ -81,6 +81,20 @@ func BridgeTools(h Host, in Input) []BridgeTool {
 	return out
 }
 
+// TrustedTool is the file a line of its own runs for name outside the
+// sandbox: the first executable of that name on in's PATH (onPath), when
+// no sandboxed command may have written it (trustedFile); "" otherwise.
+func TrustedTool(h Host, in Input, name string) string {
+	if slices.ContainsFunc(in.Path, func(d string) bool { return !filepath.IsAbs(d) }) {
+		return ""
+	}
+	file, _ := onPath(h, in, name)
+	if file == "" || !trustedFile(in, writable(in), file) {
+		return ""
+	}
+	return file
+}
+
 // BridgeView is what a sandbox with a bridge shows besides its layout
 // (Input.Bridge): the bridge's folder, read-only, and over each tool's
 // real file its shim.
@@ -126,6 +140,10 @@ type BridgeCall struct {
 	Cwd  string   `json:"cwd"`
 	Env  []string `json:"env"`
 	File string   `json:"-"`
+	// Broker is the folder of the generated AWS config of a call that gets
+	// the owner's credentials (S3a), set once the run took it; "" for one
+	// that gets none.
+	Broker string `json:"-"`
 }
 
 // Starter is how the bridge starts the tool of a call it took: a command
@@ -157,6 +175,11 @@ type BridgeEnded struct {
 	// ran.
 	Exit     int
 	Duration time.Duration
+	// Profile is the AWS profile the call was given credentials for (S3a),
+	// and Handed how many times its tool took them; "" and 0 for a call
+	// that got none.
+	Profile string
+	Handed  int
 }
 
 // toolInput is the Input of call's own sandbox, from in, the run's, read
@@ -175,7 +198,7 @@ func toolInput(in Input, call BridgeCall) Input {
 			env[v] = filepath.Join(in.Cwd, p)
 		}
 	}
-	in.Env, in.Bridge, in.Bridged, in.Cwd = env, nil, true, call.Cwd
+	in.Env, in.Bridge, in.Bridged, in.Cwd, in.BrokerFolder = env, nil, true, call.Cwd, call.Broker
 	return in
 }
 
@@ -280,6 +303,62 @@ type BridgeEnd struct {
 	// Noted are the guards' notes on calls that ran (a mode that let one
 	// through).
 	Noted []string
+	// Handed are the owner's credentials handed (S3a), each "for profile
+	// <p> to <label> (<n> times)" (handedSaid); Dropped the variables of
+	// the script's environment those calls ran without.
+	Handed  []string
+	Dropped []string
+	// Missing are the calls that ran without the owner's credentials for
+	// the owner's tooling gave none, each "<label>: <why>".
+	Missing []string
+}
+
+// handedTo is how many times the calls of one label took the credentials
+// of one profile.
+type handedTo struct {
+	profile, label string
+	n              int
+}
+
+// addHanded is hs with n more handings of profile to label.
+func addHanded(hs []handedTo, profile, label string, n int) []handedTo {
+	if n == 0 {
+		return hs
+	}
+	for i := range hs {
+		if hs[i].profile == profile && hs[i].label == label {
+			hs[i].n += n
+			return hs
+		}
+	}
+	return append(hs, handedTo{profile, label, n})
+}
+
+// handedSaid is hs as the note says them: per profile, in the order each
+// was first handed, "credentials for profile <p> to <label> (<n> times)
+// and …".
+func handedSaid(hs []handedTo) []string {
+	var profiles []string
+	for _, h := range hs {
+		if !slices.Contains(profiles, h.profile) {
+			profiles = append(profiles, h.profile)
+		}
+	}
+	var out []string
+	for _, p := range profiles {
+		var to []string
+		for _, h := range hs {
+			if h.profile == p {
+				times := strconv.Itoa(h.n) + " times"
+				if h.n == 1 {
+					times = "1 time"
+				}
+				to = append(to, h.label+" ("+times+")")
+			}
+		}
+		out = append(out, "credentials for profile "+p+" to "+joinAnd(to))
+	}
+	return out
 }
 
 // BridgeNote is the one line a run with a bridge ends with (T286 S2), in
@@ -316,16 +395,22 @@ func BridgeNote(e BridgeEnd, deployNote string) string {
 		}
 		names := joinAnd(e.Ran)
 		where := names + " ran in the sandbox, not outside it"
-		bridged := where + " (through Jhon's bridge: " + said + ", without the owner's cloud credentials)"
+		creds := ", without the owner's cloud credentials"
+		if len(e.Handed) > 0 {
+			creds = ""
+		}
+		bridged := where + " (through Jhon's bridge: " + said + creds + ")"
 		switch {
 		case strings.Contains(deployNote, " ran in the sandbox, not outside it"):
 			head, tail, _ := strings.Cut(deployNote, " ran in the sandbox, not outside it")
 			if head != names {
 				said = named
 			}
-			parts = append(parts, head+" ran in the sandbox, not outside it (through Jhon's bridge: "+said+", without the owner's cloud credentials)"+tail)
+			parts = append(parts, head+" ran in the sandbox, not outside it (through Jhon's bridge: "+said+creds+")"+tail)
 		case deployNote != "":
 			parts = append(parts, bridged+": "+deployNote)
+		case len(e.Handed) > 0:
+			parts = append(parts, bridged)
 		default:
 			it, run, own := "it", "runs", "its own"
 			if len(e.Ran) > 1 {
@@ -335,6 +420,15 @@ func BridgeNote(e BridgeEnd, deployNote string) string {
 		}
 	} else if deployNote != "" {
 		parts = append(parts, deployNote)
+	}
+	if len(e.Handed) > 0 {
+		parts = append(parts, "the bridge handed "+strings.Join(e.Handed, "; "))
+	}
+	if len(e.Missing) > 0 {
+		parts = append(parts, "the bridge had no credentials to hand for "+strings.Join(e.Missing, "; "))
+	}
+	if len(e.Dropped) > 0 {
+		parts = append(parts, "those calls ran without "+joinAnd(e.Dropped)+" from the script's environment, which move where requests or credentials go")
 	}
 	if len(e.Covered) > 0 {
 		parts = append(parts, "the line's own judgement covers "+joinAnd(e.Covered))
