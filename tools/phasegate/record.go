@@ -71,6 +71,7 @@ type Friction struct {
 	Sessions    int                  `json:"sessions"`
 	ToolResults int                  `json:"tool_results"`
 	Stops       int                  `json:"stops"`
+	Routing     int                  `json:"routing"` // writer mode's answers routing an edit to a builder (T289 D6), never stops
 	Per100      float64              `json:"per_100"`
 	PerRuntime  map[string]*Count    `json:"per_runtime"`
 	PerGuard    map[string]int       `json:"per_guard"`

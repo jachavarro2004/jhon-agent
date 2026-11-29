@@ -43,7 +43,17 @@ var (
 	guardStop = regexp.MustCompile(`(?:^|[^\w-])((?:safety|route|inspect|vcs|framework|secrets|scope)-guard):`)
 	// hookTimeout is the shell's refusal of a guard that did not answer in time.
 	hookTimeout = regexp.MustCompile(`did not answer in \d+(?:\.\d+)?s; the call is refused`)
+	// writerAnswer is pi's writer mode routing an edit past its inline lines to a
+	// builder (shell/lib/writer-guard.ts), the whole of the call's result:
+	// routing, not a guard's stop (T289 D6).
+	writerAnswer = regexp.MustCompile(`^jhon: writer mode: `)
 )
+
+// routing is whether a tool result is writer mode's answer to an edit past
+// its inline lines: it opens the result. Counted as routing, never as a stop.
+func routing(text string) bool {
+	return writerAnswer.MatchString(strings.TrimSpace(text))
+}
 
 // stopClasses are the rule classes, by the refusal's wording, first match
 // wins; a stop none matches is "other". "hook timeout" is hookTimeout's.
@@ -272,15 +282,15 @@ func countFriction(roots map[string]string, since time.Time) (*Friction, error) 
 				defer file.Close()
 				// A file's results are kept until its entrypoint is known.
 				type read struct {
-					at           time.Time
-					id           string
-					guard, class string
-					stop         bool
+					at            time.Time
+					id            string
+					guard, class  string
+					stop, routing bool
 				}
 				var reads []read
 				entrypoint := readTranscript(file, since, info.ModTime(), func(at time.Time, id, text string) {
 					guard, class, stop := classify(text)
-					reads = append(reads, read{at, id, guard, class, stop})
+					reads = append(reads, read{at, id, guard, class, stop, !stop && routing(text)})
 				})
 				out := out
 				if out == "" && runtime == "claude-code" && entrypoint == "sdk-ts" {
@@ -330,6 +340,9 @@ func countFriction(roots map[string]string, since time.Time) (*Friction, error) 
 					count.ToolResults++
 					if r.stop {
 						count.Stops++
+					}
+					if r.routing && out == "" {
+						f.Routing++
 					}
 					if out != "" {
 						continue

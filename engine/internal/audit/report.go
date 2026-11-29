@@ -215,7 +215,11 @@ func (r *Result) Report() *js.Object {
 	}
 	return js.Obj("ok", r.OK, "status", r.Status, "version", ptr(r.Version, func(v string) any { return v }),
 		"session", ptr(r.Session, func(f SessionFacts) any {
-			return js.Obj("sessionKind", f.SessionKind, "agentSetting", ptr(f.AgentSetting, func(v string) any { return v }))
+			o := js.Obj("sessionKind", f.SessionKind, "agentSetting", ptr(f.AgentSetting, func(v string) any { return v }))
+			if f.Delegation != "" {
+				o.Set("delegation", f.Delegation)
+			}
+			return o
 		}),
 		"findings", findings, "errors", errors, "notes", strs(r.Notes), "context_use", contextUse, "outcomes", outcomes, "efficiency", efficiency,
 		"authorizations", authorizations(r.Authorizations), "worked", worked(r.Worked),
@@ -431,6 +435,9 @@ func Human(r *Result, target string, context bool) string {
 		line := "  session  sessionKind: " + r.Session.SessionKind
 		if r.Session.AgentSetting != nil && *r.Session.AgentSetting != "" {
 			line += "  agentSetting: " + *r.Session.AgentSetting
+		}
+		if r.Session.Delegation != "" {
+			line += "  delegation: " + r.Session.Delegation
 		}
 		out = append(out, line)
 	}

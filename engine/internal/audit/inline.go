@@ -33,10 +33,11 @@ import (
 //     small; the change is the one the main thread last named.
 //
 // Sub-agents' writes are theirs to make, and a write through Bash or under
-// the system temp directory is not read. The transcript does not record the
-// delegation mode (inline or writer), nor whether a writer was blocked and
-// the owner let the main thread write instead: it cannot tell them apart,
-// so the finding is a suspect for a person to read.
+// the system temp directory is not read. Only pi's sessions since T289
+// record the delegation mode (Session.Delegation, stated in the report's
+// session line), and no transcript records whether a writer was blocked and
+// the owner let the main thread write instead: the check cannot tell them
+// apart, so the finding is a suspect for a person to read.
 
 // notSmallLine is status's line for a change that is not small (ldd.NotSmallNote).
 const notSmallLine = "not small: read "

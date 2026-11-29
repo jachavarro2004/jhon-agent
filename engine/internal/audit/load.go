@@ -146,6 +146,9 @@ type Session struct {
 	Settings    []string
 	Names       []string
 	Entrypoints []string
+	// Delegation are the delegation modes pi's main session recorded
+	// (inline, writer), in order, each once (T289 D6); Claude Code records none.
+	Delegation []string
 	// ReadNotes say how the reader read what it does not vouch for: a
 	// version no real session verified, a message-less unknown line type.
 	ReadNotes []string

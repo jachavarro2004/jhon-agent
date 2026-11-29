@@ -738,7 +738,8 @@ test("the main session records its mode, agent and why it started; a child recor
   await main({ reason: "resume" }, { cwd: dir, mode: "tui" });
   await main({}, { cwd: dir, mode: "tui" });
   // pi's reason (startup, reload, new, resume, fork) lets the audit tell a reload from a reopening.
-  assert.deepEqual(entries, [[SESSION_ENTRY, { mode: "tui", agent: "jhon-orchestrator", reason: "resume" }], [SESSION_ENTRY, { mode: "tui", agent: "jhon-orchestrator", reason: "unknown" }]]);
+  // T289 D6: and the delegation mode it starts with (inline: no profile sets writer).
+  assert.deepEqual(entries, [[SESSION_ENTRY, { mode: "tui", agent: "jhon-orchestrator", reason: "resume", delegation: "inline" }], [SESSION_ENTRY, { mode: "tui", agent: "jhon-orchestrator", reason: "unknown", delegation: "inline" }]]);
   entries.length = 0;
   await loadedWith(dir, { ...env, JHON_PI_CHILD: "1" }, { appendEntry }).handlers.get("session_start")!({}, { cwd: dir, mode: "json" });
   assert.equal(entries.length, 0);

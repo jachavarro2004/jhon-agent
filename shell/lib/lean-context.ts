@@ -51,8 +51,10 @@ export function fullTrigger(toolName: string, input: Record<string, unknown> | u
 	return (toolName === "bash" || toolName === "inspect") && STATUS.test(command);
 }
 
-/** A layout's changes folder: openspec/changes/ or ldd/changes/ (engine/internal/ldd/layout). */
-const CHANGES = /(?:^|[\\/])(?:openspec|ldd)[\\/]changes[\\/]/;
+/** The LDD layouts' folders, each holding a changes/ folder with one record per change (engine/internal/ldd/layout). */
+export const LDD_LAYOUT_DIRS: readonly string[] = Object.freeze(["openspec", "ldd"]);
+/** A layout's changes folder: openspec/changes/ or ldd/changes/. */
+const CHANGES = new RegExp(`(?:^|[\\\\/])(?:${LDD_LAYOUT_DIRS.join("|")})[\\\\/]changes[\\\\/]`);
 /** A bash command that may make or select a change: a git branch switch, a jhon run or risk read, or one naming the changes folder. */
 const CHANGE_COMMAND = /\bgit\s+(?:switch|checkout)\b|(?:^|[;&|(]\s*|\s)jhon\s+(?:executions|risk)\b|(?:^|[\s'"=/])(?:openspec|ldd)\/changes\//;
 

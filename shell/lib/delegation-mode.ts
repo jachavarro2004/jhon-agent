@@ -9,6 +9,13 @@
  *   marker, or markers out of order keep the organic rules whole, never a
  *   half-spliced prompt, and say why once.
  *
+ * - A lean session (lib/lean-context.ts) in `writer` mode carries the writer
+ *   rules after the lean text (T289 D2): the guard limits the session's
+ *   inline writes whenever the mode is writer, so the model is told why,
+ *   lean or full, after a switch to a writer profile too. Back to inline
+ *   after that, the prompt says the earlier writer rules no longer hold
+ *   (INLINE_AGAIN).
+ *
  * The mode is read once per session, with the rest of the prompt's frozen
  * parts (lib/session-prompt.ts), so the prompt stays byte-stable; `u` in the
  * profiles panel reads it again once when it changes the mode.
@@ -27,20 +34,51 @@ export function writerFile(orchestrator: string): string {
 	return join(dirname(orchestrator), "jhon-orchestrator-writer.md");
 }
 
+/** The writer rules' text, or why there is none. */
+function writerRules(writerPath: string): { writer: string } | { why: string } {
+	if (!existsSync(writerPath)) return { why: `${writerPath} is missing` };
+	let writer: string;
+	try { writer = readFileSync(writerPath, "utf8").replace(/\s+$/, ""); } catch (error) { return { why: `${writerPath} cannot be read (${(error as Error).message})` }; }
+	return writer ? { writer } : { why: `${writerPath} is empty` };
+}
+
 /** The orchestrator's prompt for mode; `note` says why writer mode kept the organic rules. */
 export function delegationPrompt(organic: string, mode: Delegation, writerPath: string): { text: string; note?: string } {
 	if (mode !== "writer") return { text: organic };
 	const keep = (why: string) => ({ text: organic, note: `Writer mode: ${why}, so the orchestrator keeps its organic delegation rules this session; run \`jhon sync\`.` });
-	if (!existsSync(writerPath)) return keep(`${writerPath} is missing`);
-	let writer: string;
-	try { writer = readFileSync(writerPath, "utf8").replace(/\s+$/, ""); } catch (error) { return keep(`${writerPath} cannot be read (${(error as Error).message})`); }
-	if (!writer) return keep(`${writerPath} is empty`);
+	const rules = writerRules(writerPath);
+	if ("why" in rules) return keep(rules.why);
+	const writer = rules.writer;
 	const begin = organic.indexOf(DELEGATION_BEGIN);
 	const end = organic.indexOf(DELEGATION_END);
 	if (begin < 0 || end < 0) return keep(`the orchestrator's prompt lacks the ${begin < 0 ? DELEGATION_BEGIN : DELEGATION_END} marker`);
 	if (end < begin) return keep("the orchestrator's delegation markers are out of order");
 	return { text: organic.slice(0, begin) + writer + organic.slice(end + DELEGATION_END.length) };
 }
+
+/** The heading the writer rules come under in a lean session's prompt. */
+export const LEAN_WRITER_HEADING = "## Delegation: writer mode";
+
+/**
+ * A lean session's prompt for mode (T289 D2): in writer mode the lean text,
+ * then the writer rules under LEAN_WRITER_HEADING, which hold over any other
+ * delegation rules, the full context's included; inline mode, or no writer
+ * file, the lean text alone, the latter said once.
+ */
+export function leanDelegationPrompt(lean: string, mode: Delegation, writerPath: string): { text: string; note?: string } {
+	if (mode !== "writer") return { text: lean };
+	const rules = writerRules(writerPath);
+	if ("why" in rules) return { text: lean, note: `Writer mode: ${rules.why}, so the lean prompt carries no writer rules this session; run \`jhon sync\`.` };
+	return { text: `${lean}\n\n${LEAN_WRITER_HEADING}\n\nThis session's delegation mode is writer: these rules hold over any other delegation rules, the full context's included.\n\n${rules.writer}` };
+}
+
+/**
+ * The line an inline prompt ends its orchestrator's text with when the
+ * session was given the writer rules before (T289): the mirror of
+ * LEAN_WRITER_HEADING's line, since the full message that carried them stays
+ * in the conversation.
+ */
+export const INLINE_AGAIN = "This session's delegation mode is now inline: the writer-mode rules given earlier in this session no longer hold.";
 
 /** What the owner hears when `u` switches the session's mode. */
 export function modeSwitchNotice(mode: Delegation): string {

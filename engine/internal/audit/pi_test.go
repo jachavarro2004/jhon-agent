@@ -62,7 +62,7 @@ func psafety(what string) string {
 // pstep is one step of a pi main session: a user message, a call, a final
 // reply, or a subagent call with its child's calls.
 type pstep struct {
-	kind         string // user, call, reply, subagent, start, auth, compaction, notice, wait, full
+	kind         string // user, call, reply, subagent, start, auth, compaction, notice, wait, full, delegation
 	text         string
 	n            int
 	call         pcall
@@ -189,7 +189,12 @@ func piSessionWith(t *testing.T, steps ...pstep) string {
 			if s.agent != "" {
 				data.Set("reason", s.agent)
 			}
+			if s.task != "" { // T289: the delegation mode the session started with
+				data.Set("delegation", s.task)
+			}
 			w.entry("custom", "customType", piSessionEntry, "data", data)
+		case "delegation":
+			w.entry("custom", "customType", piDelegationEntry, "data", js.Obj("delegation", s.text, "from", s.agent, "profile", "p"))
 		case "call":
 			w.call(id, s.call)
 		case "wait":
