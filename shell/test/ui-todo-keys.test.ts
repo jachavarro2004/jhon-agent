@@ -141,7 +141,7 @@ test("a long list keeps to a third of the screen; alt+PgUp/PgDn scroll it three 
 	assert.equal(above.at(-1), padded("", 100));
 });
 
-test("nothing shows without tasks, nor while an LDD change is active; with shell.keys.todos off the title names no key", async (t) => {
+test("nothing shows without tasks; beside an LDD change it folds to its count and the task at hand (T288); with shell.keys.todos off the title names no key", async (t) => {
 	const h = harness(t, { "shell.keys.todos": "off" });
 	await h.fire("session_start");
 	assert.deepEqual(h.terminal("wide").pane(), [], "no tasks: no section");
@@ -154,10 +154,12 @@ test("nothing shows without tasks, nor while an LDD change is active; with shell
 	const withdraw = shareSelection("todo-keys-40", async () => change);
 	t.after(withdraw);
 	selectChange("todo-keys-40", change);
-	assert.deepEqual(h.terminal("wide").pane(), [], "an LDD change rules");
-	assert.deepEqual(h.terminal("regular").above(100), [], "above the prompt too");
+	const beside = h.terminal("wide").pane();
+	assert.equal(beside[0], spread("▸ TODOS", "0/2", PANE_TEXT), "beside a change: folded");
+	assert.equal(beside.length, 2, "its header and the task at hand");
+	assert.equal(h.terminal("regular").above(100).length, 3, "above the prompt too: the rule, the task, a blank row");
 	selectChange("todo-keys-40", undefined);
-	assert.equal(h.terminal("regular").above(100).length, 4, "the change gone, the list is back");
+	assert.equal(h.terminal("regular").above(100).length, 4, "the change gone, the list opens again");
 });
 
 const W = PANE_TEXT;

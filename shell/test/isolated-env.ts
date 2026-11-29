@@ -15,6 +15,10 @@
  *     for that session, T237) and none of the variables that override a
  *     setting (engine/internal/settings/settings.go, `env:`).
  *
+ *   - the side column's folds (lib/ui/fold-store.ts, T288) in a file of
+ *     each test's own under that directory: a fold one test makes is never
+ *     the next one's.
+ *
  * The parent's values are replaced, not kept: a suite run from a shell whose
  * JHON_SETTINGS names the owner's file is isolated all the same. A test that
  * needs its own value sets it after this import, as before. The scratch
@@ -27,6 +31,8 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { beforeEach } from "node:test";
+import { createFoldStore, installFoldStore } from "../lib/ui/fold-store.ts";
 
 /** Variables that override a Jhon setting (settings.go, `env:`): the owner's, never the suite's. */
 export const SETTING_OVERRIDES: readonly string[] = Object.freeze([
@@ -61,3 +67,7 @@ Object.assign(process.env, {
 delete process.env.JHON_SANDBOX_PROJECT;
 delete process.env.JHON_INTEGRATIONS_OFF;
 for (const name of SETTING_OVERRIDES) delete process.env[name];
+
+// Each test starts with no folds, in a file of its own (fold-store.ts writes it as the owner's).
+let folds = 0;
+beforeEach(() => { installFoldStore(createFoldStore(join(ISOLATED_ROOT, "state", "jhon-shell", `folds-${++folds}.json`))); });

@@ -39,6 +39,8 @@ import { useMemorySettings } from "./fake-jhon-settings.ts";
 
 const NOW = Date.parse("2026-11-20T12:00:00Z");
 const W = PANE_TEXT;
+// T288: every section opens with one header row; its rows sit two cells in, two cells narrower.
+const IN = W - 2;
 const LDD: LddStatus = {
 	change: "add-invoice-export",
 	slice: "Slice 3: Date-range filter",
@@ -75,13 +77,13 @@ const jobs = (list: RunningJobDisplay[], options: { folded?: boolean; now?: numb
 
 test("agent rows carry their tokens beside their time; job rows carry their id", () => {
 	assert.deepEqual(agents(WORK), [
-		"Agents  2 running",
-		spread("◐ jhon-builder  slice 3", "48k · 4m12s", W),
-		spread("◐ jhon-checker  slice 2 tests", "950 · 1m03s", W),
+		spread("▾ AGENTS", "2 running", W),
+		`  ${spread("◐ jhon-builder  slice 3", "48k · 4m12s", IN)}`,
+		"  ◐ jhon-checker  slice 2 te…  950 · 1m03s",
 	]);
 	assert.deepEqual(jobs(WORK), [
-		"Jobs  1 running",
-		spread("⧗ job-1 pytest tests/billing -k range", "18s", W),
+		spread("▾ JOBS", "1 running", W),
+		"  ⧗ job-1 pytest tests/billing -k ra…  18s",
 	]);
 });
 
@@ -94,13 +96,13 @@ test("finished jobs stay a minute, the newest three, ✓ a clean exit, ✗ a fai
 		job("job-5", "make docs", 80_000, { endedAt: NOW - 30_000, status: "exited", exitCode: 0 }),
 	];
 	assert.deepEqual(jobs(list), [
-		"Jobs  1 running · 3 finished",
-		spread("⧗ job-1 pytest -k range", "18s", W),
-		spread("✓ job-2 npm run build", "35s", W),
-		spread("✗ job-3 npm run lint", "40s", W),
-		spread("– job-4 tail -f app.log", "50s", W),
+		spread("▾ JOBS", "1 running · 3 finished", W),
+		`  ${spread("⧗ job-1 pytest -k range", "18s", IN)}`,
+		`  ${spread("✓ job-2 npm run build", "35s", IN)}`,
+		`  ${spread("✗ job-3 npm run lint", "40s", IN)}`,
+		`  ${spread("– job-4 tail -f app.log", "50s", IN)}`,
 	]);
-	assert.deepEqual(jobs(list.slice(1, 2), { now: NOW + 54_000 }), ["Jobs  1 finished", spread("✓ job-2 npm run build", "35s", W)], "a finished job alone keeps the section for its minute");
+	assert.deepEqual(jobs(list.slice(1, 2), { now: NOW + 54_000 }), [spread("▾ JOBS", "1 finished", W), `  ${spread("✓ job-2 npm run build", "35s", IN)}`], "a finished job alone keeps the section for its minute");
 	assert.deepEqual(jobs(list.slice(1, 2), { now: NOW + 55_000 }), [], "a minute after it ended it is gone, and the section with it");
 });
 
@@ -114,17 +116,17 @@ test("a failed sub-agent stays a minute; the done and cancelled fold into one ro
 		agent("agent-4", "jhon-scout: map exports", 95_000, { endedAt: NOW - 40_000, status: "completed" }),
 	];
 	assert.deepEqual(agents(list), [
-		"Agents  1 running",
-		spread("◐ jhon-builder  slice 3", "48k · 4m12s", W),
-		spread("✗ jhon-checker  slice 2 tes…", "failed 1m00s", W),
-		"✓ 1 done · /jhon:agents",
-		"– 1 cancelled",
+		spread("▾ AGENTS", "1 running", W),
+		`  ${spread("◐ jhon-builder  slice 3", "48k · 4m12s", IN)}`,
+		"  ✗ jhon-checker  slice 2 t…  failed 1m00s",
+		"  ✓ 1 done · /jhon:agents",
+		"  – 1 cancelled",
 	]);
 	assert.deepEqual(agents(list.slice(1)), [
-		"Agents  1 failed · 1 done · 1 cancelled",
-		spread("✗ jhon-checker  slice 2 tes…", "failed 1m00s", W),
-		"✓ 1 done · /jhon:agents",
-		"– 1 cancelled",
+		spread("▾ AGENTS", "1 failed · 1 done · 1 cancelled", W),
+		"  ✗ jhon-checker  slice 2 t…  failed 1m00s",
+		"  ✓ 1 done · /jhon:agents",
+		"  – 1 cancelled",
 	], "nothing runs: the section stays while the finished ones do");
 	assert.deepEqual(agents(list.slice(1), { now: NOW + 58_000 }), [], "a minute after the last one ended, no section");
 });
@@ -133,21 +135,21 @@ test("Agents keeps eight rows: the first running ones, then `… N more · /jhon
 	const many = Array.from({ length: 10 }, (_, i) => agent(`agent-${i + 1}`, `jhon-builder: slice ${i + 1}`, 100_000 - i * 1000));
 	const rows = agents([...many, agent("agent-99", "jhon-scout: map", 5_000, { endedAt: NOW - 1_000, status: "completed" })]);
 	assert.equal(rows.length, 1 + AGENTS_ROWS);
-	assert.equal(rows[0], "Agents  10 running");
-	assert.equal(rows[6], spread("◐ jhon-builder  slice 6", "1m35s", W));
-	assert.deepEqual(rows.slice(7), ["… 4 more · /jhon:agents", "✓ 1 done · /jhon:agents"]);
+	assert.equal(rows[0], spread("▾ AGENTS", "10 running", W));
+	assert.equal(rows[6], `  ${spread("◐ jhon-builder  slice 6", "1m35s", IN)}`);
+	assert.deepEqual(rows.slice(7), ["  … 4 more · /jhon:agents", "  ✓ 1 done · /jhon:agents"]);
 });
 
-test("a folded section is its title and its first row; the title wears ▸, and under the pointer the hover role and ▾", () => {
-	assert.deepEqual(agents(WORK, { folded: true }), [spread("Agents  2 running", "▸", W), spread("◐ jhon-builder  slice 3", "48k · 4m12s", W)]);
-	assert.deepEqual(jobs([...WORK, job("job-2", "npm test", 9_000)], { folded: true }), [spread("Jobs  2 running", "▸", W), spread("⧗ job-1 pytest tests/billing -k range", "18s", W), "… 1 more"]);
+test("a folded section is its header and its first row; the header wears ▸, and under the pointer its glyph and name take the hover role (T288: one header style)", () => {
+	assert.deepEqual(agents(WORK, { folded: true }), [spread("▸ AGENTS", "2 running", W), `  ${spread("◐ jhon-builder  slice 3", "48k · 4m12s", IN)}`]);
+	assert.deepEqual(jobs([...WORK, job("job-2", "npm test", 9_000)], { folded: true }), [spread("▸ JOBS", "2 running", W), "  ⧗ job-1 pytest tests/billing -k ra…  18s", "  … 1 more"]);
 	const hovered = renderAgentsSection(WORK, tagged, W, { now: NOW, hover: 0 }).map(stripAnsi);
-	assert.match(hovered[0]!, /^«Agents»  2 running +«▾»$/, "the title and the fold glyph in the hover role");
+	assert.match(hovered[0]!, /^«▾» «AGENTS» +2 running$/, "the glyph and the name in the hover role");
 	const row = renderAgentsSection(WORK, tagged, W, { now: NOW, hover: 2 }).map(stripAnsi);
-	assert.match(row[2]!, /^«◐ »«jhon-checker»  «slice 2 tests» +950 · 1m03s$/, "a row under the pointer: its text in the hover role");
-	assert.match(row[1]!, /^«◐ »jhon-builder  slice 3/, "the others as they were");
-	assert.deepEqual(rowsAt((w, theme) => renderLddPanel(LDD, theme, w, { now: NOW, folded: true }), W), [spread("◆ add-invoice-export", "▸", W), "next apply slice 3"], "LDD folds to its change and next step");
-	assert.match(stripAnsi(renderLddPanel(LDD, tagged, W, { now: NOW, hover: 0 })[0]!), /^◆ «add-invoice-export» +«▾»$/);
+	assert.match(row[2]!, /^ {2}«◐ »«jhon-checker»  «slice 2 te…» +950 · 1m03s$/, "a row under the pointer: its text in the hover role");
+	assert.match(row[1]!, /^ {2}«◐ »jhon-builder  slice 3/, "the others as they were");
+	assert.deepEqual(rowsAt((w, theme) => renderLddPanel(LDD, theme, w, { now: NOW, folded: true }), W), [spread("▸ CHANGE", "slice 3/4", W), "  ◆ add-invoice-export", "  next apply slice 3"], "CHANGE folds to its change and next step");
+	assert.match(stripAnsi(renderLddPanel(LDD, tagged, W, { now: NOW, hover: 0 })[0]!), /^«▾» «CHANGE» +slice 3\/4$/);
 });
 
 // ---------------------------------------------------------------- the narrow form
@@ -225,39 +227,41 @@ function hosted(columns: number, rows: number, density: "comfortable" | "compact
 	};
 }
 
-const DESIGN_LDD = [
+/** The CHANGE section's rows under its header, `inner` cells wide. */
+const lddBody = (inner: number) => [
 	"◆ add-invoice-export",
 	"standard · strict TDD · risk medium",
 	"next apply slice 3",
 	"",
 	"Slices  2/4 · tasks 9/14",
-	spread("✓ 1 Invoice model and CSV writer", "4/4", W),
-	spread("✓ 2 Export endpoint", "3/3", W),
-	spread("◐ 3 Date-range filter", "2/4", W),
+	spread("✓ 1 Invoice model and CSV writer", "4/4", inner),
+	spread("✓ 2 Export endpoint", "3/3", inner),
+	spread("◐ 3 Date-range filter", "2/4", inner),
 	"  ✓ parse from and to",
 	"  ✓ default to the current month",
 	"  ◐ reject an inverted range",
 	"  · filter the invoice query",
-	spread("· 4 Download button in billing", "0/3", W),
+	spread("· 4 Download button in billing", "0/3", inner),
 	"",
 	"Last run",
 	"✓ passed · affected · 6m ago",
 	"  42 tests · 11.8s · 3f2a9c1",
 ];
+const DESIGN_LDD = [spread("▾ CHANGE", "slice 3/4", W), ...lddBody(IN).map((row) => (row ? `  ${row}` : row))];
 
 test("compact, 01 at 42 columns: one blank row between Last run and Agents, and between Agents and Jobs", (t) => {
 	const s = hosted(180, 34, "compact");
 	t.after(s.dispose);
-	assert.deepEqual(s.pane(s.frame()).slice(0, 25), [
+	assert.deepEqual(s.pane(s.frame()).slice(0, 26), [
 		"",
 		...DESIGN_LDD,
 		"",
-		"Agents  2 running",
-		spread("◐ jhon-builder  slice 3", "48k · 4m12s", W),
-		spread("◐ jhon-checker  slice 2 tests", "950 · 1m03s", W),
+		spread("▾ AGENTS", "2 running", W),
+		`  ${spread("◐ jhon-builder  slice 3", "48k · 4m12s", IN)}`,
+		"  ◐ jhon-checker  slice 2 te…  950 · 1m03s",
 		"",
-		"Jobs  1 running",
-		spread("⧗ job-1 pytest tests/billing -k range", "18s", W),
+		spread("▾ JOBS", "1 running", W),
+		"  ⧗ job-1 pytest tests/billing -k ra…  18s",
 	].map((row) => row.trimEnd()));
 });
 
@@ -269,38 +273,20 @@ test("minimal stacks the sections; comfortable draws each in its own box, in the
 	]);
 	const minimal = paneRows(parts, "minimal", W).rows.map(stripAnsi);
 	assert.deepEqual(paneRows(parts, undefined, W).rows, paneRows(parts, "compact", W).rows, "no density draws the default, compact (L1498)");
-	assert.deepEqual(minimal.slice(17, 19), ["  42 tests · 11.8s · 3f2a9c1", "Agents  2 running"], "minimal: no blank row");
+	assert.deepEqual(minimal.slice(18, 20), ["    42 tests · 11.8s · 3f2a9c1", spread("▾ AGENTS", "2 running", W)], "minimal: no blank row");
 	const box = (rows: string[]) => [`╭${"─".repeat(W - 2)}╮`, ...rows.map((row) => `│ ${padded(row, W - 4)} │`), `╰${"─".repeat(W - 2)}╯`];
 	const inner = W - 4;
 	assert.deepEqual(paneRows(parts, "comfortable", W).rows.map(stripAnsi), [
 		"",
+		...box([spread("▾ CHANGE", "slice 3/4", inner), ...lddBody(inner - 2).map((row) => (row ? `  ${row}` : row)).map((row) => row.replace(/^ {2}✓ 1 Invoice model and CSV writer +4\/4$/, "  ✓ 1 Invoice model and CSV wri…   4/4"))]),
 		...box([
-			"◆ add-invoice-export",
-			"standard · strict TDD · risk medium",
-			"next apply slice 3",
-			"",
-			"Slices  2/4 · tasks 9/14",
-			spread("✓ 1 Invoice model and CSV writer", "4/4", inner),
-			spread("✓ 2 Export endpoint", "3/3", inner),
-			spread("◐ 3 Date-range filter", "2/4", inner),
-			"  ✓ parse from and to",
-			"  ✓ default to the current month",
-			"  ◐ reject an inverted range",
-			"  · filter the invoice query",
-			spread("· 4 Download button in billing", "0/3", inner),
-			"",
-			"Last run",
-			"✓ passed · affected · 6m ago",
-			"  42 tests · 11.8s · 3f2a9c1",
+			spread("▾ AGENTS", "2 running", inner),
+			`  ${spread("◐ jhon-builder  slice 3", "48k · 4m12s", inner - 2)}`,
+			"  ◐ jhon-checker  slice …  950 · 1m03s",
 		]),
 		...box([
-			"Agents  2 running",
-			spread("◐ jhon-builder  slice 3", "48k · 4m12s", inner),
-			"◐ jhon-checker  slice 2 …  950 · 1m03s",
-		]),
-		...box([
-			"Jobs  1 running",
-			"⧗ job-1 pytest tests/billing -k …  18s",
+			spread("▾ JOBS", "1 running", inner),
+			"  ⧗ job-1 pytest tests/billing -…  18s",
 		]),
 	]);
 	const roles: string[] = [];
@@ -312,15 +298,15 @@ test("through pi: a click on a section's title folds it and a second unfolds it;
 	const s = hosted(180, 40, "compact");
 	t.after(s.dispose);
 	// Screen row 0 is the top row (none here, so the pane starts at 0): pane row 1 is LDD's title.
-	const ldd = s.pane(s.frame()).indexOf("◆ add-invoice-export");
+	const ldd = s.pane(s.frame()).indexOf(spread("▾ CHANGE", "slice 3/4", W));
 	assert.ok(ldd > 0);
 	let rows = s.pane(s.click(ldd));
-	assert.deepEqual(rows.slice(ldd, ldd + 4), [spread("◆ add-invoice-export", "▸", W), "next apply slice 3", "", "Agents  2 running"], "folded to its change and next step");
+	assert.deepEqual(rows.slice(ldd, ldd + 5), [spread("▸ CHANGE", "slice 3/4", W), "  ◆ add-invoice-export", "  next apply slice 3", "", spread("▾ AGENTS", "2 running", W)], "folded to its change and next step");
 	rows = s.pane(s.click(ldd));
-	assert.equal(rows[ldd + 1], "standard · strict TDD · risk medium", "a second click unfolds it");
-	const title = rows.indexOf("Agents  2 running");
+	assert.equal(rows[ldd + 2], "  standard · strict TDD · risk medium", "a second click unfolds it");
+	const title = rows.indexOf(spread("▾ AGENTS", "2 running", W));
 	rows = s.pane(s.click(title));
-	assert.deepEqual(rows.slice(title, title + 3), [spread("Agents  2 running", "▸", W), spread("◐ jhon-builder  slice 3", "48k · 4m12s", W), ""]);
+	assert.deepEqual(rows.slice(title, title + 3), [spread("▸ AGENTS", "2 running", W), `  ${spread("◐ jhon-builder  slice 3", "48k · 4m12s", IN)}`, ""]);
 	s.click(title + 1);
 	assert.deepEqual(s.opened, ["agents"], "a row opens /jhon:agents");
 });
@@ -328,17 +314,16 @@ test("through pi: a click on a section's title folds it and a second unfolds it;
 test("through pi: the pointer paints a section's title, then an agent's row, one at a time; off the controls, nothing", (t) => {
 	const s = hosted(180, 40, "compact", tagged);
 	t.after(s.dispose);
-	const title = s.pane(s.frame()).indexOf("Agents  2 running");
+	const title = s.pane(s.frame()).findIndex((row) => row.startsWith("▾ AGENTS"));
 	let rows = s.pane(s.move(title));
-	// The tags take two cells: the fold glyph is cut off this row; the unit test above sees it.
-	assert.match(rows[title]!, /^«Agents»  2 running\b/);
+	assert.match(rows[title]!, /^«▾» «AGENTS»/);
 	rows = s.pane(s.move(title + 1));
-	assert.doesNotMatch(rows[title]!, /«Agents»/, "the title let go");
+	assert.doesNotMatch(rows[title]!, /«AGENTS»/, "the title let go");
 	assert.match(rows[title + 1]!, /«jhon-builder»/);
 	rows = s.pane(s.move(title - 1));
-	assert.equal(rows.filter((row) => /«(Agents|jhon-|add-invoice|▾)/.test(row)).length, 0, "a blank row clears it");
+	assert.equal(rows.filter((row) => /«(AGENTS|CHANGE|jhon-|▾)/.test(row)).length, 0, "a blank row clears it");
 	rows = s.pane(s.move(1));
-	assert.match(rows[1]!, /^◆ «add-invoice-export»/, "LDD's title too");
+	assert.match(rows[1]!, /^«▾» «CHANGE»/, "CHANGE's header too");
 });
 
 test("through pi's ScrollView: the wheel over the pane scrolls the pane alone, the part under it first; the conversation never moves", (t) => {
@@ -353,13 +338,13 @@ test("through pi's ScrollView: the wheel over the pane scrolls the pane alone, t
 	t.after(s.dispose);
 	const before = s.frame();
 	const conversation = (lines: string[]) => lines.map((line) => line.slice(0, 180 - PANE_COLUMNS));
-	assert.equal(s.pane(before)[1], "◆ add-invoice-export");
+	assert.equal(s.pane(before)[2], "  ◆ add-invoice-export");
 	let after = s.wheel("up", 2);
 	assert.deepEqual(conversation(after), conversation(before), "at the pane's top a wheel up stops there: the conversation stays");
 	const todoRow = s.pane(s.frame()).indexOf("▾ TODOS");
 	assert.equal(todoRow, -1, "the todo part sits below the fold of a 16-row pane");
 	after = s.wheel("down", 2);
-	assert.notEqual(s.pane(after)[1], "◆ add-invoice-export", "a wheel down scrolls the pane");
+	assert.notEqual(s.pane(after)[2], "  ◆ add-invoice-export", "a wheel down scrolls the pane");
 	assert.deepEqual(conversation(after), conversation(before), "and only the pane");
 	for (let i = 0; i < 30; i++) after = s.wheel("down", 5);
 	assert.deepEqual(conversation(after), conversation(before), "past the pane's end too");

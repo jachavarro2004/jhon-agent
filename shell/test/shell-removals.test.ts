@@ -85,7 +85,7 @@ test("the retired changes key reaches the shell with its notice; usage and todos
 const CHANGE = lddFromStatus("rail-redesign", { route: { level: "verified" }, next: "apply", tasks: { total: 1, completed: 0, slice: "Slice 1: rail", slices: [{ name: "Slice 1: rail", total: 1, completed: 0, tasks: [{ text: "Draw rows", done: false }] }] } });
 const plainTheme = { fg: (_role: string, text: string) => text, bold: (text: string) => text };
 
-test("the todo list shows in the right pane while no LDD change is active, and hides while one is", async (t) => {
+test("the todo list shows in the right pane, and beside an LDD change folds to its count and the task at hand (T288, S6)", async (t) => {
 	const { pi, tools, fire } = recordingPi();
 	jhonTodo(pi, {});
 	const widgets = new Map<string, (tui: unknown, theme: unknown) => Component>();
@@ -110,7 +110,9 @@ test("the todo list shows in the right pane while no LDD change is active, and h
 	const withdraw = shareSelection("s1", async () => CHANGE);
 	t.after(withdraw);
 	selectChange("s1", CHANGE);
-	assert.deepEqual(rail(), [], "with an LDD change the LDD section rules and the list is hidden");
+	const beside = rail();
+	assert.match(beside[0]!, /^▸ TODOS +alt\+t {2}0\/2$/, "beside an LDD change: folded");
+	assert.deepEqual(beside.slice(1).map((row) => row.trim()), ["◐ write the test"], "to the task at hand");
 	selectChange("s1", undefined);
-	assert.deepEqual(rail(), shown, "the change gone, the list is back");
+	assert.deepEqual(rail(), shown, "the change gone, the list opens again");
 });

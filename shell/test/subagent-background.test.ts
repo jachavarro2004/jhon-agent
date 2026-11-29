@@ -179,7 +179,7 @@ test("several sub-agents launched in one turn each get a background task, all on
 		assert.ok(rail.every((t: any) => t.kind === "agent" && /^explore: look \d$/.test(t.label)), JSON.stringify(rail));
 		const plain = { fg: (_c: string, t: string) => t, bg: (_c: string, t: string) => t, bold: (t: string) => t };
 		const drawn = renderAgentsSection(rail, plain as any, 60, { now: Date.now() }).join("\n");
-		assert.match(drawn, /^Agents {2}3 running/);
+		assert.match(drawn, /^▾ AGENTS +3 running/);
 		for (const n of [1, 2, 3]) assert.match(drawn, new RegExp(`◐ explore {2}look ${n} +\\d+s`));
 		assert.equal(s.sent.length, 0, "no answer before the gate opens");
 		writeFileSync(gate, "");

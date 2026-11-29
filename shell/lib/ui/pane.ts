@@ -10,8 +10,9 @@
  * one strip under the top row: the change, its slice and tasks, the next step,
  * the last run and the key that opens the change (04).
  *
- * The pane shows the parts registered in it (paneSlot), in PANE_ORDER: LDD,
- * the agent's todo list (while no LDD change shows), agents and jobs. Each
+ * The pane shows the parts registered in it (paneSlot), in PANE_ORDER: the
+ * change, the agent's todo list, the changed files, agents and jobs, and the
+ * session (T288). Each
  * part renders its own rows; the pane stacks them as the density says (two
  * forms, L1495): comfortable draws each one in its own box, compact keeps a
  * blank row between them (01), minimal none. It hands a click, a pointer
@@ -32,6 +33,7 @@ import { chromeSurface, paintPanelSurface, panelSurfaceOpener, RAIL_ORDER, secti
 import type { SectionView } from "./panel.ts";
 import type { Density, StatusPlacement } from "./appearance-policy.ts";
 import type { LddStatus } from "./ldd-status.ts";
+import type { SectionFold } from "./fold-store.ts";
 
 /** Under this many columns the pane folds into the strip (design/system.md's breakpoint; the status bar's narrow form too). */
 export const PANE_BREAKPOINT = NARROW_BELOW;
@@ -155,6 +157,8 @@ export interface FoldableSpec {
 	rows?: boolean;
 	/** Whether the first row is a title to fold now (LDD without a change has none); yes by default. */
 	foldable?(): boolean;
+	/** The section's fold kept across sessions, and its own (fold-store.ts); without it, this part's alone. */
+	fold?: SectionFold;
 	digest?(): string;
 	strip?(width: number): string | undefined;
 }
@@ -168,11 +172,12 @@ export function foldablePart(tui: TUI, spec: FoldableSpec): PanePart & { view: S
 	const view: SectionView = {};
 	let drawn = 0;
 	const redraw = () => { invalidatePane(tui); tui.requestRender(); };
+	const isFolded = () => (spec.fold ? spec.fold.folded() : view.folded ?? false);
 	const part: PanePart & { view: SectionView } = {
 		view,
-		digest: () => JSON.stringify([spec.digest ? spec.digest() : paneState(tui).revision, view.folded ?? false, view.hover ?? -1]),
+		digest: () => JSON.stringify([spec.digest ? spec.digest() : paneState(tui).revision, isFolded(), view.hover ?? -1]),
 		render: (width) => {
-			const rows = spec.render(width, { ...view });
+			const rows = spec.render(width, { ...view, folded: isFolded() });
 			drawn = rows.length;
 			return rows;
 		},
@@ -195,7 +200,8 @@ export function foldablePart(tui: TUI, spec: FoldableSpec): PanePart & { view: S
 			if (event.type !== "click" || event.button !== "left") return undefined;
 			if (event.y === 0) {
 				if (!title) return undefined;
-				view.folded = !view.folded;
+				if (spec.fold) spec.fold.toggle();
+				else view.folded = !view.folded;
 				redraw();
 				return { handled: true, render: true };
 			}
