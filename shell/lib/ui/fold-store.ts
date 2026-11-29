@@ -7,15 +7,17 @@
  * XDG_STATE_HOME is unset or not absolute): `{"folded": ["session", …]}`.
  * It is read once, at the first fold a process asks about, and written only
  * when the owner folds or unfolds a section (a temporary file renamed into
- * place), never per frame. A file that cannot be read or parsed is no folds;
- * a write that fails keeps the fold for the process and says nothing.
+ * place), never per frame. A file that cannot be read or parsed, or is over
+ * MAX_FOLDS_BYTES, is no folds; a write that fails keeps the fold for the
+ * process and says nothing. Two shells that fold at once each write their
+ * own folds: the last fold written wins.
  *
  * A section may also fold itself (SESSION while a change, an agent or a job
  * is live; TODOS beside a change): `sectionFold` folds it while `auto()` holds
  * unless the owner opened it in this process, and never unfolds a section the
  * owner folded.
  */
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -38,8 +40,14 @@ export interface FoldStoreIo {
 	write(file: string, text: string): void;
 }
 
+/** A folds file larger than this is no folds file of ours: not read (L10 A6). */
+export const MAX_FOLDS_BYTES = 64 * 1024;
+
 const fileIo: FoldStoreIo = {
-	read: (file) => readFileSync(file, "utf8"),
+	read: (file) => {
+		if (statSync(file).size > MAX_FOLDS_BYTES) throw new Error("too large");
+		return readFileSync(file, "utf8");
+	},
 	write: (file, text) => {
 		mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
 		const temp = `${file}.${process.pid}.tmp`;
@@ -54,7 +62,9 @@ export function createFoldStore(file: string = foldFile(), io: FoldStoreIo = fil
 		if (folds) return folds;
 		folds = new Set();
 		try {
-			const parsed = JSON.parse(io.read(file)) as { folded?: unknown };
+			const text = io.read(file);
+			if (text.length > MAX_FOLDS_BYTES) return folds;
+			const parsed = JSON.parse(text) as { folded?: unknown };
 			if (Array.isArray(parsed?.folded)) for (const key of parsed.folded) if (typeof key === "string") folds.add(key);
 		} catch { /* No file, or not ours to read: no folds. */ }
 		return folds;

@@ -497,10 +497,11 @@ func TestAnExplicitNewKeyWinsOverARetiredOne(t *testing.T) {
 	}
 }
 
-// T174 (L1462, L1469): the changes view (/jhon:changes, alt+g) is gone, and
-// its key with it. A file that still sets it loads, its variable is no longer
-// read, the key is a note that says why, `set` refuses it (removed in v0.4),
-// and Cleanup drops it. T174-S5b (L1493-L1495) brought the usage view
+// T174 (L1462, L1469) removed the changes view and its key (alt+g); T288
+// (S7) brought the view back as /jhon:changes with no key of its own, so
+// shell.keys.changes stays retired: a file that still sets it loads, its
+// variable is no longer read, the key is a note that says why, `set` refuses
+// it (removed in v0.4), and Cleanup drops it. T174-S5b (L1493-L1495) brought the usage view
 // (alt+u) and the todo keys (alt+t) back: shell.keys.usage and
 // shell.keys.todos are settings again, which Cleanup keeps.
 func TestTheChangesKeyIsRetired(t *testing.T) {

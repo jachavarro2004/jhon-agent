@@ -203,3 +203,51 @@ test("the folds are the owner's and kept across sessions, in $XDG_STATE_HOME/jho
 	for (let i = 0; i < 50; i++) for (const key of ["ldd", "todo", "changes", "agents", "jobs", "session"]) counted.folded(key);
 	assert.equal(reads, 1);
 });
+
+// ---------------------------------------------------------------- the confirmation round's corrections (L10)
+
+test("A10: with one model and no sub-agents SESSION draws no cost row: the footer has the total", () => {
+	const stats = createSessionStats();
+	stats.sync({ getSessionId: () => "s", getEntries: () => [{ type: "message", message: { role: "assistant", provider: "p", model: "m1", usage: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0, cost: { total: 0.4 } } } }] });
+	const rows = rowsAt((w, t) => renderSessionSection(stats.current(), t, w), W);
+	assert.equal(rows.filter((row) => /\$/.test(row)).length, 0, rows.join("\n"));
+	stats.subagents({ tasks: [{ id: "a", kind: "agent", tokens: 10, cost: 0.1 }] });
+	const costs = rowsAt((w, t) => renderSessionSection(stats.current(), t, w), W).filter((row) => /\$/.test(row)).map((row) => row.trim().replace(/ +/g, " "));
+	assert.deepEqual(costs, ["m1 $0.400", "sub-agents 1 · 10 $0.100"], "beside the sub-agents the model's row says what was the session's own");
+});
+
+test("A3: a file counted by its first 1 MiB wears a mark, the totals too; one not counted yet shows no count", () => {
+	const trees: TreeChanges[] = [{ root: "/r", name: "r", added: 10_382, removed: 0, files: [
+		{ path: "big.log", state: "?", added: 10_382, removed: 0, partial: true },
+		{ path: "later.txt", state: "?", added: 0, removed: 0, uncounted: true },
+	] }];
+	const rows = rowsAt((w, t) => renderChangesSection(trees, t, w), W);
+	assert.equal(rows[1], `  ${spread("+10382…", CHANGES_COMMAND, IN)}`);
+	assert.equal(rows[2], `  ${spread("? big.log", "+10382…", IN)}`);
+	assert.equal(rows[3], `  ${padded("? later.txt", IN)}`);
+});
+
+test("A7: in a folder that is no git repository CHANGE's empty state says a change starts as its folder, never git switch -c", () => {
+	const rows = rowsAt((w, t) => renderLddPanel(undefined, t, w, { now: NOW, idle: { next: "start-change", active: [], umbrellas: [], git: false } }), W);
+	assert.deepEqual(rows, [
+		spread("▾ CHANGE", "none", W),
+		"  No git repository here",
+		"  next start one: a folder with tasks.md",
+		"  git init only with your consent",
+	]);
+	assert.doesNotMatch(rows.join("\n"), /git switch/);
+});
+
+test("A6: a folds file over 64 KiB is not read: no folds, and the next fold writes a small one", () => {
+	const dir = mkdtempSync(join(tmpdir(), "jhon-folds-big-"));
+	const file = join(dir, "folds.json");
+	writeFileSync(file, JSON.stringify({ folded: ["session", ...Array.from({ length: 20_000 }, (_, i) => `x${i}`)] }));
+	const store = createFoldStore(file);
+	assert.equal(store.folded("session"), false, "over 64 KiB: ignored");
+	store.set("changes", true);
+	assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), { folded: ["changes"] });
+	let reads = 0;
+	const io = createFoldStore("/x", { read: () => { reads++; return `{"folded":["ldd"]}${" ".repeat(70 * 1024)}`; }, write: () => {} });
+	assert.equal(io.folded("ldd"), false, "a reader that hands back more than 64 KiB: ignored too");
+	assert.equal(reads, 1);
+});

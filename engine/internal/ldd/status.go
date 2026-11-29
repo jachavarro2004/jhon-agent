@@ -848,8 +848,11 @@ func idle(ok bool, next, note string, set changeSet, tdd StrictTdd, resolved dis
 
 // StatusOf is the status of a change under root, selected per "Change
 // selection": the change named (name nil: none named), else the umbrella
-// the branch names, else the only active one that is no umbrella, then the
-// branch, the edits, and the lane. Several left undecided are ranked
+// the branch names; else the only active one that is no umbrella, unless
+// the branch carries a small change of its own and that one is unrelated
+// (not named by the branch, not edited, not touched by its commits; T288);
+// then, among several, the one the branch names, the edited one, the lane's,
+// and the branch's own small change. Several left undecided are ranked
 // (RankChanges) and none is selected: a hook acts on the selected change,
 // so a guess would act on the wrong one. The error is a file that exists
 // and cannot be read.
@@ -960,6 +963,11 @@ func selectStatus(root string, name *string) (Status, error) {
 			s := idle(true, v.startChange, "no active change under "+changesOf(root)+"/; before you finish, start one (tasks.md) and record a run (`jhon executions run`)", set, tdd, resolved, state)
 			s.Notes = append(s.Notes, note)
 			return s, nil
+		}
+		// Outside git no branch can carry a small change: it starts as its
+		// folder, and git waits for the owner's consent (T288, L10 A7).
+		if state.State == vcs.None() {
+			return idle(true, v.startChange, NoGitStartNote(changesOf(root)), set, tdd, resolved, state), nil
 		}
 		// On the default branch, the exact commands a small change starts
 		// with; start-change is no command (T146g G1).
@@ -1441,6 +1449,13 @@ const SmallKeepsNo = "keeps no tasks.md, archive, light verify or todo list"
 // SmallStart is the commands a small change starts with on the default
 // branch (T146g G1): its own branch, then its run.
 const SmallStart = "git switch -c <name>, then jhon executions run"
+
+// NoGitStartNote is what status says with no change in progress in a folder
+// that is no git repository: a change starts as its folder there, and a
+// small change, which a branch names, needs git first.
+func NoGitStartNote(changes string) string {
+	return "no active change under " + changes + "/ and no git repository here: a change starts as its folder, `" + changes + "/<name>/tasks.md`; a small change on a branch of its own needs git, which is initialised only with the owner's consent"
+}
 
 // StartNote is what status says with no change in progress under changes/
 // on the default branch: how a small change starts, and today's words for

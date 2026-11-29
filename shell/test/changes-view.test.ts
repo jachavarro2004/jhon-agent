@@ -14,12 +14,12 @@ import "./isolated-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync, unlinkSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { visibleWidth } from "@earendil-works/pi-tui";
-import { ChangesView, loadChanges, CHANGES_VIEW_HINTS, type ChangesSnapshot } from "../lib/ui/changes-view.ts";
-import { gitRun, type GitRun } from "../lib/ui/changes-data.ts";
+import { ChangesView, DIFF_TOO_LARGE, loadChanges, loadDiff, CHANGES_VIEW_HINTS, type ChangesSnapshot, type FileDiff } from "../lib/ui/changes-view.ts";
+import { gitRun, MAX_COUNT_BYTES, unquoteGitPath, type ChangedPath, type GitRun } from "../lib/ui/changes-data.ts";
 import { stripAnsi } from "../lib/ui/primitives/index.ts";
 
 const plain = { fg: (_role: string, text: string) => text, bold: (text: string) => text };
@@ -45,15 +45,16 @@ const SNAPSHOT: ChangesSnapshot = {
 	]),
 };
 
-function view(options: { snapshot?: ChangesSnapshot; open?: (file: string, line: number) => string | undefined; rows?: number } = {}) {
+function view(options: { snapshot?: ChangesSnapshot; open?: (file: string, line: number) => string | undefined; rows?: number; diff?: (root: string, file: ChangedPath) => Promise<FileDiff>; load?: () => Promise<ChangesSnapshot> } = {}) {
 	let loads = 0;
 	const opened: Array<[string, number]> = [];
 	let closed = false;
 	const v = new ChangesView({
 		theme: plain,
 		rows: () => options.rows ?? 20,
-		load: async () => { loads++; return options.snapshot ?? SNAPSHOT; },
+		load: async () => { loads++; return options.load ? options.load() : options.snapshot ?? SNAPSHOT; },
 		open: options.open ?? ((file, line) => { opened.push([file, line]); return undefined; }),
+		...(options.diff ? { diff: options.diff } : {}),
 		onClose: () => { closed = true; },
 		requestRender: () => {},
 	});
@@ -144,7 +145,10 @@ test("git runs when the view opens and on refresh, never per frame: fifty frames
 	assert.ok(opened > 0 && opened <= 3, `one status, one numstat, one diff per worktree: ${opened}`);
 	assert.deepEqual(snapshot.trees[0]!.files.map((f) => `${f.state} ${f.path}`), ["M a.ts", "D b.ts", "? c.ts"]);
 	assert.match(snapshot.diffs.get(`${root}\0a.ts`)!, /-two\n\+TWO/);
-	assert.match(snapshot.diffs.get(`${root}\0c.ts`)!, /^@@ -0,0 \+1,1 @@\n\+new\n$/, "an untracked file: its lines, all added");
+	// T288 L10 A1: an untracked file's text is read when it is chosen, off the loop, never by git.
+	assert.equal(snapshot.diffs.has(`${root}\0c.ts`), false);
+	assert.match((await loadDiff(root, snapshot.trees[0]!.files[2]!, run)).text, /^@@ -0,0 \+1,1 @@\n\+new\n$/, "an untracked file: its lines, all added");
+	assert.equal(spawns, opened, "and no git for it");
 	const c = new ChangesView({ theme: plain, rows: () => 20, load: () => loadChanges([root], run), open: () => undefined, onClose() {}, requestRender() {} });
 	await new Promise((resolve) => setTimeout(resolve, 200));
 	const afterOpen = spawns;
@@ -155,3 +159,142 @@ test("git runs when the view opens and on refresh, never per frame: fifty frames
 	await new Promise((resolve) => setTimeout(resolve, 200));
 	assert.equal(spawns, afterOpen + opened, "r: one read");
 });
+
+/** A repository at a fresh folder; `git` runs in it. */
+function repository(t: { after(fn: () => void): void }) {
+	const root = mkdtempSync(join(tmpdir(), "jhon-changes-view-"));
+	t.after(() => rmSync(root, { recursive: true, force: true }));
+	const git = (...args: string[]) => execFileSync("git", ["-c", "user.email=t@example.com", "-c", "user.name=t", "-c", "commit.gpgsign=false", "-c", "protocol.file.allow=always", ...args], { cwd: root, encoding: "utf8" });
+	git("init", "-q", "-b", "main");
+	return { root, git };
+}
+
+// L10 B1: git ends a path that holds a space with a tab on the ---/+++ lines.
+test("a file whose name has a space keeps its diff and opens at its first changed line", async (t) => {
+	const { root, git } = repository(t);
+	writeFileSync(join(root, "my file.ts"), "one\ntwo\n3\nfour\n");
+	git("add", ".");
+	git("commit", "-q", "-m", "base");
+	writeFileSync(join(root, "my file.ts"), "one\ntwo\nthree\nfour\n");
+	const snapshot = await loadChanges([root]);
+	assert.match(snapshot.diffs.get(`${root}\0my file.ts`) ?? "", /\+three/, "the diff under the file's own path");
+	const c = view({ snapshot });
+	await c.settle();
+	assert.match(c.lines().join("\n"), /\+three/);
+	await c.press(ENTER);
+	assert.deepEqual(c.opened, [[join(root, "my file.ts"), 3]]);
+});
+
+// L10 A4: a path git quotes keeps its diff.
+test("a path git quotes (a double quote, a backslash, a newline, non-ASCII) keeps its diff", async (t) => {
+	assert.equal(unquoteGitPath('"b/quo\\"te.ts"'), 'b/quo"te.ts');
+	assert.equal(unquoteGitPath('"b/back\\\\slash.ts"'), "b/back\\slash.ts");
+	assert.equal(unquoteGitPath('"b/new\\nline.ts"'), "b/new\nline.ts");
+	assert.equal(unquoteGitPath('"b/na\\303\\257ve.ts"'), "b/naïve.ts", "octal bytes, UTF-8");
+	assert.equal(unquoteGitPath("b/plain name.ts\t"), "b/plain name.ts", "the tab after a name with a space");
+	const { root, git } = repository(t);
+	const names = ['quo"te.ts', "back\\slash.ts", "new\nline.ts", "naïve.ts", "tab\tname.ts"];
+	for (const name of names) writeFileSync(join(root, name), "a\nb\n");
+	git("add", ".");
+	git("commit", "-q", "-m", "base");
+	for (const name of names) writeFileSync(join(root, name), "a\nB\n");
+	git("-c", "core.quotePath=true", "status");
+	const snapshot = await loadChanges([root]);
+	assert.deepEqual(snapshot.trees[0]!.files.map((f) => f.path).sort(), [...names].sort());
+	for (const name of names) assert.match(snapshot.diffs.get(`${root}\0${name}`) ?? "", /-b\n\+B/, JSON.stringify(name));
+});
+
+test("a submodule or an untracked folder has nothing to open; an untracked symlink shows its target's text, not the target's content", async (t) => {
+	const { root, git } = repository(t);
+	writeFileSync(join(root, "a.ts"), "the target's own content\n");
+	git("add", ".");
+	git("commit", "-q", "-m", "base");
+	// An untracked repository inside: git lists it as a folder.
+	mkdirSync(join(root, "vendor", "lib"), { recursive: true });
+	execFileSync("git", ["init", "-q"], { cwd: join(root, "vendor", "lib") });
+	writeFileSync(join(root, "vendor", "lib", "x.go"), "package x\n");
+	symlinkSync("a.ts", join(root, "link.ts"));
+	const snapshot = await loadChanges([root]);
+	const files = snapshot.trees[0]!.files;
+	const folder = files.find((f) => f.path.startsWith("vendor/lib"))!;
+	assert.equal(folder.folder, true, JSON.stringify(files));
+	const link = files.find((f) => f.path === "link.ts")!;
+	const diff = await loadDiff(root, link);
+	assert.match(diff.text, /^\+a\.ts$/m, "the link's own text");
+	assert.doesNotMatch(diff.text, /target's own content/);
+	const c = view({ snapshot, diff: (r, f) => loadDiff(r, f) });
+	await c.settle();
+	const rows = () => c.lines().join("\n");
+	// link.ts is chosen first; the folder is next.
+	await c.press(DOWN);
+	assert.match(rows(), /▸ {2}\? lib\/ +vendor/);
+	await c.press(ENTER);
+	assert.deepEqual(c.opened, [], "no editor on a folder");
+	assert.match(rows(), /a folder: nothing to open/);
+});
+
+test("one file whose diff is over the read's buffer does not drop the others' diffs; it says the diff is too large", async () => {
+	const tooBig = Object.assign(new Error("stdout maxBuffer length exceeded"), { code: "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" });
+	const run: GitRun = async (args) => {
+		if (args[0] === "status") return " M a.ts\0 M big.ts\0";
+		if (args.includes("--numstat")) return "1\t0\ta.ts\0" + "900000\t0\tbig.ts\0";
+		const path = args.at(-1);
+		if (path === "--") throw tooBig;
+		if (path === "big.ts") throw tooBig;
+		return "diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1 +1,2 @@\n x\n+y\n";
+	};
+	const snapshot = await loadChanges(["/r"], run);
+	assert.equal(snapshot.diffs.size, 0, "the whole diff failed");
+	const c = view({ snapshot, diff: (root, file) => loadDiff(root, file, run) });
+	await c.settle(); await c.settle();
+	assert.match(c.lines().join("\n"), /\+y/, "a.ts read on its own");
+	await c.press(DOWN);
+	await c.settle();
+	assert.match(c.lines().join("\n"), new RegExp(DIFF_TOO_LARGE));
+	await c.press("k");
+	assert.match(c.lines().join("\n"), /\+y/, "and a.ts's still there");
+});
+
+test("an untracked file over 1 MiB is counted by its first 1 MiB and says so: +N… and the diff header", async (t) => {
+	const { root, git } = repository(t);
+	git("commit", "-q", "--allow-empty", "-m", "base");
+	writeFileSync(join(root, "big.log"), "x".repeat(99) + "\n".repeat(1) + ("y".repeat(99) + "\n").repeat(Math.ceil((2 * MAX_COUNT_BYTES) / 100)));
+	const snapshot = await loadChanges([root]);
+	const file = snapshot.trees[0]!.files[0]!;
+	assert.equal(file.partial, true);
+	assert.equal(file.added, 10486, "the lines of its first 1 MiB (10,485 whole and the one it cuts)");
+	const c = view({ snapshot, diff: (r, f) => loadDiff(r, f) });
+	await c.settle(); await c.settle();
+	const rows = c.lines().join("\n");
+	assert.match(rows, /\? big\.log {2}\+10486…/);
+	assert.match(rows, /counted from its first 1 MiB/);
+});
+
+test("past MAX_COUNTED_FILES untracked files the rest are shown without a count until chosen; then their count shows", async (t) => {
+	const { root, git } = repository(t);
+	git("commit", "-q", "--allow-empty", "-m", "base");
+	for (let i = 0; i < 30; i++) writeFileSync(join(root, `f${String(i).padStart(2, "0")}.txt`), "a\nb\nc\n");
+	const snapshot = await loadChanges([root], gitRun, { maxCounted: 10 });
+	const files = snapshot.trees[0]!.files;
+	assert.equal(files.filter((f) => f.uncounted).length, 20);
+	assert.equal(files.filter((f) => !f.uncounted && f.added === 3).length, 10);
+	const c = view({ snapshot, diff: (r, f) => loadDiff(r, f), rows: 40 });
+	await c.settle();
+	assert.match(c.lines().join("\n"), /\? f29\.txt *(│|$)/m, "no count yet");
+	for (let i = 0; i < 30; i++) await c.press(DOWN);
+	await c.settle();
+	assert.match(c.lines().join("\n"), /\? f29\.txt {2}\+3/, "chosen: its count");
+});
+
+test("after the editor exits, non-zero included, the view reads git again; with no editor it does not", async () => {
+	const failed = view({ open: () => "The editor (vi) ended with code 1." });
+	await failed.settle();
+	await failed.press(ENTER);
+	assert.equal(failed.loads(), 2, "the editor ran: read again");
+	assert.match(failed.lines().join("\n"), /ended with code 1/);
+	const none = view({ open: () => "No editor: set $VISUAL or $EDITOR." });
+	await none.settle();
+	await none.press(ENTER);
+	assert.equal(none.loads(), 1, "no editor ran: nothing to read again");
+});
+

@@ -18,7 +18,10 @@ umbrellas (T37) has nothing to choose between: it exits 0 with `ok: true`,
 `change: null`, `next: start-change` and the umbrellas listed.
 With no change and no umbrella on the default branch, `next` is still
 `start-change`, and the first note names the commands a small change starts
-with: `git switch -c <name>`, then `jhon executions run` (T146g).
+with: `git switch -c <name>`, then `jhon executions run` (T146g). In a
+folder that is no git repository there is no branch to start on: the first
+note says a change starts as its folder, `<changes>/<name>/tasks.md`, and that
+git is initialised only with the owner's consent (T288).
 
 | Field | Type | Meaning |
 |---|---|---|

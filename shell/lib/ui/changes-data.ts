@@ -7,16 +7,23 @@
  * --untracked-files=all` and `git diff --numstat -z HEAD`), with optional
  * locks off (lib/git-read.ts): each changed file with its state letter (M, A,
  * D, R, U, `?` untracked), its added and removed lines, and whether it is
- * binary. An untracked file's lines are counted from the file itself (the
- * first MAX_COUNT_BYTES; a NUL makes it binary). A diff is one more read,
- * `git diff HEAD -- <file>` (an untracked file's is its lines, all added).
+ * binary. Both name files with `-z`, so a path is taken as it is, quotes,
+ * spaces and newlines in it included. An untracked folder (a repository
+ * inside, which git lists with its trailing `/`) is a folder, with no lines.
+ *
+ * An untracked file's lines are counted from the file itself, off the event
+ * loop (fs/promises, COUNT_AT_ONCE at a time) and bounded (T288, L10 A1):
+ * its first MAX_COUNT_BYTES (a NUL makes it binary; a larger file is marked
+ * partial), and at most MAX_COUNTED_FILES files per worktree; the rest are
+ * uncounted until a reader asks for one. A symlink is counted as its own
+ * text, the path it points to, never the file it points at.
  *
  * These run when a reader asks: the feed below asks at pi's events and on a
  * slow timer, coalesced, and the view when it opens and on refresh; never a
  * frame. Pure parsing apart from `run`, which tests replace and count.
  */
 import { execFile } from "node:child_process";
-import { closeSync, openSync, readSync } from "node:fs";
+import { lstat, open, readlink } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { gitReadEnv } from "../git-read.ts";
 
@@ -30,6 +37,12 @@ export interface ChangedPath {
 	binary?: boolean;
 	/** A renamed file's old path. */
 	from?: string;
+	/** Its lines were counted from its first MAX_COUNT_BYTES only. */
+	partial?: true;
+	/** An untracked file past MAX_COUNTED_FILES: its lines are not counted yet. */
+	uncounted?: true;
+	/** A folder git lists as one entry (an untracked repository inside the worktree). */
+	folder?: true;
 }
 
 /** A worktree and what changed in it. */
@@ -42,16 +55,32 @@ export interface TreeChanges {
 	removed: number;
 }
 
-/** Runs git in a folder and resolves with its stdout; rejects when git fails. */
+/** Runs git in a folder and resolves with its stdout; rejects when git fails (code ERR_CHILD_PROCESS_STDIO_MAXBUFFER past the buffer). */
 export type GitRun = (args: string[], cwd: string) => Promise<string>;
 
 /** The largest part of an untracked file that is read to count its lines. */
 export const MAX_COUNT_BYTES = 1 << 20;
+/**
+ * The most untracked files of a worktree counted when it is read; the rest
+ * wait until one is chosen. Measured on a repository with 5,000 untracked
+ * files of 5 to 400 lines and one of 3 MB (T288 L11): read whole and on the
+ * loop, a load stalled it 0.9-1.4 s in one block; read off the loop the
+ * longest stall is 12-20 ms whatever the count, and a load takes 100-120 ms
+ * with 500 counted, 650-840 ms with all 5,001.
+ */
+export const MAX_COUNTED_FILES = 500;
+/** How many untracked files are read at once. */
+export const COUNT_AT_ONCE = 16;
+/** The most one git read may print. */
+export const GIT_MAX_BUFFER = 32 << 20;
 const GIT_TIMEOUT_MS = 10_000;
 
 export const gitRun: GitRun = (args, cwd) => new Promise((resolve, reject) => {
-	execFile("git", args, { cwd, env: gitReadEnv(), timeout: GIT_TIMEOUT_MS, maxBuffer: 32 << 20, encoding: "utf8" }, (error, stdout) => (error ? reject(error) : resolve(stdout)));
+	execFile("git", args, { cwd, env: gitReadEnv(), timeout: GIT_TIMEOUT_MS, maxBuffer: GIT_MAX_BUFFER, encoding: "utf8" }, (error, stdout) => (error ? reject(error) : resolve(stdout)));
 });
+
+/** Whether a git read failed because it printed more than its buffer. */
+export const overBuffer = (error: unknown): boolean => (error as { code?: unknown } | undefined)?.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER";
 
 /** The state letter of a porcelain v1 entry's two columns. */
 function stateOf(xy: string): ChangedPath["state"] {
@@ -61,10 +90,10 @@ function stateOf(xy: string): ChangedPath["state"] {
 	return c === "A" ? "A" : c === "D" ? "D" : c === "R" || c === "C" ? "R" : "M";
 }
 
-/** `git status --porcelain=v1 -z` entries: path, state, a rename's old path. */
-export function parseStatus(out: string): Array<Pick<ChangedPath, "path" | "state" | "from">> {
+/** `git status --porcelain=v1 -z` entries: path, state, a rename's old path, a folder (its trailing `/`). */
+export function parseStatus(out: string): Array<Pick<ChangedPath, "path" | "state" | "from" | "folder">> {
 	const parts = out.split("\0");
-	const files: Array<Pick<ChangedPath, "path" | "state" | "from">> = [];
+	const files: Array<Pick<ChangedPath, "path" | "state" | "from" | "folder">> = [];
 	for (let i = 0; i < parts.length; i++) {
 		const entry = parts[i]!;
 		if (entry.length < 4) continue;
@@ -72,11 +101,32 @@ export function parseStatus(out: string): Array<Pick<ChangedPath, "path" | "stat
 		const path = entry.slice(3);
 		const state = stateOf(xy);
 		if (xy[0] === "R" || xy[0] === "C") { files.push({ path, state, from: parts[++i] ?? "" }); continue; }
-		files.push({ path, state });
+		files.push({ path, state, ...(path.endsWith("/") ? { folder: true as const } : {}) });
 	}
 	return files;
 }
 
+/**
+ * A path as git prints it in a patch's `---`/`+++` lines, unquoted: C-style
+ * quoting (`"b/quo\"te.ts"`, octal bytes as UTF-8) undone, and the tab git
+ * puts after a name that holds a space dropped.
+ */
+export function unquoteGitPath(text: string): string {
+	if (!text.startsWith('"')) return text.endsWith("\t") ? text.slice(0, -1) : text;
+	const end = text.lastIndexOf('"');
+	const body = text.slice(1, end > 0 ? end : undefined);
+	const bytes: number[] = [];
+	const escapes: Record<string, number> = { n: 10, t: 9, r: 13, a: 7, b: 8, f: 12, v: 11, "\\": 92, '"': 34 };
+	for (let i = 0; i < body.length; i++) {
+		const c = body[i]!;
+		if (c !== "\\") { bytes.push(...Buffer.from(c, "utf8")); continue; }
+		const next = body[i + 1] ?? "";
+		if (/[0-7]/.test(next)) { bytes.push(parseInt(body.slice(i + 1, i + 4), 8)); i += 3; continue; }
+		bytes.push(escapes[next] ?? next.charCodeAt(0));
+		i += 1;
+	}
+	return Buffer.from(bytes).toString("utf8");
+}
 /** `git diff --numstat -z` lines by path (a rename by its new path): added, removed, binary. */
 export function parseNumstat(out: string): Map<string, { added: number; removed: number; binary: boolean }> {
 	const counts = new Map<string, { added: number; removed: number; binary: boolean }>();
@@ -92,38 +142,66 @@ export function parseNumstat(out: string): Map<string, { added: number; removed:
 	return counts;
 }
 
-/** An untracked file's lines, from its first MAX_COUNT_BYTES; binary when they hold a NUL. */
-export function countFileLines(file: string): { lines: number; binary: boolean } {
-	let fd: number | undefined;
+/** What counting an untracked file found. */
+export interface FileCount { lines: number; binary: boolean; partial?: true; folder?: true }
+
+/** An untracked file's lines, from its first MAX_COUNT_BYTES, off the event loop; a symlink's own text; a folder's none. */
+export async function countFileLines(file: string): Promise<FileCount> {
 	try {
-		fd = openSync(file, "r");
-		const buffer = Buffer.alloc(MAX_COUNT_BYTES);
-		const read = readSync(fd, buffer, 0, MAX_COUNT_BYTES, 0);
-		const bytes = buffer.subarray(0, read);
-		if (bytes.includes(0)) return { lines: 0, binary: true };
-		let lines = 0;
-		for (const byte of bytes) if (byte === 10) lines++;
-		if (read > 0 && bytes[read - 1] !== 10) lines++;
-		return { lines, binary: false };
+		const info = await lstat(file);
+		if (info.isDirectory()) return { lines: 0, binary: false, folder: true };
+		if (info.isSymbolicLink()) return { lines: (await readlink(file)) ? 1 : 0, binary: false };
+		const handle = await open(file, "r");
+		try {
+			const buffer = Buffer.alloc(Math.min(MAX_COUNT_BYTES, Math.max(1, info.size)));
+			const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+			const bytes = buffer.subarray(0, bytesRead);
+			if (bytes.includes(0)) return { lines: 0, binary: true };
+			let lines = 0;
+			for (const byte of bytes) if (byte === 10) lines++;
+			if (bytesRead > 0 && bytes[bytesRead - 1] !== 10) lines++;
+			return { lines, binary: false, ...(info.size > MAX_COUNT_BYTES ? { partial: true as const } : {}) };
+		} finally { await handle.close(); }
 	} catch {
 		return { lines: 0, binary: false };
-	} finally {
-		if (fd !== undefined) try { closeSync(fd); } catch { /* Closed. */ }
 	}
 }
 
+/** Runs each job, at most `width` at once, in order of their results. */
+async function pool<T, R>(items: readonly T[], width: number, job: (item: T) => Promise<R>): Promise<R[]> {
+	const out = new Array<R>(items.length);
+	let next = 0;
+	const lane = async () => { while (next < items.length) { const at = next++; out[at] = await job(items[at]!); } };
+	await Promise.all(Array.from({ length: Math.min(width, items.length) }, lane));
+	return out;
+}
+
+export interface ReadOptions {
+	/** The most untracked files counted; MAX_COUNTED_FILES by default. */
+	maxCounted?: number;
+	count?: (file: string) => Promise<FileCount>;
+}
+
 /** What changed in the worktree at root, by path; undefined when it is no git worktree. */
-export async function readTreeChanges(root: string, run: GitRun = gitRun, count: (file: string) => { lines: number; binary: boolean } = countFileLines): Promise<TreeChanges | undefined> {
+export async function readTreeChanges(root: string, run: GitRun = gitRun, options: ReadOptions = {}): Promise<TreeChanges | undefined> {
+	const count = options.count ?? countFileLines;
+	const maxCounted = options.maxCounted ?? MAX_COUNTED_FILES;
 	let status: string;
 	try { status = await run(["status", "--porcelain=v1", "-z", "--untracked-files=all"], root); } catch { return undefined; }
 	const entries = parseStatus(status);
 	// A repository with no commit yet has no HEAD to compare with: its files are all added.
 	const numstat = entries.some((e) => e.state !== "?") ? await run(["diff", "--no-ext-diff", "--numstat", "-z", "HEAD", "--"], root).catch(() => "") : "";
 	const counts = parseNumstat(numstat);
+	const untracked = entries.filter((e) => e.state === "?" && !e.folder);
+	const counted = new Map<string, FileCount>();
+	const read = await pool(untracked.slice(0, maxCounted), COUNT_AT_ONCE, (entry) => count(join(root, entry.path)));
+	untracked.slice(0, maxCounted).forEach((entry, i) => counted.set(entry.path, read[i]!));
 	const files = entries.map((entry): ChangedPath => {
+		if (entry.folder) return { ...entry, added: 0, removed: 0 };
 		if (entry.state === "?") {
-			const { lines, binary } = count(join(root, entry.path));
-			return { ...entry, added: lines, removed: 0, ...(binary ? { binary } : {}) };
+			const c = counted.get(entry.path);
+			if (!c) return { ...entry, added: 0, removed: 0, uncounted: true };
+			return { ...entry, added: c.lines, removed: 0, ...(c.binary ? { binary: true } : {}), ...(c.partial ? { partial: true as const } : {}), ...(c.folder ? { folder: true as const } : {}) };
 		}
 		const c = counts.get(entry.path);
 		return { ...entry, added: c?.added ?? 0, removed: c?.removed ?? 0, ...(c?.binary ? { binary: true } : {}) };
@@ -132,10 +210,13 @@ export async function readTreeChanges(root: string, run: GitRun = gitRun, count:
 }
 
 /** The changes of each root, in order; roots that are no worktree are left out. */
-export async function readChanges(roots: readonly string[], run: GitRun = gitRun): Promise<TreeChanges[]> {
-	const read = await Promise.all([...new Set(roots)].map((root) => readTreeChanges(root, run)));
+export async function readChanges(roots: readonly string[], run: GitRun = gitRun, options: ReadOptions = {}): Promise<TreeChanges[]> {
+	const read = await Promise.all([...new Set(roots)].map((root) => readTreeChanges(root, run, options)));
 	return read.filter((tree): tree is TreeChanges => tree !== undefined);
 }
+
+/** Whether a tree's line totals are short of the truth: a file counted by its start, or not counted yet. */
+export const inexact = (files: readonly ChangedPath[]): boolean => files.some((file) => file.partial || file.uncounted);
 
 /** A file's diff against HEAD; an untracked file's as all its lines added. */
 export async function readFileDiff(root: string, file: ChangedPath, run: GitRun = gitRun): Promise<string> {
