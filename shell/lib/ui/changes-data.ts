@@ -118,7 +118,7 @@ export async function readTreeChanges(root: string, run: GitRun = gitRun, count:
 	try { status = await run(["status", "--porcelain=v1", "-z", "--untracked-files=all"], root); } catch { return undefined; }
 	const entries = parseStatus(status);
 	// A repository with no commit yet has no HEAD to compare with: its files are all added.
-	const numstat = entries.some((e) => e.state !== "?") ? await run(["diff", "--numstat", "-z", "HEAD", "--"], root).catch(() => "") : "";
+	const numstat = entries.some((e) => e.state !== "?") ? await run(["diff", "--no-ext-diff", "--numstat", "-z", "HEAD", "--"], root).catch(() => "") : "";
 	const counts = parseNumstat(numstat);
 	const files = entries.map((entry): ChangedPath => {
 		if (entry.state === "?") {
@@ -139,8 +139,9 @@ export async function readChanges(roots: readonly string[], run: GitRun = gitRun
 
 /** A file's diff against HEAD; an untracked file's as all its lines added. */
 export async function readFileDiff(root: string, file: ChangedPath, run: GitRun = gitRun): Promise<string> {
-	if (file.state === "?") return run(["diff", "--no-index", "--", "/dev/null", file.path], root).catch((error: { stdout?: string }) => error?.stdout ?? "");
-	return run(["diff", "HEAD", "--", ...(file.from ? [file.from] : []), file.path], root).catch(() => "");
+	const plain = ["--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/"];
+	if (file.state === "?") return run(["diff", ...plain, "--no-index", "--", "/dev/null", file.path], root).catch((error: { stdout?: string }) => error?.stdout ?? "");
+	return run(["diff", ...plain, "HEAD", "--", ...(file.from ? [file.from] : []), file.path], root).catch(() => "");
 }
 
 /** The first changed line of a diff, in the new file, past its hunk's context; 1 when it has none. */

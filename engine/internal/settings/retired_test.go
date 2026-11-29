@@ -505,7 +505,7 @@ func TestAnExplicitNewKeyWinsOverARetiredOne(t *testing.T) {
 // shell.keys.todos are settings again, which Cleanup keeps.
 func TestTheChangesKeyIsRetired(t *testing.T) {
 	const changes = "shell.keys.changes"
-	const why = "the changes view (/jhon:changes) was removed from the shell"
+	const why = "the changes view has no key of its own: open it with /jhon:changes"
 	if Known(changes) || slices.Contains(Keys(), changes) {
 		t.Errorf("%s is retired, still in the schema", changes)
 	}

@@ -626,6 +626,7 @@ Its commands:
 | `/jhon-ldd <action>` | | an LDD action, as in Claude Code |
 | `/jhon:agents` | `alt+s` | the session's sub-agents and each one's live thread |
 | `/jhon:jobs` | `alt+o` | background commands and monitors |
+| `/jhon:changes` | | in a git repository: the session's changed files, grouped by worktree, with the chosen file's diff; `enter` opens it in your editor at its first changed line |
 | `/jhon:usage` | `alt+u` | each provider's subscription windows and resets: Claude and ChatGPT (openai-codex) from each reply |
 | `/jhon:profile` | | the model profiles |
 | `/jhon:grants` | | the project's grants |

@@ -57,9 +57,10 @@ var retiredWhy = map[string]string{
 	// T169 (L1437, L1438): the panel sheet and the command palette are gone.
 	"shell.keys.rail":     "the panel sheet (/jhon:panel) was removed from the shell",
 	"shell.keys.commands": "the command palette (/jhon:commands) was removed from the shell",
-	// T174 (L1462, L1469): the changes view is gone. Its usage view and todo
+	// T174 (L1462, L1469) removed the changes view and its key; T288 brought the
+	// view back as /jhon:changes, with no key of its own. Its usage view and todo
 	// keys came back (T174-S5b, L1495): shell.keys.usage and todos are settings.
-	"shell.keys.changes": "the changes view (/jhon:changes) was removed from the shell",
+	"shell.keys.changes": "the changes view has no key of its own: open it with /jhon:changes",
 }
 
 const herdrGone = "herdr is no longer part of Jhon; use any multiplexer, or none"

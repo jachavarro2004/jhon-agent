@@ -1,8 +1,8 @@
 import { CustomEditor, type ExtensionAPI, type ExtensionContext, type KeybindingsManager } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, type EditorTheme, type TUI } from "@earendil-works/pi-tui";
-import { execFile } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { existsSync, realpathSync, statSync, watch } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { JOBS_FINISHED_TTL_MS, renderAgentsSection, renderJobsSection, renderLddPanel, renderRunningBlock, shellEnabled, shellJobsCount, type RunningJobDisplay } from "../lib/ui/panel.ts";
 import { barModel, renderStatusBar, renderTopRow, type BarModel } from "../lib/ui/bars.ts";
 import { SettingsView } from "../lib/ui/settings-view.ts";
@@ -39,7 +39,9 @@ import { installUsage } from "../lib/ui/usage-shell.ts";
 import { createSessionStats } from "../lib/ui/session-stats.ts";
 import { sectionFold } from "../lib/ui/fold-store.ts";
 import { createChangesFeed, type ChangesFeed, type ChangesFeedOptions } from "../lib/ui/changes-data.ts";
-import { renderChangesSection, renderSessionSection } from "../lib/ui/rail-sections.ts";
+import { CHANGES_COMMAND, renderChangesSection, renderSessionSection } from "../lib/ui/rail-sections.ts";
+import { ChangesView, loadChanges } from "../lib/ui/changes-view.ts";
+import { openInExternalEditor } from "../lib/ui/jhon-panel-editor.ts";
 
 // jhon-shell's UI: the visual layer Jhon puts on top of pi. It installs the
 // status bar, the right pane, the prompt and customization.
@@ -1100,6 +1102,35 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 		getArgumentCompletions: (prefix) => completeWord(customizeCompletions(), prefix),
 		handler: openCustomize,
 	});
+	// The changes view (T288 T5, S7), the command CHANGES names: in a git
+	// repository only, where the session has worktrees to show. git runs when
+	// it opens, on r and when the editor returns (lib/ui/changes-view.ts).
+	const openChanges = async (ctx: ExtensionContext) => {
+		if (!ctx.hasUI) return;
+		if (ctx.mode !== "tui") { ctx.ui.notify("The changes view needs TUI mode.", "warning"); return; }
+		const overlay = { overlay: true, overlayOptions: { width: "100%", maxHeight: "100%", margin: 0, anchor: "center" } } as const;
+		await ctx.ui.custom<null>((tui, theme, _keys, done) => {
+			const close = closeWithRepaint(tui, done);
+			return new ChangesView({
+				theme,
+				rows: () => Math.max(0, tui.terminal?.rows ?? 24),
+				load: () => loadChanges(sessionRoots(ctx)),
+				// The view steps aside while the editor runs, in the file's own folder.
+				open: (file, line) => openInExternalEditor(tui, file, process.env, spawnSync, dirname(file), line),
+				onClose: () => { close(null); changesFeed?.request(); },
+				requestRender: () => tui.requestRender(),
+				ascii: settings.ascii(),
+			});
+		}, overlay as never);
+	};
+	let inRepository = false;
+	try { inRepository = deps.resolveWorktree(process.cwd(), process.cwd()) !== undefined; } catch { inRepository = false; }
+	if (inRepository) {
+		pi.registerCommand(CHANGES_COMMAND.slice(1), {
+			description: "The session's changed files and diffs; enter opens a file in your editor",
+			handler: async (_args, ctx) => openChanges(ctx),
+		});
+	}
 	pi.on("agent_start", (_event, ctx) => {
 		// A run can start before the stopped one settled (the owner sent the
 		// draft, an extension or a key started one): what waits after a stop is

@@ -99,7 +99,7 @@ func TestTheChangesKeyIsRetiredEndToEnd(t *testing.T) {
 	h := newHome(t, "JHON_SHELL_CHANGES_KEY=ctrl+g")
 	old := "schema = 1\n\n[shell.keys]\nchanges = \"alt+g\"\nusage = \"alt+y\" # mine\ntodos = \"off\"\n\n[integrations]\ntelemetry = false\n"
 	support.Write(t, filepath.Join(h.config, "jhon"), map[string]string{"settings.toml": old})
-	const why = "the changes view (/jhon:changes) was removed from the shell"
+	const why = "the changes view has no key of its own: open it with /jhon:changes"
 	r := h.jhon(t, "list")
 	if r.Code != 0 {
 		t.Fatalf("a file with the old key must still load: %d\n%s", r.Code, r.Out())

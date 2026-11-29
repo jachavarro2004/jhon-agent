@@ -16,11 +16,14 @@ import (
 )
 
 // removedNames are the removed features' names (T169, T174 S1).
-var removedNames = []string{"/jhon:changes", "/jhon:commands", "/jhon:panel", "click changes"}
+var removedNames = []string{"/jhon:commands", "/jhon:panel", "click changes"}
 
 // restoredNames are features T174 S1 removed and T174-S5b brought back
-// (L1493-L1495): the newest section's ### Removed block must not name them.
-var restoredNames = []string{"/jhon:usage", "alt+u", "alt+t", "alt+PgUp", "shell.keys.usage", "shell.keys.todos", "JHON_SHELL_USAGE_KEY", "JHON_SHELL_TODO_KEY"}
+// (L1493-L1495), and /jhon:changes, which T174 S1 removed in v0.4.0 and T288
+// S7 brings back at the owner's request as a new changes view (keys only:
+// "click changes" stays removed): the newest section's ### Removed block must
+// not name them.
+var restoredNames = []string{"/jhon:usage", "alt+u", "alt+t", "alt+PgUp", "shell.keys.usage", "shell.keys.todos", "JHON_SHELL_USAGE_KEY", "JHON_SHELL_TODO_KEY", "/jhon:changes"}
 
 // unreleased is CHANGELOG.md's newest section with content, split into its
 // ### Removed block and everything else.
@@ -136,12 +139,12 @@ func TestNewestSectionSlicing(t *testing.T) {
 	}{
 		{
 			name:  "empty unreleased reads the release just cut",
-			text:  head + "## [Unreleased]\n\n## [0.4.0] - 2026-11-23\n\nLead.\n\n### Added\n\n- New.\n\n### Removed\n\n- `/jhon:changes` is gone.\n\n" + older,
+			text:  head + "## [Unreleased]\n\n## [0.4.0] - 2026-11-23\n\nLead.\n\n### Added\n\n- New.\n\n### Removed\n\n- `/jhon:commands` is gone.\n\n" + older,
 			added: true,
 		},
 		{
 			name:    "a removed name outside ### Removed of the release just cut",
-			text:    head + "## [Unreleased]\n\n## [0.4.0] - 2026-11-23\n\n### Added\n\n- `/jhon:changes` opens.\n\n### Removed\n\n- `/jhon:commands` is gone.\n\n" + older,
+			text:    head + "## [Unreleased]\n\n## [0.4.0] - 2026-11-23\n\n### Added\n\n- `/jhon:commands` opens.\n\n### Removed\n\n- `/jhon:panel` is gone.\n\n" + older,
 			outside: true, added: true,
 		},
 		{

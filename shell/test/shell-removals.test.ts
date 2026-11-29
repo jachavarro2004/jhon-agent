@@ -48,11 +48,11 @@ function recordingPi() {
 	return { pi, commands, shortcuts, tools, fire };
 }
 
-test("/jhon:changes and alt+g are no longer registered; /jhon:usage, alt+u, alt+t and the todo's scroll keys are back", () => {
+test("alt+g is no longer registered; /jhon:changes is back in a git repository (T288), as are /jhon:usage, alt+u, alt+t and the todo's scroll keys", () => {
 	const { pi, commands, shortcuts, tools } = recordingPi();
 	jhonShellUi(pi, { JHON_SHELL: "1" });
 	jhonTodo(pi, {});
-	assert.ok(!commands.has("jhon:changes"), "jhon:changes is still registered");
+	assert.ok(commands.has("jhon:changes"), "the suite runs in a git repository: /jhon:changes is registered (T288)");
 	assert.ok(!shortcuts.has("alt+g"), "alt+g is still registered");
 	assert.ok(commands.has("jhon:usage"), "/jhon:usage is back");
 	for (const back of ["alt+u", "alt+t", "alt+pageUp", "alt+pageDown"]) assert.ok(shortcuts.has(back), `${back} is back`);
@@ -76,7 +76,7 @@ test("the retired changes key reaches the shell with its notice; usage and todos
 	const settings = new ShellSettings(jhonSettingsBackend(bin));
 	assert.equal(settings.loaded, true, "a file with the retired key still loads");
 	const why = Object.fromEntries(settings.retired.map((r) => [r.key, r.why]));
-	assert.deepEqual(why, { "shell.keys.changes": "the changes view (/jhon:changes) was removed from the shell" });
+	assert.deepEqual(why, { "shell.keys.changes": "the changes view has no key of its own: open it with /jhon:changes" });
 	assert.ok(settings.retired.every((r) => !r.silent), "the owner is told");
 	assert.equal(settings.key("usage"), "alt+y");
 	assert.equal(settings.key("todos"), undefined, "off");

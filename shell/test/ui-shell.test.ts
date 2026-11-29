@@ -1407,8 +1407,8 @@ test("the shell registers no command palette and no panel sheet: no /jhon:comman
 		for (const name of ["jhon:commands", "jhon:panel"]) assert.equal(commands.has(name), false, `${name} with ${JSON.stringify(env)}`);
 		for (const key of ["alt+k", "alt+r", "ctrl+alt+r", "ctrl+p"]) assert.equal(shortcuts.has(key), false, `${key} with ${JSON.stringify(env)}`);
 		assert.ok(commands.has("jhon:customize"));
-		// T174: the changes view is gone too; T174-S5b brought the usage view back.
-		assert.equal(commands.has("jhon:changes"), false, "jhon:changes");
+		// T174 took the changes view; T288 (S7) brought it back in a git repository, which the suite runs in.
+		assert.equal(commands.has("jhon:changes"), true, "jhon:changes");
 		assert.equal(shortcuts.has("alt+g"), false, "alt+g");
 		assert.ok(commands.has("jhon:usage") && shortcuts.has("alt+u"), "/jhon:usage and alt+u are back");
 	}
