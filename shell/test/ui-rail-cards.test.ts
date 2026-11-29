@@ -55,8 +55,8 @@ test("transparent, compact: the pane stacks the sections' rows as they are, LDD 
 		look(t, style, "transparent");
 		const lines = pane(t, painted);
 		const text = plainRows(lines);
-		assert.deepEqual(text.slice(0, 5), ["", "No active LDD change", "", "Jobs  1 running", `⧗ job-1 npm test${" ".repeat(PANE_TEXT - 16 - 5)}1m05s`], `${style}:\n${text.join("\n")}`);
-		assert.doesNotMatch(text.join("\n"), /[╭╰▎▾]/, `${style}: no card chrome, no fold glyph`);
+		assert.deepEqual(text.slice(0, 5), ["", "No active LDD change", "", `▾ JOBS${" ".repeat(PANE_TEXT - 6 - 9)}1 running`, `  ⧗ job-1 npm test${" ".repeat(PANE_TEXT - 18 - 5)}1m05s`], `${style}:\n${text.join("\n")}`);
+		assert.doesNotMatch(text.join("\n"), /[╭╰▎]/, `${style}: no card chrome`);
 		assert.ok(lines.every((line) => !line.includes(BG)), "nothing paints: the surface is transparent");
 		assert.ok(lines.every((line) => visibleWidth(line) === PANE_TEXT + 2), "every row the pane's width");
 	}
@@ -65,7 +65,7 @@ test("transparent, compact: the pane stacks the sections' rows as they are, LDD 
 test("tinted: one painted panel, the rows and the blank rows between sections on it", (t) => {
 	look(t, "float", "tinted");
 	const lines = pane(t, painted);
-	assert.ok(plainRows(lines).includes("Jobs  1 running"));
+	assert.ok(plainRows(lines).some((row) => row.startsWith("▾ JOBS")));
 	assert.ok(lines.every((line) => line.startsWith(BG)), "every row is on the panel surface, the gaps included");
 });
 
@@ -73,7 +73,7 @@ test("density: comfortable boxes each section, compact keeps a blank row between
 	for (const surface of ["tinted", "transparent"] as const) {
 		look(t, "float", surface);
 		const rows = (density: "comfortable" | "compact" | "minimal") => plainRows(pane(t, painted, density));
-		const before = (density: "comfortable" | "compact" | "minimal") => { const text = rows(density); return text[text.indexOf("Jobs  1 running") - 1]; };
+		const before = (density: "comfortable" | "compact" | "minimal") => { const text = rows(density); return text[text.findIndex((row) => row.startsWith("▾ JOBS")) - 1]; };
 		assert.equal(before("compact"), "", `${surface} compact: a gap`);
 		assert.equal(before("minimal"), "No active LDD change", `${surface} minimal: Jobs right under LDD`);
 		assert.deepEqual(rows("comfortable").slice(0, 5), ["", `╭${"─".repeat(PANE_TEXT - 2)}╮`, `│ No active LDD change${" ".repeat(PANE_TEXT - 24)} │`, `╰${"─".repeat(PANE_TEXT - 2)}╯`, `╭${"─".repeat(PANE_TEXT - 2)}╮`], `${surface} comfortable: a box each`);

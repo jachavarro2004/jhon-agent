@@ -2,9 +2,15 @@
  * shell/lib/ui/panel.ts — what the right pane shows (design/shell-tui 01, 02
  * and 04; T174-S5).
  *
- * The LDD section: the change, its route, the next step; its slices, the open
- * one's tasks under it; the last run; then the other worktrees' changes. With
- * no change, one dim line. Agents and Jobs are sections of their own, drawn
+ * Every section opens with the same header row (shell-panel.ts
+ * renderPanelHeader: the fold glyph, its name in capitals, a count at the
+ * right edge; T288) and its rows sit two cells in under it.
+ *
+ * The CHANGE section: the change, its route, the next step; its slices, the
+ * open one's tasks under it; the last run; then the other worktrees' changes,
+ * folded to a count. With no change it says the next useful step: the
+ * change to name among the active ones, or how to start one (T288, S6).
+ * Agents and Jobs are sections of their own, drawn
  * only while something runs: one row each, its state glyph, its name, what it
  * does and its elapsed time at the right edge. In the narrow form (04) the
  * same rows sit above the prompt as the Running block, under one labelled
@@ -13,6 +19,7 @@
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { clip, glyph, renderRule, spread, stateGlyph, STATES, themePainter, type Painter, type Role, type StateName, type ThemeLike } from "./primitives/index.ts";
 import { sanitizeTerminalText } from "./terminal-theme.ts";
+import { PANEL_ROW_INDENT, renderPanelHeader, type PanelTheme } from "./shell-panel.ts";
 import type { LddStatus, Lane } from "./ldd-status.ts";
 import { ago as shortAgo } from "./pane.ts";
 import { formatTokens } from "./bars.ts";
@@ -77,23 +84,23 @@ function painted(paint: Painter, runs: readonly Run[]): string {
 const cells = (runs: readonly Run[]) => runs.reduce((sum, r) => sum + visibleWidth(r.text), 0);
 
 /** `left`, a gap, then `right` ending at width; the left's last run is cut first. */
-function row(paint: Painter, left: Run[], right: Run[], width: number, gap = 1): string {
+function row(paint: Painter, left: Run[], right: Run[], width: number, gap = 1, ascii = false): string {
 	const rightCells = cells(right);
 	const shownRight = right.length && rightCells + gap <= width ? right : [];
 	const room = width - (shownRight.length ? rightCells + gap : 0);
-	const kept = fitRuns(left, room);
+	const kept = fitRuns(left, room, ascii);
 	const pad = shownRight.length ? width - cells(kept) - rightCells : 0;
 	return `${painted(paint, kept)}${" ".repeat(Math.max(0, pad))}${painted(paint, shownRight)}`;
 }
 
 /** Runs cut to width cells, the cut one ending in `…`. */
-function fitRuns(runs: readonly Run[], width: number): Run[] {
+function fitRuns(runs: readonly Run[], width: number, ascii = false): Run[] {
 	const out: Run[] = [];
 	let used = 0;
 	for (const r of runs) {
 		const n = visibleWidth(r.text);
 		if (used + n <= width) { out.push(r); used += n; continue; }
-		const cut = clip(r.text, width - used);
+		const cut = clip(r.text, width - used, { ascii });
 		if (cut) out.push({ ...r, text: cut });
 		break;
 	}
@@ -126,25 +133,79 @@ function runTime(seconds: number): string {
 	return seconds < 60 ? `${Math.round(seconds * 10) / 10}s` : elapsed(seconds * 1000);
 }
 
-const LANES_SHOWN = 4;
+/** A section's header row (shell-panel.ts): open or folded, lit under the pointer. */
+export function sectionHeader(theme: ThemeLike, width: number, title: string, count: string | undefined, view: SectionView, ascii = false, countRole?: string): string {
+	return renderPanelHeader(theme as unknown as PanelTheme, width, { title, ...(count ? { count } : {}), ...(countRole ? { countRole } : {}), open: !view.folded, hovered: view.hover === 0, ascii });
+}
+
+/** A section's rows, drawn PANEL_ROW_INDENT narrower and set in under its header. */
+export function indented(width: number, draw: (inner: number) => string[]): string[] {
+	const inner = Math.max(1, width - PANEL_ROW_INDENT);
+	const lead = " ".repeat(Math.min(PANEL_ROW_INDENT, Math.max(0, width - 1)));
+	return draw(inner).map((line) => (line === "" ? "" : lead + line));
+}
+
+/** What `jhon status --json` said when it selected no change (ldd-status.ts idleAt). */
+export interface LddIdle {
+	/** Its next step: select-change among several, start-change with none. */
+	next?: string;
+	/** The active changes it could not choose between, by pending work. */
+	active: string[];
+	umbrellas: string[];
+}
+
+/** The empty state's rows: the change to name, or how a change starts; the others folded to a count. */
+function idleRows(paint: Painter, idle: LddIdle, width: number, ascii = false): string[] {
+	const rows: string[] = [];
+	const line = (left: Run[], right: Run[] = []) => rows.push(row(paint, left, right, width, 1, ascii));
+	const others = [idle.active.length ? `${idle.active.length} active ${idle.active.length === 1 ? "change" : "changes"}` : "", idle.umbrellas.length ? `${idle.umbrellas.length} ${idle.umbrellas.length === 1 ? "umbrella" : "umbrellas"}` : ""].filter(Boolean);
+	if (idle.next === "select-change" && idle.active.length) {
+		line([run("next ", "dim"), run("name one: ", "ink", true), run(`/jhon:status ${clean(idle.active[0]!)}`, "soft")]);
+	} else {
+		line([run("No change on this branch", "dim")]);
+		line([run("next ", "dim"), run("start one: ", "ink", true), run("git switch -c <name>", "soft")]);
+		line([run("then ", "dim"), run("jhon executions run", "soft"), run(" (RED, GREEN)", "dim")]);
+	}
+	if (others.length) line([run(`${glyph("radioOff", ascii)} `, "dim"), run(others.join(dot(ascii)), "dim")]);
+	return rows;
+}
+
+/** The header's count: the slice in progress of how many, `done`, or the empty state's. */
+function lddCount(ldd: LddStatus | undefined, idle: LddIdle | undefined): string | undefined {
+	if (!ldd) return idle?.next === "select-change" && idle.active.length ? `${idle.active.length} active` : "none";
+	const n = ldd.slices.length;
+	if (!n) return undefined;
+	const at = ldd.slices.indexOf("current");
+	return at >= 0 ? `slice ${at + 1}/${n}` : "done";
+}
 
 /**
- * The LDD section (01, 02): no change is one dim line. Its title is the
- * change's row: under the pointer (hover 0) the name takes the hover role and
- * the fold glyph shows at the right edge; folded, the change and its next step.
+ * The CHANGE section (01, 02; T288): its header, then the change's row (its
+ * name, its worktree at the right edge), the route, the next step, the slices
+ * with the open one's tasks, the last run, and the other changes as a count.
+ * Folded: the header, the change and its next step. With no change and an
+ * idle reading, the next useful step; with neither, one dim line.
  */
-export function renderLddPanel(ldd: LddStatus | undefined, theme: ThemeLike, width: number, { now, ascii, folded = false, hover }: PanelOptions & SectionView): string[] {
+export function renderLddPanel(ldd: LddStatus | undefined, theme: ThemeLike, width: number, { now, ascii, folded = false, hover, idle }: PanelOptions & SectionView & { idle?: LddIdle }): string[] {
 	const paint = themePainter(theme);
-	if (!ldd) return [painted(paint, fitRuns([run("No active LDD change", "dim")], width))];
+	const view = { folded, hover };
+	if (!ldd && !idle) return [painted(paint, fitRuns([run("No active LDD change", "dim")], width))];
+	const header = sectionHeader(theme, width, "Change", lddCount(ldd, idle), view, ascii);
+	if (!ldd) {
+		const body = indented(width, (inner) => idleRows(paint, idle!, inner, ascii));
+		return [header, ...(folded ? body.slice(0, 1) : body)];
+	}
+	return [header, ...indented(width, (inner) => lddRows(paint, ldd, inner, { now, ascii, folded }))];
+}
+
+function lddRows(paint: Painter, ldd: LddStatus, width: number, { now, ascii, folded }: { now: number; ascii?: boolean; folded: boolean }): string[] {
 	const rows: string[] = [];
-	const line = (left: Run[], right: Run[] = [], gap = 1) => rows.push(row(paint, left, right, width, gap));
+	const line = (left: Run[], right: Run[] = [], gap = 1) => rows.push(row(paint, left, right, width, gap, ascii));
 	const sep = run(dot(ascii), "dim");
 	const state = (name: StateName) => stateRun(name, ascii);
 	const joined = (parts: Run[][]) => parts.flatMap((part, i) => (i ? [sep, ...part] : part));
 
-	const over = hover === 0;
-	const mark = folded || over ? [run(`${ldd.worktree ? " " : ""}${glyph(folded ? "closed" : "open", ascii)}`, over ? "warn" : "dim")] : [];
-	line([run(`${glyph("change", ascii)} `, "accent", true), run(clean(ldd.change), over ? "warn" : "ink", true)], [...(ldd.worktree ? [run(`${glyph("branch", ascii)} ${clean(ldd.worktree)}`, "dim")] : []), ...mark]);
+	line([run(`${glyph("change", ascii)} `, "accent", true), run(clean(ldd.change), "ink", true)], ldd.worktree ? [run(`${glyph("branch", ascii)} ${clean(ldd.worktree)}`, "dim")] : []);
 	const next = nextText(ldd, ascii);
 	if (folded) {
 		if (next) line([run("next ", "dim"), run(clean(next), "ink", true)]);
@@ -166,14 +227,14 @@ export function renderLddPanel(ldd: LddStatus | undefined, theme: ThemeLike, wid
 			const detail = ldd.detail?.[i];
 			const open = slice === "current";
 			const started = open && (detail?.completed ?? 0) > 0;
-			const name = clip(`${i + 1} ${clean(sliceName(detail?.name || (open ? ldd.slice ?? "" : "")))}`.trimEnd(), width - 8);
+			const name = clip(`${i + 1} ${clean(sliceName(detail?.name || (open ? ldd.slice ?? "" : "")))}`.trimEnd(), width - 8, { ascii });
 			line([state(slice === "done" ? "done" : started ? "working" : "pending"), run(name, "ink", open)], detail && detail.total > 0 ? [run(`${detail.completed}/${detail.total}`, "dim")] : []);
 			if (!open) return;
 			let working = started;
 			for (const t of detail?.tasks ?? []) {
 				const tState: StateName = t.done ? "done" : working ? "working" : "pending";
 				if (!t.done) working = false;
-				line([run("  ", "ink"), state(tState), run(clip(clean(t.text), width - 4), t.done ? "dim" : "ink")]);
+				line([run("  ", "ink"), state(tState), run(clip(clean(t.text), width - 4, { ascii }), t.done ? "dim" : "ink")]);
 			}
 		});
 	}
@@ -191,18 +252,16 @@ export function renderLddPanel(ldd: LddStatus | undefined, theme: ThemeLike, wid
 		if (facts.length || commit) line([run(`  ${facts.join(dot(ascii))}${facts.length && commit ? dot(ascii) : ""}`, "dim"), ...(commit ? [run(commit, "soft")] : [])]);
 	}
 
+	// The other worktrees' changes, folded to a count (S6): /jhon:status lists them.
 	const lanes = ldd.lanes ?? [];
 	if (lanes.length) {
 		rows.push("");
-		line([run("Other changes", "soft", true), run(`  ${lanes.length}`, "dim")]);
-		for (const lane of lanes.slice(0, LANES_SHOWN)) line(laneRun(lane, ascii), [run(lane.umbrella ? "umbrella" : lane.slices ? `${lane.done}/${lane.slices}` : "", "dim")]);
-		if (lanes.length > LANES_SHOWN) line([run(`+${lanes.length - LANES_SHOWN} more`, "dim")]);
+		const umbrellas = lanes.filter((lane: Lane) => lane.umbrella).length;
+		const changes = lanes.length - umbrellas;
+		const said = [changes ? `${changes} other ${changes === 1 ? "change" : "changes"}` : "", umbrellas ? `${umbrellas} ${umbrellas === 1 ? "umbrella" : "umbrellas"}` : ""].filter(Boolean).join(dot(ascii));
+		line([run(`${glyph("radioOff", ascii)} `, "dim"), run(said, "dim")], [run("/jhon:status", "soft")]);
 	}
 	return rows;
-}
-
-function laneRun(lane: Lane, ascii = false): Run[] {
-	return [run(`${lane.umbrella ? glyph("radioOff", ascii) : glyph("change", ascii)} `, "dim"), run(clean(lane.change), "ink"), run(`  ${glyph("branch", ascii)} ${clean(lane.worktree)}`, "dim")];
 }
 
 // ---------------------------------------------------------------- Agents and Jobs
@@ -295,13 +354,13 @@ function agentRows(paint: Painter, jobs: readonly RunningJobDisplay[] | undefine
 	kept.forEach((job, i) => {
 		const { name, what } = parts[i]!;
 		const state = outcome(job);
-		const shownName = clip(name, column);
+		const shownName = clip(name, column, { ascii });
 		rows.push([outcomeRun(state, ascii), run(shownName, state === "failed" ? "bad" : "ink"), run(" ".repeat(column - visibleWidth(shownName) + 2), "ink"), run(what, "dim")]);
 		rights.push([run(agentTime(job, now, ascii), state === "failed" ? "bad" : "soft")]);
 	});
 	if (!fits) { rows.push([run(`${glyph("ellipsis", ascii)} ${listed.length - kept.length} more${dot(ascii)}${AGENTS_VIEW}`, "dim")]); rights.push([]); }
 	for (const summary of summaries) { rows.push(summary); rights.push([]); }
-	return rows.map((left, i) => row(paint, hovered(left, hover === i), rights[i]!, width, 2));
+	return rows.map((left, i) => row(paint, hovered(left, hover === i), rights[i]!, width, 2, ascii));
 }
 
 /** The Jobs rows: `⧗ <id> <command>` and its time, running first, then those ended in the last minute (✓, ✗, –). */
@@ -310,19 +369,10 @@ function jobRows(paint: Painter, jobs: readonly RunningJobDisplay[] | undefined,
 		const state = outcome(job);
 		const mark = state === "running" ? run(`${glyph("job", ascii)} `, "warn") : outcomeRun(state, ascii);
 		const left = [mark, run(`${clean(job.id)} `, "dim"), run(clean(job.label), "soft")];
-		return row(paint, hovered(left, hover === i), [run(elapsed((job.endedAt ?? now) - job.startedAt), "soft")], width, 2);
+		return row(paint, hovered(left, hover === i), [run(elapsed((job.endedAt ?? now) - job.startedAt), "soft")], width, 2, ascii);
 	});
 }
 
-/**
- * A section's title row: `Agents  2 running`; folded, `▸` at its right edge;
- * under the pointer, the title in the hover role and the fold glyph it takes.
- */
-function titleRow(paint: Painter, title: string, count: string, width: number, view: SectionView, ascii = false): string {
-	const over = view.hover === 0;
-	const mark = view.folded || over ? [run(glyph(view.folded ? "closed" : "open", ascii), over ? "warn" : "dim")] : [];
-	return row(paint, [run(title, over ? "warn" : "soft", true), run(`  ${count}`, "dim")], mark, width);
-}
 
 /** A folded section: its title and its first row; Jobs adds `… N more`. */
 function folded(title: string, body: string[], view: SectionView, more?: (n: number) => string): string[] {
@@ -342,7 +392,7 @@ export function renderAgentsSection(jobs: readonly RunningJobDisplay[] | undefin
 	const count = (state: Outcome) => shown.filter((job) => outcome(job) === state).length;
 	const running = count("running");
 	const said = running ? `${running} running` : (["failed", "done", "cancelled"] as const).filter((s) => count(s)).map((s) => `${count(s)} ${s}`).join(dot(ascii));
-	return folded(titleRow(paint, "Agents", said, width, view, ascii), agentRows(paint, jobs, width, now, ascii, bodyHover(view)), view);
+	return folded(sectionHeader(theme, width, "Agents", said, view, ascii), indented(width, (inner) => agentRows(paint, jobs, inner, now, ascii, bodyHover(view))), view);
 }
 
 /** 01's Jobs section: shown while a command or monitor runs or one ended in the last minute. */
@@ -353,8 +403,8 @@ export function renderJobsSection(jobs: readonly RunningJobDisplay[] | undefined
 	const view = { folded: isFolded, hover };
 	const running = shown.filter((job) => job.endedAt === undefined).length;
 	const said = [running ? `${running} running` : "", shown.length - running ? `${shown.length - running} finished` : ""].filter(Boolean).join(dot(ascii));
-	const more = (n: number) => row(paint, [run(`${glyph("ellipsis", ascii)} ${n} more`, "dim")], [], width);
-	return folded(titleRow(paint, "Jobs", said, width, view, ascii), jobRows(paint, jobs, width, now, ascii, bodyHover(view)), view, more);
+	const more = (n: number) => indented(width, (inner) => [row(paint, [run(`${glyph("ellipsis", ascii)} ${n} more`, "dim")], [], inner, 1, ascii)])[0]!;
+	return folded(sectionHeader(theme, width, "Jobs", said, view, ascii), indented(width, (inner) => jobRows(paint, jobs, inner, now, ascii, bodyHover(view))), view, more);
 }
 
 /** What a click on a row opens: the agents view or the jobs view. */

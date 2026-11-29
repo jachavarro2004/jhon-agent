@@ -1234,10 +1234,10 @@ test("Agents and Jobs: each its own part, drawn while something runs; a click on
 		assert.deepEqual([draw(jobs), draw(agents)], [[], []], "nothing runs: neither shows");
 		const now = Date.now();
 		pi.events.emit("jhon-shell:tasks", { sessionId: ctx.sessionManager.getSessionId(), tasks: [{ id: "job-1", label: "build", startedAt: now - 1_000 }, { id: "agent-1", kind: "agent", label: "jhon-checker: callers", startedAt: now - 2_000 }] });
-		assert.match(draw(jobs)[0]!, /^Jobs {2}1 running$/);
-		assert.match(draw(jobs)[1]!, /^⧗ job-1 build +\ds$/);
-		assert.match(draw(agents)[0]!, /^Agents {2}1 running$/);
-		assert.match(draw(agents)[1]!, /^◐ jhon-checker {2}callers +\ds$/, "the whole name, never jhon-chec… (L1475)");
+		assert.match(draw(jobs)[0]!, /^▾ JOBS +1 running$/);
+		assert.match(draw(jobs)[1]!, /^ {2}⧗ job-1 build +\ds$/);
+		assert.match(draw(agents)[0]!, /^▾ AGENTS +1 running$/);
+		assert.match(draw(agents)[1]!, /^ {2}◐ jhon-checker {2}callers +\ds$/, "the whole name, never jhon-chec… (L1475)");
 		assert.ok(!draw(jobs).some((line) => /callers/.test(line)) && !draw(agents).some((line) => /build/.test(line)), "each holds its own");
 		assert.doesNotMatch([...draw(jobs), ...draw(agents)].join("\n"), /alt\+|\/jhon/, "no key on a header (C6)");
 		assert.deepEqual(agents.handleMouse({ type: "click", button: "left", x: 3, y: 1, width: 42, height: 2 }), { handled: true });
@@ -1246,8 +1246,11 @@ test("Agents and Jobs: each its own part, drawn while something runs; a click on
 		assert.deepEqual(opened.map((payload) => payload.view), ["agents", "jobs"]);
 		// T174-S5b: a click on the title folds the section to its title and first row.
 		assert.deepEqual(jobs.handleMouse({ type: "click", button: "left", x: 3, y: 0, width: 42, height: 2 }), { handled: true, render: true });
-		assert.match(draw(jobs)[0]!, /^Jobs {2}1 running +▸$/);
+		assert.match(draw(jobs)[0]!, /^▸ JOBS +1 running$/);
 		assert.deepEqual(opened.map((payload) => payload.view), ["agents", "jobs"], "the title opens nothing");
+		// T288: the fold is kept across sessions; a second click unfolds it, and the store forgets it.
+		jobs.handleMouse({ type: "click", button: "left", x: 3, y: 0, width: 42, height: 2 });
+		assert.match(draw(jobs)[0]!, /^▾ JOBS +1 running$/);
 	} finally { footer.dispose(); await fire(handlers, "session_shutdown", ctx); }
 });
 

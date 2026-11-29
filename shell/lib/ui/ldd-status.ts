@@ -147,6 +147,19 @@ export function umbrellasAt(cwd: string): string[] {
 	return umbrellaReads().get(cwd) ?? [];
 }
 
+/**
+ * What each folder's last `jhon status --json` said when it selected no
+ * change (T288): its next step and the active changes it could not choose
+ * between, for the CHANGE section's empty state. On globalThis, as the modes.
+ */
+const IDLE = Symbol.for("jhon-shell.ldd-idle");
+const idleReads = (): Map<string, { next?: string; active: string[]; umbrellas: string[] }> => ((globalThis as Record<symbol, Map<string, { next?: string; active: string[]; umbrellas: string[] }>>)[IDLE] ??= new Map());
+
+/** cwd's last status read when it selected no change; undefined before one, or when it selected one. */
+export function idleAt(cwd: string): { next?: string; active: string[]; umbrellas: string[] } | undefined {
+	return idleReads().get(cwd);
+}
+
 /** An umbrella's next step as STATUS says it: split it into changes. */
 export const UMBRELLA_STEP = "start-change";
 
@@ -162,7 +175,13 @@ export async function readLddStatus(cwd: string, bin = process.env.JHON_BIN || "
 	const umbrellas = Array.isArray(status?.umbrellas) ? status.umbrellas.filter((u: unknown): u is string => typeof u === "string") : [];
 	if (umbrellas.length) umbrellaReads().set(cwd, umbrellas);
 	else umbrellaReads().delete(cwd);
-	if (typeof status?.change !== "string") return undefined;
+	if (typeof status?.change !== "string") {
+		const strings = (value: unknown) => (Array.isArray(value) ? value.filter((x): x is string => typeof x === "string") : []);
+		const ranked = strings(status?.rankedChanges);
+		idleReads().set(cwd, { ...(typeof status?.next === "string" && status.next ? { next: status.next } : {}), active: ranked.length ? ranked : strings(status?.activeChanges).filter((c) => !umbrellas.includes(c)), umbrellas });
+		return undefined;
+	}
+	idleReads().delete(cwd);
 	const ldd = lddFromStatus(status.change, status);
 	const tasksFile = typeof status.directory === "string" ? findUp(cwd, join(status.directory, "tasks.md")) : undefined;
 	if (ldd && tasksFile) return { ...ldd, tasksFile };

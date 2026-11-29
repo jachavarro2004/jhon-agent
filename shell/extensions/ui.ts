@@ -13,7 +13,7 @@ import { CUSTOMIZE_WORDS, customizeCompletions, customizeDescription, customizeR
 import { completeWord } from "../lib/ui/jhon-commands.ts";
 import { backgroundTasksKey } from "../lib/background-tasks-tools.ts";
 import { changeMode, type ModeData } from "../lib/ui/jhon-panel-grants.ts";
-import { laneReads, lddLanes, lddOfSession, lddWatchTargets, permissionMode, readLddStatus, selectChange, shareSelection, type LddStatus } from "../lib/ui/ldd-status.ts";
+import { idleAt, laneReads, lddLanes, lddOfSession, lddWatchTargets, permissionMode, readLddStatus, selectChange, shareSelection, type LddStatus } from "../lib/ui/ldd-status.ts";
 import { SessionWorktreeRegistry, resolveSessionWorktree, type WorktreeResolver } from "../lib/ui/session-worktree-registry.ts";
 import { glyph, setCardStyle } from "../lib/ui/primitives/index.ts";
 import { resolveAnimationPolicy, resolveVisualSettings, type AnimationPolicy } from "../lib/ui/appearance-policy.ts";
@@ -37,6 +37,9 @@ import { HOST_EVENT, hostShowsPath } from "../lib/host.ts";
 import { counted } from "../lib/ui-use.ts";
 import { installUsage } from "../lib/ui/usage-shell.ts";
 import { createSessionStats } from "../lib/ui/session-stats.ts";
+import { sectionFold } from "../lib/ui/fold-store.ts";
+import { createChangesFeed, type ChangesFeed, type ChangesFeedOptions } from "../lib/ui/changes-data.ts";
+import { renderChangesSection, renderSessionSection } from "../lib/ui/rail-sections.ts";
 
 // jhon-shell's UI: the visual layer Jhon puts on top of pi. It installs the
 // status bar, the right pane, the prompt and customization.
@@ -59,6 +62,10 @@ export type ShellDeps = {
 	lddStatus(cwd: string): Promise<LddStatus | undefined>;
 	/** The owner's permission mode the last lddStatus read of cwd reported (S31), for the status line's badge. */
 	permissionMode?(cwd: string): string | undefined;
+	/** What the last lddStatus read of cwd said when it selected no change (T288): the CHANGE section's empty state. */
+	lddIdle?(cwd: string): { next?: string; active: string[]; umbrellas: string[] } | undefined;
+	/** How CHANGES reads git and at what pace (lib/ui/changes-data.ts); tests count and time the reads. */
+	changes?: Partial<Pick<ChangesFeedOptions, "read" | "debounceMs" | "pollMs" | "setTimeout" | "clearTimeout">>;
 	/** How STATUS watches a directory: node's fs.watch. */
 	watch?: typeof watch;
 	/** The stall recovery's one-shot timer (lib/ui/stall-recovery.ts); returns its cancel. */
@@ -139,6 +146,7 @@ function shellDeps(activeProfile: ShellDeps["activeProfile"], overrides: Partial
 		rootExists: (root) => existsSync(join(root, ".git")),
 		lddStatus: (cwd) => readLddStatus(cwd),
 		permissionMode,
+		lddIdle: idleAt,
 	};
 	return { ...own, ...overrides };
 }
@@ -601,6 +609,20 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 	// panel reads it from the shared slot, refreshed, never selecting its own
 	// (shareSelection, T29).
 	let ldd: LddStatus | undefined;
+	// What status said when it selected no change: the CHANGE section's next step (T288).
+	let idle: { next?: string; active: string[]; umbrellas: string[] } | undefined;
+	// The session's changed files (CHANGES), read at events and on a slow timer, never per frame.
+	let changesFeed: ChangesFeed | undefined;
+	const sessionRoots = (ctx: ExtensionContext): string[] => {
+		const roots: string[] = [];
+		try { const own = deps.resolveWorktree(ctx.cwd, ctx.cwd)?.root; if (own) roots.push(own); } catch { /* No repository. */ }
+		try { roots.push(...recentSessionRoots(ctx.sessionManager.getSessionId(), ctx.sessionManager.getEntries())); } catch { /* No entries. */ }
+		return [...new Set(roots)].filter((root) => deps.rootExists(root));
+	};
+	// Each section's fold, kept across sessions (lib/ui/fold-store.ts); SESSION
+	// folds itself while a change, an agent or a job is live, TODOS beside a change.
+	const live = () => ldd !== undefined || (shownJobs ?? []).some((job) => job.endedAt === undefined);
+	const folds = { ldd: sectionFold("ldd"), changes: sectionFold("changes"), agents: sectionFold("agents"), jobs: sectionFold("jobs"), session: sectionFold("session", live) };
 	// The owner's permission mode (S31), from the same reads: the status line's badge.
 	let mode: string | undefined;
 	let releaseSelection: (() => void) | undefined;
@@ -711,7 +733,10 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 			const read = deps.permissionMode?.(ctx.cwd);
 			const modeMoved = read !== mode;
 			mode = read;
-			if (!modeMoved && JSON.stringify(status) === JSON.stringify(ldd)) return status;
+			const idleRead = status ? undefined : deps.lddIdle?.(ctx.cwd);
+			const idleMoved = JSON.stringify(idleRead) !== JSON.stringify(idle);
+			idle = idleRead;
+			if (!modeMoved && !idleMoved && JSON.stringify(status) === JSON.stringify(ldd)) return status;
 			ldd = status;
 			renderHost?.invalidatePane?.();
 			renderHost?.requestRender();
@@ -732,6 +757,14 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 		// A new, resumed or forked session: its totals from its entries, no answer timed yet.
 		stats.reset();
 		syncStats(ctx);
+		idle = undefined;
+		changesFeed?.stop();
+		changesFeed = undefined;
+		if (ctx.hasUI) {
+			const feed = createChangesFeed({ roots: () => sessionRoots(ctx), changed: () => { renderHost?.invalidatePane?.(); renderHost?.requestRender(); }, ...deps.changes });
+			changesFeed = feed;
+			feed.request();
+		}
 		const worktrees = new SessionWorktreeRegistry(pi, ctx.sessionManager, ctx.cwd, deps.resolveWorktree);
 		registry = worktrees;
 		worktrees.start();
@@ -790,10 +823,11 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 			// A click on a section's title folds it; the pointer over its title (and
 			// over Agents' and Jobs' rows) paints it (lib/ui/pane.ts foldablePart).
 			const disposeLdd = paneSlot(tui, "ldd", foldablePart(tui, {
-				digest: () => JSON.stringify([ldd, visualSettings, settings.ascii(), Math.floor(deps.now() / 60_000)]),
-				render: (width, view) => renderLddPanel(ldd, theme, width, { now: deps.now(), ascii: settings.ascii(), ...view }),
-				// Without a change its one dim line is no title: nothing to fold.
-				foldable: () => ldd !== undefined,
+				digest: () => JSON.stringify([ldd, idle, visualSettings, settings.ascii(), Math.floor(deps.now() / 60_000)]),
+				render: (width, view) => renderLddPanel(ldd, theme, width, { now: deps.now(), ascii: settings.ascii(), ...view, ...(idle ? { idle } : {}) }),
+				// Without a change or a next step its one dim line is no title: nothing to fold.
+				foldable: () => ldd !== undefined || idle !== undefined,
+				fold: folds.ldd,
 				// The narrow form's strip (04): the change, its slice, the next step, the last run.
 				strip: (width) => ldd ? renderStrip(stripModel(ldd, deps.now(), settings.string("shell.keys.panel")), theme, width, { ascii: settings.ascii() }) : undefined,
 			}));
@@ -805,9 +839,23 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 				render: (width, view) => render(shownJobs, theme, width, { now: deps.now(), ascii: settings.ascii(), ...view }),
 				rows: true,
 				open: () => { openTasks(ctx, key); return true; },
+				fold: folds[key],
 			}));
 			const disposeAgents = workPart("agents", renderAgentsSection);
 			const disposeJobs = workPart("jobs", renderJobsSection);
+			// CHANGES (T288, S6, S7): the session's worktrees' changed files, as
+			// the feed last read them; its summary row names /jhon:changes.
+			const disposeChanges = paneSlot(tui, "changes", foldablePart(tui, {
+				digest: () => JSON.stringify([changesFeed?.revision() ?? -1, settings.ascii()]),
+				render: (width, view) => renderChangesSection(changesFeed?.current(), theme, width, { ascii: settings.ascii(), ...view }),
+				fold: folds.changes,
+			}));
+			// SESSION at the bottom: the stats model's totals (lib/ui/session-stats.ts).
+			const disposeSession = paneSlot(tui, "session", foldablePart(tui, {
+				digest: () => JSON.stringify([stats.revision(), settings.ascii()]),
+				render: (width, view) => renderSessionSection(stats.current(), theme, width, { ascii: settings.ascii(), ...view }),
+				fold: folds.session,
+			}));
 			// The status bar spans the width under the rail (L97); the rail has no
 			// key line, "/ commands" is the prompt's alone (L143).
 			const disposeStatusbar = paneSlot(tui, "statusbar", {
@@ -838,7 +886,7 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 					return [];
 				},
 				invalidate() {},
-				dispose() { disposeHeader(); disposeStatusbar(); disposeLdd(); uninstall(); disposeJobs(); disposeAgents(); unsubscribeBranch(); },
+				dispose() { disposeHeader(); disposeStatusbar(); disposeLdd(); uninstall(); disposeJobs(); disposeAgents(); disposeChanges(); disposeSession(); unsubscribeBranch(); },
 			};
 		});
 		// The narrow form through pi's public slots (04, L1489): where the pane host
@@ -884,6 +932,8 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 		if (claimPrompt(ctx, adopt, wiring)) ctx.ui.setWorkingVisible(false);
 	});
 	pi.on("session_shutdown", (_event, ctx) => {
+		changesFeed?.stop();
+		changesFeed = undefined;
 		closeSettings?.();
 		shownJobs = undefined;
 		if (jobClock) { clearInterval(jobClock); jobClock = undefined; }
@@ -1068,7 +1118,7 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 	pi.on("message_update", (event) => { activity.stream(event.assistantMessageEvent?.type); stats.messageUpdate(event); apiWait.event(); stall.sync(); });
 	pi.on("message_end", (event, ctx) => { stats.messageEnd(event?.message); syncStats(ctx); apiWait.event(); stall.sync(); });
 	pi.on("tool_execution_start", (event) => { activity.toolStart(event.toolCallId, event.toolName); apiWait.toolStart(); stall.sync(); });
-	pi.on("tool_execution_end", (event) => { activity.toolEnd(event.toolCallId); apiWait.toolEnd(); stall.sync(); });
+	pi.on("tool_execution_end", (event) => { activity.toolEnd(event.toolCallId); changesFeed?.request(); apiWait.toolEnd(); stall.sync(); });
 	pi.on("ui_prompt_start", () => { openPrompts += 1; stall.sync(); });
 	pi.on("ui_prompt_end", () => { openPrompts = Math.max(0, openPrompts - 1); stall.sync(); });
 	// Recovery runs once per owner message: the continue it sent is not one.
@@ -1098,6 +1148,7 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 	pi.on("agent_end", async (_event, ctx) => {
 		stats.agentEnd();
 		syncStats(ctx);
+		changesFeed?.request();
 		apiWait.end();
 		stall.sync();
 		if (ctx.hasUI) refreshLdd(ctx);

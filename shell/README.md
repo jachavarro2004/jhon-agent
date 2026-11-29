@@ -83,7 +83,7 @@ Not covered: an extension that calls a model itself through pi's registry.
 | `lib/rose-ink.ts` | With `integrations.theme.palette = "desktop"`, asks `jhon palette --write-pi` for the rose ink theme now and on every desktop palette change, while rose ink is pi's active theme; and, whatever the palette, when Customize switches back to rose ink, before applying it. |
 | `extensions/ui.ts` | The shell UI: the status bar and header, the prompt editor (double-Esc cancel, animations; after 60 s with no stream event and no tool running its working line reads `waiting for Claude API · <N>s`; after 75 s the main session aborts the turn as Esc does and sends one continue, once per owner message, never while a tool or an owner prompt is open; `shell.behaviour.stall_seconds` sets the seconds and `0` turns all recovery off; on the `claude-bridge` provider or while a reasoning model thinks above minimal, where minutes can pass with no stream event, the threshold is `shell.behaviour.thinking_stall_seconds` instead, 300 s, `0` never recovering there), the right pane (`lib/ui/pane.ts`), and Customize. |
 | `extensions/pretty.ts` | pi-pretty (syntax-highlighted reads, diffs, file trees) under the UI: the render lists `@heyhuynhgiabuu/pi-pretty` pinned with nothing loaded, so pi installs it into `<agent dir>/npm`, and this loads it from there, never in a sub-agent, keeping the prompt editor the UI's and its FFF store in the agent dir. |
-| `extensions/todo.ts` | The `todo` tool the model keeps its task list with, drawn in the right pane's TODOS section while no LDD change is active, restored from the session. With no list, the model is told when to start one, and three tool-use turns that change something without a list bring one nudge per owner message. The list block and the start rule never sit in the system prompt: each goes out as a persisted `jhon-todo-list` message when it changed, and the nudges (`jhon-todo-start`, `jhon-todo-reminder`) as persisted steer messages after a tool-use turn, so the prompt cache holds (T115d). |
+| `extensions/todo.ts` | The `todo` tool the model keeps its task list with, drawn in the right pane's TODOS section (beside an LDD change too, folded there to its count and the task at hand, T288), restored from the session. With no list, the model is told when to start one, and three tool-use turns that change something without a list bring one nudge per owner message. The list block and the start rule never sit in the system prompt: each goes out as a persisted `jhon-todo-list` message when it changed, and the nudges (`jhon-todo-start`, `jhon-todo-reminder`) as persisted steer messages after a tool-use turn, so the prompt cache holds (T115d). |
 | `extensions/quiet.ts` | The tool cards (design 01, T174-S6; drawn by `lib/ui/tool-card.ts`): `read`, `grep`, `find`, `ls`, `edit`, `write` and `bash` as cards with bounded previews, executing as pi's own tools (`bash` in the OS sandbox when `sandbox.mode` is on, `lib/sandbox.ts`, drawn the same); a call a Jhon guard refused is a red band; every other tool's call gets its family icon (`lib/ui/tool-icons.ts`). Always Jhon's cards (T15.3: `quiet_tools` is gone). |
 | `lib/ui/` | The UI's modules, one per piece: bars, prompt, the right pane (`pane.ts`) and its sections (`panel.ts`), Customize, the overlays (`overlay.ts`: the card Customize and the grants are drawn in, its size, which the usage overlay shares, over an undimmed screen since pi cannot dim behind an overlay, and the full repaint when one closes; `fullscreen-view.ts`: the LDD detail and the profiles over the whole terminal) and `primitives/` (cards, tinted blocks, rules, glyphs). `ldd-status.ts` reads the session's LDD change and the other worktrees' through `jhon status --json`; their keys (`t` tests, `o` tasks.md) live in the LDD detail (alt+j). Under a multiplexer the pane shows it too: the multiplexer shows nothing of LDD (L112). |
 | `lib/profiles.ts` | The owner's active Jhon profile, shown in the header poster and the bar, and a profile's delegation mode (`delegation` in profiles.json: `writer`, else `inline`). |
@@ -210,8 +210,8 @@ the right pane's sections on the terminal's background; `tinted` paints them
 on one panel, and paints the top row, the strip and the status bar on it too.
 
 The density, `shell.appearance.density`, picks one of the pane's two forms
-(L1495): `comfortable` draws each of the pane's sections (LDD,
-TODOS, Agents, Jobs) in its own rounded box, in rose ink's border role, in
+(L1495): `comfortable` draws each of the pane's sections (CHANGE,
+TODOS, CHANGES, Agents, Jobs, SESSION) in its own rounded box, in rose ink's border role, in
 the same pane; `compact` (the default, L1498) draws them flat with one blank
 row between them (design 01); `minimal` stacks them with none and keeps bash tool cards quiet (`↳ N lines` and a short
 preview, no output tail or duration, and an edit's diff to three rows), the review card to its facets and blocking
@@ -232,31 +232,63 @@ keeps the narrow form. A regular (not fullscreen) terminal has no layout of
 its own to put a pane in either: it shows the top row and the strip above
 the editor and the status bar under it.
 
-The pane's sections (`lib/ui/panel.ts`; design 01, 02): LDD first (L174),
-then TODOS, Agents and Jobs. LDD says the change, its route, strict TDD and
-risk, the next step; `Slices n/m · tasks a/b`, a row per slice with the open
-one's tasks under it; the last run (verdict, scope, age, then the commit);
-the other worktrees' changes. With no change it is one dim line. Agents and
-Jobs show only while something runs or ended in the last minute. Agents: a
-row per sub-agent running or failed in that minute, its state glyph, its name
-(the column fits the longest agent name), what it does (its label), its tokens and
-elapsed time at the right (`48k · 4m12s`, `failed 1m03s`); those done and
-cancelled fold into `✓ N done · /jhon:agents` and `– N cancelled`; past eight
-rows `… N more · /jhon:agents` stands for the rest. Jobs: a row per command or
-monitor, `⧗ <id> <command>` and its time, then the newest three that ended in
-the last minute (`✓` a clean exit, `✗` a failure, `–` stopped). A click on a
-row opens `/jhon:agents` or `/jhon:jobs`; a click on a section's title (the
-change's row for LDD) folds it to its title and first row (`▸` at its right);
-the pointer over a title, or over an Agents or Jobs row, paints it in the
-hover role. The wheel over the pane scrolls the part under it first (the
-todo list), then the pane, and never the conversation.
+The pane's sections (`lib/ui/panel.ts`, `lib/ui/rail-sections.ts`; design
+01, 02; T288): CHANGE first (L174), then TODOS, CHANGES, Agents and Jobs,
+and SESSION at the bottom. Every section opens with the same header row,
+the fold glyph, its name in capitals and a count at the right edge
+(`▾ CHANGE … slice 3/4`, `▾ AGENTS … 2 running`), and its rows sit two cells
+in under it; every row fits the column's 42 cells, a row's last facts giving
+way first and a name cut before its number goes. CHANGE says the change
+(its worktree at the right), its route, strict TDD and risk, the next step;
+`Slices n/m · tasks a/b`, a row per slice with the open one's tasks under it;
+the last run (verdict, scope, age, then the commit); the other worktrees'
+changes folded to a count (`○ 2 other changes · 1 umbrella … /jhon:status`).
+With no change it says the next useful step from what `jhon status` answered:
+`next name one: /jhon:status <change>` and `○ N active changes` when it
+could not choose, or `No change on this branch`, `next start one: git switch
+-c <name>`, `then jhon executions run (RED, GREEN)` when there is none; before
+any answer, one dim line. CHANGES (`lib/ui/changes-data.ts`) counts the files
+changed in the session's worktrees (its own folder's and those it worked
+in), `+added −removed` and `/jhon:changes`, the command that opens the
+changes view, then up to four rows of `<state> <name>  <folder>  +a −r` (`?`
+untracked, `bin` for a binary file; a worktree's name above its files when
+there are several); `clean` when nothing changed, nothing outside a
+repository. git is read at the session's start and when a tool or an
+answer ends, one read a second after the last event of a burst, and once a
+minute for an edit made elsewhere, never per frame: two reads per worktree
+(`git status --porcelain=v1 -z --untracked-files=all`, `git diff --numstat
+-z HEAD`). SESSION draws the session's stats (`lib/ui/session-stats.ts`) and
+nothing the footer already says: `N turns · N answers` with the active time
+on its header, `in · out` tokens, the cache's share and what it read, tool
+calls and failures, then at most three rows of cost, the dearest models, the
+rest summed, and the sub-agents' runs, tokens and cost; `nothing spent yet`
+before any. Agents and Jobs show only while something runs or ended in the
+last minute. Agents: a row per sub-agent running or failed in that minute,
+its state glyph, its name (the column fits the longest agent name), what it
+does (its label), its tokens and elapsed time at the right (`48k · 4m12s`,
+`failed 1m03s`); those done and cancelled fold into `✓ N done · /jhon:agents`
+and `– N cancelled`; past eight rows `… N more · /jhon:agents` stands for the
+rest. Jobs: a row per command or monitor, `⧗ <id> <command>` and its time,
+then the newest three that ended in the last minute (`✓` a clean exit, `✗` a
+failure, `–` stopped). A click on a row opens `/jhon:agents` or `/jhon:jobs`;
+a click on a section's header folds it (`▸`) to its header and first row
+(SESSION to its header alone) and a second unfolds it. The owner's folds are
+kept across sessions in `$XDG_STATE_HOME/jhon-shell/folds.json`
+(`~/.local/state/jhon-shell/folds.json`), read once per process and written
+only on a fold (`lib/ui/fold-store.ts`). SESSION folds itself to its header
+while a change, an agent or a job is live, and TODOS beside a change; a
+section the owner folded stays folded, and one the owner opened stays open
+for the session. The pointer over a header, or over an Agents or Jobs row,
+paints it in the hover role. The wheel over the pane scrolls the part under
+it first (the todo list), then the pane, and never the conversation.
 
 TODOS is the agent's own list (the todo tool) (`lib/ui/todo-section.ts`):
 the done and dropped tasks folded into one `✓ N done · M dropped` row, then
 one row per open task with its state glyph and, in progress or blocked, its
 note; the task at hand wraps instead of being cut.
-It shows only while it has tasks and the LDD section has no change (L1469):
-with one, the change's tasks are the LDD section's alone (L154). Its title
+It shows while it has tasks; beside a change (T288, S6; it hid there since
+L1469) it folds by default to its count and the task at hand, the change's
+own tasks staying CHANGE's (L154). Its title
 names its fold key and `done/planned` (`▾ TODOS … alt+t  0/2`), and
 `stale · N turns` once the agent let open work sit two turns. `alt+t`
 (`shell.keys.todos`), or a click on the title, folds it to the task at hand;

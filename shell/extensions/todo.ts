@@ -5,6 +5,7 @@ import type { PanelTheme } from "../lib/ui/shell-panel.ts";
 import { asciiText } from "../lib/ui/primitives/glyphs.ts";
 import { plainTodoRows, renderTodoBlock, renderTodoPane, todoHeight, TODO_SCROLL_KEYS, TODO_SCROLL_ROWS, type TodoView } from "../lib/ui/todo-section.ts";
 import { selectedChange } from "../lib/ui/ldd-status.ts";
+import { sectionFold, type SectionFold } from "../lib/ui/fold-store.ts";
 import { contextLevel } from "../lib/lean-context.ts";
 import {
 	applyTodo,
@@ -29,10 +30,12 @@ import { NOT_THE_OWNER, fromTheShell, withoutTheMark } from "../lib/from-the-she
  *
  * On screen it is the right pane's TODOS section, or, where the pane is not
  * beside the conversation (a regular terminal, the narrow form), a block
- * above the prompt (lib/ui/todo-section.ts). Either shows only while the list
- * has tasks and no LDD change is selected: with one, the LDD section shows
- * the change's tasks and this list hides (T174, L1469). alt+t
- * (shell.keys.todos) folds it and alt+PgUp/PgDn scroll it (T174-S5b, L1495).
+ * above the prompt (lib/ui/todo-section.ts). Either shows while the list has
+ * tasks, beside an LDD change too (T288, S6: it hid beside one since T174,
+ * L1469), there folded by default to its count and the task at hand. alt+t
+ * (shell.keys.todos) or a click on its title folds and unfolds it, a fold
+ * kept across sessions (lib/ui/fold-store.ts); alt+PgUp/PgDn scroll it
+ * (T174-S5b, L1495).
  *
  * For the model, what a tool description alone cannot do: `write` replaces
  * the whole list in one call; each run starts with the open list and its
@@ -158,8 +161,9 @@ interface ListSession {
 	emptiedThisMessage: boolean;
 	/** A finished list stays for the turn it finished in and goes at the next. */
 	clearAtNextRun: boolean;
-	/** Folded by the owner (alt+t), and the first task row shown (alt+PgUp/PgDn). */
-	folded: boolean;
+	/** Its fold: the owner's (alt+t, kept across sessions), else folded beside a change; and the first task row shown (alt+PgUp/PgDn). */
+	fold: SectionFold;
+	readonly folded: boolean;
 	top: number;
 	ui: ExtensionContext["ui"] | undefined;
 	tui: TUI | undefined;
@@ -168,7 +172,7 @@ interface ListSession {
 }
 
 function newSession(id: string): ListSession {
-	return { id, state: emptyTodo(), turn: 0, turnsWithoutUpdate: 0, reminded: false, updatedThisTurn: false, ownerTurns: 0, ownerChanged: false, startSent: false, emptiedThisMessage: false, clearAtNextRun: false, folded: false, top: 0, ui: undefined, tui: undefined };
+	return { id, state: emptyTodo(), turn: 0, turnsWithoutUpdate: 0, reminded: false, updatedThisTurn: false, ownerTurns: 0, ownerChanged: false, startSent: false, emptiedThisMessage: false, clearAtNextRun: false, fold: sectionFold("todo", () => selectedChange(id) !== undefined), get folded() { return this.fold.folded(); }, top: 0, ui: undefined, tui: undefined };
 }
 
 /** The last list block a branch carries already, without the shell's mark (a branch from before T194 has none). */
@@ -213,7 +217,7 @@ export default function jhonTodo(pi: ExtensionAPI, env: NodeJS.ProcessEnv = proc
 		list.tui.requestRender();
 	};
 	const fold = (list: ListSession) => {
-		list.folded = !list.folded;
+		list.fold.toggle();
 		list.top = 0;
 		repaint(list);
 	};
@@ -229,7 +233,7 @@ export default function jhonTodo(pi: ExtensionAPI, env: NodeJS.ProcessEnv = proc
 		if (!list.ui || child) return;
 		list.ui.setWidget(WIDGET_KEY, (tui, theme) => {
 			list.tui = tui;
-			const hidden = () => list.state.tasks.length === 0 || selectedChange(list.id) !== undefined;
+			const hidden = () => list.state.tasks.length === 0;
 			// Whether the pointer is on the section's title row, and how far the list scrolled as last drawn.
 			let hovered = false;
 			let maxTop = 0;

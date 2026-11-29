@@ -483,22 +483,25 @@ function inChange(t: { after(fn: () => void): void }) {
 	selectChange("s1", CHANGE);
 }
 
-test("with a change selected TODOS hides and the LDD section shows the change's tasks only; without, TODOS shows the agent's only", async (t) => {
+test("with a change selected TODOS shows beside it, folded to its count and the task in progress (T288, S6); the CHANGE section keeps the change's tasks; without a change it opens", async (t) => {
 	const r = rig();
 	const s = session();
 	await r.fire("session_start", s.ctx);
 	assert.deepEqual(s.section(), []);
 	inChange(t);
-	assert.deepEqual(s.section(), []);
+	assert.deepEqual(s.section(), [], "no tasks, no section");
 	await r.call(s.ctx, { action: "write", tasks: [{ title: "write the test", status: "in_progress" }, { title: "fix tsc" }] });
 	await r.fire("tool_execution_end", s.ctx, { toolName: "todo" });
-	assert.deepEqual(s.section(), [], "the change rules");
+	const beside = s.section()!;
+	assert.equal(beside.length, 2, beside.join("\n"));
+	assert.match(beside[0]!, /^▸ TODOS +alt\+t {2}0\/2$/, "folded beside the change, its count on the header");
+	assert.match(beside[1]!, /^ {2}◐ write the test/, "and the task in progress");
 	const ldd = renderLddPanel(CHANGE, plain, 42, { now: Date.now() }).map(stripAnsi).join("\n");
 	assert.match(ldd, /◆ rail-redesign[\s\S]*◐ 1 rail[\s\S]*✓ Read tasks[\s\S]*◐ Draw rows/);
 	assert.doesNotMatch(ldd, /write the test|fix tsc/);
 	selectChange("s1", undefined);
 	const todos = s.section()!.join("\n");
-	assert.match(todos, /TODOS +alt\+t {2}0\/2/);
+	assert.match(todos, /▾ TODOS +alt\+t {2}0\/2/, "without a change it opens again");
 	assert.match(todos, /◐ write the test[\s\S]*fix tsc/);
 	assert.doesNotMatch(todos, /Read tasks|Draw rows|Docs|└|1\/3|rail-redesign|Slice/);
 });

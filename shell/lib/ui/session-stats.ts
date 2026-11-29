@@ -144,6 +144,8 @@ export interface SessionStatsTracker {
 	current(): SessionStats;
 	/** The idle line's parts for the last answer, computed when it ended. */
 	rates(): readonly string[];
+	/** Moves whenever a total does: what a section's digest reads instead of the totals. */
+	revision(): number;
 }
 
 export function createSessionStats(options: { now?: () => number } = {}): SessionStatsTracker {
@@ -162,6 +164,7 @@ export function createSessionStats(options: { now?: () => number } = {}): Sessio
 	// The answer under way, and the request streaming now.
 	let run: (AnswerStats & { startedAt: number }) | undefined;
 	let firstAt: number | undefined;
+	let revision = 0;
 
 	const fold = (entry: unknown) => {
 		if (!entry || typeof entry !== "object") return;
@@ -208,6 +211,7 @@ export function createSessionStats(options: { now?: () => number } = {}): Sessio
 		session = undefined;
 		run = undefined;
 		firstAt = undefined;
+		revision++;
 	};
 
 	return {
@@ -223,6 +227,7 @@ export function createSessionStats(options: { now?: () => number } = {}): Sessio
 			// Fewer than seen: not the same list any more; fold it again.
 			if (entries.length < seen) totalsReset();
 			for (let i = seen; i < entries.length; i++) fold(entries[i]);
+			if (entries.length !== seen) revision++;
 			seen = entries.length;
 		},
 		agentStart() {
@@ -264,6 +269,7 @@ export function createSessionStats(options: { now?: () => number } = {}): Sessio
 			shown = answerRates(answer);
 			answers += 1;
 			activeMs += answer.durationMs;
+			revision++;
 			run = undefined;
 			firstAt = undefined;
 		},
@@ -273,7 +279,10 @@ export function createSessionStats(options: { now?: () => number } = {}): Sessio
 			for (const task of list as Array<{ id?: unknown; kind?: unknown; tokens?: unknown; cost?: unknown }>) {
 				if (task?.kind !== "agent" || typeof task.id !== "string") continue;
 				const known = agents.get(task.id);
-				agents.set(task.id, { tokens: Math.max(known?.tokens ?? 0, count(task.tokens)), cost: Math.max(known?.cost ?? 0, count(task.cost)) });
+				const next = { tokens: Math.max(known?.tokens ?? 0, count(task.tokens)), cost: Math.max(known?.cost ?? 0, count(task.cost)) };
+				if (known?.tokens === next.tokens && known.cost === next.cost) continue;
+				agents.set(task.id, next);
+				revision++;
 			}
 		},
 		current() {
@@ -283,5 +292,6 @@ export function createSessionStats(options: { now?: () => number } = {}): Sessio
 			return { models, other, toolCalls, toolFailures, answers, activeMs, subagents: { runs: agents.size, tokens, cost }, ...(last ? { last } : {}) };
 		},
 		rates: () => shown,
+		revision: () => revision,
 	};
 }
