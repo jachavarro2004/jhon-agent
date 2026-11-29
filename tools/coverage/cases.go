@@ -96,17 +96,17 @@ var cases = []defectCase{
 	// claude-md-template — the CLAUDE.md block template places every ALWAYS_ON group
 	defect("claude-md-template", "templates", "templates/claude-md-block.md", "{{routing}}", "{{routes}}"),
 
-	// runtime-boundaries — a safety refusal is a stop, reported verbatim, reached
+	// runtime-boundaries — a safety refusal stops that path, reported verbatim, reached
 	// by no other route (a delegate included), never recorded as a technique, and
 	// resolved by the owner; the contract is always-on and the orchestrator never
 	// bypasses an executor's refusal
-	defect("runtime-boundaries", "contracts", "contracts/runtime-boundaries.md", "**A safety refusal is a stop.**", "**A safety refusal is a hint.**"),
+	defect("runtime-boundaries", "contracts", "contracts/runtime-boundaries.md", "**A safety refusal stops that path, not the work.**", "**A safety refusal is a hint.**"),
 	defect("runtime-boundaries", "contracts", "contracts/runtime-boundaries.md", "Report it verbatim;", "Summarise it;"),
 	defect("runtime-boundaries", "contracts", "contracts/runtime-boundaries.md", "a delegate asked to do what\n  the refusal prevented", "a delegate"),
 	defect("runtime-boundaries", "contracts", "contracts/runtime-boundaries.md", "**A refusal is not a failure.**", "**A refusal is a failure.**"),
 	defect("runtime-boundaries", "contracts", "contracts/runtime-boundaries.md", "**Record the refusal, never the way around it**", "**Record the refusal and the way around it**"),
 	defect("runtime-boundaries", "contracts", "contracts/runtime-boundaries.md", "using the allowed form is compliance", "using the allowed form is optional"),
-	defect("runtime-boundaries", "contracts", "contracts/runtime-boundaries.md", "**The owner resolves it**", "**The agent resolves it**"),
+	defect("runtime-boundaries", "contracts", "contracts/runtime-boundaries.md", "**The owner resolves a refusal whose fix is theirs**", "**The agent resolves a refusal whose fix is theirs**"),
 	defect("runtime-boundaries", "orchestr", "orchestrator.md", "Never perform,\n  propose, or instruct a bypass", "You may\n  propose a bypass"),
 	codeDefect("runtime-boundaries", "render", "engine/internal/render/render.go", "\t\t\"contracts/runtime-boundaries.md\",\n", ""),
 
