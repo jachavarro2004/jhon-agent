@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -51,7 +52,40 @@ func runBridge(in sandbox.Input, bwrap string, program []string) *sandbox.Bridge
 		return nil
 	}
 	b.Audit(bridgeAudit)
+	if err := setBroker(b, in, tools, jhon); err != nil {
+		fmt.Fprintf(os.Stderr, "jhon sandbox: the bridge cannot hand the owner's AWS credentials (%v), so its AWS calls run without them; fix: run the deploy tool on a line of its own\n", err)
+	}
 	return b
+}
+
+// setBroker gives b the owner's credentials broker (T286 S3a) when it
+// carries an AWS tool (sandbox.BrokeredTools) and the owner's AWS CLI is
+// installed where a line of its own would run it: the profiles the
+// owner's AWS config names (sandbox.AWSProfiles, read here, outside), and
+// their credentials got by that CLI with this process's environment, the
+// owner's, and a PATH no sandboxed command may change (sandbox.OutsidePath).
+// With no such CLI, or no AWS config or shared credentials file of the
+// owner's, there is no broker: the calls run without credentials, as before
+// it, and say so.
+func setBroker(b *sandbox.Bridge, in sandbox.Input, tools []sandbox.BridgeTool, jhon string) error {
+	if !slices.ContainsFunc(tools, func(t sandbox.BridgeTool) bool { return slices.Contains(sandbox.BrokeredTools, t.Name) }) {
+		return nil
+	}
+	aws := sandbox.TrustedTool(sandbox.ThisHost(), in, "aws")
+	if aws == "" {
+		return nil
+	}
+	// An owner with no AWS config and no shared credentials file has no
+	// profile to hand: the calls run without credentials, as before the
+	// broker (credentials only in the owner's environment are not handed).
+	config, credentials := sandbox.OwnerAWSConfig(in)
+	if config == "" && credentials == "" {
+		return nil
+	}
+	env := slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, "PATH=") })
+	env = append(env, "PATH="+sandbox.OutsidePath(in))
+	profiles := sandbox.AWSProfiles(config, credentials)
+	return b.SetBroker(sandbox.NewBroker(profiles, sandbox.OwnerFetcher(aws, env)), in, jhon)
 }
 
 // judgedCalls are the calls of tools that the agent's line in program
@@ -196,5 +230,8 @@ func bridgeAudit(e sandbox.BridgeEnded) {
 		exit := e.Exit
 		rec.Exit, rec.DurationMs = &exit, e.Duration.Milliseconds()
 	}
+	// The profile and how many times its credentials were handed, never a
+	// value of them (S3a).
+	rec.Profile, rec.Credentials = e.Profile, e.Handed
 	_ = grant.RecordBridgeCall(rec)
 }

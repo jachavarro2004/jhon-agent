@@ -43,7 +43,7 @@ func TestT286AuditListsTheSessionsBridgedCalls(t *testing.T) {
 	}
 	records := []string{
 		// Inside the command, in its project: one that ran, one refused.
-		`{"at":"` + iso(30) + `","started":"` + iso(20) + `","root":"` + proj + `","run":7,"tool":"aws","call":["s3","sync","--profile"],"cwd":"` + proj + `","ran":true,"exit":0,"duration_ms":10000,"mode":"normal"}`,
+		`{"at":"` + iso(30) + `","started":"` + iso(20) + `","root":"` + proj + `","run":7,"tool":"aws","call":["s3","sync","--profile"],"cwd":"` + proj + `","ran":true,"exit":0,"duration_ms":10000,"mode":"normal","profile":"prod","credentials":2}`,
 		`{"at":"` + iso(40) + `","started":"` + iso(40) + `","root":"` + proj + `","run":7,"tool":"aws","call":["cloudformation","delete-stack","--stack-name"],"cwd":"` + proj + `","ran":false,"refused":"safety-guard","mode":"normal"}`,
 		// After the command ended, and in another project during it.
 		`{"at":"` + iso(65) + `","started":"` + iso(64) + `","root":"` + proj + `","run":8,"tool":"aws","call":["s3","ls"],"cwd":"` + proj + `","ran":true,"exit":0,"duration_ms":1000}`,
@@ -58,12 +58,12 @@ func TestT286AuditListsTheSessionsBridgedCalls(t *testing.T) {
 	r := audit(t, []string{main, "--json"}, "XDG_STATE_HOME="+state)
 	got := get(parse(t, r.Stdout), "bridged")
 	// js writes a map's keys in order.
-	want := `[{"at":"` + iso(30) + `","call":["s3","sync"],"exit":0,"ran":true,"tool":"aws"},{"at":"` + iso(40) + `","call":["cloudformation","delete-stack"],"ran":false,"refused":"safety-guard","tool":"aws"}]`
+	want := `[{"at":"` + iso(30) + `","call":["s3","sync"],"credentials":2,"exit":0,"profile":"prod","ran":true,"tool":"aws"},{"at":"` + iso(40) + `","call":["cloudformation","delete-stack"],"ran":false,"refused":"safety-guard","tool":"aws"}]`
 	if js(t, got) != want {
 		t.Errorf("--json bridged: %s\nwant %s\n(stdout %s, stderr %s)", js(t, got), want, r.Stdout, r.Stderr)
 	}
 	r = audit(t, []string{main}, "XDG_STATE_HOME="+state)
-	for _, line := range []string{"  bridged  " + iso(30) + "  aws s3 sync  exit 0", "  bridged  " + iso(40) + "  aws cloudformation delete-stack  refused (safety-guard)"} {
+	for _, line := range []string{"  bridged  " + iso(30) + "  aws s3 sync  credentials for profile prod handed 2 times  exit 0", "  bridged  " + iso(40) + "  aws cloudformation delete-stack  refused (safety-guard)"} {
 		if !strings.Contains(r.Stdout, line+"\n") {
 			t.Errorf("the report lacks %q:\n%s", line, r.Stdout)
 		}

@@ -41,6 +41,11 @@ type BridgeCall struct {
 	DurationMs int64    `json:"duration_ms,omitempty"`
 	Mode       string   `json:"mode,omitempty"`
 	Agent      string   `json:"agent,omitempty"`
+	// Profile is the AWS profile the call was given the owner's
+	// credentials for, and Credentials how many times its tool took them
+	// (T286 S3a): never a value of them.
+	Profile     string `json:"profile,omitempty"`
+	Credentials int    `json:"credentials,omitempty"`
 }
 
 // RecordBridgeCall appends c to the bridge's record.

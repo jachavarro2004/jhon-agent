@@ -20,6 +20,9 @@ func TestMain(m *testing.M) {
 	if len(os.Args) > 2 && os.Args[1] == "sandbox" && os.Args[2] == "bridge-call" {
 		os.Exit(BridgeCallMain(os.Args[3:]))
 	}
+	if len(os.Args) > 2 && os.Args[1] == "sandbox" && os.Args[2] == "credentials" {
+		os.Exit(CredentialsMain(os.Args[3:]))
+	}
 	state, err := os.MkdirTemp("", "jhon-sandbox-state-")
 	if err != nil {
 		panic(err)

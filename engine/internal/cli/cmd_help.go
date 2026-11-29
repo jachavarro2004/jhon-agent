@@ -1043,14 +1043,48 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            state folder: its subcommand and its options'
                            names, never a value, its output or its
                            environment (jhon audit lists a session's).
-                           The bridge does not carry the owner's cloud
-                           credentials yet. Such a run ends with one note,
-                           the deploy note's words: <tool> ran in the
+                           A call of aws, cdk or sam gets the owner's AWS
+                           credentials (T286 S3a) when the owner's AWS CLI
+                           is installed where a line of its own runs it and
+                           the owner has an AWS config or shared
+                           credentials file: its sandbox gets a generated
+                           AWS config, per profile the owner's names only
+                           its region and credential_process = jhon sandbox
+                           credentials --socket <the call's socket>
+                           <profile>, and an empty credentials file; the
+                           profile is the call's --profile, else the
+                           script's AWS_PROFILE, else default, and one the
+                           owner's config does not name is refused; the run
+                           gets that profile's credentials outside with
+                           aws configure export-credentials, in the owner's
+                           environment, keeps them in memory for the run
+                           (fetched again 5 minutes before they expire),
+                           and hands them only to a process of that call's
+                           sandbox asking for that profile; a permanent key
+                           is exchanged outside for a one-hour session (aws
+                           sts get-session-token), and the call is refused
+                           when the exchange fails (direct IAM calls then
+                           fail without MFA). The script never gets them:
+                           not in its environment, its home or its sandbox.
+                           Such a call runs without the script's endpoint,
+                           CA, proxy, loader, interpreter and pager
+                           variables, and is refused with --endpoint-url,
+                           --ca-bundle or --no-verify-ssl and for a call
+                           that prints or mints credentials (aws configure
+                           export-credentials, aws sts assume-role, …); one
+                           whose script sets AWS credentials of its own
+                           gets none of the owner's. cdk and sam run the
+                           project's code inside their sandbox, beside
+                           those credentials: temporary, audited, behind
+                           the mode's deploy asks. Such a run ends with one
+                           note, the deploy note's words: <tool> ran in the
                            sandbox, not outside it (through Jhon's bridge:
-                           N calls, each in a sandbox of its own, without
-                           the owner's cloud credentials): <why>; fix:
-                           <fix>; then what the line's judgement covered
-                           and what the bridge refused, each with its fix;
+                           N calls, each in a sandbox of its own): <why>;
+                           fix: <fix>; then what the line's judgement
+                           covered, the bridge handed credentials for
+                           profile <p> to <tool> <subcommand> (N times),
+                           what the calls ran without, and what the bridge
+                           refused, each with its fix;
                            a refused call says so on its stderr too: jhon
                            sandbox: the bridge refused <tool> <subcommand>:
                            <why>; fix: <fix>. The

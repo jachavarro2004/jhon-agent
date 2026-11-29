@@ -266,7 +266,8 @@ func TestAKilledRunLeavesNoBridgedToolRunning(t *testing.T) {
 // still runs outside, with the owner's variables.
 func TestT286TheBridgeKeepsT287sRule(t *testing.T) {
 	b := bridged(t, "aws")
-	support.Write(t, b.proj, map[string]string{"aws.conf": "[default]\nregion = " + secret + "\n", "sub/.keep": ""})
+	// It names profile p, the owner's AWS_PROFILE, as the broker asks (S3a).
+	support.Write(t, b.proj, map[string]string{"aws.conf": "[default]\nregion = " + secret + "\n\n[profile p]\n", "sub/.keep": ""})
 	support.Write(t, b.base, map[string]string{"keys/team.ini": "[default]\naws_secret_access_key = " + secret + "\n"})
 	team := filepath.Join(b.base, "keys", "team.ini")
 	b.env = append(b.env, "AWS_SECRET_ACCESS_KEY="+secret, "AWS_CONFIG_FILE=aws.conf", "AWS_SHARED_CREDENTIALS_FILE="+team, "AWS_PROFILE=p")

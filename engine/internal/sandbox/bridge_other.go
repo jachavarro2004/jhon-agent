@@ -27,6 +27,15 @@ func (b *Bridge) EndNote(bool) string { return "" }
 // Audit records nothing off Linux.
 func (b *Bridge) Audit(func(BridgeEnded)) {}
 
+// SetBroker sets up nothing off Linux.
+func (b *Bridge) SetBroker(*Broker, Input, string) error { return nil }
+
+// CredentialsMain hands nothing off Linux.
+func CredentialsMain(args []string) int {
+	fmt.Fprintln(os.Stderr, "jhon sandbox: no credentials: the sandbox, and its bridge, run only on Linux")
+	return 1
+}
+
 // ToolSandbox starts nothing off Linux.
 func ToolSandbox(bwrap string, in Input) Starter {
 	return func(BridgeCall) (*exec.Cmd, func(), string) {

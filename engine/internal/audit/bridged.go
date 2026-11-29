@@ -23,6 +23,10 @@ type BridgedCall struct {
 	Ran     bool
 	Exit    *int
 	Refused string
+	// Profile is the AWS profile the call was given the owner's
+	// credentials for, and Handed how many times (T286 S3a); never a value.
+	Profile string
+	Handed  int
 }
 
 // commandTools are the tools that start a shell command, in both runtimes.
@@ -67,7 +71,7 @@ func bridgedCalls(s *Session) []BridgedCall {
 			}
 			words = append(words, w)
 		}
-		b := BridgedCall{At: r.At, Tool: r.Tool, Call: words, Ran: r.Ran, Refused: r.Refused}
+		b := BridgedCall{At: r.At, Tool: r.Tool, Call: words, Ran: r.Ran, Refused: r.Refused, Profile: r.Profile, Handed: r.Credentials}
 		if r.Ran {
 			b.Exit = r.Exit
 		}
@@ -147,6 +151,10 @@ func bridged(bs []BridgedCall) []any {
 		if !b.Ran {
 			o.Set("refused", b.Refused)
 		}
+		if b.Handed > 0 {
+			o.Set("profile", b.Profile)
+			o.Set("credentials", float64(b.Handed))
+		}
 		out = append(out, o)
 	}
 	return out
@@ -155,6 +163,13 @@ func bridged(bs []BridgedCall) []any {
 // bridgedLine is one bridged call in the human report.
 func bridgedLine(b BridgedCall) string {
 	what := strings.Join(append([]string{b.Tool}, b.Call...), " ")
+	if b.Handed > 0 {
+		times := js.NumberString(float64(b.Handed)) + " times"
+		if b.Handed == 1 {
+			times = "1 time"
+		}
+		what += "  credentials for profile " + b.Profile + " handed " + times
+	}
 	switch {
 	case !b.Ran:
 		return "  bridged  " + b.At + "  " + what + "  refused (" + b.Refused + ")"

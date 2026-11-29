@@ -152,6 +152,10 @@ type Input struct {
 	// run's sandbox already unset the owner's credential variables, so none
 	// is unset again: one set there is the script's own.
 	Bridged bool
+	// BrokerFolder, for a bridged call that gets the owner's credentials
+	// (T286 S3a), is the folder of its generated AWS config and its
+	// socket, shown read-only at its own path; "" for every other sandbox.
+	BrokerFolder string
 }
 
 // toolCaches are the caches and stores the common toolchains write outside
@@ -1393,7 +1397,11 @@ func build(in Input, bind func(m mount) ([]string, *Problem), hide func(m mount)
 	}
 	// The bridge's binds, last (T286): its folder in the private runtime
 	// dir, and its shim over each deploy tool's file.
-	for _, m := range in.Bridge.mounts() {
+	bridged := in.Bridge.mounts()
+	if in.BrokerFolder != "" {
+		bridged = append(bridged, mount{path: in.BrokerFolder, kind: read, dir: true})
+	}
+	for _, m := range bridged {
 		b, p := bind(m)
 		if p != nil {
 			return nil, p
