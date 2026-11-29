@@ -548,8 +548,10 @@ var skippedDirs = []string{".git", ".hg", ".svn", ".venv", "venv", "node_modules
 // (one that checks the docs list every route), which no coverage tool sees.
 // A document inside one of projects is read only by that project's tests,
 // so another project's own README.md is not taken for it; one outside every
-// project, by any project's.
-func ProseReaders(root, projectPath string, docs, projects []string) []string {
+// project, by any project's. A test module inside a candidate nested in
+// projectPath (a project with a test command of its own) is that project's,
+// not projectPath's (testModules).
+func ProseReaders(root, projectPath string, docs, projects, candidates []string) []string {
 	var names []string
 	for _, d := range docs {
 		if o := owner(d, projects); Prose(d) && (o == "" || o == projectPath) {
@@ -560,7 +562,7 @@ func ProseReaders(root, projectPath string, docs, projects []string) []string {
 		return nil
 	}
 	var out []string
-	testModules(root, projectPath, func(rel, src string) {
+	testModules(root, projectPath, candidates, func(rel, src string) {
 		if slices.ContainsFunc(names, func(n string) bool { return strings.Contains(src, n) }) {
 			out = append(out, rel)
 		}
@@ -574,15 +576,26 @@ const maxReaderBytes = 1 << 20
 
 // testModules calls fn with each test module of the project at projectPath
 // that can be a reader (readerFile): its path relative to the project, and
-// its source.
-func testModules(root, projectPath string, fn func(rel, src string)) {
+// its source. A test module belongs to the deepest of candidates (the
+// projects with a test command of their own) that holds it: the folder of a
+// candidate nested in projectPath (any other, for the root `.`) is never
+// entered (T291), while a nested project with no test command of its own
+// stays projectPath's, whose tests may run its test modules (a workspace
+// root whose testpaths name a member's tests, L75 B1).
+func testModules(root, projectPath string, candidates []string, fn func(rel, src string)) {
 	dir := filepath.Join(root, projectPath)
+	nested := map[string]bool{}
+	for _, p := range candidates {
+		if p != projectPath && p != "." && (projectPath == "." || strings.HasPrefix(p, projectPath+"/")) {
+			nested[filepath.Join(root, p)] = true
+		}
+	}
 	_ = filepath.WalkDir(dir, func(path string, e os.DirEntry, err error) error {
 		if err != nil {
 			return nil
 		}
 		if e.IsDir() {
-			if path != dir && slices.Contains(skippedDirs, e.Name()) {
+			if path != dir && (slices.Contains(skippedDirs, e.Name()) || nested[path]) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -659,7 +672,13 @@ var pyModule = lazyre.New(`^[A-Za-z_][A-Za-z0-9_]*(/[A-Za-z_][A-Za-z0-9_]*)+$`)
 // a name (`x.pyc`), nor, without its extension, by an extension
 // (`lib/src/x.test`); an import path is not inside a longer dotted name, but
 // for a name under it (`app.routers.items.ITEMS`).
-func (r sourceRef) in(src string) bool {
+//
+// home is whether the name, read from the reading test's own project,
+// resolves there (T291): a path that starts where it is named (no `/`
+// before it) and an import path then name the test's own file, never the
+// changed one. A path after a `/` (`../lib/x.py`, an absolute one) points
+// out of the project, so home is not asked.
+func (r sourceRef) in(src string, home func() bool) bool {
 	before := func(c byte) bool { return isNameByte(c) || c == '.' || c == '-' }
 	after := func(c byte) bool { return isNameByte(c) || c == '/' || c == '-' || r.bare && c == '.' }
 	if r.dotted {
@@ -673,10 +692,61 @@ func (r sourceRef) in(src string) bool {
 		}
 		start, end := i+j, i+j+len(r.s)
 		if (start == 0 || !before(src[start-1])) && (end == len(src) || !after(src[end])) {
-			return true
+			if !r.dotted && start > 0 && src[start-1] == '/' || !home() {
+				return true
+			}
+			if r.dotted {
+				return false
+			}
 		}
 		i = start + 1
 	}
+}
+
+// ownFile is whether rel, relative to the project at projectPath, is a
+// file of that project: it exists, and no project nested in it holds it.
+func ownFile(root, projectPath, rel string, projects []string) bool {
+	f := path.Join(projectPath, rel)
+	if st, err := os.Stat(filepath.Join(root, f)); err != nil || st.IsDir() {
+		return false
+	}
+	o := owner(f, projects)
+	return o == projectPath || projectPath == "." && o == ""
+}
+
+// homeOf is whether r, named by the test module reader (relative to the
+// project at projectPath), resolves inside that project (T291): a path, as a
+// file there (a stem with the changed file's extension ext); an import path,
+// as that exact module there or under its `src/`, or under a top-level
+// regular package of its own (one with an `__init__.py`) that the reader is
+// itself inside: a test in its own `tests` package imports
+// `tests.integration.helper` from that package, never another project's.
+// A same-named package the reader is not inside is no proof (a test may put
+// another project first on sys.path, L75 B2): an import whose exact module
+// is not at home points across.
+func (r sourceRef) homeOf(root, projectPath, reader, ext string, projects []string) bool {
+	own := func(rel string) bool { return ownFile(root, projectPath, rel, projects) }
+	if !r.dotted {
+		if r.bare {
+			return own(r.s + ext)
+		}
+		return own(r.s)
+	}
+	mod := strings.ReplaceAll(r.s, ".", "/")
+	top, _, _ := strings.Cut(mod, "/")
+	reader = filepath.ToSlash(reader)
+	for _, base := range []string{"", "src/"} {
+		if own(base+mod+".py") || own(base+mod+"/__init__.py") || strings.HasPrefix(reader, base+top+"/") && own(base+top+"/__init__.py") {
+			return true
+		}
+	}
+	return false
+}
+
+// leading is the first n segments of the relative path rel, slash-separated.
+func leading(rel string, n int) string {
+	parts := strings.SplitN(filepath.ToSlash(rel), "/", n+1)
+	return strings.Join(parts[:min(n, len(parts))], "/")
 }
 
 // isNameByte is a letter, digit, or underscore.
@@ -689,8 +759,12 @@ func isNameByte(c byte) bool {
 // of the candidate's test modules names whole (sourcePaths): a test that
 // reads another project's files (an infrastructure check over a backend's
 // routers), which no manifest dependency declares. A project's own files are
-// never counted for it. Each candidate's test modules are read once.
-func SourceReaders(root string, candidates []string, owners map[string]string) map[string][]string {
+// never counted for it, and neither is a name that resolves inside the
+// candidate (homeOf): its own `tests/integration/helper.py` beside another
+// project's of the same name (T291). projects is every project path, each
+// one's files its own (ownFile); the candidates' test modules are their own
+// (testModules). Each candidate's test modules are read once.
+func SourceReaders(root string, candidates, projects []string, owners map[string]string) map[string][]string {
 	if len(owners) == 0 {
 		return nil
 	}
@@ -715,11 +789,26 @@ func SourceReaders(root string, candidates []string, owners map[string]string) m
 			continue
 		}
 		read := map[string]bool{}
-		testModules(root, c, func(_, src string) {
+		// Whether a name resolves at home is asked at most once per name.
+		homes := map[string]bool{}
+		testModules(root, c, candidates, func(rel, src string) {
 			for _, f := range foreign {
-				if !read[f] && slices.ContainsFunc(frags[f], func(r sourceRef) bool { return r.in(src) }) {
-					read[f] = true
+				if read[f] {
+					continue
 				}
+				read[f] = slices.ContainsFunc(frags[f], func(r sourceRef) bool {
+					return r.in(src, func() bool {
+						// The package clause depends on the reader's first
+						// two segments (its own package, or src/'s).
+						key := r.s + "\x00" + path.Ext(f) + "\x00" + leading(rel, 2)
+						h, ok := homes[key]
+						if !ok {
+							h = r.homeOf(root, c, rel, path.Ext(f), projects)
+							homes[key] = h
+						}
+						return h
+					})
+				})
 			}
 		})
 		for _, f := range foreign {

@@ -651,7 +651,7 @@ func SelectChanged(root, since string, files, outside, projects, candidates, ine
 		if Prose(f) {
 			read := false
 			for _, c := range candidates {
-				if len(ProseReaders(root, c, []string{f}, projects)) > 0 {
+				if len(ProseReaders(root, c, []string{f}, projects, candidates)) > 0 {
 					direct[c] = append(direct[c], f)
 					read = true
 				}
@@ -688,8 +688,9 @@ func SelectChanged(root, since string, files, outside, projects, candidates, ine
 		return all(candidates, reasons), nil
 	}
 	// A source file is also test input to another project's tests that name
-	// its path (SourceReaders).
-	for c, fs := range SourceReaders(root, candidates, source) {
+	// its path, when the name does not resolve in their own project
+	// (SourceReaders).
+	for c, fs := range SourceReaders(root, candidates, projects, source) {
 		direct[c] = append(direct[c], fs...)
 	}
 	deps, incomplete, err := Dependencies(root, projects)

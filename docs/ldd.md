@@ -91,7 +91,24 @@ as its dependents is named in a note, with the slice's base when the run
 measured from further back, never a wider one. In a wide selection a project with
 a usable pytest-testmon record runs the test modules the change touched
 narrowed by it, and a test of another project selects it only by naming a
-changed file's whole path or import path (`jhon executions --help`).
+changed file's whole path or import path that does not resolve in the
+test's own project: a service's `from tests.integration._helper import x`
+names its own helper, never another service's file of that name; a
+same-named package of the test's own project makes an import its own only
+when the test module is inside that package. A test module is the deepest
+project's that holds it and has a test command of its own, so the root
+project does not read its services' tests, but keeps those of a member with
+no test command (a workspace whose root testpaths name a member's tests).
+A usable record that holds no test of test modules pytest collects (by the
+project's `testpaths`, `norecursedirs` and `addopts` `--ignore` and
+`--ignore-glob`, in pytest.ini, pyproject.toml, setup.cfg or tox.ini) that
+define at least 5 test functions and at least half the project's, which
+pytest-testmon would run whole whatever changed, makes its run a wide one
+too unless `--timeout` is given: only the test modules the change touched
+run here, and the PR's CI runs the rest. The run says so before it starts,
+with the commands that complete the record; a configuration Jhon cannot
+read counts no module, and the run is narrowed by pytest-testmon as before
+(`jhon executions --help`).
 With no change named, `jhon executions run` runs the change `jhon status`
 selects on the branch, a change with no folder included, and its first line
 names it; `jhon status` prints the exact next command (`command`), the
