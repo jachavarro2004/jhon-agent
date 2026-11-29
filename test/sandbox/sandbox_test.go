@@ -43,7 +43,13 @@ func newBox(t *testing.T, extra ...string) box {
 	if out, err := exec.Command("bwrap", "--ro-bind", "/", "/", "true").CombinedOutput(); err != nil {
 		t.Skipf("skipped: bubblewrap cannot run on this machine (%v: %s), so the sandbox cannot be tested here", err, strings.TrimSpace(string(out)))
 	}
-	cache := filepath.Join(os.Getenv("HOME"), ".cache")
+	// /var/tmp, a folder with no hidden part (T273b: the sandbox's fence
+	// closes a folder with a hidden part, so a folder beside the scratch
+	// HOME in ~/.cache would never open), else the cache.
+	cache := "/var/tmp"
+	if fi, err := os.Stat(cache); err != nil || !fi.IsDir() {
+		cache = filepath.Join(os.Getenv("HOME"), ".cache")
+	}
 	if real, err := filepath.EvalSymlinks(cache); err != nil || real == "/tmp" || strings.HasPrefix(real, "/tmp/") {
 		t.Skipf("skipped: the scratch HOME needs a folder outside /tmp, and %s is not one", cache)
 	}
@@ -200,8 +206,10 @@ func TestJhonsFilesStayReadOnlyInsideAWritableArea(t *testing.T) {
 	before := support.Read(t, settings)
 	for _, c := range []struct{ name, script, file, want string }{
 		{"the settings under an allowed folder", `echo x > "$HOME/.config/jhon/new.toml"`, filepath.Join(b.home, ".config", "jhon", "new.toml"), "Read-only file system"},
-		{"the settings folder renamed", `mv "$HOME/.config/jhon" "$HOME/.config/jhon.old"`, filepath.Join(b.home, ".config", "jhon.old"), "Device or resource busy"},
-		{"another folder renamed over the settings folder", `mkdir "$HOME/.config/new" && mv -T "$HOME/.config/new" "$HOME/.config/jhon"`, "", "Device or resource busy"},
+		// T273b: ~/.config is hidden, so the fence closes it: the whole
+		// folder is read-only, not only Jhon's files in it.
+		{"the settings folder renamed", `mv "$HOME/.config/jhon" "$HOME/.config/jhon.old"`, filepath.Join(b.home, ".config", "jhon.old"), "Read-only file system"},
+		{"another folder renamed over the settings folder", `mkdir "$HOME/.config/new" && mv -T "$HOME/.config/new" "$HOME/.config/jhon"`, "", "Read-only file system"},
 		{"the allowed folder renamed", `mv "$HOME/.config" "$HOME/.config.old" && mkdir -p "$HOME/.config/jhon" && echo x > "$HOME/.config/jhon/settings.toml"`, filepath.Join(b.home, ".config.old"), "Read-only file system"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -214,9 +222,9 @@ func TestJhonsFilesStayReadOnlyInsideAWritableArea(t *testing.T) {
 			}
 		})
 	}
-	// The area around them is writable.
+	// The area around them is closed too (T273b).
 	r := b.sh(t, b.proj, "", `echo x > "$HOME/.config/other.txt"`)
-	if r.Code != 0 || !exists(filepath.Join(b.home, ".config", "other.txt")) {
+	if r.Code == 0 || exists(filepath.Join(b.home, ".config", "other.txt")) {
 		t.Errorf("a write beside them: exit %d, stderr %q", r.Code, r.Stderr)
 	}
 	if got := support.Read(t, settings); got != before {
@@ -442,7 +450,8 @@ func TestStatusGivesTheSettingAndWhetherTheSandboxCanRun(t *testing.T) {
 
 func TestTheAllowWriteSettingTakesOnlyFoldersItMayOpen(t *testing.T) {
 	b := newBox(t)
-	for _, bad := range []string{"relative/path", "", "/", "~", "~/", b.home, "/tmp,,/var"} {
+	// T273b: a new hidden folder (~/.android) is refused too: the sandbox does not open it.
+	for _, bad := range []string{"relative/path", "", "/", "~", "~/", b.home, "/tmp,,/var", "~/.android"} {
 		r := support.Jhon(t, b.proj, b.env, "settings", "set", "sandbox.allow_write", bad)
 		if r.Code != 2 || !strings.Contains(r.Stderr, "sandbox.allow_write") || !strings.Contains(r.Stderr, "is not accepted") {
 			t.Errorf("set sandbox.allow_write %q: exit %d, stderr %q; want 2 and the refusal", bad, r.Code, r.Stderr)
@@ -451,11 +460,11 @@ func TestTheAllowWriteSettingTakesOnlyFoldersItMayOpen(t *testing.T) {
 	if exists(filepath.Join(b.home, ".config", "jhon", "settings.toml")) {
 		t.Error("a refused value wrote the settings")
 	}
-	r := support.Jhon(t, b.proj, b.env, "settings", "set", "sandbox.allow_write", "~/.android, /opt/example")
+	r := support.Jhon(t, b.proj, b.env, "settings", "set", "sandbox.allow_write", "~/android, /opt/example")
 	if r.Code != 0 {
 		t.Fatalf("set sandbox.allow_write: %d\n%s", r.Code, r.Out())
 	}
-	if r := support.Jhon(t, b.proj, b.env, "settings", "get", "sandbox.allow_write"); r.Code != 0 || r.Stdout != "~/.android; /opt/example\n" {
+	if r := support.Jhon(t, b.proj, b.env, "settings", "get", "sandbox.allow_write"); r.Code != 0 || r.Stdout != "~/android; /opt/example\n" {
 		t.Errorf("get sandbox.allow_write: exit %d, %q", r.Code, r.Stdout)
 	}
 	// A second set replaces the list on its line.

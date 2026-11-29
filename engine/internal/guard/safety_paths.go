@@ -504,6 +504,7 @@ func judgeWrite(w, label string, ctx *Ctx, vars map[string]string, st *State) []
 	a := pathOf(w, st.Dir, ctx, vars)
 	if a != "" {
 		a = followLinks(a, st)
+		ctx.wrote(a, label, strings.HasPrefix(label, "mv (removes) "))
 	}
 	if why := credentialWhy(w, a); why != "" {
 		return []Finding{deny(label, why)}

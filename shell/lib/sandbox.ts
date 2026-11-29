@@ -72,7 +72,7 @@ import { constants as osConstants } from "node:os";
 import { accessSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { createBashToolDefinition, createLocalBashOperations, getAgentDir, getShellConfig, SettingsManager, type BashOperations, type BashSpawnContext } from "@earendil-works/pi-coding-agent";
-import { HOOK_TIMEOUT_MS, runAsync, type Started } from "./guards.ts";
+import { HOOK_TIMEOUT_MS, runAsync, takeAlsoWrite, type Started } from "./guards.ts";
 import { BASH_BACKGROUND_TOOL, MONITOR_TOOL } from "./background-tasks.ts";
 import { SANDBOX_EVENT } from "./events.ts";
 
@@ -318,12 +318,14 @@ const EXIT_STDIO_GRACE_MS = 100;
  * which an abort or the timeout kills whole. The project is always pinned (`--project`): without it a
  * command that removed `.git` would make an enclosing repository the project.
  */
-export function sandboxOperations(o: { jhon: string; project: string; shellPath?: string }): BashOperations {
+export function sandboxOperations(o: { jhon: string; project: string; shellPath?: string; alsoWrite?: string[] }): BashOperations {
+	// T273b: the folders the engine opened for this line (pre-tool's answer), each as --also-write, before `--`.
+	const also = (o.alsoWrite ?? []).flatMap((f) => ["--also-write", f]);
 	return groupOperations(o.shellPath, async (shell, command, cwd) => {
 		// No project (a session in no repository, T273): the work profile, pinned to none.
-		if (o.project === "") return [o.jhon, ["sandbox", "run", "--no-project", "--profile", "work", "--", shell.shell, ...shell.args, command]];
+		if (o.project === "") return [o.jhon, ["sandbox", "run", "--no-project", ...also, "--profile", "work", "--", shell.shell, ...shell.args, command]];
 		const profile = await sandboxProfile({ jhon: o.jhon }, command, cwd, HOOK_TIMEOUT_MS, o.project);
-		return [o.jhon, ["sandbox", "run", "--project", o.project, "--profile", profile, "--", shell.shell, ...shell.args, command]];
+		return [o.jhon, ["sandbox", "run", "--project", o.project, ...(profile === "work" ? also : []), "--profile", profile, "--", shell.shell, ...shell.args, command]];
 	});
 }
 
@@ -514,7 +516,9 @@ export function wireSandbox(pi: any, o: { jhon: string | undefined; timeoutMs?: 
 				// The configured shell and prefix, read as the background commands read them.
 				const settings = SettingsManager.create(cwd, getAgentDir());
 				const shellPath = settings.getShellPath();
-				const operations = verdict.run === "sandbox" && o.jhon ? sandboxOperations({ jhon: o.jhon, project: verdict.project, shellPath })
+				// T273b: the folders the engine opened for this very call (lib/guards.ts takeAlsoWrite).
+				const alsoWrite = takeAlsoWrite("bash", params ?? {}, cwd);
+				const operations = verdict.run === "sandbox" && o.jhon ? sandboxOperations({ jhon: o.jhon, project: verdict.project, shellPath, alsoWrite })
 					: child ? childLocalOperations(shellPath) : undefined;
 				return createBashToolDefinition(cwd, { commandPrefix: settings.getShellCommandPrefix(), shellPath, spawnHook: markAgent, ...(operations ? { operations } : {}) })
 					.execute(id, params, signal, onUpdate, ctx);

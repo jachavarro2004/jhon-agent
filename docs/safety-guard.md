@@ -49,6 +49,71 @@ the outside-write ask, a removal's finding, the sandbox's note, `jhon
 workspace list` and `jhon doctor` say so, with the `workspace:` entry that
 lists it.
 
+## The mode and the grants open the sandbox (T273b)
+
+With `sandbox.mode on`, for a Bash line that runs inside the sandbox (not a
+line of network git, gh, docker or a deploy tool, which runs outside),
+safety-guard reads the paths the line writes or removes. Each one the
+sandbox keeps read-only, outside the session's working set and scratch, is
+an opening: the folder opened is the nearest folder above the target that
+exists, and nothing above it.
+
+- **Covered** by the owner's outside-write grant of the session's project,
+  his yes for the session (a folder in no repository) or his mode (yolo,
+  super-yolo; a removal only by what passes destroy: super-yolo or a
+  destroy grant), the line runs as `jhon sandbox run --also-write <folder>`
+  for exactly those folders, with the note `note (not a refusal; the call
+  ran): the sandbox opens <folders> for writing for this line only` and, for
+  a mode, the record a mode pass leaves for `jhon audit`.
+- **Not covered**, with the owner to ask (the top level of an interactive
+  session): the `outside-write:` ask; the line carries the folders, so a yes
+  runs it. The dialog and its scopes are T274's.
+- **Not covered, with nobody to ask** (a sub-agent, print mode, bypass):
+  refused, with the owner's commands, the narrowest first: `jhon grant
+  outside-write --for 30m` in the project, `jhon settings set
+  sandbox.allow_write <folders>,<folder>`, `jhon mode yolo`; and what the
+  agent can do instead: write inside the working set, or to scratch.
+- **A filter.** It reads the shell forms: redirects, `tee`, `touch`,
+  `mkdir`, `truncate`, `sed`/`perl`/`ruby -i`, a local `rsync` destination,
+  `dd of=`, `cp`/`mv`/`ln`/`install` destinations (and a `-t` folder), the
+  files the write reader finds (`curl -o`, `go build -o`), and as removals
+  `rm`, `rmdir`, `unlink`, `shred` and `mv`'s sources; a target resolved from
+  the working folder, a `cd` before it, the line's own variables, `~` and
+  `$HOME`. Everything else (an unresolved target, a write a program or an
+  interpreter makes) is not predicted, and still fails in the sandbox with
+  its note.
+- **Never opened**: a folder the fence refuses (the home, a hidden folder,
+  a PATH folder, Jhon's own files, a folder you cannot write yourself:
+  `jhon sandbox --help`), and nothing for a target that has a hidden part
+  below the folder that would open (`.pi/…`, `.claude/…`, `.mcp.json`, a
+  dot file in a folder that is not hidden): the fence's own rule, applied
+  to the target. The line then runs as before and the write fails in the
+  sandbox with its note.
+- Inside an opened folder (by `--also-write` or `sandbox.allow_write`), a
+  repository top there (the folder, or a folder directly in it) keeps an
+  existing `.claude`, `.pi` or `.mcp.json` read-only (a bind changes
+  nothing on the disk). The sandbox does not create and remove entries in
+  your repositories on each command, so a missing `.claude` or `.pi` is
+  made only where the opened folder is a main checkout's top itself (not a
+  linked worktree's, as for the project's own worktrees):
+  - for a `sandbox.allow_write` folder, as for the project root (T250 B3):
+    an empty read-only folder, made once by the first run and left in
+    place, so later runs find it and nothing changes on the disk again
+    (git does not track an empty folder);
+  - for `--also-write`, one line: made for the run and removed again when
+    it ends, if the run made it and it is still empty (a folder that
+    existed, or holds anything, is never removed; a run on a terminal,
+    which replaces itself with bubblewrap, makes none).
+  A repository directly inside an opened folder gets no missing one made
+  (a known gap, below). Inside a folder opened for one line, a repository
+  top's git folder stays read-only too; with its existing runtime entries
+  it is what pins that repository's folder in place for the run. A `sandbox.allow_write`
+  repository keeps a writable `.git`: a one-line opening is the agent's
+  request, the setting is the owner's standing act, and he delivers there.
+- With the sandbox off nothing here changes. With the sandbox on, an unknown
+  destroyer (`… | xargs rm`, `rm "$f"`) keeps its ask: the sandbox leaves
+  the working set writable, so it does not contain that removal.
+
 ## A repository's git folder by principle (T273)
 
 A write under `.git` is refused only where it changes what runs later
@@ -176,6 +241,30 @@ stops, all pi sub-agents, all in the foreground of their command.
   always, the credentials hidden, and only the scratch roots, the caches
   and `sandbox.allow_write` writable. Claude Code's wrap still refuses a
   session `jhon start` pinned to no project.
+- T273b, with the sandbox on: an unknown destroyer keeps its ask (yolo and
+  normal), because the sandbox leaves the working set writable.
+- T273b: a repository directly inside an opened folder (a folder of
+  repositories in `sandbox.allow_write`, or `--also-write` of one) gets no
+  missing `.claude` or `.pi` made, so a line can create one there. What
+  covers it: no folder opens for a predicted write to it, and `jhon
+  start`'s check of the files a runtime runs outside the sandbox (T266)
+  asks the owner when one appears in a root.
+- T273b: a missing `.mcp.json` in a repository top inside an opened folder
+  is not bound, as at the project root (an empty file there is no valid
+  JSON), so a line can create one. What covers it: no folder opens for a
+  predicted write to it, and `jhon start`'s check of the files a runtime
+  runs outside the sandbox (T266) asks the owner when one appears in a
+  root.
+- T273b: the fence judges a folder by its path's parts, so a hidden file
+  inside an opened folder (`~/work/.bashrc` in an opened `~/work`) is
+  writable there: no folder opens for a predicted write to it, but a write
+  the prediction does not see lands; and a repository a line makes with
+  `git init` inside an opened folder has writable hooks.
+- T273b: the folders opened for a line reach pi's `bash` only; a
+  `bash_background` or `monitor` job runs as before, and its write outside
+  fails in the sandbox with its note. A folder opened for a line is open
+  for the whole line: a line that names one file there may write any file
+  in that folder. A sub-agent's ask does not reach the owner yet (T274).
 
 ## Credentials by real reach (T271)
 

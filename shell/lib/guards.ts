@@ -153,6 +153,31 @@ export function runAsync(program: string, args: string[], options: { cwd?: strin
 const guardNotes = new Map<string, string>();
 const callKey = (toolName: string, input: Record<string, unknown>, cwd: string) => JSON.stringify([cwd, toolName, input]);
 
+/**
+ * T273b: the folders the engine opens for one Bash call's line (pre-tool's
+ * `jhonAlsoWrite`, the folders the owner's mode or grant covers), by call,
+ * until the bash tool runs that line with `jhon sandbox run --also-write`
+ * (lib/sandbox.ts). They come from the hook's answer only, never from the
+ * command.
+ */
+const alsoWrites = new Map<string, string[]>();
+
+/** The folders the engine opened for this call, once; none when it opened none. */
+export function takeAlsoWrite(toolName: string, input: Record<string, unknown>, cwd: string): string[] {
+  const key = callKey(toolName, input, cwd);
+  const folders = alsoWrites.get(key) ?? [];
+  alsoWrites.delete(key);
+  return folders;
+}
+
+/** The folders a hook's answer opens, or none. */
+function alsoWriteOf(stdout: string): string[] {
+  try {
+    const list = JSON.parse(stdout).hookSpecificOutput?.jhonAlsoWrite;
+    return Array.isArray(list) ? list.filter((f: unknown): f is string => typeof f === "string" && f.startsWith("/")) : [];
+  } catch { return []; }
+}
+
 /** The additionalContext a hook printed, or undefined. */
 function contextOf(stdout: string): string | undefined {
   try {
@@ -187,7 +212,7 @@ export async function formatEdited(config: JhonPiConfig, toolName: string, input
  * A guard that fails otherwise, or does not answer within `timeoutMs`,
  * refuses.
  */
-export async function runGuard(config: JhonPiConfig, guard: string, args: string[], payload: object, onNote?: (note: string) => void, timeoutMs = HOOK_TIMEOUT_MS): Promise<Decision> {
+export async function runGuard(config: JhonPiConfig, guard: string, args: string[], payload: object, onNote?: (note: string) => void, timeoutMs = HOOK_TIMEOUT_MS, onAlsoWrite?: (folders: string[]) => void): Promise<Decision> {
   // Spawned, not spawnSync: the TUI keeps drawing while the guard judges (T102).
   const r = await runAsync(config.jhon, ["hook", guard, ...args], { input: JSON.stringify(payload), timeoutMs });
   // Killed on the timeout: whatever it printed is not a verdict.
@@ -197,6 +222,8 @@ export async function runGuard(config: JhonPiConfig, guard: string, args: string
     return { block: true, reason: `jhon hook ${guard} did not answer in ${timeoutMs / 1000}s; the call is refused. Do not run the same call again: run \`jhon doctor\` (and \`jhon deliver check <change>\` for a PR) to find what is slow.` };
   }
   if (r.status === 0) {
+    const folders = r.stdout?.trim() ? alsoWriteOf(r.stdout) : [];
+    if (folders.length && onAlsoWrite) onAlsoWrite(folders);
     if (!ASK.test(r.stdout ?? "")) {
       const note = r.stdout?.trim() ? contextOf(r.stdout) : undefined;
       if (note && onNote) onNote(note);
@@ -230,7 +257,10 @@ export async function judge(toolName: string, input: Record<string, unknown>, ct
   const guards = ["safety-guard", "vcs-guard", ...config.vcsDirs, "framework-guard", ...config.protected, "secrets-guard", "route-guard"];
   if (ctx.launchPrompt) guards.push("scope-guard");
   // A note on an allowed call waits for its result (formatEdited).
-  return runGuard(config, "pre-tool", ["--agent", "*", ...guards], payload, (note) => guardNotes.set(callKey(toolName, input, ctx.cwd), note), ctx.hookTimeoutMs);
+  // So do the folders the engine opens for the line (T273b): the bash tool takes them.
+  alsoWrites.delete(callKey(toolName, input, ctx.cwd));
+  return runGuard(config, "pre-tool", ["--agent", "*", ...guards], payload, (note) => guardNotes.set(callKey(toolName, input, ctx.cwd), note), ctx.hookTimeoutMs,
+    (folders) => alsoWrites.set(callKey(toolName, input, ctx.cwd), folders));
 }
 
 /** How a program the model named starts: as given, through another program's argv, or not at all (the refusal). */

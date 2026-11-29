@@ -39,6 +39,9 @@ type Ctx struct {
 	targets *[]Target
 	// noClass turns the class rule off while it judges a candidate (classFinding).
 	noClass bool
+	// writes, when set, collects each path the line writes or removes as
+	// the walk resolves it (ClassifyWrites, T273b).
+	writes *[]Write
 	// defined are the names the line defines as a function or an alias,
 	// and the places where it may define names unseen (trusted, sh.Trusts);
 	// line is the line, where a program's place is read.
@@ -205,6 +208,43 @@ func unreadableAsk(err error) Finding {
 	return ask(unreadable, "the command cannot be read safely ("+err.Error()+"); Bash runs a POSIX shell (zsh or bash), never fish: no `(cmd)` substitution or `string`")
 }
 
+// Write is one path a command line writes or removes, absolute, as the
+// safety guard resolves it (the working folder, a cd before it, the line's
+// own variables, ~ and $HOME, a link the line made), with its label: what
+// the OS sandbox may open for it (T273b). It is a filter of the line's
+// shell forms: redirects, tee, touch, mkdir, truncate, sed, perl and ruby
+// -i, a local rsync destination, dd of=, cp, mv, ln and install
+// destinations (and a -t folder), the files the write reader finds
+// (WrittenFiles), and as removals rm, rmdir, unlink, shred and mv's
+// sources. A target it cannot resolve, and any write code makes, is not
+// one.
+type Write struct {
+	Path, Label string
+	Removal     bool
+}
+
+// ClassifyWrites is Classify, and the paths the line writes or removes
+// (Write), each once, in the order the walk met them.
+func ClassifyWrites(command string, ctx *Ctx) ([]Finding, []Write) {
+	var writes []Write
+	ctx.writes = &writes
+	defer func() { ctx.writes = nil }()
+	return Classify(command, ctx), writes
+}
+
+// wrote records path, a write or a removal labelled label, when the walk
+// collects them (ClassifyWrites).
+func (ctx *Ctx) wrote(path, label string, removal bool) {
+	if ctx.writes == nil || !filepath.IsAbs(path) {
+		return
+	}
+	w := Write{Path: filepath.Clean(path), Label: label, Removal: removal}
+	// One path once: the first form that names it labels it.
+	if !slices.ContainsFunc(*ctx.writes, func(x Write) bool { return x.Path == w.Path && x.Removal == w.Removal }) {
+		*ctx.writes = append(*ctx.writes, w)
+	}
+}
+
 // Classify is the findings of a command line run in ctx.Cwd.
 func Classify(command string, ctx *Ctx) []Finding {
 	ctx.scratch, ctx.mktempRm = scratchVars(command, ctx), mktempRm(command)
@@ -222,6 +262,10 @@ func Classify(command string, ctx *Ctx) []Finding {
 	}
 	ctx.scratch, ctx.mktempRm = nil, false
 	ctx.trapWord, ctx.trapAction, ctx.trapScratch = "", "", nil
+	// The files the write reader finds the line writing are written too (T273b).
+	for _, f := range slices.Sorted(maps.Keys(st.written)) {
+		ctx.wrote(f, "a write of "+f, false)
+	}
 	// A file the write reader finds the line writing (curl -o, go build -o) is
 	// refused when it is a credentials file, as judgeWrite's targets are (L1368).
 	if !slices.ContainsFunc(out, func(f Finding) bool { return f.Level == "deny" && strings.Contains(f.Why, "which the owner handles") }) {
@@ -797,6 +841,9 @@ func judgeOne(p sh.Program, redirects []*sh.Redirect, ctx *Ctx, vars map[string]
 	if name == "dd" {
 		if i := slices.IndexFunc(args, func(a string) bool { return strings.HasPrefix(a, "of=") }); i >= 0 {
 			of := args[i][3:]
+			if a := pathAt(of); a != "" {
+				ctx.wrote(followLinks(a, st), "dd of="+of, false)
+			}
 			if a := pathAt(of); a == "" {
 				out = append(out, deny("dd of="+of, "its target cannot be resolved"))
 			} else if t := followLinks(a, st); strings.HasPrefix(t, "/dev/") {
@@ -1141,6 +1188,9 @@ func judgeDelete(name string, args []string, p sh.Program, ctx *Ctx, vars map[st
 			}
 			if a != "" {
 				a = followLinks(a, st)
+				if !e.child {
+					ctx.wrote(a, name+r+" "+t, true)
+				}
 			}
 			if why := credentialWhy(e.w, a); why != "" {
 				out = append(out, deny(name+r+" "+t, why))

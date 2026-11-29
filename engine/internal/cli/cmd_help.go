@@ -404,7 +404,11 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            Jhon's release, the jhon program, the source
                            checkout, Jhon's protected files or a PATH
                            folder stops every sandboxed command (name a
-                           concrete subfolder such as ~/.local/share/<app>);
+                           concrete subfolder such as ~/Projects/<repository>);
+                           one the sandbox's fence does not open (a hidden
+                           part in its path, a file, an XDG home: jhon
+                           sandbox --help) is not bound and is named with
+                           why, and jhon settings set refuses a new one;
                            sandbox.deploy_tools is the owner's deploy tools
                            (empty by default; for example aws,cdk,sam),
                            program names separated by commas, each bare (no
@@ -662,10 +666,42 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            worktrees, the members and sandbox.allow_write)
                            no write or removal is outside the project
                            Joining and leaving are yours alone, as a mode is
-  jhon sandbox run [--profile work] [--project <folder> | --no-project] -- <program> [args...]
+  jhon sandbox run [--profile work] [--project <folder> | --no-project] [--also-write <folder>]... -- <program> [args...]
                            run the program under bubblewrap (Linux), in its
                            place: stdin, stdout, stderr, the exit code and
-                           signals are the program's. --no-project pins no
+                           signals are the program's. --also-write opens
+                           one more folder for this run only (T273b; the
+                           hook adds it for a write the owner's mode or a
+                           grant covers): an absolute folder that exists
+                           and that the fence lets open (below), holding no
+                           path the sandbox hides or keeps read-only and no
+                           PATH folder, one you can write yourself; inside
+                           an opened folder a repository at its top or
+                           directly in it keeps .claude, .pi and .mcp.json
+                           read-only (where the opened folder is the top
+                           itself a missing .claude or .pi is an empty
+                           read-only folder: left in place for
+                           sandbox.allow_write, removed after the run for
+                           --also-write); for
+                           --also-write its git folder stays
+                           read-only too (a one-line opening is the agent's
+                           request; sandbox.allow_write, the owner's
+                           standing act, opens a repository with its .git);
+                           any other refuses the run (exit 126), and so does
+                           --also-write inside the sandbox. The fence, one
+                           rule for sandbox.allow_write, --also-write and a
+                           $TMPDIR outside /tmp and /var/tmp: never /, the
+                           home or above, a file, a folder with a hidden
+                           part in its path (below the home when it is in
+                           it; as written or where it leads: ~/.config,
+                           ~/.local, ~/.bashrc, any ~/.<tool>), one in or
+                           holding $XDG_CONFIG_HOME, $XDG_DATA_HOME or
+                           $XDG_STATE_HOME, or one in what the sandbox hides
+                           or keeps read-only: what a program started later
+                           outside the sandbox reads as code or
+                           configuration. An allow_write folder it refuses
+                           is not bound; status, doctor, jhon start and the
+                           note on a write there name it, with why. --no-project pins no
                            project, whatever repository it starts in (pi's
                            session in no git repository, T273): nothing
                            below is writable for a project, only the scratch
@@ -800,7 +836,7 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            ~/.local/share/claude), run runs nothing and
                            exits 126 with the fix:
                            name a concrete subfolder such as
-                           ~/.local/share/<app>. The project is
+                           ~/Projects/<repository>. The project is
                            read from the disk and no git runs:
                            core.worktree, config includes and GIT_*
                            variables are not followed, and a .git file or a

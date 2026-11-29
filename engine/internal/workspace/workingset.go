@@ -59,11 +59,18 @@ func (s Set) Holds(abs string) bool {
 	})
 }
 
+// Fence is why the sandbox does not open folder for writing, "" when it
+// does: sandbox.OpenProblem, which the cli sets (T273b), so the set holds
+// no folder the sandbox keeps closed; nil judges nothing more than
+// AllowWriteFolders does.
+var Fence func(folder string) string
+
 // AllowWriteFolders are the sandbox.allow_write folders the sandbox opens
-// for writing, each by its real path: absolute, neither / nor the home, and
+// for writing, each by its real path: absolute, neither / nor the home,
 // reached through no link but the home's own way (the sandbox opens no link
-// for writing, so neither does the set). None when the settings cannot be
-// read, as for the sandbox.
+// for writing, so neither does the set), and let through by the fence
+// (Fence, T273b). None when the settings cannot be read, as for the
+// sandbox.
 func AllowWriteFolders() []string {
 	home := filepath.Clean(project.Home())
 	realHome := project.Realish(home)
@@ -79,6 +86,9 @@ func AllowWriteFolders() []string {
 		}
 		real := project.Realish(f)
 		if real != want || real == string(filepath.Separator) || real == realHome || slices.Contains(out, real) {
+			continue
+		}
+		if Fence != nil && Fence(f) != "" {
 			continue
 		}
 		out = append(out, real)

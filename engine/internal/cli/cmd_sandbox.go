@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/grant"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/hook"
@@ -17,12 +18,13 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/sandbox"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/settings"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/telemetry"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/workspace"
 )
 
 // `jhon sandbox` (T128a, odd/proposals/t128-sandbox.md sections 3-5): the OS
 // sandbox a model-chosen command runs in.
 //
-//	jhon sandbox run [--profile work] [--project <folder> | --no-project] -- <program> [args...]
+//	jhon sandbox run [--profile work] [--project <folder> | --no-project] [--also-write <folder>]... -- <program> [args...]
 //	jhon sandbox status [--json] [--project <folder>]
 //	jhon sandbox profile -- <command>
 //
@@ -54,9 +56,21 @@ func init() {
 	// sync and pack build jhon with Go caches no sandboxed command of the
 	// folder they run in may change (T250 A8).
 	release.MayChange = func(path string) bool { return sandboxInput("").MayChange(path) }
+	// One fence for every folder the sandbox may be opened on (T273b): the
+	// guards' working set and `jhon settings set` ask the sandbox's own.
+	workspace.Fence = fence
+	settings.FolderFence = fence
 }
 
-const sandboxUsage = `usage: jhon sandbox run [--profile work] [--project <folder> | --no-project] -- <program> [args...]
+// fenceIn is the sandbox the fence judges a folder in, built once per
+// process: the machine with no project (sandbox.Here) and what the
+// settings and the integrations add, as for a run.
+var fenceIn = sync.OnceValue(func() sandbox.Input { return sandboxInputOf(sandbox.Here()) })
+
+// fence is why the sandbox does not open folder (sandbox.OpenProblem).
+func fence(folder string) string { return sandbox.OpenProblem(fenceIn(), folder) }
+
+const sandboxUsage = `usage: jhon sandbox run [--profile work] [--project <folder> | --no-project] [--also-write <folder>]... -- <program> [args...]
        jhon sandbox status [--json] [--project <folder>]
 `
 
@@ -141,6 +155,9 @@ func sandboxRun(argv []string) (int, error) {
 	sandbox.EndWithParent()
 	profile, pinned, pinnedAs := sandbox.Work, "", ""
 	noProject := false
+	// The folders this one run opens (T273b): the hook's, never the
+	// command's, which comes after `--`.
+	var alsoWrite []string
 	i := 0
 	for ; i < len(argv) && argv[i] != "--"; i++ {
 		if argv[i] == "--no-project" {
@@ -166,6 +183,11 @@ func sandboxRun(argv []string) (int, error) {
 				return sandboxUsageError(sandboxProjectRefused + value)
 			}
 			pinnedAs = value
+		case "--also-write":
+			if !filepath.IsAbs(value) {
+				return sandboxUsageError("--also-write takes an absolute folder: " + value)
+			}
+			alsoWrite = append(alsoWrite, filepath.Clean(value))
 		default:
 			return sandboxUsageError("run takes a program after --")
 		}
@@ -176,12 +198,36 @@ func sandboxRun(argv []string) (int, error) {
 	if noProject && (pinnedAs != "" || profile != sandbox.Work) {
 		return sandboxUsageError("--no-project runs the work profile with no project, so it takes no --project and no other profile")
 	}
+	// A command inside the sandbox never opens more of it (T273b): its own
+	// run would bind only what is already read-only there, and the kernel
+	// keeps an inherited read-only mount read-only.
+	if len(alsoWrite) > 0 && sandbox.Inside() {
+		fmt.Fprintf(os.Stderr, "jhon sandbox: --also-write is refused inside Jhon's sandbox (%s=1): a sandboxed command never opens more of it, so nothing was run; fix: write inside the folders this sandbox opens, or to scratch ($TMPDIR)\n", sandbox.InsideVariable)
+		return sandboxRefused, nil
+	}
 	// input is the sandbox of the run: in the pinned project, or in none.
 	input := func() sandbox.Input {
+		in := sandboxInput(pinned)
 		if noProject {
-			return sandboxInputOf(sandbox.NoProject(sandbox.Current(cwd(), "")))
+			in = sandboxInputOf(sandbox.NoProject(sandbox.Current(cwd(), "")))
 		}
-		return sandboxInput(pinned)
+		in.AlsoWrite = alsoWrite
+		// On a terminal the run replaces itself with bubblewrap and could
+		// not remove a mount point it made in a repository that is not the
+		// project (sandbox.MadeMountPoints): it makes none.
+		in.NoMadeMounts = !supervisedOutput()
+		return in
+	}
+	// Each folder opens only through the fence, and only one that exists
+	// (sandbox.AlsoWriteProblem): any other refuses the run.
+	if len(alsoWrite) > 0 {
+		in := input()
+		for _, f := range alsoWrite {
+			if why := sandbox.AlsoWriteProblem(in, f); why != "" {
+				fmt.Fprintf(os.Stderr, "jhon sandbox: --also-write %s: %s, so nothing was run; fix: write inside the folders the sandbox opens, or to scratch ($TMPDIR)\n", f, why)
+				return sandboxRefused, nil
+			}
+		}
 	}
 	program := argv[i+1:]
 	// The sandbox hides the registry's folder where it exists when the
@@ -320,6 +366,11 @@ func sandboxRun(argv []string) (int, error) {
 	if pinned != "" {
 		in.ProjectFrom = pinnedAs
 	}
+	// The empty read-only folders this run makes for a missing .claude or
+	// .pi of a repository top in an opened folder are removed again when
+	// it ends, each only while it is empty (T273b, B1).
+	made := sandbox.MadeMountPoints(in)
+	defer sandbox.RemoveMadeMountPoints(made)
 	bound, p := sandbox.Open(in)
 	if p != nil {
 		leave()
@@ -587,6 +638,10 @@ type sandboxState struct {
 	// exist and no writable area holds: whether the next sandboxed command
 	// makes each, or why Jhon will not (sandbox.MissingAllowWrite, T239).
 	MissingAllowWrite []sandbox.MissingFolder `json:"missing_allow_write,omitempty"`
+	// ClosedAllowWrite are the sandbox.allow_write folders that exist and
+	// that the fence does not open, with why (sandbox.ClosedAllowWrite,
+	// T273b): not bound, the rest of the settings apply.
+	ClosedAllowWrite []sandbox.ClosedFolder `json:"closed_allow_write,omitempty"`
 	// UnusedWriteAreas are the writable areas the sandbox does not bind as
 	// each is or passes through a link (sandbox.UnusedWriteAreas, L28), holds
 	// a PATH folder (L29) or holds one of Jhon's own paths (T250 A6).
@@ -721,6 +776,7 @@ func sandboxNow(pinned string) sandboxState {
 	}
 	in := sandboxInput(pinned)
 	s.MissingAllowWrite = sandbox.MissingAllowWrite(in)
+	s.ClosedAllowWrite = sandbox.ClosedAllowWrite(in)
 	s.UnusedWriteAreas = sandbox.UnusedWriteAreas(in)
 	if in.Docker {
 		s.AcceptedEscapes = append(s.AcceptedEscapes, sandbox.DockerEscape)
@@ -783,6 +839,9 @@ func sandboxStatus(asJSON bool, pinned string) (int, error) {
 	for _, m := range s.MissingAllowWrite {
 		where += "; " + missingAllowWriteLine(m)
 	}
+	for _, c := range s.ClosedAllowWrite {
+		where += "; " + c.Line()
+	}
 	for _, u := range s.UnusedWriteAreas {
 		where += "; " + u.Line()
 	}
@@ -837,6 +896,9 @@ func (d doctor) sandbox() {
 		if !m.Create {
 			d.o.Warn(missingAllowWriteLine(m))
 		}
+	}
+	for _, c := range s.ClosedAllowWrite {
+		d.o.Warn(c.Line())
 	}
 	for _, u := range s.UnusedWriteAreas {
 		d.o.Warn(u.Line())

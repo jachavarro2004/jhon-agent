@@ -72,7 +72,7 @@ func MissingAllowWrite(in Input) []MissingFolder {
 func (in Input) whyNotCreate(f string, mounts []mount) (why string, writable bool) {
 	home := filepath.Clean(in.Home)
 	f = in.homed(f)
-	if why := in.kept(f); why != "" {
+	if why := in.kept(f, true); why != "" {
 		return why, false
 	}
 	// The nearest folder of f that exists: where a command would make it.
@@ -85,6 +85,10 @@ func (in Input) whyNotCreate(f string, mounts []mount) (why string, writable boo
 	}
 	if m := innermost(mounts, realPath(near, in.Stat)); m != nil && m.kind == write {
 		return "", true
+	}
+	// The fence (T273b): a folder the sandbox would not open is not made.
+	if why := OpenProblem(in, f); why != "" {
+		return why, false
 	}
 	if real, dir, ok := in.Stat(home); !ok || !dir || real != home || home == string(filepath.Separator) || f == home || !project.Within(f, home) {
 		return "Jhon creates a missing folder only under the home folder (" + home + "): create it yourself (mkdir -p " + f + ")", false
@@ -100,7 +104,7 @@ func (in Input) whyNotCreate(f string, mounts []mount) (why string, writable boo
 			// f's own folder, passes the rules f does (L26 A1).
 			for j := i; j < len(parts)-1; j++ {
 				parent := filepath.Join(append([]string{home}, parts[:j+1]...)...)
-				if why := in.kept(parent); why != "" {
+				if why := in.kept(parent, true); why != "" {
 					return "Jhon would create " + parent + " on the way, and " + why, false
 				}
 			}
@@ -149,7 +153,10 @@ func (in Input) homed(f string) string {
 // sandbox hides or keeps read-only, or is or holds a PATH folder; "" when it
 // does none of these. The paths are taken as written and, where they exist
 // in part, where their existing head leads, whether or not they exist.
-func (in Input) kept(f string) string {
+// With holds false only a path f lies in, or is, counts: the fence's
+// question for a folder that exists, where one f holds is kept closed by
+// its own mount inside (layout) or stops the run (KeptProblem).
+func (in Input) kept(f string, holds bool) string {
 	hidden, own := in.keptPaths()
 	overlap := func(paths []string) (string, bool, bool) {
 		for _, p := range paths {
@@ -160,7 +167,7 @@ func (in Input) kept(f string) string {
 				if project.Within(f, q) {
 					return q, true, true
 				}
-				if project.Within(q, f) {
+				if holds && project.Within(q, f) {
 					return q, false, true
 				}
 			}
@@ -190,7 +197,7 @@ func (in Input) kept(f string) string {
 			switch {
 			case q == f:
 				return "it is " + q + ", a PATH folder, which the sandbox keeps read-only: pick a folder that is not on PATH"
-			case project.Within(q, f):
+			case holds && project.Within(q, f):
 				return "it holds " + q + ", a PATH folder, which the sandbox keeps read-only: pick a folder that holds none"
 			}
 		}
@@ -312,6 +319,14 @@ func refusal(in Input, path string, missing []MissingFolder) string {
 			// met that one first).
 			if project.Within(p, f.Folder) || project.Within(real, fr) || !found && (project.Within(f.Folder, p) || project.Within(fr, real)) {
 				return head + exists + "; sandbox.allow_write names " + f.Folder + ", which does not exist and Jhon did not create it: " + f.Why + stop
+			}
+		}
+		// A sandbox.allow_write folder the fence refuses (T273b): named,
+		// with why.
+		for _, c := range ClosedAllowWrite(in) {
+			h := in.homed(filepath.Clean(c.Folder))
+			if project.Within(p, h) || project.Within(real, realPath(h, in.Stat)) {
+				return head + exists + "; sandbox.allow_write names " + c.Folder + ", which the sandbox does not open: " + c.Why + stop
 			}
 		}
 		// A sibling that joined a workspace whose primary does not list it

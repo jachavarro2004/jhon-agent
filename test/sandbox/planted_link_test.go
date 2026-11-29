@@ -84,8 +84,10 @@ func TestJhonsReleaseAndProgramCannotBeReplacedThroughARenamedParent(t *testing.
 			t.Errorf("%s now holds %q (exit %d, stderr %q)", f, got, r.Code, r.Stderr)
 		}
 	}
-	if r.Code != 126 || !strings.Contains(r.Stderr, "name a concrete subfolder in sandbox.allow_write, such as ~/.local/share/<app>") {
-		t.Errorf("exit %d, stderr %q; want the run refused (126) with the fix", r.Code, r.Stderr)
+	// T273b: ~/.local is hidden, so the fence closes it: the run goes on
+	// with it read-only, and no rename there works.
+	if r.Code == 0 || !strings.Contains(r.Stderr, "Read-only file system") {
+		t.Errorf("exit %d, stderr %q; want the renames refused, read-only", r.Code, r.Stderr)
 	}
 }
 
@@ -119,9 +121,11 @@ func TestStatusAndTheNoteNameAnAllowWriteLinkAndAFolderThatHoldsJhonsRelease(t *
 	}
 	b.env = append(b.env, "XDG_STATE_HOME="+filepath.Join(b.base, "state"))
 	b.settings(t, "schema = 1\n\n[sandbox]\nallow_write = [\"~/.local\"]\n")
-	refused := "jhon sandbox run runs nothing here: sandbox.allow_write folder " + filepath.Join(b.home, ".local") + " holds Jhon's release folder (" + filepath.Join(b.home, ".local", "share", "jhon") + "), which a sandboxed command could then replace by renaming a folder around it; fix: name a concrete subfolder in sandbox.allow_write, such as ~/.local/share/<app>, not a folder that holds Jhon's own files or a PATH folder"
-	if r := support.Jhon(t, b.proj, b.env, "sandbox", "status"); r.Code != 0 || !strings.HasSuffix(r.Stdout, "; "+refused+"\n") {
-		t.Errorf("status: exit %d, %q; want it to end with %q", r.Code, r.Stdout, refused)
+	// T273b: a hidden folder is closed by the fence, said by status, and
+	// stops no run.
+	closed := "sandbox.allow_write names " + filepath.Join(b.home, ".local") + ", which the sandbox does not open: its path has the hidden part .local (" + filepath.Join(b.home, ".local") + ")"
+	if r := support.Jhon(t, b.proj, b.env, "sandbox", "status"); r.Code != 0 || !strings.Contains(r.Stdout, "; "+closed) || strings.Contains(r.Stdout, "runs nothing here") {
+		t.Errorf("status: exit %d, %q; want it to say %q", r.Code, r.Stdout, closed)
 	}
 }
 

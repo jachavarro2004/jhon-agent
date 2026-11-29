@@ -101,7 +101,7 @@ func UnusedWriteAreas(in Input) []Unused {
 type Kept struct{ What, Path string }
 
 // keptFix is the fix of KeptProblem's problems.
-const keptFix = "name a concrete subfolder in sandbox.allow_write, such as ~/.local/share/<app>, not a folder that holds Jhon's own files or a PATH folder"
+const keptFix = "name a concrete subfolder in sandbox.allow_write, such as ~/Projects/<repository>, not a folder that holds Jhon's own files or a PATH folder"
 
 // KeptProblem is why the sandbox of in runs nothing while a
 // sandbox.allow_write folder holds one of kept (Jhon's release and the
@@ -122,8 +122,9 @@ func KeptProblem(in Input, kept []Kept) *Problem {
 	both := func(p string) []string { return []string{filepath.Clean(p), realPath(p, in.Stat)} }
 	// holder is the sandbox.allow_write folder that is or holds p, as
 	// written or where its existing part leads, "" when none is.
+	opened := in.openedAllowWrite()
 	holder := func(p string) string {
-		for _, a := range in.AllowWrite {
+		for _, a := range opened {
 			if !filepath.IsAbs(a) {
 				continue
 			}
@@ -159,7 +160,7 @@ func KeptProblem(in Input, kept []Kept) *Problem {
 	}
 	// The folders a program PATH finds through a link leads to count as PATH
 	// folders (T249 A4): ~/.local/bin/claude leads into ~/.local/share/claude.
-	if len(in.AllowWrite) == 0 {
+	if len(opened) == 0 {
 		return nil
 	}
 	for _, l := range pathLinks(in.Path, roots) {

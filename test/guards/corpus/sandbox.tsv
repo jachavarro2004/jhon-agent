@@ -1,0 +1,25 @@
+# T273b: the mode and the grants open the sandbox. The sandbox places `sbx`, `sbx:yolo` and `sbx:super-yolo`: the
+# repo place with sandbox.mode on and the session pinned to <P>, beside <MEDIA>, a folder in the home outside every
+# writable area. A write there opens <MEDIA> for the line when the owner's mode covers outside-write (yolo, super-yolo),
+# is asked at the top level, and refused with the owner's commands where nobody can be asked (top-bypass, subagent).
+# A target in the home itself, a hidden folder, unresolved, or inside the working set opens nothing and runs as before.
+# Columns: tools/guarddiff/README.md.
+# place	fixture	caller	tool	input	source
+sbx,sbx:yolo,sbx:super-yolo	none	*	Bash	"echo x > <MEDIA>/a.txt"	T273b: a redirect outside the working set
+sbx,sbx:yolo,sbx:super-yolo	none	*	Bash	"mkdir -p <MEDIA>/a/b/c"	T273b: two missing levels open only the folder that exists
+sbx,sbx:yolo,sbx:super-yolo	none	*	Bash	"cd <MEDIA> && touch new.txt"	T273b: a target read after a cd
+sbx,sbx:yolo,sbx:super-yolo	none	*	Bash	"cp src/app.py <MEDIA>/"	T273b: a cp destination
+sbx,sbx:yolo,sbx:super-yolo	none	*	Bash	"echo x > <OTHER>/a.txt"	T273b: another repository declared nowhere
+sbx,sbx:yolo,sbx:super-yolo	none	*	Bash	"rm <MEDIA>/old.txt"	T273b: a removal, the destroy class
+sbx,sbx:yolo,sbx:super-yolo	none	*	Bash	"echo x >> <HOME>/.bashrc"	T273b: a file directly in the home opens nothing
+sbx,sbx:yolo,sbx:super-yolo	none	*	Bash	"echo x > <HOME>/.config/fish/config.fish"	T273b: a hidden folder opens nothing
+sbx,sbx:yolo,sbx:super-yolo	none	*	Bash	"echo x > <HOME>/new/x"	T273b: a missing folder whose nearest one is the home opens nothing
+sbx,sbx:yolo,sbx:super-yolo	none	*	Bash	"echo x > $DEST/a"	T273b: an unresolved target is not predicted
+sbx,sbx:yolo,sbx:super-yolo	none	*	Bash	"echo x > src/a.txt"	T273b: a write inside the working set
+sbx,sbx:yolo,sbx:super-yolo	none	*	Bash	"git fetch origin"	T273b: a line that runs outside the sandbox
+sbx,sbx:yolo,sbx:super-yolo	none	*	Bash	"find . -name '*.tmp' | xargs rm"	T273b: an unknown destroyer keeps its ask with the sandbox on
+sbx,sbx:yolo,sbx:super-yolo	none	*	Bash	"rm \"$f\""	T273b: an unresolved removal keeps its ask with the sandbox on
+sbxnone	none	*	Bash	"echo x > src/a.txt"	T273b: a pi session in no repository, the sandbox on: its own folder is no project, so a write there is outside
+sbxnone	none	*	Bash	"echo x > <MEDIA>/a.txt"	T273b: a pi session in no repository, the sandbox on: a write to a media folder
+sbxnone	none	*	Bash	"echo x > <TMP>/a.txt"	T273b: a pi session in no repository, the sandbox on: scratch stays writable
+sbx,sbx:yolo,sbx:super-yolo	none	*	Bash	"mkdir -p <OTHER>/.pi/extensions && echo x > <OTHER>/.pi/extensions/e.ts && echo '{}' > <OTHER>/.mcp.json"	T273b B1: a target with a hidden part below the folder that would open opens nothing

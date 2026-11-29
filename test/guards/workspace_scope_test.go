@@ -30,7 +30,7 @@ func newWorkspace(t *testing.T, config string) wsFixture {
 	// A member's checks run its toolchain under this env: go vet needs a
 	// build cache, which HOME, a folder that does not exist, cannot hold
 	// (goCache).
-	w.env = support.Env("HOME="+sgHome, "XDG_STATE_HOME="+filepath.Join(scratch, "state"), "TMPDIR="+mkdir(t, filepath.Join(scratch, "tmp")), "JHON_ROOT="+support.Root(), "GOCACHE="+goCache(t))
+	w.env = support.Env("HOME="+sgHome, "XDG_STATE_HOME="+filepath.Join(scratch, "state"), "TMPDIR="+mkdir(t, filepath.Join(scratch, "tmp")), "JHON_ROOT="+support.Root(), "GOCACHE="+goCache(t), sandboxOff(t, scratch))
 	for _, d := range []string{w.app, w.lib, w.web, w.other} {
 		support.Write(t, d, map[string]string{"src/a.py": "X = 1\n"})
 		support.GitRepo(t, d)

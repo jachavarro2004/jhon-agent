@@ -6,9 +6,12 @@ into the sandbox: every changed verdict must be listed and accepted, and the pre
 last release.
 
 ```sh
-go run ./tools/guarddiff --old <jhon> [--old-root <tree>] --new <jhon> [--new-root <tree>] [--allow tools/guarddiff/allow.tsv]
+go run ./tools/guarddiff --old <jhon> [--old-root <tree>] --new <jhon> [--new-root <tree>] [--allow tools/guarddiff/allow.tsv] [--jobs 4]
 go run ./tools/guarddiff gen-fuzz      # rewrites test/guards/corpus/fuzz.tsv from its seed
 ```
+
+`--jobs` is how many hook calls run at once: 4 by default, because the owner works on the machine it runs on (one
+per CPU, the old default, drove a 16-CPU machine's load to about 40 even niced). Raise it on a machine of its own.
 
 Each changed verdict prints as `id  guard  old -> new  allowed|NOT ALLOWED  reason`, then the new binary's verdict
 counts and `guarddiff: <n> lines, <k> changed verdicts (<a> allowed, <u> not on the allow list)`. Exit 1 when a
@@ -18,13 +21,19 @@ changed verdict is not on the allow list, 2 when the run cannot be made, 0 other
   matcher (`jhon hook pre-tool --matchers`) takes the tool: safety, vcs, framework, secrets, scope and
   route-guard, with the arguments the Claude Code render gives them. When it does not allow, each guard is
   called alone, route-guard through `jhon hook route-guard`. A verdict is `allow`, `ask`, `refuse` (exit 2 or a
-  deny) or `error`. `sandbox.mode` is off for both: the sandbox is no guard.
-- **Fixtures.** Built under the user cache directory (`--scratch`) and removed after the run: per place a
+  deny) or `error`. `sandbox.mode` is off for both, but in the sandbox places: the sandbox is no guard.
+- **Fixtures.** Built under `/var/tmp/jhon-guarddiff` (`--scratch`; the user cache directory where there is
+  no `/var/tmp`) and removed after the run, a folder with no hidden part outside `/tmp`, as the sandbox's
+  fence (T273b) closes a folder with a hidden part and the user cache is one: per place a
   project (`proj`), a repository beside it (`<OTHER>`), a TMPDIR (`<TMP>`) and a HOME holding the framework's
   install (`<HOME>`, `<FW>`), from `test/guards/corpus/trees.txt`. Places: `repo` (a git repository with an
   uncommitted behaviour change), `ldd` (the same with LDD and the change's record), `folder` (no repository),
   `corpus` (corpus_test.go's tree); `ldd` and `repo` take a mode (`ldd:yolo`, `repo:super-yolo`), which each
-  binary sets itself with `jhon mode`. Callers: `top-default`, `top-bypass`, `subagent` (a `worker`, jhon-builder's old name, which both binaries read, launched
+  binary sets itself with `jhon mode`. Named only explicitly: `ws` and `ws:super-yolo` (T281), and the
+  sandbox places `sbx`, `sbx:yolo` and `sbx:super-yolo` (T273b, `sandbox.tsv`): `repo` with `sandbox.mode on`,
+  the session pinned to the project (`JHON_SANDBOX_PROJECT`) and a media folder `<MEDIA>` in the home, outside
+  every writable area, where a write the owner's mode covers opens its folder for the line; and `sbxnone`, the
+  `folder` place with `sandbox.mode on` and no project pinned (a pi session in no repository). Callers: `top-default`, `top-bypass`, `subagent` (a `worker`, jhon-builder's old name, which both binaries read, launched
   with the surfaces `src/a.ts`, `src/parse/`, `svc/src/**`, so scope-guard judges it), and `inspector`, named only
   explicitly (`*` is the other three): a Prism facet (`prism-safety`) whose call runs inspect-guard first, with the
   `inspect_allow` of each binary's own tree (prose/agents.yaml), then safety, framework, secrets and route-guard (T271).

@@ -149,11 +149,19 @@ func PreTool(args []string, io IO) int {
 			return 0
 		}
 	}
+	// pi builds the run's argv itself: the folders the sandbox opens for
+	// this line go with the answer (T273b, shell/lib/guards.ts).
+	var opened []string
+	if name == "*" && tool == "Bash" {
+		if p, ok := read(bytes.NewReader(payload)); ok {
+			opened = openedFor(p)
+		}
+	}
 	if ask == nil && len(notes) > 0 {
-		fmt.Fprint(io.Out, noteJSON(strings.Join(notes, "; ")))
+		io.Out.Write(withAlsoWrite([]byte(noteJSON(strings.Join(notes, "; "))), opened))
 		return 0
 	}
-	io.Out.Write(ask)
+	io.Out.Write(withAlsoWrite(ask, opened))
 	return 0
 }
 

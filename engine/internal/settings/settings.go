@@ -324,7 +324,7 @@ func (s spec) accepted() string {
 	case kPath:
 		return "an absolute path, or one under ~/"
 	case kPaths:
-		return "a list of folders, each an absolute path or one under ~/, never /, the home folder or one above it; jhon settings set takes them separated by commas"
+		return "a list of folders, each an absolute path or one under ~/, never /, the home folder or one above it; jhon settings set takes them separated by commas, and refuses a new one the sandbox does not open (a file, a hidden part in its path such as ~/.config or ~/.local, an XDG configuration, data or state home, or a path the sandbox hides or keeps read-only: jhon sandbox --help)"
 	case kNames:
 		return `a list of program names, each a bare name with no / and no whitespace, such as aws,cdk,sam, and none of the shells, wrappers, terminals, editors, interpreters, remote shells or script runners Jhon knows (bash, env, sudo, xargs, python, node, ssh, make, npx and the like, in any case and with any version suffix); jhon settings set takes them separated by commas, and "" for none`
 	}

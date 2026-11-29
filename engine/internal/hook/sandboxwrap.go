@@ -134,7 +134,15 @@ func sandboxWrap(agent string, payload []byte) (updated map[string]json.RawMessa
 	// read here through every link: the run opens that spelling with no
 	// link followed and refuses one a swap changed (T248 L4's second
 	// verify), so a swap while this hook read it pins nothing else.
-	run := shellWord(jhon) + " sandbox run --project " + shellQuote(os.Getenv(sandbox.ProjectEnv)) + " --profile " + profile + " -- " + shell + " -c "
+	// The folders safety-guard opened for this line (T273b), and only those:
+	// the command's own words come after `--`, where the run reads no option.
+	also := ""
+	if profile == sandbox.Work {
+		for _, f := range openedFor(p) {
+			also += " --also-write " + shellQuote(f)
+		}
+	}
+	run := shellWord(jhon) + " sandbox run --project " + shellQuote(os.Getenv(sandbox.ProjectEnv)) + also + " --profile " + profile + " -- " + shell + " -c "
 	line := run + shellQuote(command)
 	// A command that opens with - or + would be read as the shell's options.
 	if strings.HasPrefix(command, "-") || strings.HasPrefix(command, "+") {
