@@ -81,6 +81,34 @@ func BridgeTools(h Host, in Input) []BridgeTool {
 	return out
 }
 
+// ToolSandboxEnv is the environment the tool's bubblewrap starts with,
+// outside the sandbox: the run's own trusted PATH (OutsidePath: no folder a
+// sandboxed command may change) and nothing else; nothing of a call's.
+func ToolSandboxEnv(in Input) []string { return []string{"PATH=" + OutsidePath(in)} }
+
+// toolEnvArgs are bubblewrap's options that give what runs inside the
+// call's environment env, bubblewrap itself started with fixed: each
+// variable of env as --setenv, and each of fixed that env lacks as
+// --unsetenv. A name that is empty or holds = is no variable and is left out.
+func toolEnvArgs(fixed, env []string) []string {
+	var args []string
+	seen := map[string]bool{}
+	for _, kv := range env {
+		name, value, ok := strings.Cut(kv, "=")
+		if !ok || name == "" {
+			continue
+		}
+		seen[name] = true
+		args = append(args, "--setenv", name, value)
+	}
+	for _, kv := range fixed {
+		if name, _, _ := strings.Cut(kv, "="); !seen[name] {
+			args = append(args, "--unsetenv", name)
+		}
+	}
+	return args
+}
+
 // TrustedTool is the file a line of its own runs for name outside the
 // sandbox: the first executable of that name on in's PATH (onPath), when
 // no sandboxed command may have written it (trustedFile); "" otherwise.

@@ -16,7 +16,9 @@ import (
 // get the owner's credentials: in the user's runtime dir, beside the
 // bridges' folders and never bound into the script's sandbox, so a
 // script sees none of them.
-func brokerCallsRoot(in Input) string { return filepath.Join(in.RuntimeDir, "jhon-bridge-calls") }
+func brokerCallsRoot(in Input) string {
+	return filepath.Join(bridgeRuntimeDir(in), "jhon-bridge-calls")
+}
 
 // SetBroker gives b the broker of the run's owner (S3a) and jhon, the
 // program the calls' credential_process runs; set before the run starts.
@@ -32,8 +34,15 @@ func (b *Bridge) SetBroker(br *Broker, in Input, jhon string) error {
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		return err
 	}
+	// The trusted PATH a brokered aws gets: the run's own, less every
+	// folder a sandboxed command may change (an Input with no disk, a
+	// test's, gets the system's).
+	toolPath := "/usr/bin:/bin"
+	if in.Stat != nil {
+		toolPath = OutsidePath(in)
+	}
 	b.mu.Lock()
-	b.broker, b.jhon, b.callsDir = br, jhon, dir
+	b.broker, b.jhon, b.callsDir, b.toolPath = br, jhon, dir, toolPath
 	b.mu.Unlock()
 	return nil
 }
@@ -48,13 +57,15 @@ type callListener struct {
 	call                       BridgeCall
 	profile                    string
 	dir, config, creds, socket string
-	l                          *net.UnixListener
-	root                       int
-	ready                      chan struct{}
-	once                       sync.Once
-	mu                         sync.Mutex
-	handed                     int
-	served                     sync.WaitGroup
+	// home is the private empty HOME of a brokered aws (AWSToolEnv).
+	home   string
+	l      *net.UnixListener
+	root   int
+	ready  chan struct{}
+	once   sync.Once
+	mu     sync.Mutex
+	handed int
+	served sync.WaitGroup
 	// out and err scan what the tool writes (Scanner): every credential
 	// handed for this call is added to them before the tool gets it.
 	out, err *Scanner
@@ -82,7 +93,7 @@ func (b *Bridge) newCallListener(call BridgeCall, profile string) (*callListener
 		return nil, err
 	}
 	cl := &callListener{b: b, call: call, profile: profile, dir: dir, config: filepath.Join(dir, "config"), creds: filepath.Join(dir, "credentials"),
-		socket: filepath.Join(dir, "sock"), ready: make(chan struct{})}
+		socket: filepath.Join(dir, "sock"), home: filepath.Join(dir, "home"), ready: make(chan struct{})}
 	fail := func(err error) (*callListener, error) {
 		os.RemoveAll(dir)
 		return nil, err
@@ -91,6 +102,9 @@ func (b *Bridge) newCallListener(call BridgeCall, profile string) (*callListener
 		return fail(err)
 	}
 	if err := os.WriteFile(cl.creds, nil, 0o400); err != nil {
+		return fail(err)
+	}
+	if err := os.Mkdir(cl.home, 0o500); err != nil {
 		return fail(err)
 	}
 	l, err := net.ListenUnix("unix", &net.UnixAddr{Name: cl.socket, Net: "unix"})

@@ -52,7 +52,7 @@ func runBridge(in sandbox.Input, bwrap string, program []string) *sandbox.Bridge
 		fmt.Fprintf(os.Stderr, "jhon sandbox: the bridge for sandbox.deploy_tools could not be set up (%v), so the command runs without it: a script's call of a deploy tool runs in this sandbox, as a line that is not alone does; fix: run the deploy tool on a line of its own\n", err)
 		return nil
 	}
-	b.Audit(bridgeAudit)
+	b.Audit(bridgeAuditFor(project.Root(in.Cwd)))
 	if err := setBroker(b, in, tools, jhon); err != nil {
 		fmt.Fprintf(os.Stderr, "jhon sandbox: the bridge cannot hand the owner's AWS credentials (%v), so its AWS calls run without them; fix: run the deploy tool on a line of its own\n", err)
 	}
@@ -143,8 +143,12 @@ var judging sync.Mutex
 //   - an argument that reaches a credentials file is refused in every
 //     mode, by the bridge's own rule (sandbox.BridgeCredentialsReach, S10);
 //   - the line (sandbox.BridgeLine) goes to safety-guard in this process,
-//     as pre-tool hands a Bash call to it, with the project's mode and
-//     grants, in the call's folder, as the agent of this run (a pi
+//     as pre-tool hands a Bash call to it, with the mode and grants of the
+//     RUN's project, never of the call's folder, which the script picks
+//     (L100 B3): it is judged from the folder the run started in, with a
+//     leading `cd <the call's folder> &&` where the call was made
+//     elsewhere, as the hook judges such a line of the agent's (a cd into
+//     another repository lends a line nothing); as the agent of this run (a pi
 //     sub-agent where the run is one's): its refusal is the call's, and so
 //     is an ask, which nobody can answer inside a script (D2), its text
 //     naming the grant that covers it; a note (a mode that let it
@@ -162,9 +166,9 @@ func bridgeJudge(in sandbox.Input, written [][]string, by string) sandbox.Judge 
 			return sandbox.Verdict{Refusal: why, Kind: "credentials"}
 		}
 		if by != "" && sandbox.Written(call, written) {
-			return bridgeGuards(call, by)
+			return bridgeGuards(call, by, in.Cwd)
 		}
-		return bridgeGuards(call, "")
+		return bridgeGuards(call, "", in.Cwd)
 	}
 }
 
@@ -172,9 +176,12 @@ func bridgeJudge(in sandbox.Input, written [][]string, by string) sandbox.Judge 
 // by, for a call the line's own judgement covers, is what judged it: its
 // line is then judged as a call the owner could be asked about, and an
 // ask is covered by that judgement.
-func bridgeGuards(call sandbox.BridgeCall, by string) sandbox.Verdict {
+func bridgeGuards(call sandbox.BridgeCall, by, runCwd string) sandbox.Verdict {
 	line := sandbox.BridgeLine(call)
-	input := map[string]any{"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": map[string]any{"command": line}, "cwd": call.Cwd}
+	if call.Cwd != runCwd {
+		line = "cd '" + strings.ReplaceAll(call.Cwd, "'", `'\''`) + "' && " + line
+	}
+	input := map[string]any{"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": map[string]any{"command": line}, "cwd": runCwd}
 	switch {
 	case by != "":
 		input["permission_mode"] = "default"
@@ -217,14 +224,19 @@ func bridgeGuards(call sandbox.BridgeCall, by string) sandbox.Verdict {
 	return sandbox.Verdict{Note: answer.Out.Context}
 }
 
-// bridgeAudit records a call the bridge took in the bridge's record
+// bridgeAuditFor records a call the bridge took in the bridge's record
 // (grant.RecordBridgeCall): its subcommand and its options' names, never a
-// value; a record that cannot be written refuses nothing.
-func bridgeAudit(e sandbox.BridgeEnded) {
+// value, and the mode of runRoot, the run's project, which judged it; a
+// record that cannot be written refuses nothing.
+func bridgeAuditFor(runRoot string) func(sandbox.BridgeEnded) {
+	return func(e sandbox.BridgeEnded) { bridgeAudit(e, runRoot) }
+}
+
+func bridgeAudit(e sandbox.BridgeEnded, runRoot string) {
 	root := project.Root(e.Call.Cwd)
 	now := time.Now()
 	rec := grant.BridgeCall{At: isodate.Format(now), Started: isodate.Format(now.Add(-e.Duration)), Root: root, Run: os.Getpid(), Tool: e.Call.Tool, Call: sandbox.BridgeAuditWords(e.Call.Tool, e.Call.Args),
-		Cwd: e.Call.Cwd, Ran: e.Refused == "", Refused: e.Refused, Mode: grant.ModeOf(root).Mode}
+		Cwd: e.Call.Cwd, Ran: e.Refused == "", Refused: e.Refused, Mode: grant.ModeOf(runRoot).Mode}
 	if rec.Call == nil {
 		rec.Call = []string{}
 	}

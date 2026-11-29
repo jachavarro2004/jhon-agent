@@ -252,8 +252,11 @@ func TestTheScannersCostOn100MB(t *testing.T) {
 	plain, scanned := run(false), run(true)
 	mbps := 100 / scanned.Seconds()
 	t.Logf("100 MiB: plain %v, scanned %v (%.0f MiB/s)", plain, scanned, mbps)
-	if mbps < 100 {
-		t.Errorf("the scanner runs at %.0f MiB/s; want at least 100", mbps)
+	// A floor a machine under load still clears (six copies of this test at
+	// once gave 88-99 MiB/s, L101; alone 489-864): a network transfer to
+	// stdout is slower than it.
+	if mbps < 25 {
+		t.Errorf("the scanner runs at %.0f MiB/s; want at least 25", mbps)
 	}
 }
 

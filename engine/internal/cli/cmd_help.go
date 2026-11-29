@@ -1034,9 +1034,12 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            its own would run outside is a shim, so a
                            script's call of it (by its name, its path, from
                            Python or node) runs the real tool in a sandbox
-                           of its own with the same view, judged first as
-                           its line of its own would be where nobody can
-                           be asked (an ask is refused, naming the grant;
+                           of its own with the same view (its bubblewrap
+                           started with a fixed environment of the run's,
+                           the call's variables given only inside), judged
+                           first as its line of its own would be, with the
+                           mode and grants of the run's project wherever
+                           the call was made, where nobody can be asked (an ask is refused, naming the grant;
                            an argument that reaches a credentials file, or
                            the file a cloud tool's *_FILE variable names,
                            is refused in every mode). A call the agent's
@@ -1075,27 +1078,38 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            sts get-session-token), and when the exchange
                            fails the tool gets none, with the fix (direct
                            IAM calls fail without MFA with that session).
-                           The script never gets them: not in its
-                           environment, its home or its sandbox, and what
-                           the tool prints of them is replaced by [jhon: a
-                           credential the bridge handed was removed], the
-                           values as they are, base64- or URL-encoded. Such
-                           a call keeps of the script's AWS_*, CDK_* and
-                           SAM_* variables only a short list (the profile,
-                           the region, the output, retries), runs without
-                           its proxy, CA, loader, interpreter and pager
-                           variables, all named in the note, and is
-                           refused with --endpoint-url, --ca-bundle or
-                           --no-verify-ssl and for a call that prints or
-                           mints credentials, tokens or signed URLs (the
-                           AWS CLI's whole list: aws sts assume-role, aws
-                           ecr get-login-password, aws s3 presign, …; cdk
-                           bootstrap --trust; sam pipeline bootstrap); one
-                           whose script sets AWS credentials of its own
-                           gets none of the owner's. cdk and sam run the
-                           project's code inside their sandbox, beside
-                           those credentials: temporary, audited, behind
-                           the mode's deploy asks. Such a run ends with one
+                           The script's own process never gets them in its
+                           environment, its home or its sandbox; the tool
+                           the bridge starts gets them, and so does any
+                           program that tool runs. For aws those come from
+                           a trusted PATH, with a private empty HOME and
+                           PYTHONNOUSERSITE=1: its environment is an
+                           allowlist (the locale, TERM, TZ, COLUMNS, LINES,
+                           NO_COLOR, the AWS_* profile, region, output and
+                           retry settings), every other variable dropped
+                           and named in the note. For cdk and sam they
+                           include the project's own code (cdk.json's app,
+                           sam build), which can write a value into the
+                           project or send it over the network, which the
+                           sandbox leaves open: they keep the script's
+                           environment less the loader, interpreter, pager,
+                           proxy and CA variables. What the tool prints of
+                           the credentials on stdout and stderr, in exact
+                           forms (as they are, base64- or URL-encoded), is
+                           replaced by [jhon: a credential the bridge
+                           handed was removed]; nothing else is. Such a
+                           call is refused with --endpoint-url, --ca-bundle
+                           or --no-verify-ssl or any prefix of them (the
+                           CLI takes abbreviated options), with --profile
+                           abbreviated or given twice, and for a call that
+                           prints or mints credentials, tokens, key
+                           material or signed URLs (a deny list built from
+                           the installed CLI's data: aws sts assume-role,
+                           aws ecr get-login-password, aws s3 presign, aws
+                           ec2 create-key-pair, …; cdk bootstrap --trust;
+                           sam pipeline bootstrap: an operation AWS adds
+                           later is not on it); one whose script sets AWS
+                           credentials of its own gets none of the owner's. Such a run ends with one
                            note, the deploy note's words: <tool> ran in the
                            sandbox, not outside it (through Jhon's bridge:
                            N calls, each in a sandbox of its own): <why>;

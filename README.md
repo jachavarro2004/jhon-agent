@@ -267,24 +267,28 @@ judged once: when you said yes to that line's ask (or your mode or a grant
 covers it), the bridge does not ask or refuse it again in that run; the
 safety guard's hard line still does (docs/safety-guard.md, the bridge). A
 call of `aws`, `cdk` or `sam` gets your AWS credentials through the bridge
-(T286 S3a) without the script ever holding them: its own sandbox gets a
+(T286 S3a) without the script's own process ever holding them: the call's sandbox gets a
 generated AWS config whose profiles hold only their region and a
 `credential_process` that asks that call's socket, and Jhon gets the
 credentials outside with your own `aws configure export-credentials` (SSO,
 roles and caches stay yours), keeps them in memory for the run and hands
-them only to that call's tool. A permanent key is exchanged first for a
-one-hour session (`aws sts get-session-token`), so direct IAM calls fail
-without MFA there; if the exchange fails the call is refused. Calls that
-print or mint credentials, and `--endpoint-url`, are refused; a script's
-own local-endpoint keys are used as they are. cdk and sam run your
-project's code beside those credentials: temporary, audited, behind your
-mode's deploy asks. The run's one note says what was handed, for which
+them to that call's tool, and so to what the tool runs: for `aws` that is
+taken from a trusted PATH with a private home; for `cdk` and `sam` it
+includes your project's own code (cdk.json's app, `sam build`), which could
+write a credential into the project or send it over the network, which the
+sandbox leaves open. A permanent key is exchanged first for a one-hour
+session (`aws sts get-session-token`), so direct IAM calls fail without MFA
+there. Calls that print or mint credentials or keys (a deny list read from
+your installed CLI), and `--endpoint-url` or any abbreviation of it, are
+refused; a script's own local-endpoint keys are used as they are. A call is
+judged with your project's mode, wherever the script made it. The run's one note says what was handed, for which
 profile, to which calls (`the bridge handed credentials for profile prod to
 aws s3 sync (2 times)`). Only the profiles you list in
 `sandbox.deploy_profiles` are handed (empty by default:
 `jhon settings set sandbox.deploy_profiles prod`); what the tool prints of
-the credentials is replaced before the script reads it, and the tool keeps
-only a short list of the script's AWS variables. A run on a terminal has no bridge. A git or gh line whose leading `cd` names
+the credentials on stdout and stderr is replaced in its exact forms before
+the script reads it, and a brokered `aws` keeps only an allowlist of the
+script's variables. A run on a terminal has no bridge. A git or gh line whose leading `cd` names
 its folder with a `..` part stays in the sandbox too, and its failure gives the
 line with the folder's absolute path, which runs outside (`cd ../repo && git
 fetch origin` is told `cd /home/you/repo && git fetch origin`). The agent's always-on text says the same
