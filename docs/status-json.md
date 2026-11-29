@@ -50,10 +50,12 @@ when the branch changes a file outside `openspec/` and no
 naming a dash (`feat/small-fix` is `feat-small-fix`). Its record is its RED
 and GREEN runs and the PR or commit text saying what was asked. With no
 name given, it is selected when no change with a folder is active, and
-also beside two or more that the branch does not name, none of which has
-uncommitted files or was touched by the branch's own commits (T288): bare
-`jhon status` then selects it rather than answering `select-change`. The
-only active change with a folder is still selected over it.
+also beside active changes with a folder, one or more, that the branch does
+not name, none of which has uncommitted files or was touched by the branch's
+own commits (T288): bare `jhon status` then selects it rather than the lone
+other change or `select-change`. A change named on the command line, the
+branch's own folder change, the one edited change and the one the branch's
+commits touched are still selected over it.
 
 An archived change's leftovers (`cleanup`) are read from the layout's
 archive directory (`<date>-<change>`), the repository's local branches,

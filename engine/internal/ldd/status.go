@@ -919,6 +919,12 @@ func selectStatus(root string, name *string) (Status, error) {
 		// An umbrella is selected only when named: by the caller, or by the branch.
 		name = &branchNamed
 	case len(candidates) == 1:
+		// The only active change, unless the branch carries a small change of
+		// its own and this one is unrelated to it: not named by the branch,
+		// not edited, not touched by the branch's commits (T288, S4).
+		if fl, branch := g.folderless(root); fl != "" && BranchChange(root, candidates) == "" && EditedChange(root, candidates) == "" && g.laneChange(root, candidates) == "" {
+			return derive(fl, branch)
+		}
 		name = &candidates[0]
 	case BranchChange(root, candidates) != "":
 		// Several are active and the branch names one: the session's change,

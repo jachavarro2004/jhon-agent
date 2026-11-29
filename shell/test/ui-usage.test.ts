@@ -33,7 +33,7 @@ const NOW = THU_14 - 2 * 24 * HOUR;
 
 const acme = (overrides: Partial<BarModel> = {}): BarModel => ({
 	cwd: "/home/dev/acme_app", branch: "feat/add-invoice-export", sandbox: "on",
-	modelId: "opus-5-5", effort: "high", contextPercent: 38, contextWindow: 1_000_000, costTotal: 1.42, subscription: false,
+	modelId: "opus-5-5", effort: "high", contextPercent: 38, contextWindow: 272_000, costTotal: 1.42, subscription: false,
 	...overrides,
 });
 

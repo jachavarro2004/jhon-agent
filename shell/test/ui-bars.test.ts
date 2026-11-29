@@ -26,7 +26,7 @@ import { envOverrides, memorySettings, useMemorySettings } from "./fake-jhon-set
 // The design's story (design/shell-tui/.src/parts.py): acme_app, mid-slice 3.
 const acme = (overrides: Partial<BarModel> = {}): BarModel => ({
 	cwd: "/home/dev/acme_app", branch: "feat/add-invoice-export", sandbox: "on",
-	modelId: "opus-5-5", effort: "high", contextPercent: 38, contextWindow: 1_000_000, costTotal: 1.42, subscription: false,
+	modelId: "opus-5-5", effort: "high", contextPercent: 38, contextWindow: 272_000, costTotal: 1.42, subscription: false,
 	...overrides,
 });
 // A home that is not the path's, so the top row shows it whole, as the artboard does.
@@ -142,13 +142,23 @@ test("a filling context says where the session compacts, ten points before it", 
 	assert.match(at(55), /ctx ▰▰▰▰▱▱▱▱ 55% · compacts at 60% │ \$1\.42 $/);
 });
 
+test("the compaction note follows the real point: on a 1M window the 200K token budget is 20%, not compact_at's 60% (T288)", (t) => {
+	useMemorySettings(t, {});
+	const at = (percent: number, options = {}) => stripAnsi(renderStatusBar(acme({ contextPercent: percent, contextWindow: 1_000_000 }), plainTheme, 180, options));
+	assert.doesNotMatch(at(9), /compacts/, "more than ten points before");
+	assert.match(at(15), /ctx ▰▱▱▱▱▱▱▱ 15% · compacts at 20% │/);
+	assert.doesNotMatch(at(55), /compacts at 60%/);
+	assert.match(at(55, { compactTokens: 0 }), /55% · compacts at 60% │/, "no budget: the share, as before");
+	assert.match(at(90, { compactAt: null }), /90% · compacts at 98% │/, "left to pi: pi's point");
+});
+
 test("beside the context percent, the tokens left before the session compacts: Jhon's share, its token budget or pi's point, whichever is first (T288)", (t) => {
 	useMemorySettings(t, {});
 	const at = (overrides: Partial<BarModel>, options = {}) => stripAnsi(renderStatusBar(acme(overrides), plainTheme, 180, options));
 	// 200K window, Jhon at 60%: 120K; 82K used.
 	assert.match(at({ contextPercent: 41, contextWindow: 200_000, contextTokens: 82_000 }), /ctx ▰▰▰▱▱▱▱▱ 41% · 38k to compact │ \$1\.42 $/);
 	// 1M window: the 200K token budget comes before 60%.
-	assert.match(at({ contextPercent: 15, contextWindow: 1_000_000, contextTokens: 150_000 }), /ctx ▰▱▱▱▱▱▱▱ 15% · 50k to compact │/);
+	assert.match(at({ contextPercent: 15, contextWindow: 1_000_000, contextTokens: 150_000 }), /ctx ▰▱▱▱▱▱▱▱ 15% · 50k to compact · compacts at 20% │/);
 	assert.match(at({ contextPercent: 15, contextWindow: 1_000_000, contextTokens: 150_000 }, { compactTokens: 0 }), /15% · 450k to compact │/, "no budget: the share");
 	// Jhon leaves it to pi: pi's point, the window less its reserve.
 	assert.match(at({ contextPercent: 41, contextWindow: 200_000, contextTokens: 82_000 }, { compactAt: null }), /41% · 102k to compact │/);

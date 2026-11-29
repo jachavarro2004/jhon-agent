@@ -155,10 +155,42 @@ func TestFolderlessSeveralActiveOnTheDefaultBranch(t *testing.T) {
 	match(t, jhonGit(t, root, "status").Stdout, `2 active changes; name one: `)
 }
 
-// The only active folder change is still the session's (T288 keeps it).
+// S4 in full (T288): a lone active folder change the branch neither names,
+// edits nor commits to gives way to the branch's own small change; named, it
+// is still selected.
 func TestFolderlessBesideTheOnlyActiveChange(t *testing.T) {
 	t.Parallel()
-	equal(t, selected(t, smallRepoBeside(t, "alpha")), "alpha")
+	root := smallRepoBeside(t, "alpha")
+	r := jhonGit(t, root, "status", "--json")
+	equal(t, r.Code, 0, r.Out())
+	s := object(t, r.Stdout)
+	equal(t, s["change"], smallChange, s)
+	equal(t, s["folder"], false, s)
+	match(t, jhonGit(t, root, "status").Stdout, `(?m)^change      feat-small-fix  \(no folder: branch feat/small-fix names it\)$`)
+	equal(t, object(t, jhonGit(t, root, "status", "alpha", "--json").Stdout)["change"], "alpha", "named, it wins")
+	// The branch without code changes carries no small change: the lone change is the session's.
+	os.Remove(filepath.Join(root, "a/b.go"))
+	os.Remove(filepath.Join(root, "a/b_test.go"))
+	equal(t, selected(t, root), "alpha")
+}
+
+// The lone change with uncommitted files, or the one the branch's commits
+// touched, is still the session's over the branch's small change.
+func TestFolderlessBesideTheOnlyActiveChangeEditedOrLane(t *testing.T) {
+	t.Parallel()
+	edited := smallRepoBeside(t, "alpha")
+	support.Write(t, edited, map[string]string{"openspec/changes/alpha/tasks.md": "## Slice 1: alpha\n- [x] 1.1 alpha\n"})
+	equal(t, selected(t, edited), "alpha", "edited")
+	lane := smallRepoBeside(t, "alpha")
+	support.Write(t, lane, map[string]string{"openspec/changes/alpha/tasks.md": "## Slice 1: alpha\n- [x] 1.1 alpha\n"})
+	commit(t, lane, "alpha 1.1")
+	equal(t, selected(t, lane), "alpha", "the lane's")
+}
+
+// A lone folder change on its own branch is the branch's (feat/small-fix names small-fix).
+func TestFolderlessTheOnlyActiveChangeOnItsBranch(t *testing.T) {
+	t.Parallel()
+	equal(t, selected(t, smallRepoBeside(t, "small-fix")), "small-fix")
 }
 
 // The one change with uncommitted files still wins over the branch's small one.
