@@ -9,9 +9,9 @@
  * removed here: the orchestrator integrates the branch and removes the tree.
  */
 
-import { execFileSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
+import { gitSync } from "./git-read.ts";
 
 export interface AgentWorktree {
   /** The worktree's root. */
@@ -23,7 +23,13 @@ export interface AgentWorktree {
 
 type Git = (args: string[], cwd: string) => string;
 
-const git: Git = (args, cwd) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+/** git in cwd, neutral (lib/git-read.ts: no hook, filter or fsmonitor the repository names runs); its trimmed output, or a throw carrying stderr. */
+const git: Git = (args, cwd) => {
+  const r = gitSync(args, { cwd, stdio: ["ignore", "pipe", "pipe"] });
+  if (r.error) throw r.error;
+  if (r.status !== 0) throw Object.assign(new Error(`git ${args.join(" ")} exited ${r.status ?? r.signal}`), { stderr: r.stderr });
+  return r.stdout.trim();
+};
 
 /** A new worktree for agent, branched from HEAD of the repository cwd is in. */
 export function createWorktree(cwd: string, agent: string, now = Date.now(), run: Git = git): AgentWorktree {

@@ -14,6 +14,7 @@ import { execFileSync } from "node:child_process";
 import { lstatSync, realpathSync, statSync, type Stats } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { gitCall } from "../git-read.ts";
 
 export const SESSION_WORKTREE_ENTRY = "jhon-shell.session-worktree/v1";
 export const SESSION_WORKTREE_CHANGED = "jhon-shell:session-worktree-changed";
@@ -63,10 +64,11 @@ function folderOf(path: string, cwd: string): string {
 	return statSync(real).isDirectory() ? real : dirname(real);
 }
 
-/** One `git -C <folder>` question, hidden, bounded, with a clean environment; its answer without the final newline. */
+/** One `git -C <folder>` question, hidden, bounded, with a clean environment and the neutral keys (lib/git-read.ts); its answer without the final newline. */
 function askGit(run: typeof execFileSync, folder: string, args: string[], trim: "newline" | "all"): string {
-	const out = String(run("git", ["--no-optional-locks", "-C", folder, ...args], {
-		encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "pipe"], shell: false, windowsHide: true, env: worktreeGitEnvironment(),
+	const call = gitCall(["-C", folder, ...args], folder, worktreeGitEnvironment());
+	const out = String(run("git", call.args, {
+		encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "pipe"], shell: false, windowsHide: true, env: call.env,
 	}));
 	return trim === "all" ? out.trim() : out.replace(/\r?\n$/, "");
 }

@@ -9,12 +9,12 @@
  * jhon selects it only when named, and STATUS lists it last (T37).
  */
 
-import { execFile, spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { STATES } from "./primitives/states.ts";
 import { THEME_NAME } from "./primitives/paint.ts";
-import { gitReadEnv } from "../git-read.ts";
+import { gitSync } from "../git-read.ts";
 
 export interface LddStatus {
 	change: string;
@@ -192,7 +192,7 @@ export async function readLddStatus(cwd: string, bin = process.env.JHON_BIN || "
 
 /** A change with no folder keeps its record under git's common dir (docs/status-json.md); undefined outside git. */
 export function folderlessRecordDir(cwd: string, change: string): string | undefined {
-	const common = spawnSync("git", ["-C", cwd, "rev-parse", "--path-format=absolute", "--git-common-dir"], { encoding: "utf8", env: gitReadEnv() });
+	const common = gitSync(["-C", cwd, "rev-parse", "--path-format=absolute", "--git-common-dir"]);
 	if (common.status !== 0 || !common.stdout.trim()) return undefined;
 	return join(common.stdout.trim(), "jhon", "changes", change);
 }
@@ -224,7 +224,7 @@ export function rankChanges<T>(items: T[], of: (item: T) => LddStatus): T[] {
 export async function lddInWorktrees(cwd: string, skip: string[], read: (cwd: string) => Promise<LddStatus | undefined>): Promise<LddStatus | undefined> {
 	const real = (p: string) => { try { return realpathSync(p); } catch { return p; } };
 	const here = real(cwd);
-	const listed = spawnSync("git", ["-C", cwd, "worktree", "list", "--porcelain"], { encoding: "utf8", env: gitReadEnv() });
+	const listed = gitSync(["-C", cwd, "worktree", "list", "--porcelain"]);
 	if (listed.status !== 0) return undefined;
 	const skipped = new Set(skip.map(real));
 	const worktrees = listed.stdout.split("\n").filter((l) => l.startsWith("worktree ")).map((l) => l.slice(9))
@@ -353,7 +353,7 @@ export const LANE_REREAD_MS = 5 * 60_000;
  * a read that fails is read again the next time.
  */
 export async function lddLanes(cwd: string, shown: LddStatus | undefined, read: (cwd: string) => Promise<LddStatus | undefined>, since?: LaneReads, now = Date.now(), umbrellas: (cwd: string) => string[] = umbrellasAt): Promise<Lane[]> {
-	const listed = spawnSync("git", ["-C", shown?.root ?? cwd, "worktree", "list", "--porcelain"], { encoding: "utf8", env: gitReadEnv() });
+	const listed = gitSync(["-C", shown?.root ?? cwd, "worktree", "list", "--porcelain"]);
 	if (listed.status !== 0) return [];
 	const worktrees = listed.stdout.split("\n").filter((l) => l.startsWith("worktree ")).map((l) => l.slice(9)).slice(0, 12);
 	if (since && since.list !== listed.stdout) { since.list = listed.stdout; since.read.clear(); }
@@ -422,7 +422,7 @@ export function lddWatchTargets(cwd: string, status: LddStatus | undefined, othe
 		...(status?.lanes ?? []).filter((l) => l.root).map((l) => [l.root!, l.change] as [string, string]),
 		...others.map((w) => [w, undefined] as [string, undefined])];
 	for (const [root, change] of roots) {
-		const gitDir = spawnSync("git", ["-C", root, "rev-parse", "--absolute-git-dir"], { encoding: "utf8", env: gitReadEnv() });
+		const gitDir = gitSync(["-C", root, "rev-parse", "--absolute-git-dir"]);
 		if (gitDir.status === 0 && gitDir.stdout.trim()) {
 			add(gitDir.stdout.trim(), root, "HEAD");
 			const logs = join(gitDir.stdout.trim(), "logs");

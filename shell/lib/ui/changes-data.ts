@@ -25,7 +25,7 @@
 import { execFile } from "node:child_process";
 import { lstat, open, readlink } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { gitReadEnv } from "../git-read.ts";
+import { gitCallAsync } from "../git-read.ts";
 
 /** One changed file: its path from the worktree's top, its state, its lines. */
 export interface ChangedPath {
@@ -75,9 +75,10 @@ export const COUNT_AT_ONCE = 16;
 export const GIT_MAX_BUFFER = 32 << 20;
 const GIT_TIMEOUT_MS = 10_000;
 
-export const gitRun: GitRun = (args, cwd) => new Promise((resolve, reject) => {
-	execFile("git", args, { cwd, env: gitReadEnv(), timeout: GIT_TIMEOUT_MS, maxBuffer: GIT_MAX_BUFFER, encoding: "utf8" }, (error, stdout) => (error ? reject(error) : resolve(stdout)));
-});
+/** One git read of the view, neutral (lib/git-read.ts): a program the repository's configuration names never runs. */
+export const gitRun: GitRun = (args, cwd) => gitCallAsync(args, cwd).then((call) => new Promise((resolve, reject) => {
+	execFile("git", call.args, { cwd, env: call.env, timeout: GIT_TIMEOUT_MS, maxBuffer: GIT_MAX_BUFFER, encoding: "utf8" }, (error, stdout) => (error ? reject(error) : resolve(stdout)));
+}));
 
 /** Whether a git read failed because it printed more than its buffer. */
 export const overBuffer = (error: unknown): boolean => (error as { code?: unknown } | undefined)?.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER";

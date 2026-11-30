@@ -264,7 +264,13 @@ answer ends, one read a second after the last event of a burst, and once a
 minute for an edit made elsewhere, never per frame: two reads per worktree
 (`git status --porcelain=v1 -z --untracked-files=all`, `git diff --numstat
 -z HEAD`); untracked files are counted off the event loop, sixteen at a
-time, each by its first 1 MiB. SESSION draws the session's stats (`lib/ui/session-stats.ts`) and
+time, each by its first 1 MiB. Every git the shell runs on the host (these
+reads, the side column's, the memory's and codegraph's roots, a sub-agent's
+worktree) goes through `lib/git-read.ts`, with the keys Jhon's Go git takes
+(`project.ReadGitCmd`, T293): no fsmonitor, hook, pager, external diff,
+textconv or filter driver the repository's configuration names runs, so a
+sandboxed command that writes `.git/config` cannot run a program through
+pi's view. SESSION draws the session's stats (`lib/ui/session-stats.ts`) and
 nothing the footer already says: `N turns · N answers` with the active time
 on its header, `in · out` tokens, the cache's share and what it read, tool
 calls and failures, then at most three rows of cost, the dearest models, the

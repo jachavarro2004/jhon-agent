@@ -11,18 +11,17 @@
  * as Claude Code's does.
  */
 
-import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { gitReadEnv } from "./git-read.ts";
+import { gitSync } from "./git-read.ts";
 
 /** The lines of MEMORY.md a session loads; Claude Code loads the same. */
 export const MEMORY_INDEX_LINES = 200;
 
 /** The clone's main worktree, or cwd itself outside Git. */
 export function projectRoot(cwd: string): string {
-	const r = spawnSync("git", ["-C", cwd, "rev-parse", "--path-format=absolute", "--git-common-dir"], { encoding: "utf8", env: gitReadEnv() });
+	const r = gitSync(["-C", cwd, "rev-parse", "--path-format=absolute", "--git-common-dir"]);
 	const common = r.status === 0 ? r.stdout.trim() : "";
 	if (!common) return resolve(cwd);
 	return basename(common) === ".git" ? dirname(common) : resolve(cwd);
