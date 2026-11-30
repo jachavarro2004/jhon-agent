@@ -47,6 +47,20 @@ type Ctx struct {
 	// line is the line, where a program's place is read.
 	defined map[string]bool
 	line    string
+	// strict are the strict readings in progress (strictAfter), and
+	// strictLeft how many word lists the line's strict readings may still
+	// judge (T228).
+	strict     []strictReading
+	strictLeft *int
+	// gen is the general rule's state for the line (generalFindings), and
+	// disk what its command-word globs read (globWords).
+	gen  *generalState
+	disk *diskState
+	// general is set while the general rule judges a text the line writes.
+	general bool
+	// reach is what each word reaches of the credentials files, by the
+	// folder it is read in, as the line is read (wordReach).
+	reach map[string]string
 }
 
 // State is what a command line changes as it is read: the directory ("" when
@@ -250,6 +264,9 @@ func Classify(command string, ctx *Ctx) []Finding {
 	ctx.scratch, ctx.mktempRm = scratchVars(command, ctx), mktempRm(command)
 	ctx.defined, ctx.line = sourcedNames(sh.DefinedNames(command), ctx), command
 	ctx.trapWord, ctx.trapAction, ctx.trapScratch = trapExit(command, ctx)
+	left := maxStrictJudged
+	ctx.strict, ctx.strictLeft, ctx.reach, ctx.gen, ctx.disk = nil, &left, map[string]string{}, nil, nil
+	defer func() { ctx.reach = nil }()
 	st := &State{Dir: ctx.Cwd, Links: &Links{}}
 	out := classify(command, ctx, 0, st)
 	// An rm of a mktemp -d folder assigned after `&&` names the safe form (scratchHint, T224 L5).
@@ -331,6 +348,9 @@ type lineRuns struct {
 	make    bool
 }
 
+// appendAssign is an assignment that appends, `X+=v`, `a+=(…)`.
+var appendAssign = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*\+=`)
+
 // commandWord is a word that is one variable's value: `$X`, `${X}`.
 var commandWord = regexp.MustCompile(`^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$`)
 
@@ -358,7 +378,13 @@ func runsValues(cmds []*sh.Command) lineRuns {
 func classify(command string, ctx *Ctx, depth int, st *State) []Finding {
 	cmds, err := sh.Parse(command)
 	if err != nil {
-		return []Finding{unreadableAsk(err)}
+		// zsh's spellings the bash parser refuses (`${=X}`, `${(z)X}`,
+		// `rm(N)`) are read as bash reads the same command too (T228 B4, B5).
+		out := []Finding{unreadableAsk(err)}
+		if alt, ok := sh.ZshAsBash(command); ok {
+			out = append(out, classify(alt, ctx, depth, st)...)
+		}
+		return out
 	}
 	st.noteWrites(command)
 	// A file named by a variable the line assigns is written as well (T34b).
@@ -374,8 +400,20 @@ func classify(command string, ctx *Ctx, depth int, st *State) []Finding {
 	vars := map[string]string{}
 	assign := func(w string) {
 		n, v, _ := strings.Cut(w, "=")
+		// `X+=v` appends, to an array's elements too (T228 R1).
+		if name, ok := strings.CutSuffix(n, "+"); ok {
+			old := vars[name]
+			if a, isA := arrayElements(old); isA {
+				if b, isB := arrayElements(v); isB {
+					v = "(" + strings.Join(append(a, b...), " ") + ")"
+					old = ""
+				}
+			}
+			n, v = name, old+v
+		}
 		vars[n] = v
 	}
+	isAssign := func(w string) bool { return sh.Assignment.MatchString(w) || appendAssign.MatchString(w) }
 	runs := runsValues(cmds)
 	for _, c := range cmds {
 		// A value a variable is given is judged where it reaches a place that
@@ -385,10 +423,11 @@ func classify(command string, ctx *Ctx, depth int, st *State) []Finding {
 				out = append(out, judgeValue(n, v, ctx, vars, st, depth, nil)...)
 			}
 		}
-		if len(c.Words) > 0 && !slices.ContainsFunc(c.Words, func(w string) bool { return !sh.Assignment.MatchString(w) }) {
+		if len(c.Words) > 0 && !slices.ContainsFunc(c.Words, func(w string) bool { return !isAssign(w) }) {
 			for _, w := range c.Words {
 				assign(w)
-				value(w, false)
+				n, _, _ := strings.Cut(w, "=")
+				value(strings.TrimSuffix(n, "+")+"="+vars[strings.TrimSuffix(n, "+")], false)
 			}
 			continue
 		}
@@ -654,12 +693,29 @@ func judgeOne(p sh.Program, redirects []*sh.Redirect, ctx *Ctx, vars map[string]
 	}
 	// A listed reader's operand that reaches a credentials file (T271, S10),
 	// and any other program handed one as content, or its input (T287).
-	creds := append(credentialReads(p, name, args, ctx, vars, st), credentialHanded(p, name, args, ctx, vars, st)...)
+	// A program met as a tail of the strict reading of a command word the
+	// guard cannot read (commandWordFindings) holds only words that word's
+	// program judged already: the files they hand and the class rule are
+	// that program's (T228); a listed reader's operands stay its own.
+	unread := len(argv) > 0 && unreadCommandWord(argv[0])
+	subsumed := ctx.coveredOwn(argv, st)
+	creds := credentialReads(p, name, args, ctx, vars, st)
+	if !subsumed {
+		creds = append(creds, credentialHanded(p, name, args, ctx, vars, st)...)
+	}
+	// And any credentials file among the words of a command word the guard
+	// cannot read, which may be cat (T228 R6); the class rule's candidates
+	// are words of a program judged here already.
+	if unread && !subsumed && !ctx.noClass {
+		creds = append(creds, unreadReads(p, argv, ctx, vars, st, creds)...)
+	}
 	// A program the guard has no reading of, given a command it would
 	// refuse or ask (T228 L6); a credentials file its own words hand it is
 	// said once, as its own (`aws s3 cp <key>`, not `aws, which may run cp`).
-	if f := classFinding(p, name, args, ctx, vars, st, depth); f != nil && !(f.Content && len(creds) > 0) {
-		out = append(out, *f)
+	if !subsumed {
+		if f := classFinding(p, name, args, ctx, vars, st, depth); f != nil && !(f.Content && len(creds) > 0) {
+			out = append(out, *f)
+		}
 	}
 	out = append(out, creds...)
 	// A container's mounts of Jhon's folders, the runtimes', the home or /
@@ -674,6 +730,18 @@ func judgeOne(p sh.Program, redirects []*sh.Redirect, ctx *Ctx, vars map[string]
 	// xargs rm -rf`) is the destructive core: asked, as in v0.3.7.
 	if slices.Contains(via, sh.XargsUnseen) && (xargsDestroy[name] || ((name == "sed" || name == "perl") && hasInPlace(args))) {
 		out = append(out, askAt(unknown, "xargs "+name+": its operands come from input the guard cannot see", ""))
+	}
+	// A command word the guard cannot read (T228): the words after it are
+	// judged as the program they may be, and a -c string as a shell's
+	// (commandWordFindings). Behind a wrapper or a precommand the same,
+	// as the program they run reaches this place.
+	if len(argv) > 0 && unreadCommandWord(argv[0]) {
+		wordVia := append(slices.Clone(p.Via), name)
+		from := len(out)
+		out = append(out, commandWordFindings(p, argv, func(words []string) []Finding {
+			return judgeWordsOf(p, words, ctx, vars, st, depth, wordVia)
+		}, ctx, vars, st, depth, wordVia)...)
+		out = dedupeContent(out, from)
 	}
 	// A program eval, a -c string, or a sourced script runs (its Script) runs its script file as well.
 	if p.Code == nil {
@@ -746,20 +814,20 @@ func judgeOne(p sh.Program, redirects []*sh.Redirect, ctx *Ctx, vars map[string]
 	// jhon's own place the shell rewrites (unreadWord) may become `--` or
 	// any of these (T292, L91): what follows it is judged on the strict side.
 	judgeWords := func(words []string) []Finding {
-		return judgeProgramWords(words, redirects, ctx, vars, st, depth, route, p.Envv)
+		return judgeProgramWordsIn(p, words, redirects, ctx, vars, st, depth, route)
 	}
 	switch {
 	case isJhon && unreadWord(jsub):
-		out = append(out, strictRest(jhonArgs, 0, judgeWords)...)
+		out = append(out, strictRest(ctx, st, jhonArgs, 0, judgeWords)...)
 	case jsub == "sandbox" && unreadWord(at(jhonArgs, 1)):
-		out = append(out, strictRest(jhonArgs, 1, judgeWords)...)
+		out = append(out, strictRest(ctx, st, jhonArgs, 1, judgeWords)...)
 	case jsub == "sandbox" && (at(jhonArgs, 1) == "run" || at(jhonArgs, 1) == "enter"):
 		out = append(out, sandboxRunFindings(at(jhonArgs, 1), jhonArgs[2:], judgeWords, ctx, vars, st)...)
 	}
 	// jhon start runs the program JHON_PI or JHON_CLAUDE names in pi's or
 	// claude's place (T292, L88): judged as that program's line.
 	if jsub == "start" {
-		out = append(out, startFindings(jhonArgs[1:], env, judgeWords)...)
+		out = append(out, startFindings(jhonArgs[1:], env, judgeWords, ctx, st)...)
 	}
 
 	// Programs that run the program they name.
@@ -1013,6 +1081,28 @@ func writeTargets(name string, args []string, ctx *Ctx, vars map[string]string, 
 	return nil, nil
 }
 
+// judgeProgramWordsIn is judgeProgramWords for words of p's own command
+// line: each program keeps that command's words and known substitutions
+// (sh.Program.CmdWords), so a command word made of them is read (T228).
+func judgeProgramWordsIn(p sh.Program, words []string, redirects []*sh.Redirect, ctx *Ctx, vars map[string]string, st *State, depth int, via []string) []Finding {
+	found, err := sh.Programs(words, via, nil, sh.Opts{Envv: p.Envv})
+	if err != nil {
+		return []Finding{unreadableAsk(err)}
+	}
+	var out []Finding
+	for _, q := range found {
+		if q.CmdWords == nil {
+			q.CmdWords, q.SubstText = p.CmdWords, p.SubstText
+		}
+		r := q.Redirects
+		if r == nil {
+			r = redirects
+		}
+		out = append(out, judgeProgram(q, r, ctx, vars, st, depth)...)
+	}
+	return out
+}
+
 // judgeProgramWords judges a word list as a program of its own.
 func judgeProgramWords(words []string, redirects []*sh.Redirect, ctx *Ctx, vars map[string]string, st *State, depth int, via []string, envv map[string]string) []Finding {
 	found, err := sh.Programs(words, via, nil, sh.Opts{Envv: envv})
@@ -1044,20 +1134,6 @@ var sandboxOptions = map[string]map[string]bool{
 // The guard reads such a word as written; a `~` becomes one path.
 func unreadWord(w string) bool { return strings.ContainsAny(w, "$`*?[]{}()|^#…") }
 
-// strictRest are the findings of what words[i], a word jhon cannot have
-// read as written (unreadWord) or does not take, may make of the rest:
-// the program may start at it, after it, after any later `--`, or after
-// any later word the shell rewrites, which it may make `--` too (T295).
-func strictRest(words []string, i int, judge func([]string) []Finding) []Finding {
-	out := judge(words[i:])
-	for j := i; j < len(words); j++ {
-		if (j == i || words[j] == "--" || unreadWord(words[j])) && j+1 < len(words) {
-			out = append(out, judge(words[j+1:])...)
-		}
-	}
-	return out
-}
-
 // sandboxRunFindings are the findings of `jhon sandbox run <args>`'s
 // args (T286, L86), and of `jhon sandbox enter <args>`'s (T292, L88): the
 // program after `--`, judged as argv as a wrapper's is (judgeProgramWords:
@@ -1085,7 +1161,7 @@ func sandboxRunFindings(sub string, args []string, judge func([]string) []Findin
 		name, value, glued := strings.Cut(a, "=")
 		takes, isOption := known[name]
 		if unreadWord(name) || !isOption || glued && (!takes || unreadWord(value)) {
-			return append(out, strictRest(args, i, judge)...)
+			return append(out, strictRest(ctx, st, args, i, judge)...)
 		}
 		if takes && !glued {
 			if i+1 >= len(args) {
@@ -1093,7 +1169,7 @@ func sandboxRunFindings(sub string, args []string, judge func([]string) []Findin
 			}
 			i++
 			if value = args[i]; unreadWord(value) {
-				return append(out, strictRest(args, i, judge)...)
+				return append(out, strictRest(ctx, st, args, i, judge)...)
 			}
 		}
 		if sub == "run" && (name == "--also-write" || name == "--project") && value != "" {
@@ -1117,7 +1193,7 @@ const startPlugin = "<jhon plugin>"
 // nothing is added. An arg the shell rewrites (unreadWord, T292 L91) may
 // be any words or none: the words are judged without it too, and from it
 // on as the program (strictRest); one in pi's place may be pi.
-func startFindings(args []string, env map[string]string, judge func([]string) []Finding) []Finding {
+func startFindings(args []string, env map[string]string, judge func([]string) []Finding, ctx *Ctx, st *State) []Finding {
 	if at(args, 0) == "--approve-hooks" {
 		args = args[1:]
 	}
@@ -1132,7 +1208,7 @@ func startFindings(args []string, env map[string]string, judge func([]string) []
 		for i := 1 + len(lead); i < len(words); i++ {
 			if unreadWord(words[i]) {
 				out = append(out, judge(append(slices.Clone(words[:i]), words[i+1:]...))...)
-				out = append(out, strictRest(words, i, judge)...)
+				out = append(out, strictRest(ctx, st, words, i, judge)...)
 			}
 		}
 	}
@@ -1803,7 +1879,14 @@ func judgeCommand(c *sh.Command, ctx *Ctx, vars map[string]string, st *State, de
 	words := make([]string, len(c.Words))
 	// The line's own mktemp -d directory, named whole by an rm or rmdir, reads as the path it makes (scratchVars).
 	scratchRm := depth == 0 && len(c.Scope) == 0 && len(c.Words) > 0 && (c.Words[0] == "rm" || c.Words[0] == "rmdir")
+	// The command word's expansions of names the line sets, read as the
+	// shell reads them, operators included (T228 R1, R5: commandWordValue).
+	cw := slices.IndexFunc(c.Words, func(w string) bool { return !sh.Assignment.MatchString(w) })
 	for i, w := range c.Words {
+		if i == cw {
+			words[i] = commandWordValue(w, vars)
+			continue
+		}
 		if m := scratchWord.FindStringSubmatch(w); scratchRm && i > 0 && m != nil && ctx.scratch[m[1]+m[2]] != "" {
 			words[i] = ctx.scratch[m[1]+m[2]]
 			continue
@@ -1820,19 +1903,33 @@ func judgeCommand(c *sh.Command, ctx *Ctx, vars map[string]string, st *State, de
 			return m
 		})
 	}
-	cc := *c
-	cc.Words = words
-	found, err := sh.CommandPrograms(&cc, nil, nil, sh.Opts{})
-	if err != nil {
-		return []Finding{unreadableAsk(err)}
+	// A value the line gave the command word is read as the shell runs it
+	// (T228 R1): an empty one dropped, one with blanks split, an array's
+	// elements in its place.
+	readings, word, how := lineValueWords(c, words, vars)
+	if readings == nil {
+		readings = [][]string{words}
 	}
 	var out []Finding
-	for _, p := range found {
-		redirects := p.Redirects
-		if redirects == nil {
-			redirects = c.Redirects
+	for _, ws := range readings {
+		cc := *c
+		cc.Words = ws
+		found, err := sh.CommandPrograms(&cc, nil, nil, sh.Opts{})
+		if err != nil {
+			return []Finding{unreadableAsk(err)}
 		}
-		out = append(out, judgeProgram(p, redirects, ctx, vars, st, depth)...)
+		var fs []Finding
+		for _, p := range found {
+			redirects := p.Redirects
+			if redirects == nil {
+				redirects = c.Redirects
+			}
+			fs = append(fs, judgeProgram(p, redirects, ctx, vars, st, depth)...)
+		}
+		if how != "" {
+			fs = behind(word, how, fs)
+		}
+		out = append(out, fs...)
 	}
 	return out
 }

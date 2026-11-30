@@ -647,6 +647,13 @@ type Program struct {
 	// sourced file reads its own program from (`bash < f`, `cat f | sh`),
 	// read as ScriptRole (StdinRole) says (T257).
 	ScriptFile, ScriptRole string
+	// CmdWords are the words of the simple command it comes from, and
+	// SubstText the output of each of that command's `$(…)` and
+	// backquoted substitutions the reader knows (nil where it does not),
+	// in their order, none when the words show another number of them: a
+	// command word made of them is read from them (T228).
+	CmdWords  []string
+	SubstText []*string
 }
 
 // Opts are what programs reads beyond the words: the standard input, the
@@ -1220,7 +1227,27 @@ func CommandPrograms(c *Command, via, env []string, opts Opts) ([]Program, error
 	if redirects == nil {
 		redirects = []*Redirect{} // set: an outer command's redirections never replace it
 	}
+	// The words' substitutions are matched to their outputs by their order,
+	// only when the words and the redirections show exactly as many: a
+	// marker a variable's value brought in is none of them.
+	marks := 0
+	for _, w := range c.Words {
+		marks += len(substMarks.FindAllStringIndex(w, -1))
+	}
+	for _, r := range c.Redirects {
+		marks += len(substMarks.FindAllStringIndex(r.Target, -1))
+	}
+	var texts []*string
+	if marks == len(opts.Substs) {
+		texts = make([]*string, len(opts.Substs))
+		for i, f := range opts.Substs {
+			texts[i] = f.Text
+		}
+	}
 	return with(ps, func(p *Program) {
+		if p.CmdWords == nil {
+			p.CmdWords, p.SubstText = c.Words, texts
+		}
 		if p.Redirects == nil {
 			p.Redirects = redirects
 		}

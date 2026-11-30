@@ -65,3 +65,6 @@ ldd,repo	none	*	Bash	"jhon sandbox run -- git commit -q -m x"	T293 U6: a commit 
 ldd,repo	none	*	Bash	"jhon sandbox run --profile unsandboxed -- gh pr create --fill"	T293 U6: a PR behind jhon sandbox run is delivery
 ldd,repo	none	*	Bash	"jhon mutate --file src/a.py -- git commit -m x"	T293 U6: a commit behind jhon mutate is delivery
 ldd,repo	none	*	Bash	"jhon sandbox enter -- git commit -m x"	T293 U6: a commit behind jhon sandbox enter is delivery
+# T228 (L125): a brace list with an empty alternative as the command word is read as bash reads it, so route-guard judges the line it is.
+ldd,repo	none	*	Bash	"{gh,} pr merge 1"	T228: `{gh,} pr merge 1` is gh pr merge, judged as the line alone
+ldd,repo	none	*	Bash	"{git,} commit -m x"	T228: `{git,} commit -m x` is git commit, judged as the line alone
