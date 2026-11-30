@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -72,4 +73,30 @@ func sandboxOff(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("JHON_SETTINGS", file)
+}
+
+// T293 A1 (L124): a formatter that floods its output cannot hold the hook's
+// memory: the hook keeps the last few KiB of what it prints, and returns.
+func TestFormatEditKeepsOnlyTheTailOfAFormattersOutput(t *testing.T) {
+	sandboxOff(t)
+	dir, bin := t.TempDir(), t.TempDir()
+	os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.com/x\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "a.go"), []byte("package x\n"), 0o644)
+	ran := filepath.Join(bin, "ran")
+	os.WriteFile(filepath.Join(bin, "gofmt"), []byte("#!/bin/sh\necho ran > '"+ran+"'\nhead -c 200000000 /dev/zero >&2\nhead -c 200000000 /dev/zero\nexit 1\n"), 0o755)
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	code, out := formatEdit(t, map[string]any{"cwd": dir, "tool_input": map[string]any{"file_path": "a.go"}})
+	runtime.ReadMemStats(&after)
+	if code != 0 || out != "" {
+		t.Errorf("exit %d, %q; want the edit passed silently", code, out)
+	}
+	if _, err := os.Stat(ran); err != nil {
+		t.Fatal("the flooding formatter did not run")
+	}
+	if grown := after.TotalAlloc - before.TotalAlloc; grown > 32<<20 {
+		t.Errorf("the hook allocated %d MiB reading a flooding formatter", grown>>20)
+	}
 }

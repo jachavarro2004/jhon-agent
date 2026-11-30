@@ -1017,6 +1017,45 @@ the agent's line, and Claude Code's wrap and pi's shell build the run after
   create --opt device=<path>` (`-o`, glued or after `=`) are the mount of
   that folder: Jhon's and the runtimes' folders refused, the home or `/`
   read-write an outside write, `o=…,ro` read-only.
+- **Smaller fixes (L124 advisories).** format-edit keeps only the last 4 KiB
+  of a formatter's error output (A1). `jhon profile set` refuses a model value
+  with a newline or another control character, and the render writes a model
+  or effort value YAML would not read as plain text quoted, so a profiles
+  file edited by hand cannot end an agent's frontmatter or strip its guard
+  hooks (A3: the worry held end to end before the fix: such a value removed
+  jhon-builder's hooks). The file JHON_PROFILES names (`jhon profile`, `jhon
+  start`, `jhon settings`) and the folder JHON_GO_CACHE names (`jhon sync`,
+  `release`, `test`, `update`) are judged as writes there (A4). A removal of a
+  runtime's projection is refused naming the projection (A5).
+
+### What stays open (T293)
+
+These are accepted, by the owner's decisions or as the limits of reading a
+line:
+
+- jhon renamed, copied, linked or built under another name (`go build -o`),
+  `go run .` from inside engine/cmd/jhon, and a jhon reached through a
+  variable: the settings and install rules read jhon by its name, a path to
+  it, a shell's `jhon …` and `go run …/cmd/jhon`.
+- An interpreter that writes Jhon's files itself, sets its own environment
+  (`subprocess.run(…, env={…})`), or hands a shell a backtick span
+  (`os.system("…`jhon update`…")`): the code reader reads strings, not what
+  the code computes.
+- `go run …/cmd/jhon sync` and `… start --approve-hooks` get no ask (as on
+  main, A2): the owner's question with B7's count (351 of his lines run jhon
+  through go run).
+- Container setups the line does not show: compose files, `--volumes-from`,
+  `--privileged`, a docker socket mounted into a container.
+- gemini, opencode and aider as deploy tools (not refused).
+- A submodule's own dirt in its work tree is not shown (B4's side effect).
+- A scratch exemption fails closed: a line that drops and sets the variable
+  again in a way the guard cannot follow is refused, even when it would have
+  reached scratch (`env -i … JHON_SETTINGS=<scratch> jhon …`).
+- A home that lies inside a scratch root (`$TMPDIR`, `/tmp`: a test's or a
+  scratch install's) is a scratch home: removing its protected paths
+  (`~/.config/jhon`, a runtime's projection) passes, as on main, because the
+  deletion rule's scratch roots come first, while a write there stays
+  refused. The owner's real home never lies in a scratch root.
 
 ## Read-only by construction: inspect-guard (T271)
 

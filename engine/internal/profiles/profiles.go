@@ -25,6 +25,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/js"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/rename"
@@ -499,6 +500,11 @@ func New(root *js.Object, name, from string) {
 // SetAgent sets one agent's model in one runtime under profile, or removes
 // it (value ""), leaving no empty object behind.
 func SetAgent(root *js.Object, profile, agent, runtime, value string) error {
+	// A model value reaches an agent's frontmatter: a newline or another
+	// control character there could end it (T293 A3).
+	if strings.ContainsFunc(value, unicode.IsControl) {
+		return fmt.Errorf("the model value %q holds a control character (a newline, a tab, an escape); a model is one line of plain text", value)
+	}
 	p, ok := js.Prop(profilesOf(root), profile).(*js.Object)
 	if !ok {
 		return fmt.Errorf("no profile '%s'", profile)
