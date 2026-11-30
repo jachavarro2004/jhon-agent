@@ -92,7 +92,9 @@ if [ -n "$touched" ]; then
   # shellcheck disable=SC2086
   out="$(go tool staticcheck $touched 2>&1)" || refuse "staticcheck found problems" "$out"
   # shellcheck disable=SC2086
-  out="$(scrubbed go test -p 4 $touched 2>&1)" || refuse "the tests of the touched packages fail" "$out"
+  # The same limit as `jhon test` (cmd_testsuite.go): Go's default of ten
+  # minutes a package is less than ./test/guards needs on a busy machine.
+  out="$(scrubbed go test -p 4 -timeout 30m $touched 2>&1)" || refuse "the tests of the touched packages fail" "$out"
 fi
 # A module vendored under third_party/ is its own module: its tests run
 # inside it (the nearest directory holding a go.mod), once per module.
