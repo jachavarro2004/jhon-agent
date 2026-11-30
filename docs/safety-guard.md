@@ -925,6 +925,34 @@ the agent's line, and Claude Code's wrap and pi's shell build the run after
   outside-write grant; the fix names the read-only form. Read-only, the home
   or `/` passes, as do the project, a folder under it, a named volume and a
   source the guard cannot resolve (`$(pwd)`).
+- **Jhon's own commands are the writes they make (U1).** By every spelling
+  the guard reads (its name or a path to it, a shell's `jhon …`, `go run
+  …/cmd/jhon`, behind env, `sh -c` or `jhon sandbox run --`, a subcommand
+  word the shell may rewrite read on the strict side), an agent's `jhon
+  settings set|reset|migrate` is refused in every mode for every caller when
+  the file it writes is the owner's: the one the line's JHON_SETTINGS names,
+  else XDG_CONFIG_HOME's, else HOME's, the line's own values first, then the
+  hook's. A file the guard cannot resolve is the owner's; one inside the
+  project, its worktrees, `$TMPDIR`, `/tmp`, `/var/tmp` or `~/.cache`, and
+  outside Jhon's own folders, is scratch and keeps working, as Jhon's own
+  tests use it. The refusal gives the owner's command and the scratch form
+  (`JHON_SETTINGS=$TMPDIR/s.toml jhon settings set …`). `jhon release
+  install`, `jhon update` (an install, `--json` alone included, and
+  `--rollback`) and `jhon setup` are refused for every agent; `jhon update
+  --check` and the helps read. `jhon sync` keeps its ask at the top level
+  and its refusal in a sub-agent, and the ask names the tree it builds Jhon
+  from: the line's or the hook's JHON_SOURCE (one the guard cannot read is
+  said so), else the checkout the install record names. The profiles stay
+  as they are (`jhon profile …`, the owner's answer to Q3). A Bash write into
+  a runtime's projections (`~/.claude/agents`, `~/.claude/CLAUDE.md`, pi's
+  agents, prompts, settings, MCP file and Jhon's prompt and config files) is
+  refused as a file tool's write is.
+- **A path Jhon writes because the line names it (U7).** The file
+  JHON_EXECUTIONS_REPORT names for `jhon executions`, `jhon palette
+  --write-pi <dir>`'s theme and `jhon release pack --out <dir>`'s artifact
+  are judged as a shell write there is: Jhon's own folders and the
+  runtimes' projections refuse, the project and scratch pass, and with the
+  sandbox on a folder outside is opened or asked as T273b's writes are.
 
 ## Read-only by construction: inspect-guard (T271)
 

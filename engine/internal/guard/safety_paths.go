@@ -465,8 +465,34 @@ func protectedWhy(abs string, ctx *Ctx) string {
 				return "it writes into ~/" + r + ", which holds credentials or the framework"
 			}
 		}
+		for _, r := range runtimeProjections(ctx.Home) {
+			if project.Within(p, r) || project.Within(p, project.Realish(r)) {
+				return "it writes into " + r + ", a runtime's projection of Jhon (its agents, prompts or settings), which `jhon sync` writes and no agent does"
+			}
+		}
 	}
 	return ""
+}
+
+// runtimeProjections are the runtimes' files and folders Jhon's render
+// writes, which framework-guard protects from the file tools
+// (render.frameworkProtected): Claude Code's agents and CLAUDE.md, and pi's
+// agents, prompts, settings, MCP file and Jhon's prompt and config files.
+// A Bash write there is refused as a file tool's is (T293 U1).
+func runtimeProjections(home string) []string {
+	claude := filepath.Join(home, ".claude")
+	if d := os.Getenv("CLAUDE_CONFIG_DIR"); filepath.IsAbs(d) {
+		claude = d
+	}
+	pi := filepath.Join(home, ".pi", "agent")
+	if d := os.Getenv("PI_CODING_AGENT_DIR"); filepath.IsAbs(d) {
+		pi = d
+	}
+	out := []string{filepath.Join(claude, "agents"), filepath.Join(claude, "CLAUDE.md")}
+	for _, n := range []string{"agents", "prompts", "settings.json", "jhon.json", "mcp.json", "jhon-orchestrator.md", "jhon-orchestrator-writer.md", "jhon-lean.md"} {
+		out = append(out, filepath.Join(pi, n))
+	}
+	return out
 }
 
 type link struct{ from, to string }

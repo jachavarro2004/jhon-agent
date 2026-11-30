@@ -695,7 +695,12 @@ Its commands:
 The guards are fixed; how much passes without asking is yours. A mode and
 a grant are set only by you: an agent may read the mode but never set it,
 and never runs `jhon grant` (run them with `!` in Claude Code, or in your
-own terminal in pi).
+own terminal in pi). So with your settings and your install: an agent's
+`jhon settings set|migrate` of your settings file, `jhon update` (and
+`--rollback`), `jhon release install` and `jhon setup` are refused in every
+mode, with the command for you to run; a scratch settings file
+(`JHON_SETTINGS=$TMPDIR/s.toml`) still works, and `jhon sync` asks you,
+naming the tree it builds from.
 
 | Mode (`jhon mode`) | Passes without asking |
 |---|---|

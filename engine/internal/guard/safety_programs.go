@@ -1307,8 +1307,9 @@ const approveHooksWhat = "jhon start --approve-hooks: it approves, for the owner
 // `jhon sync` is asked the same way (L1768): from a terminal it seeds the
 // approval of every root the owner never started in, so an agent that got
 // one (a pane run) could approve what it planted. Its help (-h, --help
-// anywhere, which runs nothing) keeps its verdict.
-func judgeApproveHooks(name string, args []string) []Finding {
+// anywhere, which runs nothing) keeps its verdict. Its ask names the tree
+// it builds and installs Jhon from (syncTree, T293 U1).
+func judgeApproveHooks(name string, args []string, env map[string]string) []Finding {
 	if name != "jhon" {
 		return nil
 	}
@@ -1319,7 +1320,7 @@ func judgeApproveHooks(name string, args []string) []Finding {
 		}
 	case "sync":
 		if !slices.ContainsFunc(args[1:], func(a string) bool { return a == "-h" || a == "--help" }) {
-			return []Finding{ask("settings", seedHooksWhat)}
+			return []Finding{ask("settings", seedHooksWhat+", and it builds and installs Jhon from "+syncTree(env))}
 		}
 	}
 	return nil
@@ -1388,7 +1389,7 @@ func judgeOutward(name string, args []string, env map[string]string) []Finding {
 	first, hasFirst := at(ops, 0), len(ops) > 0
 	in := func(s string, xs ...string) bool { return slices.Contains(xs, s) }
 	A := func(cls, what string) []Finding { return []Finding{ask(cls, what)} }
-	approve := judgeApproveHooks(name, args)
+	approve := judgeApproveHooks(name, args, env)
 	if f, ok := judgeBypassLaunch(name, args, env); ok {
 		return append(approve, f...)
 	}

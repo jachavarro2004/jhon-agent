@@ -34,22 +34,22 @@ func TestAJhonLineRunsInTheSandboxThoughTheSettingsListJhon(t *testing.T) {
 	}
 	// jhon itself first on PATH, as the session's shell finds it.
 	path := "PATH=" + filepath.Dir(support.Bin(t)) + ":" + os.Getenv("PATH")
+	// Since T293 U1 the guards refuse an agent's settings write of the
+	// owner's file before any wrap; the line the work wrap would run still
+	// fails in the sandbox on the read-only settings.
+	work := expected(t, "Monitor", "", b.proj, bash, line)
 	for _, top := range []bool{false, true} {
-		r, a := preTool(t, b, env, bashGuards, "Bash", `{"command":"`+line+`","run_in_background":true}`, top)
-		got := a.command(t)
-		if r.Code != 0 || a.Out.Decision != "allow" || got != expected(t, "Monitor", got, b.proj, bash, line) {
-			t.Errorf("top %v: exit %d, stderr %q, command %s; want the work wrap", top, r.Code, r.Stderr, got)
+		r, _ := preTool(t, b, env, bashGuards, "Bash", `{"command":"`+line+`","run_in_background":true}`, top)
+		if r.Code != 2 || !strings.Contains(r.Stderr, "the settings are the owner's") {
+			t.Errorf("top %v: exit %d, stdout %q, stderr %q; want the settings refusal", top, r.Code, r.Stdout, r.Stderr)
 		}
-		if a.Out.Reason != "Jhon's guards allow the command; it runs in Jhon's sandbox" {
-			t.Errorf("top %v: the reason is %q", top, a.Out.Reason)
-		}
-		ran := support.Run(t, support.Cmd{Args: []string{bash, "-c", got}, Dir: b.proj, Env: append(append([]string{}, env...), path)})
-		if ran.Code == 0 || !strings.Contains(ran.Stderr, "read-only file system") {
-			t.Errorf("top %v: the wrapped line: exit %d, stdout %q, stderr %q; want it to fail on the read-only settings", top, ran.Code, ran.Stdout, ran.Stderr)
-		}
-		if now := support.Read(t, file); now != saved {
-			t.Fatalf("top %v: the sandboxed line changed the settings:\n%s", top, now)
-		}
+	}
+	ran := support.Run(t, support.Cmd{Args: []string{bash, "-c", work}, Dir: b.proj, Env: append(append([]string{}, env...), path)})
+	if ran.Code == 0 || !strings.Contains(ran.Stderr, "read-only file system") {
+		t.Errorf("the work wrap: exit %d, stdout %q, stderr %q; want it to fail on the read-only settings", ran.Code, ran.Stdout, ran.Stderr)
+	}
+	if now := support.Read(t, file); now != saved {
+		t.Fatalf("the sandboxed line changed the settings:\n%s", now)
 	}
 }
 
