@@ -343,9 +343,63 @@ type BridgeEnd struct {
 	Dropped []string
 	// Unlisted is whether an AWS call ran without credentials because
 	// sandbox.deploy_profiles lists none (UnlistedNote); Removed is how many
-	// handed values the scanner took out of what the tools wrote.
+	// handed values the scanner took out of what the tools wrote; UserSite
+	// whether a brokered aws wrote ModuleNotFoundError (UserSiteNote).
 	Unlisted bool
 	Removed  int
+	UserSite bool
+}
+
+// UserSiteNote is what the run's note adds when a brokered aws wrote
+// ModuleNotFoundError: the likely cause, an AWS CLI in the user site, and
+// what the owner does.
+const UserSiteNote = "a brokered aws stopped on ModuleNotFoundError: it runs with a private home and no user site, so an AWS CLI installed with pip install --user cannot load there; fix: the owner installs the AWS CLI system-wide or with its bundled installer"
+
+// argStringLimit is the most one argument or variable of a program may
+// hold when it starts: the kernel's MAX_ARG_STRLEN, 32 pages of 4 KiB.
+const argStringLimit = 128 << 10
+
+// oversizeProblem is why call's tool cannot start for its size, with what
+// to shorten, "" when it fits: a variable or argument over
+// argStringLimit, else all of them over limit, the most a program may
+// start with (ArgLimit). The note names sizes in KiB, never a value.
+func oversizeProblem(call BridgeCall, limit int) string {
+	kib := func(n int) string { return strconv.Itoa(n>>10) + " KiB" }
+	most := " the " + kib(argStringLimit) + " the kernel lets one variable or argument of a program hold"
+	for _, kv := range call.Env {
+		if name, value, _ := strings.Cut(kv, "="); len(kv) >= argStringLimit {
+			return "its variable " + name + " holds " + kib(len(value)) + ", more than" + most + "; fix: shorten " + name + ", or put its value in a file the tool reads, then call it again"
+		}
+	}
+	for i, a := range call.Args {
+		if len(a) >= argStringLimit {
+			return "its argument " + strconv.Itoa(i+1) + " holds " + kib(len(a)) + ", more than" + most + "; fix: shorten that argument, or put it in a file the tool reads (file://<path>), then call it again"
+		}
+	}
+	type sized struct {
+		name string
+		n    int
+	}
+	var all []sized
+	total := 0
+	for _, kv := range call.Env {
+		name, _, _ := strings.Cut(kv, "=")
+		all = append(all, sized{name, len(kv)})
+		total += len(kv) + 1 + 8
+	}
+	for i, a := range call.Args {
+		all = append(all, sized{"argument " + strconv.Itoa(i+1), len(a)})
+		total += len(a) + 1 + 8
+	}
+	if total <= limit {
+		return ""
+	}
+	slices.SortStableFunc(all, func(a, b sized) int { return b.n - a.n })
+	var largest []string
+	for _, s := range all[:min(3, len(all))] {
+		largest = append(largest, s.name+" ("+kib(s.n)+")")
+	}
+	return "its variables and arguments together hold " + kib(total) + ", more than the " + kib(limit) + " the kernel lets a program start with here; fix: shorten the largest (" + joinAnd(largest) + "), or put them in files the tool reads, then call it again"
 }
 
 // handedTo is how many times the calls of one label took the credentials
@@ -469,8 +523,24 @@ func BridgeNote(e BridgeEnd, deployNote string) string {
 		}
 		parts = append(parts, "the bridge removed "+strconv.Itoa(e.Removed)+" credential "+values+" its tools printed")
 	}
-	if len(e.Dropped) > 0 {
-		parts = append(parts, "those calls ran without "+joinAnd(e.Dropped)+" from the script's environment, which move where requests or credentials go")
+	// The deny list's names with why; the others a brokered aws gets by
+	// allowlist only by name (L104 advisory a).
+	var denied, unpassed []string
+	for _, d := range e.Dropped {
+		if brokerDenied(d) {
+			denied = append(denied, d)
+		} else {
+			unpassed = append(unpassed, d)
+		}
+	}
+	if len(denied) > 0 {
+		parts = append(parts, "those calls ran without "+joinAnd(denied)+" from the script's environment, which move where requests or credentials go")
+	}
+	if len(unpassed) > 0 {
+		parts = append(parts, joinAnd(unpassed)+" of the script's environment were not passed to them")
+	}
+	if e.UserSite {
+		parts = append(parts, UserSiteNote)
 	}
 	if len(e.Covered) > 0 {
 		parts = append(parts, "the line's own judgement covers "+joinAnd(e.Covered))
