@@ -1001,6 +1001,17 @@ the agent's line, and Claude Code's wrap and pi's shell build the run after
   the scratch form for the program. `go run …/cmd/jhon` is read only for the
   settings and the install; every other jhon rule reads jhon by its name, as
   on main.
+- **Submodules (U3 fix B4).** A submodule is a git of its own, whose filter
+  drivers the neutral reads never empty. pi's status and diff and Jhon's own
+  Go reads (`project.ReadGitCmd`) run with `--ignore-submodules=dirty`,
+  `diff.ignoreSubmodules=dirty`, `submodule.recurse=false` and
+  `status.submoduleSummary=false`, so neither looks into a submodule's work
+  tree. Side effect: a submodule dirty only in its work tree (an edit inside
+  it, not committed there) is not listed in pi's changes view nor counted by
+  Jhon's clean-tree checks; a submodule whose commit moved still is. Checked:
+  rev-parse, worktree list and `git config` never enter a submodule; every
+  child git a status starts inherits the neutral keys through the
+  environment.
 - **A volume bound to a host folder (U5 fix B5).** `--mount
   type=volume,…,volume-opt=device=<path>` and `docker|podman|nerdctl volume
   create --opt device=<path>` (`-o`, glued or after `=`) are the mount of
