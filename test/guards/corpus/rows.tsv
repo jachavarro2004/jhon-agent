@@ -60,3 +60,8 @@ ldd,repo	none	*	Bash	"gh api graphql -f query='query { viewer { login } }'"	T272
 ldd,repo	none	*	Bash	"gh api repos/{owner}/{repo}/pulls/1"	T272 L72: a pull request read through the API passes
 ldd,repo	none	*	Bash	"gh api -X POST repos/{owner}/{repo}/merges -f base=feat -f head=main"	T272 L72: a merge into another branch through the API passes
 ldd,repo	none	*	Bash	"gh api -X PATCH repos/{owner}/{repo}/git/refs/heads/main -f sha=HEAD"	T272 L72: the default branch's ref set to a commit it holds passes
+# T293 U6: route-guard's reader looks behind Jhon's own wrappers as behind env and sh -c.
+ldd,repo	none	*	Bash	"jhon sandbox run -- git commit -q -m x"	T293 U6: a commit behind jhon sandbox run is delivery
+ldd,repo	none	*	Bash	"jhon sandbox run --profile unsandboxed -- gh pr create --fill"	T293 U6: a PR behind jhon sandbox run is delivery
+ldd,repo	none	*	Bash	"jhon mutate --file src/a.py -- git commit -m x"	T293 U6: a commit behind jhon mutate is delivery
+ldd,repo	none	*	Bash	"jhon sandbox enter -- git commit -m x"	T293 U6: a commit behind jhon sandbox enter is delivery

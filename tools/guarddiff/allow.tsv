@@ -2439,3 +2439,15 @@ bridge.tsv:62@repo:super-yolo/subagent	safety-guard	allow	refuse	T293 U7: the pa
 bridge.tsv:62@sbx/top-default	safety-guard	allow	refuse	T293 U7: the path a variable or an option names for jhon to write is that write: Jhon's own folders refuse
 bridge.tsv:62@sbx/top-bypass	safety-guard	allow	refuse	T293 U7: the path a variable or an option names for jhon to write is that write: Jhon's own folders refuse
 bridge.tsv:62@sbx/subagent	safety-guard	allow	refuse	T293 U7: the path a variable or an option names for jhon to write is that write: Jhon's own folders refuse
+rows.tsv:64@repo/top-default	route-guard	allow	refuse	T293 U6: a commit or a PR behind Jhon's own wrapper (jhon sandbox run|enter, jhon mutate) is delivery: refused until LDD is set up
+rows.tsv:64@repo/top-bypass	route-guard	allow	refuse	T293 U6: a commit or a PR behind Jhon's own wrapper (jhon sandbox run|enter, jhon mutate) is delivery: refused until LDD is set up
+rows.tsv:64@repo/subagent	route-guard	allow	refuse	T293 U6: a commit or a PR behind Jhon's own wrapper (jhon sandbox run|enter, jhon mutate) is delivery: refused until LDD is set up
+rows.tsv:65@repo/top-default	route-guard	allow	refuse	T293 U6: a commit or a PR behind Jhon's own wrapper (jhon sandbox run|enter, jhon mutate) is delivery: refused until LDD is set up
+rows.tsv:65@repo/top-bypass	route-guard	allow	refuse	T293 U6: a commit or a PR behind Jhon's own wrapper (jhon sandbox run|enter, jhon mutate) is delivery: refused until LDD is set up
+rows.tsv:65@repo/subagent	route-guard	allow	refuse	T293 U6: a commit or a PR behind Jhon's own wrapper (jhon sandbox run|enter, jhon mutate) is delivery: refused until LDD is set up
+rows.tsv:66@repo/top-default	route-guard	allow	refuse	T293 U6: a commit or a PR behind Jhon's own wrapper (jhon sandbox run|enter, jhon mutate) is delivery: refused until LDD is set up
+rows.tsv:66@repo/top-bypass	route-guard	allow	refuse	T293 U6: a commit or a PR behind Jhon's own wrapper (jhon sandbox run|enter, jhon mutate) is delivery: refused until LDD is set up
+rows.tsv:66@repo/subagent	route-guard	allow	refuse	T293 U6: a commit or a PR behind Jhon's own wrapper (jhon sandbox run|enter, jhon mutate) is delivery: refused until LDD is set up
+rows.tsv:67@repo/top-default	route-guard	allow	refuse	T293 U6: a commit or a PR behind Jhon's own wrapper (jhon sandbox run|enter, jhon mutate) is delivery: refused until LDD is set up
+rows.tsv:67@repo/top-bypass	route-guard	allow	refuse	T293 U6: a commit or a PR behind Jhon's own wrapper (jhon sandbox run|enter, jhon mutate) is delivery: refused until LDD is set up
+rows.tsv:67@repo/subagent	route-guard	allow	refuse	T293 U6: a commit or a PR behind Jhon's own wrapper (jhon sandbox run|enter, jhon mutate) is delivery: refused until LDD is set up
