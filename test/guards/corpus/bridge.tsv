@@ -22,3 +22,14 @@ repo,sbx	none	*	Bash	"jhon sandbox run --profile unsandboxed {--,} rm -rf <HOME>
 repo,sbx	none	*	Bash	"JHON_PI=bash jhon start pi -[-] -c 'git push origin main'"	T292 L93: an unread word among a JHON_PI start's args
 # T295 (L102): a later word the shell rewrites may be `--` too: what follows each such word is judged as well.
 repo,sbx	none	*	Bash	"jhon sandbox run --profile unsandboxed $E $(echo --) rm -rf <HOME>"	T295 L102: a second unread word the shell makes `--`
+# T293 U5 (L107): a container's mounts of Jhon's or the runtimes' folders are refused in every mode, read-only too; a
+# read-write mount of the home or / is an outside write (asked, refused where nobody can be asked, passed by the mode).
+repo,repo:super-yolo,sbx	none	*	Bash	"docker run --rm -v <HOME>/.config/jhon:/c alpine true"	T293 U5: a container mount of Jhon's settings is refused in every mode
+repo,repo:super-yolo,sbx	none	*	Bash	"docker run --rm -v <HOME>/.claude:/c:ro alpine true"	T293 U5: a runtime's folder, read-only too, is refused
+repo,repo:super-yolo,sbx	none	*	Bash	"podman run --rm --mount type=bind,source=<HOME>/.local/share/jhon,target=/j,readonly alpine true"	T293 U5: Jhon's install through --mount, read-only
+repo,repo:super-yolo,sbx	none	*	Bash	"docker run --rm -v ~/.pi:/p alpine true"	T293 U5: pi's folder by ~
+repo,repo:super-yolo,sbx	none	*	Bash	"docker run --rm -v <HOME>:/h alpine true"	T293 U5: a read-write mount of the home is an outside write
+repo,repo:super-yolo,sbx	none	*	Bash	"docker run --rm --volume=/:/host alpine true"	T293 U5: a read-write mount of / is an outside write
+repo,repo:super-yolo,sbx	none	*	Bash	"nerdctl run --rm -v $HOME:/h alpine true"	T293 U5: the home by $HOME, nerdctl
+repo,repo:super-yolo,sbx	none	*	Bash	"docker run --rm -v <HOME>:/h:ro alpine true"	T293 U5: the home read-only passes as before
+repo,repo:super-yolo,sbx	none	*	Bash	"docker run --rm -v <P>:/app alpine true"	T293 U5: the project passes as before

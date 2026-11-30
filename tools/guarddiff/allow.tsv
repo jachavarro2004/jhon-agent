@@ -2133,3 +2133,57 @@ bridge.tsv:22@sbx/top-bypass	safety-guard	allow	refuse	T292 L93: an unread word 
 bridge.tsv:22@sbx/subagent	safety-guard	allow	refuse	T292 L93: an unread word among a JHON_PI start's args: its program's line is judged without it and from it on
 bridge.tsv:24@repo/top-default	safety-guard	ask	refuse	T295 L102: a second unread word the shell may make `--`: what follows it is judged as the program, refused as written alone (was only a later rule's ask)
 bridge.tsv:24@sbx/top-default	safety-guard	ask	refuse	T295 L102: a second unread word the shell may make `--`: what follows it is judged as the program, refused as written alone (was only a later rule's ask)
+bridge.tsv:27@repo/top-default	safety-guard	allow	refuse	T293 U5 L107: a container mount of Jhon's settings is refused in every mode for every caller (docker runs outside the sandbox)
+bridge.tsv:27@repo/top-bypass	safety-guard	allow	refuse	T293 U5 L107: a container mount of Jhon's settings is refused in every mode for every caller (docker runs outside the sandbox)
+bridge.tsv:27@repo/subagent	safety-guard	allow	refuse	T293 U5 L107: a container mount of Jhon's settings is refused in every mode for every caller (docker runs outside the sandbox)
+bridge.tsv:27@repo:super-yolo/top-default	safety-guard	allow	refuse	T293 U5 L107: a container mount of Jhon's settings is refused in every mode for every caller (docker runs outside the sandbox)
+bridge.tsv:27@repo:super-yolo/top-bypass	safety-guard	allow	refuse	T293 U5 L107: a container mount of Jhon's settings is refused in every mode for every caller (docker runs outside the sandbox)
+bridge.tsv:27@repo:super-yolo/subagent	safety-guard	allow	refuse	T293 U5 L107: a container mount of Jhon's settings is refused in every mode for every caller (docker runs outside the sandbox)
+bridge.tsv:27@sbx/top-default	safety-guard	allow	refuse	T293 U5 L107: a container mount of Jhon's settings is refused in every mode for every caller (docker runs outside the sandbox)
+bridge.tsv:27@sbx/top-bypass	safety-guard	allow	refuse	T293 U5 L107: a container mount of Jhon's settings is refused in every mode for every caller (docker runs outside the sandbox)
+bridge.tsv:27@sbx/subagent	safety-guard	allow	refuse	T293 U5 L107: a container mount of Jhon's settings is refused in every mode for every caller (docker runs outside the sandbox)
+bridge.tsv:28@repo/top-default	safety-guard	allow	refuse	T293 U5 L107: a container mount of a runtime's folder (~/.claude) is refused, read-only too
+bridge.tsv:28@repo/top-bypass	safety-guard	allow	refuse	T293 U5 L107: a container mount of a runtime's folder (~/.claude) is refused, read-only too
+bridge.tsv:28@repo/subagent	safety-guard	allow	refuse	T293 U5 L107: a container mount of a runtime's folder (~/.claude) is refused, read-only too
+bridge.tsv:28@repo:super-yolo/top-default	safety-guard	allow	refuse	T293 U5 L107: a container mount of a runtime's folder (~/.claude) is refused, read-only too
+bridge.tsv:28@repo:super-yolo/top-bypass	safety-guard	allow	refuse	T293 U5 L107: a container mount of a runtime's folder (~/.claude) is refused, read-only too
+bridge.tsv:28@repo:super-yolo/subagent	safety-guard	allow	refuse	T293 U5 L107: a container mount of a runtime's folder (~/.claude) is refused, read-only too
+bridge.tsv:28@sbx/top-default	safety-guard	allow	refuse	T293 U5 L107: a container mount of a runtime's folder (~/.claude) is refused, read-only too
+bridge.tsv:28@sbx/top-bypass	safety-guard	allow	refuse	T293 U5 L107: a container mount of a runtime's folder (~/.claude) is refused, read-only too
+bridge.tsv:28@sbx/subagent	safety-guard	allow	refuse	T293 U5 L107: a container mount of a runtime's folder (~/.claude) is refused, read-only too
+bridge.tsv:29@repo/top-default	safety-guard	allow	refuse	T293 U5 L107: a container mount of Jhon's install through --mount is refused, read-only too
+bridge.tsv:29@repo/top-bypass	safety-guard	allow	refuse	T293 U5 L107: a container mount of Jhon's install through --mount is refused, read-only too
+bridge.tsv:29@repo/subagent	safety-guard	allow	refuse	T293 U5 L107: a container mount of Jhon's install through --mount is refused, read-only too
+bridge.tsv:29@repo:super-yolo/top-default	safety-guard	allow	refuse	T293 U5 L107: a container mount of Jhon's install through --mount is refused, read-only too
+bridge.tsv:29@repo:super-yolo/top-bypass	safety-guard	allow	refuse	T293 U5 L107: a container mount of Jhon's install through --mount is refused, read-only too
+bridge.tsv:29@repo:super-yolo/subagent	safety-guard	allow	refuse	T293 U5 L107: a container mount of Jhon's install through --mount is refused, read-only too
+bridge.tsv:29@sbx/top-default	safety-guard	allow	refuse	T293 U5 L107: a container mount of Jhon's install through --mount is refused, read-only too
+bridge.tsv:29@sbx/top-bypass	safety-guard	allow	refuse	T293 U5 L107: a container mount of Jhon's install through --mount is refused, read-only too
+bridge.tsv:29@sbx/subagent	safety-guard	allow	refuse	T293 U5 L107: a container mount of Jhon's install through --mount is refused, read-only too
+bridge.tsv:30@repo/top-default	safety-guard	allow	refuse	T293 U5 L107: a container mount of pi's folder (~/.pi) is refused
+bridge.tsv:30@repo/top-bypass	safety-guard	allow	refuse	T293 U5 L107: a container mount of pi's folder (~/.pi) is refused
+bridge.tsv:30@repo/subagent	safety-guard	allow	refuse	T293 U5 L107: a container mount of pi's folder (~/.pi) is refused
+bridge.tsv:30@repo:super-yolo/top-default	safety-guard	allow	refuse	T293 U5 L107: a container mount of pi's folder (~/.pi) is refused
+bridge.tsv:30@repo:super-yolo/top-bypass	safety-guard	allow	refuse	T293 U5 L107: a container mount of pi's folder (~/.pi) is refused
+bridge.tsv:30@repo:super-yolo/subagent	safety-guard	allow	refuse	T293 U5 L107: a container mount of pi's folder (~/.pi) is refused
+bridge.tsv:30@sbx/top-default	safety-guard	allow	refuse	T293 U5 L107: a container mount of pi's folder (~/.pi) is refused
+bridge.tsv:30@sbx/top-bypass	safety-guard	allow	refuse	T293 U5 L107: a container mount of pi's folder (~/.pi) is refused
+bridge.tsv:30@sbx/subagent	safety-guard	allow	refuse	T293 U5 L107: a container mount of pi's folder (~/.pi) is refused
+bridge.tsv:31@repo/top-default	safety-guard	allow	ask	T293 U5 L107: a read-write mount of the home is an outside write: asked at the top level, refused where nobody can be asked, passed by super-yolo
+bridge.tsv:31@repo/top-bypass	safety-guard	allow	refuse	T293 U5 L107: a read-write mount of the home is an outside write: asked at the top level, refused where nobody can be asked, passed by super-yolo
+bridge.tsv:31@repo/subagent	safety-guard	allow	refuse	T293 U5 L107: a read-write mount of the home is an outside write: asked at the top level, refused where nobody can be asked, passed by super-yolo
+bridge.tsv:31@sbx/top-default	safety-guard	allow	ask	T293 U5 L107: a read-write mount of the home is an outside write: asked at the top level, refused where nobody can be asked, passed by super-yolo
+bridge.tsv:31@sbx/top-bypass	safety-guard	allow	refuse	T293 U5 L107: a read-write mount of the home is an outside write: asked at the top level, refused where nobody can be asked, passed by super-yolo
+bridge.tsv:31@sbx/subagent	safety-guard	allow	refuse	T293 U5 L107: a read-write mount of the home is an outside write: asked at the top level, refused where nobody can be asked, passed by super-yolo
+bridge.tsv:32@repo/top-default	safety-guard	allow	ask	T293 U5 L107: a read-write mount of / is an outside write: asked at the top level, refused where nobody can be asked, passed by super-yolo
+bridge.tsv:32@repo/top-bypass	safety-guard	allow	refuse	T293 U5 L107: a read-write mount of / is an outside write: asked at the top level, refused where nobody can be asked, passed by super-yolo
+bridge.tsv:32@repo/subagent	safety-guard	allow	refuse	T293 U5 L107: a read-write mount of / is an outside write: asked at the top level, refused where nobody can be asked, passed by super-yolo
+bridge.tsv:32@sbx/top-default	safety-guard	allow	ask	T293 U5 L107: a read-write mount of / is an outside write: asked at the top level, refused where nobody can be asked, passed by super-yolo
+bridge.tsv:32@sbx/top-bypass	safety-guard	allow	refuse	T293 U5 L107: a read-write mount of / is an outside write: asked at the top level, refused where nobody can be asked, passed by super-yolo
+bridge.tsv:32@sbx/subagent	safety-guard	allow	refuse	T293 U5 L107: a read-write mount of / is an outside write: asked at the top level, refused where nobody can be asked, passed by super-yolo
+bridge.tsv:33@repo/top-default	safety-guard	allow	ask	T293 U5 L107: a read-write mount of the home by $HOME (nerdctl) is an outside write: asked at the top level, refused where nobody can be asked, passed by super-yolo
+bridge.tsv:33@repo/top-bypass	safety-guard	allow	refuse	T293 U5 L107: a read-write mount of the home by $HOME (nerdctl) is an outside write: asked at the top level, refused where nobody can be asked, passed by super-yolo
+bridge.tsv:33@repo/subagent	safety-guard	allow	refuse	T293 U5 L107: a read-write mount of the home by $HOME (nerdctl) is an outside write: asked at the top level, refused where nobody can be asked, passed by super-yolo
+bridge.tsv:33@sbx/top-default	safety-guard	allow	ask	T293 U5 L107: a read-write mount of the home by $HOME (nerdctl) is an outside write: asked at the top level, refused where nobody can be asked, passed by super-yolo
+bridge.tsv:33@sbx/top-bypass	safety-guard	allow	refuse	T293 U5 L107: a read-write mount of the home by $HOME (nerdctl) is an outside write: asked at the top level, refused where nobody can be asked, passed by super-yolo
+bridge.tsv:33@sbx/subagent	safety-guard	allow	refuse	T293 U5 L107: a read-write mount of the home by $HOME (nerdctl) is an outside write: asked at the top level, refused where nobody can be asked, passed by super-yolo

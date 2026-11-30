@@ -241,7 +241,7 @@ func handedWords(name string, args []string) []handedWord {
 		a := args[k]
 		if containerRunners[name] {
 			running = running || a == "run" || a == "create"
-			if src, skip, ok := mountSource(args, k); ok && running {
+			if src, _, skip, ok := mountSource(args, k); ok && running {
 				if src != "" {
 					out = append(out, handedWord{word: src, mount: true})
 				}
@@ -310,9 +310,11 @@ func handedWords(name string, args []string) []handedWord {
 
 // mountSource is the host path a container mount at args[k] names (-v
 // src:dst[:opts] spaced, glued or after `=`, --volume, --mount
-// type=bind,source=… or src=…), how many more words it takes, and
-// whether args[k] is a mount at all. A named volume names no path: "".
-func mountSource(args []string, k int) (src string, skip int, ok bool) {
+// type=bind,source=… or src=…), whether the mount is read-only (an `ro` or
+// `readonly` option of -v, `readonly`, `ro`, `readonly=true` of --mount),
+// how many more words it takes, and whether args[k] is a mount at all. A
+// named volume names no path: "".
+func mountSource(args []string, k int) (src string, ro bool, skip int, ok bool) {
 	a := args[k]
 	path := func(s string) string {
 		if s == "" || !strings.ContainsAny(s[:1], "/.~$") {
@@ -320,17 +322,28 @@ func mountSource(args []string, k int) (src string, skip int, ok bool) {
 		}
 		return s
 	}
-	volume := func(v string) string {
-		s, _, _ := strings.Cut(v, ":")
-		return path(s)
-	}
-	bind := func(v string) string {
-		for _, kv := range strings.Split(v, ",") {
-			if n, val, _ := strings.Cut(kv, "="); n == "source" || n == "src" {
-				return path(val)
+	volume := func(v string) (string, bool) {
+		parts := strings.Split(v, ":")
+		ro := false
+		if len(parts) > 2 {
+			for _, o := range strings.Split(parts[len(parts)-1], ",") {
+				ro = ro || o == "ro" || o == "readonly"
 			}
 		}
-		return ""
+		return path(parts[0]), ro
+	}
+	bind := func(v string) (string, bool) {
+		src, ro := "", false
+		for _, kv := range strings.Split(v, ",") {
+			n, val, eq := strings.Cut(kv, "=")
+			switch {
+			case n == "source" || n == "src":
+				src = path(val)
+			case n == "readonly" || n == "ro":
+				ro = !eq || val == "true" || val == "1"
+			}
+		}
+		return src, ro
 	}
 	next := ""
 	if k+1 < len(args) {
@@ -338,17 +351,22 @@ func mountSource(args []string, k int) (src string, skip int, ok bool) {
 	}
 	switch {
 	case a == "-v" || a == "--volume":
-		return volume(next), 1, true
+		src, ro := volume(next)
+		return src, ro, 1, true
 	case strings.HasPrefix(a, "--volume="):
-		return volume(a[len("--volume="):]), 0, true
+		src, ro := volume(a[len("--volume="):])
+		return src, ro, 0, true
 	case strings.HasPrefix(a, "-v") && len(a) > 2:
-		return volume(strings.TrimPrefix(a[2:], "=")), 0, true
+		src, ro := volume(strings.TrimPrefix(a[2:], "="))
+		return src, ro, 0, true
 	case a == "--mount":
-		return bind(next), 1, true
+		src, ro := bind(next)
+		return src, ro, 1, true
 	case strings.HasPrefix(a, "--mount="):
-		return bind(a[len("--mount="):]), 0, true
+		src, ro := bind(a[len("--mount="):])
+		return src, ro, 0, true
 	}
-	return "", 0, false
+	return "", false, 0, false
 }
 
 // handedReach is the credentials file the word w, read in dir, hands a
