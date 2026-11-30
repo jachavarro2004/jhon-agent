@@ -85,8 +85,41 @@ func programDelivery(p sh.Program, depth int) delivery {
 		return gitDelivery(p, depth)
 	case "gh":
 		return delivery{pr: ghPR(p.Argv[1:])}
+	case "jhon":
+		// What Jhon's own wrappers run is the line's (T293 U6), as what env
+		// and sh -c run is: `jhon sandbox run|enter [options] -- <argv>` and
+		// `jhon mutate … -- <argv>`.
+		if inner, ok := jhonWrapped(p.Argv[1:]); ok && depth < 8 {
+			ps, err := sh.JudgeString(inner, nil, nil, sh.Opts{})
+			if err != nil {
+				return mentions(inner)
+			}
+			var d delivery
+			for _, q := range ps {
+				d = d.or(programDelivery(q, depth+1))
+			}
+			return d
+		}
 	}
 	return delivery{}
+}
+
+// jhonWrapped is the line Jhon's own wrapper runs, its words quoted back
+// into one: the argv after the first `--` of `jhon sandbox run|enter` and of
+// `jhon mutate`.
+func jhonWrapped(args []string) (string, bool) {
+	word := func(i int) string {
+		if i < len(args) {
+			return args[i]
+		}
+		return ""
+	}
+	if word(0) == "sandbox" && (word(1) == "run" || word(1) == "enter") || word(0) == "mutate" {
+		if i := slices.Index(args, "--"); i >= 0 && i+1 < len(args) {
+			return strings.Join(quoteAll(args[i+1:]), " "), true
+		}
+	}
+	return "", false
 }
 
 // gitDelivery reads a git command line: its subcommand after the global

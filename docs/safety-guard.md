@@ -953,6 +953,11 @@ the agent's line, and Claude Code's wrap and pi's shell build the run after
   are judged as a shell write there is: Jhon's own folders and the
   runtimes' projections refuse, the project and scratch pass, and with the
   sandbox on a folder outside is opened or asked as T273b's writes are.
+- **route-guard reads behind Jhon's wrappers (U6).** A commit or a PR
+  behind `jhon sandbox run|enter [options] --` or `jhon mutate … --` is
+  delivery, as one behind env or `sh -c` is: refused until LDD is set up in a
+  repository without its layout, given the PR's delivery notes on an LDD
+  branch. The merge gate already read `jhon sandbox run`.
 
 ## Read-only by construction: inspect-guard (T271)
 
