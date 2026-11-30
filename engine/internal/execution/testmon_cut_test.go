@@ -1,10 +1,13 @@
 package execution
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -214,5 +217,97 @@ func TestAKilledRunsFileIsKeptByTheNextRunWhenWorthIt(t *testing.T) {
 	}
 	if exists(torn) {
 		t.Error("a file that is no record is not swept")
+	}
+}
+
+// testmonRows are the test names of the record at data, each with "ran" or
+// "not run".
+func testmonRows(t *testing.T, data string) map[string]string {
+	t.Helper()
+	out, err := exec.Command("python3", "-I", "-c", `import sqlite3, sys
+c = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)
+for n, d in c.execute("select test_name, duration from test_execution"):
+    print(n, "ran" if d is not None else "notrun")`, data).CombinedOutput()
+	if err != nil {
+		t.Fatal(err, string(out))
+	}
+	rows := map[string]string{}
+	for _, l := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		if n, st, ok := strings.Cut(l, " "); ok {
+			rows[n] = st
+		}
+	}
+	return rows
+}
+
+// dropRows removes from the record at data the tests named.
+func dropRows(t *testing.T, data string, names ...string) {
+	t.Helper()
+	if out, err := exec.Command("python3", append([]string{"-I", "-c", `import sqlite3, sys
+c = sqlite3.connect(sys.argv[1])
+for n in sys.argv[2:]:
+    c.execute("delete from test_execution_file_fp where test_execution_id in (select id from test_execution where test_name = ?)", (n,))
+    c.execute("delete from test_execution where test_name = ?", (n,))
+c.commit()`, data}, names...)...).CombinedOutput(); err != nil {
+		t.Fatal(err, string(out))
+	}
+}
+
+// T299 B2 (L131): a run that ends on a partial record, under pytest-testmon,
+// may lose the tests the record holds as not run (pytest-testmon forgets the
+// tests of a module it did not collect that holds no test that ran): its copy
+// replaces the record with those put back as not run, while their test still
+// exists in the repository; a row goes from not run to run, never away.
+func TestARunOverAPartialRecordKeepsWhatItHoldsAsNotRun(t *testing.T) {
+	dir := tempDir(t)
+	root := filepath.Join(dir, "repo")
+	src := "def test_0(): pass\n"
+	for i := 1; i < 8; i++ {
+		if i != 7 {
+			src += fmt.Sprintf("def test_%d(): pass\n", i)
+		}
+	}
+	// test_7 no longer exists in the repository: it may go.
+	write(t, filepath.Join(root, "lib/tests/test_a.py"), src)
+	data := filepath.Join(dir, "0123456789abcdef.db")
+	testmonFake(t, data, 2, 6)
+	p, err := CheckOutIn(data, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Remove(p.File())
+	// The run finished test_2 and test_3 and forgot test_4 to test_7.
+	testmonFake(t, p.File(), 4, 4)
+	dropRows(t, p.File(), "lib/tests/test_a.py::test_4", "lib/tests/test_a.py::test_5", "lib/tests/test_a.py::test_6", "lib/tests/test_a.py::test_7")
+	if published, refused := p.Finish(ptr(0), NewWatch()); !published || refused != "" {
+		t.Fatalf("published %v, refused %q", published, refused)
+	}
+	want := map[string]string{}
+	for i := 0; i < 7; i++ {
+		st := "ran"
+		if i >= 4 {
+			st = "notrun"
+		}
+		want[fmt.Sprintf("lib/tests/test_a.py::test_%d", i)] = st
+	}
+	if got := testmonRows(t, data); !reflect.DeepEqual(got, want) {
+		t.Errorf("the record holds %v, want %v", got, want)
+	}
+	if c := counts(t, data); c != (Counts{4, 3}) || !c.Partial() {
+		t.Errorf("%+v", c)
+	}
+	// Over a whole record a run's copy is the record, as before.
+	testmonFake(t, filepath.Join(dir, "whole", "x.db"), 8, 0)
+	q, err := CheckOutIn(filepath.Join(dir, "whole", "x.db"), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Remove(q.File())
+	testmonFake(t, q.File(), 3, 0)
+	if published, _ := q.Finish(ptr(0), NewWatch()); !published {
+		t.Fatal("not published")
+	}
+	if c := counts(t, filepath.Join(dir, "whole", "x.db")); c != (Counts{3, 0}) {
+		t.Errorf("%+v", c)
 	}
 }

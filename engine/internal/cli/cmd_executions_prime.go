@@ -89,6 +89,9 @@ func runExecutionsPrime(argv []string) (int, error) {
 		if kept, ok := execution.Adopt(data); ok {
 			notes = append(notes, adoptedNote(p.Path, kept))
 		}
+		if names := execution.Planted(data); len(names) > 0 {
+			notes = append(notes, plantedNote(p.Path, names))
+		}
 		if needsFirstRun(execution.TestmonRecord(data)) {
 			builds = append(builds, build{p.Path, c, data, nil, notes})
 			continue
@@ -108,7 +111,9 @@ func runExecutionsPrime(argv []string) (int, error) {
 		configSrc = b
 	}
 	groups, _ := exclusiveGroups(configSrc, all)
-	sigs := make(chan os.Signal, 1)
+	// A first signal gives the running pytest its grace to end its session; a
+	// second ends it at once.
+	sigs := make(chan os.Signal, 2)
 	signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM)
 	defer signal.Stop(sigs)
 	built, timedOut := 0, false
@@ -129,7 +134,7 @@ func runExecutionsPrime(argv []string) (int, error) {
 		var private *execution.Private
 		var hold []*os.File
 		if b.partial != nil {
-			c, err := execution.CheckOut(b.data)
+			c, err := execution.CheckOutIn(b.data, top)
 			if err != nil {
 				release()
 				return 1, err

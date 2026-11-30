@@ -51,12 +51,10 @@ func TestExecutionsASecondWorktreeSelectsOnlyTheAffectedTestsWithRealTestmon(t *
 	cache := temp(t)
 	env := realUv(t, cache)
 	root := tree(t, map[string]string{
-		"lib/pyproject.toml": "[project]\nname = \"lib\"\nversion = \"0.0.0\"\n",
-		"lib/a.py":           "def a():\n    return 1\n",
-		"lib/b.py":           "def b():\n    return 2\n",
-		"lib/tests/conftest.py": "import os, sys, time\nsys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))\n\n\n" +
-			"def pytest_sessionfinish(session):\n    if os.environ.get(\"T299_END_REACHED\"):\n        open(os.environ[\"T299_END_REACHED\"], \"w\").close()\n" +
-			"        while not os.path.exists(os.environ[\"T299_END_RELEASE\"]):\n            time.sleep(0.05)\n",
+		"lib/pyproject.toml":           "[project]\nname = \"lib\"\nversion = \"0.0.0\"\n",
+		"lib/a.py":                     "def a():\n    return 1\n",
+		"lib/b.py":                     "def b():\n    return 2\n",
+		"lib/tests/conftest.py":        realConftest,
 		"lib/tests/test_a.py":          "from a import a\n\n\ndef test_a():\n    assert a() == 1\n",
 		"lib/tests/test_b.py":          "from b import b\n\n\ndef test_b():\n    assert b() == 2\n",
 		".gitignore":                   ".venv/\n__pycache__/\nuv.lock\n.pytest_cache/\n",
@@ -95,21 +93,68 @@ func TestExecutionsASecondWorktreeSelectsOnlyTheAffectedTestsWithRealTestmon(t *
 	match(t, second.Stdout, `=+ 1 passed in `)
 }
 
+// realConftest is realLib's conftest: lib on sys.path; with T299_BETWEEN
+// naming a test, pytest is held between that test and the one before it,
+// where the verifier's random cuts lost tests (L131 B5): pytest-testmon has
+// begun the test's bookkeeping (start_testmon) and pytest has not started
+// the test; held after making the file T299_REACHED names, until
+// T299_RELEASE's exists; with T299_TEARDOWN naming a test, the same in that
+// test's teardown; with T299_END_REACHED set, the session's end makes
+// that file and waits for T299_END_RELEASE's, an interrupt included.
+const realConftest = `import os, sys, time
+import pytest
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+try:
+    from testmon import testmon_core
+
+    _start = testmon_core.TestmonCollector.start_testmon
+
+    def _held_start(self, test_name, next_test_name=None):
+        _start(self, test_name, next_test_name)
+        if os.environ.get("T299_BETWEEN") and test_name.endswith("::" + os.environ["T299_BETWEEN"]):
+            open(os.environ["T299_REACHED"], "w").close()
+            while not os.path.exists(os.environ["T299_RELEASE"]):
+                time.sleep(0.05)
+
+    testmon_core.TestmonCollector.start_testmon = _held_start
+except ImportError:
+    pass
+
+
+@pytest.fixture(autouse=True)
+def _t299_teardown(request):
+    yield
+    if os.environ.get("T299_TEARDOWN") == request.node.name:
+        open(os.environ["T299_REACHED"], "w").close()
+        while not os.path.exists(os.environ["T299_RELEASE"]):
+            time.sleep(0.05)
+
+
+def pytest_sessionfinish(session):
+    if os.environ.get("T299_END_REACHED"):
+        open(os.environ["T299_END_REACHED"], "w").close()
+        while not os.path.exists(os.environ["T299_END_RELEASE"]):
+            try:
+                time.sleep(0.05)
+            except KeyboardInterrupt:
+                pass
+`
+
 // realLib is a repository whose project lib has n tests, ten to a module,
 // each taking sleep seconds; the one at index block (none when negative)
 // blocks while T299_BLOCK is set, after making the file T299_REACHED names:
 // until the file T299_RELEASE names exists, or for 120 s. With
 // T299_END_REACHED set, pytest's session end makes that file and waits for
 // T299_END_RELEASE. Its change c1 is on branch feat, which changes
-// lib/lib.py since tag base.
+// lib/lib.py since tag base. Its conftest is realConftest.
 func realLib(t *testing.T, n, block int, sleep float64) string {
 	t.Helper()
 	files := map[string]string{
-		"lib/pyproject.toml": "[project]\nname = \"lib\"\nversion = \"0.0.0\"\n",
-		"lib/lib.py":         "def f(x):\n    return x + 1\n",
-		"lib/tests/conftest.py": "import os, sys, time\nsys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))\n\n\n" +
-			"def pytest_sessionfinish(session):\n    if os.environ.get(\"T299_END_REACHED\"):\n        open(os.environ[\"T299_END_REACHED\"], \"w\").close()\n" +
-			"        while not os.path.exists(os.environ[\"T299_END_RELEASE\"]):\n            time.sleep(0.05)\n",
+		"lib/pyproject.toml":           "[project]\nname = \"lib\"\nversion = \"0.0.0\"\n",
+		"lib/lib.py":                   "def f(x):\n    return x + 1\n",
+		"lib/tests/conftest.py":        realConftest,
 		".gitignore":                   ".venv/\n__pycache__/\nuv.lock\n.pytest_cache/\n.tmontmp/\n",
 		"openspec/changes/c1/tasks.md": "- [x] done\n",
 		"openspec/config.yaml":         "test_command_override:\n  lib: " + testCommand + "\n",
@@ -320,4 +365,142 @@ print(c.execute("select system_packages from environment").fetchall())`, data).C
 	// pytest-testmon takes the quickest recorded first: test 15, held a
 	// while in the first run, runs last.
 	run(2, "29", `about \d+ (s|min) left by the last recorded durations`)
+}
+
+// T299 B5 (L131): a cut that comes between two tests keeps every test that
+// finished. pytest-testmon writes the tests it finished in batches of 250,
+// and on an interrupt raised inside a test; raised between two tests (once
+// it has begun the next one's bookkeeping, before the test starts) it finds
+// no test to leave out and writes nothing of the batch since its last write
+// (the verifier: 6 of 23 random cuts, 185 -> 0). Jhon's plugin holds an
+// interrupt that comes between two tests until the next test's start, so a
+// stop, a SIGTERM to jhon and a SIGKILL of jhon (its command gets SIGTERM)
+// all keep the 13 tests before the cut. pytest is held between test 12 and
+// test 13 (realConftest) when the signal is sent. An interrupt in a test's
+// teardown waits the same way: raised there it can break pytest-testmon's
+// write of its batch of 250, which happens in a teardown.
+func TestExecutionsACutBetweenTwoTestsKeepsEveryFinishedTest(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		where   string
+		n, kept int
+		sig     syscall.Signal
+	}{
+		{"T299_BETWEEN=test_13", 40, 13, syscall.SIGINT},
+		{"T299_BETWEEN=test_13", 40, 13, syscall.SIGTERM},
+		{"T299_BETWEEN=test_13", 40, 13, syscall.SIGKILL},
+		// In test 249's teardown, before pytest-testmon writes its batch of
+		// 250 there: the test finished, and is kept.
+		{"T299_TEARDOWN=test_249", 260, 250, syscall.SIGINT},
+		{"T299_TEARDOWN=test_249", 260, 250, syscall.SIGKILL},
+	} {
+		t.Run(c.where+"/"+c.sig.String(), func(t *testing.T) {
+			t.Parallel()
+			cache := temp(t)
+			env := realUv(t, cache)
+			root := realLib(t, c.n, -1, 0)
+			scratch := temp(t)
+			reached, release := filepath.Join(scratch, "reached"), filepath.Join(scratch, "release")
+			r := startJhon(t, root, support.Env(append(append([]string{}, env...), c.where, "T299_REACHED="+reached, "T299_RELEASE="+release)...), "executions", "run", "c1", "--affected", "base")
+			waitFile(t, reached, r)
+			r.cmd.Process.Signal(c.sig)
+			if c.sig == syscall.SIGKILL {
+				r.wait(t)
+			}
+			// The interrupt waits for the next test's start: pytest goes on.
+			touch(t, release)
+			code := r.wait(t)
+			data := testmonData(cache, filepath.Join(root, ".git"), "lib")
+			if c.sig == syscall.SIGKILL {
+				files, _ := filepath.Glob(data + ".*.building")
+				equal(t, len(files), 1, "the killed run's file")
+				lockFree(t, files[0])
+				data = files[0]
+			} else {
+				equal(t, code, 128+int(c.sig), r.Stdout()+r.Stderr())
+				match(t, r.Stdout()+r.Stderr(), regexp.QuoteMeta(fmt.Sprintf("kept the record of %d of %d tests", c.kept, c.n)))
+			}
+			var pending []string
+			for i := c.kept; i < c.n; i++ {
+				pending = append(pending, fmt.Sprintf("lib/tests/test_m%02d.py::test_%02d", i/10, i))
+			}
+			equal(t, recordCounts(t, data), fmt.Sprintf("%d %d", c.kept, c.n-c.kept), "every test that finished, no more")
+			equal(t, notRunYet(t, data), pending)
+		})
+	}
+}
+
+// Ctrl-C twice (L131): the first interrupt gives pytest its grace to end its
+// session (up to 30 s); a second ends the run at once. The session's end is
+// held here (realConftest, which ignores the interrupt), so only the second
+// can end the run.
+func TestExecutionsASecondInterruptEndsTheRunAtOnce(t *testing.T) {
+	t.Parallel()
+	cache := temp(t)
+	env := realUv(t, cache)
+	root := realLib(t, 20, 5, 0)
+	scratch := temp(t)
+	reached, end, never := filepath.Join(scratch, "reached"), filepath.Join(scratch, "end"), filepath.Join(scratch, "never")
+	r := startJhon(t, root, support.Env(append(append([]string{}, env...), "T299_BLOCK=1", "T299_REACHED="+reached, "T299_END_REACHED="+end, "T299_END_RELEASE="+never)...), "executions", "run", "c1", "--affected", "base")
+	waitFile(t, reached, r)
+	r.cmd.Process.Signal(syscall.SIGINT)
+	// The first interrupt reached pytest, which is ending its session.
+	waitFile(t, end, r)
+	select {
+	case <-r.done:
+		t.Fatalf("the run ended on the first interrupt, its session's end still held:\n%s", r.Stderr())
+	default:
+	}
+	second := time.Now()
+	r.cmd.Process.Signal(syscall.SIGINT)
+	equal(t, r.wait(t), 130, r.Stderr())
+	if took := time.Since(second); took > 15*time.Second {
+		t.Errorf("the second interrupt took %v to end the run (the first's grace is 30 s)", took)
+	}
+	equal(t, recordCounts(t, testmonData(cache, filepath.Join(root, ".git"), "lib")), "5 15", "what finished before the first interrupt")
+}
+
+// T299 B3 and B6 and the plugin's footprint (L131): with Jhon's plugin a
+// test that forks (os.fork, multiprocessing's fork context) prints no
+// warning a run without it does not (the plugin starts no thread), a test
+// that puts a file of its own on fd 3 and leaves it there finds only what it
+// wrote once later tests' events were sent, the
+// tests see none of JHON_PYTEST_* and none of Jhon's folder on PYTHONPATH
+// or sys.path, and a project module named jhon_pytest imports as the
+// project's. With pytest's plugin autoload off the same holds.
+func TestExecutionsThePluginLeavesTheTestsAsTheyWere(t *testing.T) {
+	t.Parallel()
+	cache := temp(t)
+	env := realUv(t, cache)
+	root := tree(t, map[string]string{
+		"lib/pyproject.toml":           "[project]\nname = \"lib\"\nversion = \"0.0.0\"\n",
+		"lib/jhon_pytest.py":           "WHO = \"project\"\n",
+		"lib/tests/conftest.py":        "import os, sys\nsys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))\n",
+		"lib/tests/test_a_fork.py":     "import os\n\n\ndef test_fork():\n    pid = os.fork()\n    if pid == 0:\n        os._exit(0)\n    _, st = os.waitpid(pid, 0)\n    assert st == 0\n",
+		"lib/tests/test_b_mp.py":       "import multiprocessing\n\n\ndef work(q):\n    q.put(2)\n\n\ndef test_mp_fork():\n    ctx = multiprocessing.get_context(\"fork\")\n    q = ctx.Queue()\n    p = ctx.Process(target=work, args=(q,))\n    p.start()\n    p.join(30)\n    assert p.exitcode == 0 and q.get(timeout=30) == 2\n",
+		"lib/tests/test_c_fd3.py":      "import os, tempfile\n\nMINE = tempfile.mkstemp(dir=os.path.dirname(os.path.abspath(__file__)))\n\n\ndef test_fd3_taken():\n    os.dup2(MINE[0], 3)\n    os.write(3, b\"mine\\n\")\n\n\ndef test_fd3_kept():\n    with open(MINE[1], \"rb\") as f:\n        assert f.read() == b\"mine\\n\"\n",
+		"lib/tests/test_d_env.py":      "import os, sys, threading\n\n\ndef test_env():\n    assert not [k for k in os.environ if k.startswith(\"JHON_PYTEST\")]\n    assert \"jhon/pytest/\" not in os.environ.get(\"PYTHONPATH\", \"\")\n    assert not [p for p in sys.path if \"jhon/pytest/\" in p]\n    assert threading.active_count() == 1, threading.enumerate()\n    import jhon_pytest\n    assert jhon_pytest.WHO == \"project\"\n",
+		".gitignore":                   ".venv/\n__pycache__/\nuv.lock\n.pytest_cache/\n",
+		"openspec/changes/c1/tasks.md": "- [x] done\n",
+		"openspec/config.yaml":         "test_command_override:\n  lib: " + testCommand + "\n",
+	})
+	support.GitRepo(t, root)
+	support.Git(t, root, "add", "-A")
+	support.Git(t, root, "commit", "-q", "-m", "base")
+	warnings := regexp.MustCompile(`(?m)warnings summary|Warning|multi-threaded`)
+	// Without the plugin: pytest alone.
+	bare := exec.Command("uv", "run", "--no-project", "--with", "pytest", "pytest")
+	bare.Dir, bare.Env = filepath.Join(root, "lib"), env
+	b, err := bare.CombinedOutput()
+	if err != nil {
+		t.Fatal(err, string(b))
+	}
+	match(t, string(b), `(?m)^=+ 5 passed in `)
+	equal(t, warnings.FindAllString(string(b), -1), []string(nil), "pytest alone warns of nothing")
+	for _, extra := range [][]string{nil, {"PYTEST_DISABLE_PLUGIN_AUTOLOAD=1"}} {
+		r := support.Jhon(t, root, support.Env(append(append([]string{}, env...), extra...)...), "executions", "run", "c1", "--force")
+		equal(t, r.Code, 0, r.Out())
+		match(t, r.Stdout, `(?m)^=+ 5 passed in `, extra)
+		equal(t, warnings.FindAllString(r.Stdout, -1), []string(nil), "no warning pytest alone does not print", extra)
+	}
 }

@@ -34,19 +34,10 @@ func adoptedNote(p string, c execution.Counts) string {
 	return fmt.Sprintf("%s: its pytest-testmon record is now what a run that was killed left beside it (%s)", p, ran)
 }
 
-// partialWide is whether a partial record's tests not run yet are at least
-// execution.EnvFailureMin and at least execution.WideShare of its tests: a
-// run of them is about a first run, which no recorded duration estimates.
-func partialWide(c execution.Counts) bool {
-	return c.Pending >= execution.EnvFailureMin && float64(c.Pending) >= execution.WideShare*float64(c.Total())
-}
-
-// partialWhy is why the run of p is wide: its record is a cut run's
-// (execution.Counts.Partial) and most of its tests never ran, which
-// pytest-testmon would run whatever changed (T299).
-func partialWhy(p string, c execution.Counts) string {
-	return fmt.Sprintf("its pytest-testmon record is partial: a cut run kept the record of %s of %s tests, and pytest-testmon runs the %s it never ran whatever changed, which no recorded duration estimates (`jhon executions prime --timeout <minutes>` goes on from there; or the same run with `--timeout <minutes>`)",
-		execution.Count(c.Ran), execution.Count(c.Total()), execution.Count(c.Pending))
+// plantedNote says the files beside p's record that no run of Jhon's made
+// (links, or not regular files) are left as they are (T299 B4).
+func plantedNote(p string, names []string) string {
+	return fmt.Sprintf("%s: left as they are, never kept or swept: %s beside its pytest-testmon record, not a file a run of Jhon's made (a link, or not a regular file)", p, listShort(names))
 }
 
 // partialNote says, before a run of pytest-testmon over the project p, that

@@ -25,7 +25,8 @@ import (
 // steady interval where it is, so the owner and the agent see a long run
 // moving with no watch on pytest-testmon's file (which pytest-testmon writes
 // every 250 tests). For a pytest command the numbers are the run's own: a
-// tiny plugin of Jhon's (jhon_pytest.py, written once into Jhon's cache,
+// tiny plugin of Jhon's (jhon_pytest.py here, written once into Jhon's cache
+// as _jhon_progress_plugin.py,
 // never into the project, no dependency of the project's) that pytest loads
 // by its own plugin entry points when its folder is first on PYTHONPATH; it
 // writes how far pytest is to a pipe this process reads. A pytest that does
@@ -45,8 +46,10 @@ var pytestPlugin string
 // keys its record by, in case the plugin's folder is still on sys.path when
 // pytest-testmon reads them (the plugin takes it off when loaded).
 const (
-	pytestPluginMeta  = "Metadata-Version: 2.1\nName: jhon-pytest\nVersion: 0.0.0\n"
-	pytestPluginEntry = "[pytest11]\njhon = jhon_pytest\n"
+	pytestPluginModule = "_jhon_progress_plugin"
+	pytestPluginMeta   = "Metadata-Version: 2.1\nName: jhon-pytest\nVersion: 0.0.0\n"
+	pytestPluginEntry  = "[pytest11]\njhon = " + pytestPluginModule + "\n"
+	pytestPluginInfo   = pytestPluginModule + "-0.0.0.dist-info"
 )
 
 // pytestPluginDir is the folder holding the plugin, under Jhon's cache
@@ -63,11 +66,11 @@ func pytestPluginDir() string {
 	}
 	tmp := dir + ".tmp-" + strconv.Itoa(os.Getpid()) + "-" + runNumber()
 	files := map[string]string{
-		"jhon_pytest.py": pytestPlugin,
-		filepath.Join("jhon_pytest-0.0.0.dist-info", "METADATA"):         pytestPluginMeta,
-		filepath.Join("jhon_pytest-0.0.0.dist-info", "entry_points.txt"): pytestPluginEntry,
+		pytestPluginModule + ".py":                          pytestPlugin,
+		filepath.Join(pytestPluginInfo, "METADATA"):         pytestPluginMeta,
+		filepath.Join(pytestPluginInfo, "entry_points.txt"): pytestPluginEntry,
 	}
-	ok := os.MkdirAll(filepath.Join(tmp, "jhon_pytest-0.0.0.dist-info"), 0o755) == nil
+	ok := os.MkdirAll(filepath.Join(tmp, pytestPluginInfo), 0o755) == nil
 	for name, body := range files {
 		ok = ok && os.WriteFile(filepath.Join(tmp, name), []byte(body), 0o644) == nil
 	}
@@ -82,8 +85,8 @@ func pytestPluginDir() string {
 }
 
 func pluginWritten(dir string) bool {
-	b, err := os.ReadFile(filepath.Join(dir, "jhon_pytest.py"))
-	return err == nil && string(b) == pytestPlugin && project.Exists(filepath.Join(dir, "jhon_pytest-0.0.0.dist-info", "entry_points.txt"))
+	b, err := os.ReadFile(filepath.Join(dir, pytestPluginModule+".py"))
+	return err == nil && string(b) == pytestPlugin && project.Exists(filepath.Join(dir, pytestPluginInfo, "entry_points.txt"))
 }
 
 // RunsPytest is whether command runs pytest: a word `pytest` or `py.test`,
@@ -96,6 +99,22 @@ func RunsPytest(command string) bool {
 		}
 	}
 	return false
+}
+
+// pluginWanted is whether a pytest command gets Jhon's plugin: not when
+// pytest's plugin autoload is off (PYTEST_DISABLE_PLUGIN_AUTOLOAD, in the
+// environment or the command), where nothing of Jhon's would be loaded and
+// its folder and variables would only reach the tests.
+func pluginWanted(command string, env []string) bool {
+	if !RunsPytest(command) || strings.Contains(command, "PYTEST_DISABLE_PLUGIN_AUTOLOAD") {
+		return false
+	}
+	for _, kv := range env {
+		if v, ok := strings.CutPrefix(kv, "PYTEST_DISABLE_PLUGIN_AUTOLOAD="); ok && v != "" {
+			return false
+		}
+	}
+	return true
 }
 
 // pluginEnv is env with the plugin's folder dir first on PYTHONPATH and the
@@ -236,8 +255,8 @@ func (p *Progress) Line(now time.Time) string {
 		if st.Done >= c {
 			return out + "; pytest is ending its session"
 		}
-		if st.Module != "" {
-			out += ", now in " + st.Module
+		if m := cleanLine(st.Module); m != "" {
+			out += ", now in " + m
 		}
 		return out + "; " + st.estimate()
 	}
@@ -318,7 +337,7 @@ var escapes = lazyre.New(`\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x
 
 // cleanLine is a line of output as a progress line shows it: what follows
 // its last carriage return (a progress bar redraws itself), with no control
-// character or terminal sequence, spaces trimmed, cut to ProgressWidth.
+// or format character (bidi overrides included) or terminal sequence, spaces trimmed, cut to ProgressWidth.
 func cleanLine(s string) string {
 	s = escapes.ReplaceAllString(s, "")
 	if i := strings.LastIndexByte(strings.TrimRight(s, "\r"), '\r'); i >= 0 {
@@ -328,7 +347,9 @@ func cleanLine(s string) string {
 		if r == '\t' {
 			return ' '
 		}
-		if unicode.IsControl(r) || r == unicode.ReplacementChar {
+		// Control and format characters (bidi overrides, zero widths) never
+		// reach the owner's terminal or the agent.
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == unicode.ReplacementChar {
 			return -1
 		}
 		return r
