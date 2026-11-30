@@ -46,6 +46,37 @@ func containerMounts(name string, args []string, ctx *Ctx, vars map[string]strin
 			out = append(out, f)
 		}
 	}
+	judge := func(src string, ro bool) {
+		abs := pathOf(src, st.Dir, ctx, vars)
+		if abs == "" {
+			return
+		}
+		abs = filepath.Clean(followLinks(abs, st))
+		real := project.Realish(abs)
+		mount := name + " mounts " + src
+		if f := jhonFolderOf(abs, real, ctx.Home); f != "" {
+			is := " is Jhon's own or a runtime's folder"
+			if !project.Within(abs, f) && !project.Within(real, f) {
+				is = " holds Jhon's own or a runtime's folder, " + f
+			}
+			add(Finding{Level: "deny", What: mount, Alt: mountAltJhon,
+				Why: name + " runs outside the sandbox, and " + src + is + ": the container would read the grants and settings, or change them, Jhon's install or the runtimes' guards"})
+			return
+		}
+		if !ro && aboveOrAt(ctx.Home, abs, real) {
+			f := ask("outside-write", mount+" read-write into a container, which writes there outside the sandbox")
+			f.Alt = "mount the project folder, or mount it read-only (-v " + src + ":<dst>:ro, or --mount type=bind,source=" + src + ",target=<dst>,readonly)"
+			add(f)
+		}
+	}
+	// `volume create --opt device=<path>` prepares a mount of that host
+	// folder, which a later `-v <name>:…` mounts (B5).
+	if i := slices.Index(args, "volume"); i >= 0 && at(args, i+1) == "create" {
+		if dev, ro := volumeDevice(args[i+2:]); dev != "" {
+			judge(dev, ro)
+		}
+		return out
+	}
 	running := false
 	for k := 0; k < len(args); k++ {
 		running = running || args[k] == "run" || args[k] == "create"
@@ -58,29 +89,40 @@ func containerMounts(name string, args []string, ctx *Ctx, vars map[string]strin
 		if !running || src == "" || !host {
 			continue
 		}
-		abs := pathOf(src, st.Dir, ctx, vars)
-		if abs == "" {
-			continue
-		}
-		abs = filepath.Clean(followLinks(abs, st))
-		real := project.Realish(abs)
-		mount := name + " mounts " + src
-		if f := jhonFolderOf(abs, real, ctx.Home); f != "" {
-			is := " is Jhon's own or a runtime's folder"
-			if !project.Within(abs, f) && !project.Within(real, f) {
-				is = " holds Jhon's own or a runtime's folder, " + f
-			}
-			add(Finding{Level: "deny", What: mount, Alt: mountAltJhon,
-				Why: name + " runs outside the sandbox, and " + src + is + ": the container would read the grants and settings, or change them, Jhon's install or the runtimes' guards"})
-			continue
-		}
-		if !ro && aboveOrAt(ctx.Home, abs, real) {
-			f := ask("outside-write", mount+" read-write into a container, which writes there outside the sandbox")
-			f.Alt = "mount the project folder, or mount it read-only (-v " + src + ":<dst>:ro, or --mount type=bind,source=" + src + ",target=<dst>,readonly)"
-			add(f)
-		}
+		judge(src, ro)
 	}
 	return out
+}
+
+// volumeDevice is the host folder `volume create`'s options bind (--opt,
+// -o, glued or after `=`: device=<path>), and whether its o= options make it
+// read-only; "" when it names none.
+func volumeDevice(args []string) (string, bool) {
+	dev, ro := "", false
+	for k := 0; k < len(args); k++ {
+		a, v := args[k], ""
+		switch {
+		case a == "--opt" || a == "-o":
+			v = at(args, k+1)
+			k++
+		case strings.HasPrefix(a, "--opt="):
+			v = a[len("--opt="):]
+		case strings.HasPrefix(a, "-o") && len(a) > 2:
+			v = a[2:]
+		default:
+			continue
+		}
+		n, val, _ := strings.Cut(v, "=")
+		switch n {
+		case "device":
+			if val != "" && strings.ContainsAny(val[:1], "/.~$") {
+				dev = val
+			}
+		case "o":
+			ro = ro || slices.Contains(strings.Split(val, ","), "ro")
+		}
+	}
+	return dev, ro
 }
 
 // hostMount is whether the mount at args[k] names a host path: a --mount,

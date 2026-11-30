@@ -966,6 +966,47 @@ the agent's line, and Claude Code's wrap and pi's shell build the run after
   judges a Monitor row with Bash's guards for a binary whose matchers lack
   it.
 
+- **After the adversarial round: a scratch place counts only when it reaches
+  jhon (U1 fixes, L124).** A scratch JHON_SETTINGS, HOME or XDG folder
+  exempts a settings write, or an install, only when it reaches the jhon
+  process for certain: an assignment in front of the jhon command itself; one
+  in front of, or an env operand of, a wrapper chain that hands it on (env,
+  nice, nohup, timeout, stdbuf, time, command, setsid, a shell's `-c`), with
+  nothing on the line that can drop or replace it; or an earlier `export
+  NAME=value`, the only assignment of that name, with no such step and no
+  subshell, group, pipe or background step before jhon. A line that may clear
+  the environment (`env -i`, `env -`, `exec -c`, sudo, doas, su, runuser,
+  pkexec, systemd-run, machinectl, setpriv, chroot) writes the owner's own
+  files; one that may drop or replace the name (`env -u`, unset, export -n,
+  declare, typeset, local, readonly, read, printf -v, mapfile, `${NAME=…}`,
+  `.`, source, eval, `set -a`, `env -S`, a login shell) gives jhon a value
+  the guard cannot know, and the exemption does not hold. A file the line
+  itself links or writes before jhon is not scratch. The same holds for an
+  install, an update or a setup: given a scratch home (and every XDG folder,
+  JHON_SETTINGS, CLAUDE_CONFIG_DIR and PI_CODING_AGENT_DIR the session sets,
+  pointed under scratch too), it lands under scratch and passes; the refusal
+  names that form. `release install`, `update`, `--rollback` and `setup` are
+  read on the strict side behind a word the shell rewrites (`jhon $(echo
+  update)`, `jhon upd*`, `jhon release $(echo install) x`), as the settings
+  are. `jhon sync`'s ask names the tree release.roots builds from, in its
+  order: JHON_ROOT, else the tree of the jhon program the line runs when it
+  is a checkout, else JHON_SOURCE, else the install record's checkout, each
+  resolved through links against the line's folder (one it cannot resolve is
+  said so). In an interpreter's code, the program's own environment reaches
+  what the code runs (`JHON_SETTINGS=$TMPDIR/s.toml python3 up.py` passes),
+  a backtick span inside a quoted string is markup, never a command, a
+  backtick alone no longer marks python, JavaScript or PHP code as code that
+  runs programs, and a string a print, a write, a log call or a replace is
+  given, or a docstring, is text; the refusal of code that runs jhon names
+  the scratch form for the program. `go run …/cmd/jhon` is read only for the
+  settings and the install; every other jhon rule reads jhon by its name, as
+  on main.
+- **A volume bound to a host folder (U5 fix B5).** `--mount
+  type=volume,…,volume-opt=device=<path>` and `docker|podman|nerdctl volume
+  create --opt device=<path>` (`-o`, glued or after `=`) are the mount of
+  that folder: Jhon's and the runtimes' folders refused, the home or `/`
+  read-write an outside write, `o=…,ro` read-only.
+
 ## Read-only by construction: inspect-guard (T271)
 
 An inspecting agent (the Prism facets, pi's `inspect` tool) runs any line

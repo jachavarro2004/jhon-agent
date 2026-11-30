@@ -3,6 +3,7 @@ package guard
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -42,31 +43,76 @@ const (
 )
 
 // jhonCLI is the jhon CLI's own arguments when p's argv runs it: its name
-// (jhon, by any path), a shell's `jhon …`, or `go run` of a package path
-// ending in cmd/jhon (`./engine/cmd/jhon`, a module path, `@version`).
-func jhonCLI(name string, args []string) ([]string, bool) {
+// (jhon, by any path), a shell's `jhon …`, or, with goRun, `go run` of a
+// package path ending in cmd/jhon (`./engine/cmd/jhon`, a module path,
+// `@version`), which only the settings and install rules read (B7).
+func jhonCLI(name string, args []string) (jargs []string, ok, goRun bool) {
 	switch {
 	case name == "jhon":
-		return args, true
+		return args, true, false
 	case sh.Shells[name]:
 		if s := slices.IndexFunc(args, func(a string) bool { return !strings.HasPrefix(a, "-") }); s >= 0 && filepath.Base(args[s]) == "jhon" {
-			return args[s+1:], true
+			return args[s+1:], true, false
 		}
 	case name == "go" && at(args, 0) == "run":
 		for i := 1; i < len(args); i++ {
 			pkg, _, _ := strings.Cut(args[i], "@")
 			if strings.HasSuffix(strings.TrimSuffix(pkg, "/"), "cmd/jhon") {
-				return args[i+1:], true
+				return args[i+1:], true, true
 			}
 		}
 	}
-	return nil, false
+	return nil, false, false
 }
 
 // jhonOwnFindings are the findings of jhon's own arguments a (jhonCLI) that
-// change Jhon, with env the line's assignments for the program.
-func jhonOwnFindings(a []string, env map[string]string, ctx *Ctx, vars map[string]string, st *State) []Finding {
-	help := slices.ContainsFunc(a, func(w string) bool { return w == "-h" || w == "--help" })
+// change Jhon, for p, the program that runs them, with env every value the
+// line gives it (U7's writes judge each); goRun is a `go run …/cmd/jhon`,
+// read for the settings and the install only (T293 B7: every other jhon
+// rule keeps main's reading of it).
+func jhonOwnFindings(p sh.Program, a []string, goRun bool, env map[string]string, ctx *Ctx, vars map[string]string, st *State) []Finding {
+	if slices.ContainsFunc(a, func(w string) bool { return w == "-h" || w == "--help" }) {
+		return nil
+	}
+	r := lineReach(p, ctx, vars)
+	out := ownActs(a, r, ctx, vars, st)
+	if goRun {
+		return out
+	}
+	sub := at(a, 0)
+	// `jhon sync` keeps its ask, which names the tree it builds from (B3).
+	if sub == "sync" {
+		out = append(out, ask("settings", seedHooksWhat+", and it builds and installs Jhon from "+syncTree(p, r, ctx, vars, st)))
+	}
+	// U7: a path jhon writes because the line names it; A4: the profiles
+	// file and Go's caches a variable names.
+	if v, ok := env["JHON_EXECUTIONS_REPORT"]; ok && v != "" && sub == "executions" {
+		out = append(out, judgeWrite(v, "JHON_EXECUTIONS_REPORT="+v+" jhon executions", ctx, vars, st)...)
+	}
+	if v, ok := env["JHON_PROFILES"]; ok && v != "" && (sub == "profile" || sub == "start" || sub == "settings") {
+		out = append(out, judgeWrite(v, "JHON_PROFILES="+v+" jhon "+sub, ctx, vars, st)...)
+	}
+	if v, ok := env["JHON_GO_CACHE"]; ok && v != "" && (sub == "sync" || sub == "release" || sub == "test" || sub == "update") {
+		out = append(out, judgeWrite(strings.TrimSuffix(v, "/")+"/go-build", "JHON_GO_CACHE="+v+" jhon "+sub, ctx, vars, st)...)
+	}
+	if sub == "palette" && at(a, 1) == "--write-pi" && at(a, 2) != "" {
+		out = append(out, judgeWrite(strings.TrimSuffix(a[2], "/")+"/themes/rose-ink.json", "jhon palette --write-pi "+a[2], ctx, vars, st)...)
+	}
+	if sub == "release" && at(a, 1) == "pack" {
+		for i := 2; i+1 < len(a); i++ {
+			if a[i] == "--out" {
+				out = append(out, judgeWrite(strings.TrimSuffix(a[i+1], "/")+"/jhon-release.tar.gz", "jhon release pack --out "+a[i+1], ctx, vars, st)...)
+			}
+		}
+	}
+	return out
+}
+
+// ownActs are the refusals of a settings write or an install a names, read
+// on the strict side: where the shell may rewrite a word in the subcommand's
+// place (unreadWord), the command may be any subcommand with the words after
+// it, or start after it (B2, as strictRest reads T295's words).
+func ownActs(a []string, r reach, ctx *Ctx, vars map[string]string, st *State) []Finding {
 	sub := at(a, 0)
 	var rest []string
 	for _, w := range a[min(1, len(a)):] {
@@ -77,44 +123,90 @@ func jhonOwnFindings(a []string, env map[string]string, ctx *Ctx, vars map[strin
 	next := at(rest, 0)
 	writesSettings := func(w string) bool { return w == "set" || w == "reset" || w == "migrate" }
 	var out []Finding
-	switch {
-	case help:
-	case sub == "settings" && (writesSettings(next) || unreadWord(next)), unreadWord(sub) && writesSettings(at(a, 1)):
-		if target, scratch := settingsTarget(env, ctx, vars, st); !scratch {
+	settings := func(line string) {
+		if target, scratch := settingsTarget(r, ctx, vars, st); !scratch {
 			f := deny("jhon settings "+next, strings.ReplaceAll(settingsAct, "%s", target))
-			line := "jhon settings " + strings.Join(rest, " ")
-			if unreadWord(sub) || unreadWord(next) {
-				line = "jhon settings set <key> <value>"
-			}
-			f.Alt = "the owner runs `" + line + "` himself (`!` in Claude Code, his own terminal in pi); to try a value, point the line at a scratch file: `JHON_SETTINGS=$TMPDIR/s.toml " + line + "`"
+			f.Alt = "the owner runs `" + line + "` himself (`!` in Claude Code, his own terminal in pi); to try a value, point the jhon command itself at a scratch file: `JHON_SETTINGS=$TMPDIR/s.toml " + line + "`"
 			out = append(out, f)
 		}
-	case sub == "release" && next == "install":
-		out = append(out, installFinding("release install", "the owner runs `jhon "+strings.Join(a, " ")+"` himself"))
-	case sub == "setup" && runsWith(a[1:], nil):
-		out = append(out, installFinding("setup", "the owner runs `jhon setup` himself"))
-	case sub == "update" && runsWith(a[1:], []string{"--check", "--json", "--rollback"}):
-		if slices.Contains(a, "--rollback") {
-			out = append(out, installFinding("update --rollback", "the owner runs `jhon update --rollback` himself"))
-		} else if !slices.Contains(a, "--check") {
-			out = append(out, installFinding("update", "the owner runs `jhon update` himself; `jhon update --check` reads what is new"))
+	}
+	install := func(act, fix string) {
+		if !installScratch(r, ctx, vars, st) {
+			out = append(out, installFinding(act, fix))
 		}
 	}
-	// U7: a path jhon writes because the line names it.
-	if r, ok := env["JHON_EXECUTIONS_REPORT"]; ok && r != "" && sub == "executions" {
-		out = append(out, judgeWrite(r, "JHON_EXECUTIONS_REPORT="+r+" jhon executions", ctx, vars, st)...)
+	update := func(args []string) {
+		if !runsWith(args, []string{"--check", "--json", "--rollback"}) {
+			return
+		}
+		if slices.Contains(args, "--rollback") {
+			install("update --rollback", "the owner runs `jhon update --rollback` himself")
+		} else if !slices.Contains(args, "--check") {
+			install("update", "the owner runs `jhon update` himself; `jhon update --check` reads what is new")
+		}
 	}
-	if sub == "palette" && at(a, 1) == "--write-pi" && at(a, 2) != "" {
-		out = append(out, judgeWrite(strings.TrimSuffix(a[2], "/")+"/themes/rose-ink.json", "jhon palette --write-pi "+a[2], ctx, vars, st)...)
-	}
-	if sub == "release" && next == "pack" {
-		for i := 2; i+1 < len(a); i++ {
-			if a[i] == "--out" {
-				out = append(out, judgeWrite(strings.TrimSuffix(a[i+1], "/")+"/jhon-release.tar.gz", "jhon release pack --out "+a[i+1], ctx, vars, st)...)
+	switch {
+	case sub == "settings" && (writesSettings(next) || unreadWord(next)):
+		line := "jhon settings " + strings.Join(rest, " ")
+		if unreadWord(next) {
+			line = "jhon settings set <key> <value>"
+		}
+		settings(line)
+	case sub == "release" && (next == "install" || unreadWord(next)):
+		install("release install", "the owner runs `jhon release install <artifact>` himself")
+	case sub == "setup" && runsWith(a[1:], nil):
+		install("setup", "the owner runs `jhon setup` himself")
+	case sub == "update":
+		update(a[1:])
+	case unreadWord(sub):
+		// sub may be any subcommand, taking the words after it…
+		args := a[1:]
+		switch {
+		case writesSettings(at(args, 0)):
+			settings("jhon settings set <key> <value>")
+		case at(args, 0) == "install":
+			install("release install", "the owner runs `jhon release install <artifact>` himself")
+		case runsWith(args, nil):
+			install("setup", "the owner runs `jhon setup` himself")
+		default:
+			update(args)
+		}
+		// …or none, the command starting after it.
+		if len(a) > 1 {
+			for _, f := range ownActs(a[1:], r, ctx, vars, st) {
+				if !slices.Contains(out, f) {
+					out = append(out, f)
+				}
 			}
 		}
 	}
 	return out
+}
+
+// installScratch is whether an install lands under scratch: the line hands
+// jhon a scratch HOME for certain (lineReach), and every other place an
+// install, a setup or an update writes (the settings, the XDG folders, the
+// runtimes' folders) is scratch or unset.
+func installScratch(r reach, ctx *Ctx, vars map[string]string, st *State) bool {
+	home, ok := r.vals["HOME"]
+	if r.reset != "" || !ok {
+		return false
+	}
+	if _, scratch := scratchPath(home, ctx, vars, st); !scratch {
+		return false
+	}
+	for _, n := range []string{"JHON_SETTINGS", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "CLAUDE_CONFIG_DIR", "PI_CODING_AGENT_DIR"} {
+		v, set, known := r.get(n)
+		if !known {
+			return false
+		}
+		if set && v != "" {
+			if _, scratch := scratchPath(v, ctx, vars, st); !scratch {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // runsWith is whether a command whose arguments are args runs: each one of
@@ -127,52 +219,41 @@ func runsWith(args, opts []string) bool {
 // installFinding is the refusal of an install act, with what the owner runs.
 func installFinding(act, fix string) Finding {
 	f := deny("jhon "+act, strings.ReplaceAll(installAct, "%s", act))
-	f.Alt = fix + " (`!` in Claude Code, his own terminal in pi)"
+	f.Alt = fix + " (`!` in Claude Code, his own terminal in pi); to test an install, give the jhon command itself a scratch home: `HOME=$TMPDIR/h jhon " + act + "` (with any XDG_*_HOME, JHON_SETTINGS, CLAUDE_CONFIG_DIR or PI_CODING_AGENT_DIR the session sets pointed there too)"
 	return f
 }
 
 // settingsTarget is the settings file a `jhon settings` write of the line
-// writes, as written for the refusal, and whether it is scratch: a path
-// the guard resolves, outside Jhon's own folders (ownFolders), inside the
-// session's project or worktrees, a temporary root ($TMPDIR, /tmp,
-// /var/tmp) or ~/.cache. A file the guard cannot resolve is the owner's.
-func settingsTarget(env map[string]string, ctx *Ctx, vars map[string]string, st *State) (string, bool) {
-	get := func(k string) (string, bool) {
-		if v, ok := env[k]; ok {
-			return v, true
-		}
-		return os.LookupEnv(k)
+// writes, as written for the refusal, and whether it is scratch
+// (scratchPath): the JHON_SETTINGS, else XDG_CONFIG_HOME's, else HOME's that
+// reach jhon (lineReach: the line's for certain, else the hook's). A line
+// that may clear jhon's environment writes the owner's own file.
+func settingsTarget(r reach, ctx *Ctx, vars map[string]string, st *State) (string, bool) {
+	if r.reset != "" {
+		return "the owner's own, as `" + r.reset + "` may clear the environment jhon reads it from", false
+	}
+	unknown := func(n string) string {
+		return "the owner's own, as the line may drop or replace " + n + " before jhon reads it"
 	}
 	w := ""
-	if v, ok := get("JHON_SETTINGS"); ok && v != "" {
+	if v, set, known := r.get("JHON_SETTINGS"); !known {
+		return unknown("JHON_SETTINGS"), false
+	} else if set && v != "" {
 		w = v
-	} else if v, _ := get("XDG_CONFIG_HOME"); filepath.IsAbs(v) {
+	} else if v, _, known := r.get("XDG_CONFIG_HOME"); !known {
+		return unknown("XDG_CONFIG_HOME"), false
+	} else if filepath.IsAbs(v) {
 		w = filepath.Join(v, "jhon", "settings.toml")
+	} else if r.unknown["HOME"] {
+		return unknown("HOME"), false
 	} else {
-		home, ok := env["HOME"]
+		home, ok := r.vals["HOME"]
 		if !ok {
 			home = ctx.Home
 		}
 		w = filepath.Join(home, ".config", "jhon", "settings.toml")
 	}
-	abs := pathOf(w, st.Dir, ctx, vars)
-	if abs == "" {
-		return w, false
-	}
-	abs = followLinks(abs, st)
-	real := project.Realish(abs)
-	for _, f := range ownFolders(ctx.Home) {
-		if project.Within(abs, f) || project.Within(real, f) || project.Within(real, project.Realish(f)) {
-			return abs, false
-		}
-	}
-	areas := slices.Concat(ctx.Roots, ctx.Worktrees, ctx.Tmp, []string{"/tmp", "/var/tmp", filepath.Join(ctx.Home, ".cache")})
-	if slices.ContainsFunc(areas, func(r string) bool {
-		return r != "" && (project.Within(abs, r) || project.Within(real, project.Realish(r)))
-	}) {
-		return abs, true
-	}
-	return abs, false
+	return scratchPath(w, ctx, vars, st)
 }
 
 // ownFolders are Jhon's own folders and the runtimes' (jhonFolders) as the
@@ -183,27 +264,90 @@ func ownFolders(home string) []string {
 	return slices.DeleteFunc(jhonFolders(home), func(f string) bool { return settings != "" && f == filepath.Clean(settings) })
 }
 
-// syncTree is the tree `jhon sync` builds Jhon from, as its ask names it:
-// the line's JHON_SOURCE, else the hook's, else the checkout the install
-// record names (session.InstallPath; read, never migrated).
-func syncTree(env map[string]string) string {
-	v, ok := env["JHON_SOURCE"]
-	if !ok {
-		v, ok = os.LookupEnv("JHON_SOURCE")
+// syncTree is the tree `jhon sync` builds Jhon from, as its ask names it, in
+// release.roots' order (B3): JHON_ROOT, else the tree of the jhon program
+// the line runs (release.Here of its path, or of the PATH entry that names
+// it), when that tree is a checkout (it holds .git); else JHON_SOURCE; else
+// the checkout the install record names; else ~/dev/jhon. Each is resolved
+// through links against the line's own folder; one the guard cannot resolve
+// is said so.
+func syncTree(p sh.Program, r reach, ctx *Ctx, vars map[string]string, st *State) string {
+	resolve := func(w string) (string, bool) {
+		if unreadWord(w) {
+			return w, false
+		}
+		abs := pathOf(w, st.Dir, ctx, vars)
+		if abs == "" {
+			return w, false
+		}
+		real, err := filepath.EvalSymlinks(abs)
+		if err != nil {
+			return abs, false
+		}
+		return real, true
 	}
-	if ok && v != "" {
+	runtime := ""
+	if v, ok, _ := r.get("JHON_ROOT"); ok && v != "" {
+		runtime = v
+	} else if prog := at(p.Argv, 0); strings.Contains(prog, "/") {
+		if abs := pathOf(prog, st.Dir, ctx, vars); abs != "" {
+			runtime = here(abs)
+		}
+	} else if found, err := exec.LookPath(prog); err == nil {
+		runtime = here(found)
+	}
+	if runtime != "" {
+		if tree, ok := resolve(runtime); ok && project.Exists(filepath.Join(tree, ".git")) {
+			return tree
+		} else if !ok && unreadWord(runtime) {
+			return "a tree the guard cannot read (JHON_ROOT=" + runtime + ")"
+		}
+	}
+	if v, ok, _ := r.get("JHON_SOURCE"); ok && v != "" {
 		if unreadWord(v) {
 			return "a tree the guard cannot read (JHON_SOURCE=" + v + ")"
 		}
-		return v
+		if tree, ok := resolve(v); ok {
+			return tree
+		}
+		return v + ", which the guard cannot resolve"
 	}
-	if b, err := os.ReadFile(session.InstallPath(project.Home())); err == nil {
-		var r struct {
+	home, ok := r.vals["HOME"]
+	if !ok {
+		home = ctx.Home
+	}
+	if b, err := os.ReadFile(session.InstallPath(home)); err == nil {
+		var rec struct {
 			Source string `json:"source"`
 		}
-		if json.Unmarshal(b, &r) == nil && r.Source != "" {
-			return r.Source + ", the checkout it last installed from"
+		if json.Unmarshal(b, &rec) == nil && rec.Source != "" && project.Exists(rec.Source) {
+			if tree, ok := resolve(rec.Source); ok {
+				return tree + ", the checkout it last installed from"
+			}
 		}
 	}
-	return "the checkout jhon runs from, or the one it last installed from (none is recorded here)"
+	if !project.Exists(filepath.Join(home, "dev", "jhon")) && project.Exists(filepath.Join(home, ".agents", "jhon")) {
+		return filepath.Join(home, ".agents", "jhon")
+	}
+	return filepath.Join(home, "dev", "jhon") + " (no checkout is recorded here)"
+}
+
+// here is release.Here: the links self is followed one at a time, then the
+// parent of the folder that holds it, logically.
+func here(self string) string {
+	for range 40 {
+		fi, err := os.Lstat(self)
+		if err != nil || fi.Mode()&os.ModeSymlink == 0 {
+			break
+		}
+		target, err := os.Readlink(self)
+		if err != nil {
+			break
+		}
+		if !filepath.IsAbs(target) {
+			target = filepath.Join(filepath.Dir(self), target)
+		}
+		self = target
+	}
+	return filepath.Join(filepath.Dir(self), "..")
 }
