@@ -38,6 +38,10 @@ var sandboxHost = sandbox.ThisHost
 // writes an allow's reason to its debug log only.
 const sandboxAllowReason = "Jhon's guards allow the command; it runs in Jhon's sandbox"
 
+// outsideAllowReason goes with the allow of a command handed back as the
+// unsandboxed run (T293 U4): it never says the command runs in the sandbox.
+const outsideAllowReason = "Jhon's guards allow the command; it runs outside Jhon's sandbox, as a line of its own of a deploy tool (sandbox.deploy_tools) or an outward program (git, gh, docker) does"
+
 // sandboxWrap is the tool input Claude Code runs in place of the payload's
 // when sandbox.mode is on as sandbox.Mode reads it, by default on Linux
 // where the sandbox can run (T128c, L894, design section 3; T128f, L1375):
@@ -72,8 +76,15 @@ const sandboxAllowReason = "Jhon's guards allow the command; it runs in Jhon's s
 // pinned project, or a sandbox that cannot run here (the reason and the fix
 // `jhon sandbox status` gives). Such a call is refused, never run as it came.
 func sandboxWrap(agent string, payload []byte) (updated map[string]json.RawMessage, refusal string) {
+	updated, _, refusal = sandboxWrapProfile(agent, payload)
+	return updated, refusal
+}
+
+// sandboxWrapProfile is sandboxWrap with the profile the wrapped command
+// runs in (sandbox.Work or sandbox.Unsandboxed), "" with no wrap.
+func sandboxWrapProfile(agent string, payload []byte) (updated map[string]json.RawMessage, profile, refusal string) {
 	if agent == "*" {
-		return nil, ""
+		return nil, "", ""
 	}
 	// The payload as the guards read it (read): a key is taken by its exact
 	// name, so no payload reads as one tool to the guards and another here
@@ -81,7 +92,7 @@ func sandboxWrap(agent string, payload []byte) (updated map[string]json.RawMessa
 	p, ok := read(bytes.NewReader(payload))
 	tool := p.Str("tool_name")
 	if !ok || !slices.Contains(sandboxTools, tool) {
-		return nil, ""
+		return nil, "", ""
 	}
 	var top, input map[string]json.RawMessage
 	if json.Unmarshal(payload, &top) == nil {
@@ -89,7 +100,7 @@ func sandboxWrap(agent string, payload []byte) (updated map[string]json.RawMessa
 	}
 	raw, has := input["command"]
 	if !has && tool == "Monitor" {
-		return nil, ""
+		return nil, "", ""
 	}
 	// The sandbox of the call, built once and only when needed: by the mode,
 	// which probes it where no owner value decides, else by the probe below.
@@ -105,14 +116,14 @@ func sandboxWrap(agent string, payload []byte) (updated map[string]json.RawMessa
 	}
 	effective := sandbox.Mode(sandboxHost(), current)
 	if effective.Mode != "on" {
-		return nil, ""
+		return nil, "", ""
 	}
 	var command string
 	if !has || json.Unmarshal(raw, &command) != nil || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) || strings.ContainsRune(command, 0) {
-		return nil, "sandbox: sandbox.mode is on and the " + tool + " call's command is not a text a shell can take; the call is refused"
+		return nil, "", "sandbox: sandbox.mode is on and the " + tool + " call's command is not a text a shell can take; the call is refused"
 	}
 	if !pinned {
-		return nil, "sandbox: sandbox.mode is on and " + sandbox.ProjectEnv + " names no project folder (" + pinnedAs(os.Getenv(sandbox.ProjectEnv)) +
+		return nil, "", "sandbox: sandbox.mode is on and " + sandbox.ProjectEnv + " names no project folder (" + pinnedAs(os.Getenv(sandbox.ProjectEnv)) +
 			"), so the command would run in no pinned project; the call is refused; fix: start the session with `jhon start` from inside the project (a git repository)"
 	}
 	in := current()
@@ -125,14 +136,14 @@ func sandboxWrap(agent string, payload []byte) (updated map[string]json.RawMessa
 		problem = sandbox.Probe(sandboxHost(), in)
 	}
 	if problem != nil && !problem.TimedOut {
-		return nil, "sandbox: sandbox.mode is on and the sandbox cannot run here: " + problem.Reason + "; the call is refused; fix: " + problem.Fix
+		return nil, "", "sandbox: sandbox.mode is on and the sandbox cannot run here: " + problem.Reason + "; the call is refused; fix: " + problem.Fix
 	}
 	jhon, err := os.Executable()
 	if err != nil || !filepath.IsAbs(jhon) {
-		return nil, "sandbox: sandbox.mode is on and jhon cannot name its own program; the call is refused; fix: run `jhon doctor`"
+		return nil, "", "sandbox: sandbox.mode is on and jhon cannot name its own program; the call is refused; fix: run `jhon doctor`"
 	}
 	shell := shellWord(sandboxShell())
-	profile := sandbox.ProfileIn(in, command)
+	profile = sandbox.ProfileIn(in, command)
 	// The pinned project goes to the run as the session wrote it, not as it
 	// read here through every link: the run opens that spelling with no
 	// link followed and refuses one a swap changed (T248 L4's second
@@ -155,7 +166,7 @@ func sandboxWrap(agent string, payload []byte) (updated map[string]json.RawMessa
 		updated[k] = v
 	}
 	updated["command"] = json.RawMessage(marshal(line))
-	return updated, ""
+	return updated, profile, ""
 }
 
 // wrappedLine is the command Claude Code's shell runs for command (T285:
@@ -331,11 +342,16 @@ func shellWord(s string) string {
 // keeps its reason; an allow says allow, with the guards' notes for the
 // agent. In Claude Code's plan mode (the payload's permission_mode) an allow
 // carries no decision, so plan mode's own rules decide about the command
-// (L899 a). ok is false for an ask it cannot read, which then refuses.
-func sandboxedJSON(ask []byte, notes []string, updated map[string]json.RawMessage, plan bool) (answer string, ok bool) {
+// (L899 a); its reason says where the command runs, by profile (T293 U4).
+// ok is false for an ask it cannot read, which then refuses.
+func sandboxedJSON(ask []byte, notes []string, updated map[string]json.RawMessage, plan bool, profile string) (answer string, ok bool) {
 	out := map[string]any{"hookEventName": "PreToolUse", "updatedInput": updated}
 	if !plan {
-		out["permissionDecision"], out["permissionDecisionReason"] = "allow", sandboxAllowReason
+		reason := sandboxAllowReason
+		if profile == sandbox.Unsandboxed {
+			reason = outsideAllowReason
+		}
+		out["permissionDecision"], out["permissionDecisionReason"] = "allow", reason
 	}
 	switch {
 	case ask != nil:

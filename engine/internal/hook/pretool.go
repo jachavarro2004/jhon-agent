@@ -135,9 +135,9 @@ func PreTool(args []string, io IO) int {
 	}
 	// The guards judged the command as the model wrote it; with sandbox.mode
 	// on, Claude Code runs it wrapped, under the decision they reached.
-	updated, refusal := sandboxWrap(name, payload)
+	updated, profile, refusal := sandboxWrapProfile(name, payload)
 	if updated != nil {
-		answer, ok := sandboxedJSON(ask, notes, updated, plan)
+		answer, ok := sandboxedJSON(ask, notes, updated, plan, profile)
 		if ok {
 			// The wrapped line's run takes this judgement (T286 S2).
 			recordJudgedLine(payload, ask != nil)
@@ -155,7 +155,7 @@ func PreTool(args []string, io IO) int {
 	// with no decision of pre-tool's own, so Claude Code's permissions decide
 	// as they would.
 	if marked := agentMarked(name, payload); marked != nil {
-		if answer, ok := sandboxedJSON(ask, notes, marked, true); ok {
+		if answer, ok := sandboxedJSON(ask, notes, marked, true, ""); ok {
 			fmt.Fprint(io.Out, answer)
 			return 0
 		}

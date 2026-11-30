@@ -266,6 +266,11 @@ func settingsList(path string, asJSON bool) (int, error) {
 		return 0, encodeJSON(out)
 	}
 	warnRetired(path, notes)
+	// A deploy tool the file lists that is no deploy tool (T293 U4): read
+	// as absent, said once.
+	for _, i := range settings.IgnoredDeployTools(path) {
+		fmt.Fprintf(os.Stderr, "jhon settings: %s\n", i.Line())
+	}
 	fmt.Printf("settings  %s\n", release.Tilde(path))
 	printRows(vals)
 	if proj != nil {
