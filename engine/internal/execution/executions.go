@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -96,6 +97,12 @@ const DefaultTimeoutMinutes = 20
 
 // grace is the time between TERM and KILL for a project past its deadline.
 const grace = 5 * time.Second
+
+// pluginGrace is grace for a command whose pytest loaded Jhon's plugin
+// (Progress.Plugin): the TERM makes it end its session as a stop does, and
+// pytest-testmon then writes the tests it finished since its last batch of
+// 250 (T299; measured: under a second for a batch of quick tests).
+const pluginGrace = 30 * time.Second
 
 // The statuses of an execution.
 const (
@@ -561,9 +568,14 @@ func groupAlive(pgid int) bool { return syscall.Kill(-pgid, 0) == nil }
 // for every member to go, then SIGKILL whatever ignored it. It returns once
 // the group is gone or killed, so an interrupted executor never exits with a
 // project still running.
-func stopGroup(pgid int) {
+func stopGroup(pgid int, grace time.Duration) {
 	signalGroup(pgid, syscall.SIGTERM)
-	end := time.Now().Add(grace)
+	awaitGroup(pgid, time.Now().Add(grace))
+}
+
+// awaitGroup waits for every member of group pgid to go until end, then
+// sends SIGKILL to whatever is left.
+func awaitGroup(pgid int, end time.Time) {
 	for groupAlive(pgid) && time.Now().Before(end) {
 		time.Sleep(50 * time.Millisecond)
 	}
@@ -590,6 +602,15 @@ type Run struct {
 	Signals        <-chan os.Signal
 	// Capture also receives stdout and stderr, when it is set.
 	Capture io.Writer
+	// Progress, when set, follows the command for its progress lines
+	// (T299): its output, and for a pytest command Jhon's plugin, whose
+	// folder goes first on the command's PYTHONPATH and whose pipe is its
+	// fd 3.
+	Progress *Progress
+	// Hold are files the command's processes keep open while they live, past
+	// fd 3 (and the plugin's pipe): a run file's lock (hold), so a jhon killed
+	// while its pytest runs on leaves that file held, never swept under it.
+	Hold []*os.File
 }
 
 // Outcome is how one command ended. Code is nil when the deadline expired and
@@ -612,9 +633,12 @@ func exitCode(st *os.ProcessState) int {
 
 // RunOne runs command through `sh -c` in cwd, in its own session and so its
 // own process group, with stdin closed and stderr inherited. Past the
-// deadline the group gets SIGTERM, then SIGKILL after the grace period, and
-// whatever the command left in its group is killed once it exits. A signal
-// on r.Signals stops the group and returns.
+// deadline the group gets SIGTERM, then SIGKILL after the grace period (a
+// longer one for a pytest that loaded Jhon's plugin, which ends its session
+// on the TERM), and whatever the command left in its group is killed once
+// that grace is over. A signal on r.Signals stops the group the same way
+// and returns. The command gets SIGTERM if this process dies first (a
+// SIGKILL, a job's stop), so a pytest under it ends as a stopped one does.
 func RunOne(command, cwd string, r Run) Outcome {
 	cmd := exec.Command("sh", "-c", command)
 	cmd.Dir = cwd
@@ -624,18 +648,66 @@ func RunOne(command, cwd string, r Run) Outcome {
 	if r.Stderr == nil {
 		cmd.Stderr = os.Stderr
 	}
-	if r.Capture != nil {
+	capture := r.Capture
+	var plugin, pluginW *os.File
+	if r.Progress != nil {
+		capture = r.Progress
+		if r.Capture != nil {
+			capture = io.MultiWriter(r.Capture, r.Progress)
+		}
+		dir := ""
+		if RunsPytest(command) {
+			dir = pytestPluginDir()
+		}
+		if dir != "" {
+			if pr, pw, err := os.Pipe(); err == nil {
+				cmd.Env = pluginEnv(cmd.Env, dir, pw)
+				cmd.ExtraFiles = append(cmd.ExtraFiles, pw)
+				plugin, pluginW = pr, pw
+				defer pr.Close()
+				defer pw.Close()
+			}
+		}
+	}
+	cmd.ExtraFiles = append(cmd.ExtraFiles, r.Hold...)
+	if capture != nil {
 		var stdout io.Writer = io.Discard
 		if r.Stdout != nil {
 			stdout = r.Stdout
 		}
-		cmd.Stdout, cmd.Stderr = io.MultiWriter(stdout, r.Capture), io.MultiWriter(cmd.Stderr, r.Capture)
+		cmd.Stdout, cmd.Stderr = io.MultiWriter(stdout, capture), io.MultiWriter(cmd.Stderr, capture)
 		// A process the command left behind holds the pipes; the wait stops there.
 		cmd.WaitDelay = grace
 	}
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	// The parent-death signal is the thread's that starts the command: kept
+	// on it while the command runs.
+	runWithParentDeath(cmd)
+	defer runtime.UnlockOSThread()
 	if err := cmd.Start(); err != nil {
 		return Outcome{StartError: js.SpawnError("spawn", "sh", err)}
+	}
+	if plugin != nil {
+		pluginW.Close()
+		read := make(chan struct{})
+		go func() {
+			r.Progress.read(plugin)
+			close(read)
+		}()
+		// The plugin's last line is read before the pipe closes: what the
+		// progress says once the command ended is all it wrote, unless a
+		// process it left holds the pipe past the grace.
+		defer func() {
+			select {
+			case <-read:
+			case <-time.After(grace):
+			}
+		}()
+	}
+	cutGrace := func() time.Duration {
+		if r.Progress != nil && r.Progress.Plugin() {
+			return pluginGrace
+		}
+		return grace
 	}
 	pgid := cmd.Process.Pid
 	done := make(chan *os.ProcessState, 1)
@@ -646,12 +718,15 @@ func RunOne(command, cwd string, r Run) Outcome {
 	deadline := time.NewTimer(r.Deadline)
 	defer deadline.Stop()
 	var killer <-chan time.Time
+	var killAt time.Time
 	timedOut := false
 	for {
 		select {
 		case st := <-done:
 			if timedOut {
-				signalGroup(pgid, syscall.SIGKILL)
+				// The shell may go before the pytest it started: the group
+				// has the rest of the grace to end its session.
+				awaitGroup(pgid, killAt)
 				return Outcome{}
 			}
 			code := exitCode(st)
@@ -659,11 +734,12 @@ func RunOne(command, cwd string, r Run) Outcome {
 		case <-deadline.C:
 			timedOut = true
 			signalGroup(pgid, syscall.SIGTERM)
-			killer = time.After(grace)
+			g := cutGrace()
+			killAt, killer = time.Now().Add(g), time.After(g)
 		case <-killer:
 			signalGroup(pgid, syscall.SIGKILL)
 		case sig := <-r.Signals:
-			stopGroup(pgid)
+			stopGroup(pgid, cutGrace())
 			return Outcome{Interrupted: sig}
 		}
 	}

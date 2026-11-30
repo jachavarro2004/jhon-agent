@@ -108,7 +108,13 @@ too unless `--timeout` is given: only the test modules the change touched
 run here, and the PR's CI runs the rest. The run says so before it starts,
 with the commands that complete the record; a configuration Jhon cannot
 read counts no module, and the run is narrowed by pytest-testmon as before
-(`jhon executions --help`).
+(`jhon executions --help`). A record a cut run kept (its deadline, a stop,
+a SIGKILL of jhon) holds the tests it finished and the rest as not run yet,
+which pytest-testmon runs whatever changed: when they are most of its tests
+the run is a wide one the same way, and `jhon executions prime` goes on
+from the cut (T299, docs/status-json.md). While a project's command runs,
+the run writes a progress line to stderr, the first after 30 s, then one
+every 60 s.
 With no change named, `jhon executions run` runs the change `jhon status`
 selects on the branch, a change with no folder included, and its first line
 names it; `jhon status` prints the exact next command (`command`), the

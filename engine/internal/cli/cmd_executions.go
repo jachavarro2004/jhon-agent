@@ -506,6 +506,12 @@ func runExecutions(argv []string) (int, error) {
 	// saying (execution.Unheld.Named): a run of pytest-testmon over the whole
 	// project runs those modules whole (unheldSaid).
 	unheld := map[string]execution.Unheld{}
+	// cutRec is a project whose usable record a cut run kept (T299,
+	// execution.Counts.Partial): pytest-testmon runs every test it holds as
+	// not run yet, whatever changed; cutWide is one whose such tests are most
+	// of them (partialWide) and the run names no deadline: it runs as a wide
+	// one, as partial does, and `jhon executions prime` goes on from the cut.
+	cutRec, cutWide := map[string]execution.Counts{}, map[string]execution.Counts{}
 	// firstRuns are the first runs' notes and their test counts.
 	firstRuns := map[string]firstRunJSON{}
 	firstNotes := map[string]string{}
@@ -527,6 +533,9 @@ func runExecutions(argv []string) (int, error) {
 		}
 		if untracked != "" {
 			return untracked + " changed, and pytest-testmon tracks Python files only", false
+		}
+		if c, ok := cutWide[p]; ok {
+			return partialWhy(p, c), true
 		}
 		if u, ok := partial[p]; ok {
 			return unheldWhy(p, u), true
@@ -566,6 +575,12 @@ func runExecutions(argv []string) (int, error) {
 			steps[p][i].notes = append(steps[p][i].notes, n)
 			scopeReasons = append(scopeReasons, n)
 		}
+		// A cut run's record: the tests it never ran run too (T299).
+		if c, ok := cutRec[p]; ok {
+			n := partialNote(p, c)
+			steps[p][i].notes = append(steps[p][i].notes, n)
+			scopeReasons = append(scopeReasons, n)
+		}
 	}
 	for _, p := range testable {
 		if !slices.ContainsFunc(selection, func(s execution.Selected) bool { return s.Project == p }) {
@@ -597,11 +612,24 @@ func runExecutions(argv []string) (int, error) {
 			if !dry {
 				data = execution.TestmonData(top, p)
 				read = data
+				// What a killed run left beside the record is kept when it is
+				// worth more, and said (T299).
+				if c, ok := execution.Adopt(data); ok {
+					n := adoptedNote(p, c)
+					steps[p][i].notes = append(steps[p][i].notes, n)
+					scopeReasons = append(scopeReasons, n)
+				}
 			}
 			reads[p] = read
 			states[p] = execution.TestmonRecord(read)
 			steps[p][i].data = data
 			if states[p] == execution.RecordUsable {
+				if c, ok := execution.TestmonCounts(read); ok && c.Partial() {
+					cutRec[p] = c
+					if partialWide(c) && !explicit {
+						cutWide[p] = c
+					}
+				}
 				if r, ok := execution.TestmonReach(read, changedPy); ok {
 					reaches[p] = r
 					// A record that marks most tests failed runs them all,
@@ -616,10 +644,15 @@ func runExecutions(argv []string) (int, error) {
 				// Test modules the record holds no test of run whole, whatever
 				// changed: said before the run, and most of the tests make it
 				// a wide one unless the run names its deadline (T291).
-				if u, ok := execution.TestmonUnheld(top, root, p, read, testable, execution.OwnTests(root, p, changed)); ok && u.Named() {
-					unheld[p] = u
-					if u.Wide() && !explicit {
-						partial[p] = u
+				// A cut run's record holds every test it collected, run or
+				// not: what it never ran is said by its counts (cutRec), not by
+				// its modules.
+				if _, isCut := cutRec[p]; !isCut {
+					if u, ok := execution.TestmonUnheld(top, root, p, read, testable, execution.OwnTests(root, p, changed)); ok && u.Named() {
+						unheld[p] = u
+						if u.Wide() && !explicit {
+							partial[p] = u
+						}
 					}
 				}
 			}
@@ -692,7 +725,8 @@ func runExecutions(argv []string) (int, error) {
 					// Not with a record that holds most of its tests none: that
 					// run is the whole suite again (partial).
 					_, half := partial[p]
-					if !unit && states[p] == execution.RecordUsable && !half {
+					_, halfCut := cutWide[p]
+					if !unit && states[p] == execution.RecordUsable && !half && !halfCut {
 						steps[p][i].command = c
 						ran = "no test module of it changed, so pytest-testmon runs what its record holds stale"
 						narrowed[p], modules[p] = "testmon", 0
@@ -908,7 +942,9 @@ func runExecutions(argv []string) (int, error) {
 	// jobs at a time. In parallel a project's output is held in a file and
 	// printed whole when it finishes, so outputs never interleave. The file
 	// is unlinked as soon as it is made and read through its descriptor, so
-	// a run killed mid-way leaves nothing in TMPDIR (T267).
+	// a run killed mid-way leaves nothing in TMPDIR (T267). With one project
+	// planned nothing runs beside it: its output streams as it comes, never
+	// held for an hour (T299, L116). Progress lines are never held.
 	var mu sync.Mutex
 	done := make([][]execution.Execution, len(plan))
 	var startErr string
@@ -927,7 +963,7 @@ func runExecutions(argv []string) (int, error) {
 	var runNotes []string
 	runProject := func(i int, p string) {
 		out, held := stdout, (*os.File)(nil)
-		if jobs > 1 {
+		if jobs > 1 && len(plan) > 1 {
 			if f, err := os.CreateTemp("", "jhon-executions-"); err == nil {
 				os.Remove(f.Name())
 				out, held = f, f
@@ -1001,35 +1037,73 @@ func runExecutions(argv []string) (int, error) {
 			}()
 			tail := &execution.Tail{}
 			watch := execution.NewWatch()
+			var hold []*os.File
 			if s.build != "" {
 				execution.StartBuild(s.build)
+				if lock := execution.BuildLock(s.build); lock != nil {
+					hold = append(hold, lock)
+				}
 			}
 			// A pytest-testmon run writes a private copy of the shared record,
-			// which replaces it only when pytest ran to its end (T255).
+			// which replaces it only when pytest ran to its end (T255), or,
+			// going on from a cut run's record, when it was cut too (T299).
 			command := s.command
 			var private *execution.Private
 			if s.data != "" && strings.Contains(command, "TESTMON_DATAFILE=") {
 				if c, err := execution.CheckOut(s.data); err == nil {
 					private, command = c, c.Command(command)
+					hold = append(hold, c.Lock())
 				}
 			}
-			r := execution.RunOne(command, filepath.Join(root, p), execution.Run{Stdout: out, Stderr: errOut, Deadline: execution.Deadline(stepMinutes), Signals: sig, Capture: io.MultiWriter(tail, watch)})
+			progress := execution.NewProgress()
+			stopProgress := startProgress(progress, progressWriter(&mu, label(p, s), progress, held == nil))
+			r := execution.RunOne(command, filepath.Join(root, p), execution.Run{Stdout: out, Stderr: errOut, Deadline: execution.Deadline(stepMinutes), Signals: sig, Capture: io.MultiWriter(tail, watch), Progress: progress, Hold: hold})
+			stopProgress()
 			close(finished)
+			// A run its deadline or a signal cut keeps what pytest-testmon
+			// recorded of it when that is worth keeping (T299).
+			cutShort := r.StartError == "" && (r.Interrupted != nil || r.Code == nil)
+			how := "cut at its " + js.NumberString(stepMinutes) + " min deadline"
+			if r.Interrupted != nil {
+				how = "interrupted by " + js.SignalName(r.Interrupted.(syscall.Signal))
+			}
+			keptNote := ""
 			refused := ""
 			if private != nil {
-				code := r.Code
-				if r.Interrupted != nil || r.StartError != "" {
-					code = nil
+				if cutShort {
+					if c, ok, why := private.Cut(watch); ok {
+						keptNote = cutKept(p, how, c)
+					} else {
+						refused = why
+					}
+				} else {
+					code := r.Code
+					if r.StartError != "" {
+						code = nil
+					}
+					_, refused = private.Finish(code, watch)
 				}
-				_, refused = private.Finish(code, watch)
 			}
-			// A first run's file is the record only when pytest ran to its end.
+			// A first run's file is the record when pytest ran to its end, or
+			// what it holds of a run that was cut (T299).
 			if s.build != "" {
-				why, notKept := firstRunEnd(s.build, r, stepMinutes, watch)
-				refused = notKept
-				if why != "" {
-					show(fmt.Sprintf("... %s: the first run under pytest-testmon %s, so no record was kept and later runs run only the test modules the change touched; `jhon executions prime --timeout <minutes>` builds it with a longer deadline", p, why))
+				end := firstRunEnd(s.build, r, stepMinutes, watch)
+				refused = end.refused
+				if end.why != "" {
+					show(fmt.Sprintf("... %s: the first run under pytest-testmon %s, so no record was kept and later runs run only the test modules the change touched; `jhon executions prime --timeout <minutes>` builds it with a longer deadline", p, end.why))
 				}
+				if end.cut {
+					if r.Interrupted == nil {
+						how = "the first run under pytest-testmon hit its " + js.NumberString(stepMinutes) + " min deadline"
+					}
+					keptNote = cutKept(p, how, end.kept)
+				}
+			}
+			if keptNote != "" {
+				show("... " + keptNote)
+				mu.Lock()
+				runNotes = append(runNotes, keptNote)
+				mu.Unlock()
 			}
 			if refused != "" {
 				n := refusedNote(p, refused)
@@ -1056,8 +1130,9 @@ func runExecutions(argv []string) (int, error) {
 				}
 				show(fmt.Sprintf("<== %s: timeout after %s min; its process group was killed%s", label(p, s), js.NumberString(stepMinutes), got))
 				// pytest-testmon writes its record at a run's end: a run cut
-				// every time never narrows the next one (T255, L1725).
-				if private != nil {
+				// every time never narrows the next one (T255, L1725); one that
+				// went on from a cut run's record kept what it ran (keptNote).
+				if private != nil && keptNote == "" {
 					after := ""
 					if progress := watch.Progress(); progress != "" {
 						after = " after " + progress
@@ -1237,32 +1312,47 @@ func needsFirstRun(state string) bool {
 	return state == execution.RecordNone || state == execution.RecordUnusable
 }
 
+// firstEnd is how a first run ended (firstRunEnd). why is why it built no
+// record that later runs should not try again here: "" when it built one or
+// kept a cut one, and when it was stopped or failed before pytest's end,
+// which the next run tries again. refused is why the record it wrote is not
+// kept, its failures being the test environment's
+// (execution.Watch.Refusal): the next run tries again too. cut is a run its
+// deadline or a signal cut whose record was kept, and kept what it holds
+// (T299).
+type firstEnd struct {
+	why, refused string
+	cut          bool
+	kept         execution.Counts
+}
+
 // firstRunEnd ends the first run of the record at data, which ended as r
-// under a deadline of minutes and whose output w watched
-// (execution.FinishBuild), and is why it built no record that later runs
-// should not try again here: "" when it built one, and when it was stopped
-// or failed before pytest's end, which the next run tries again. refused is
-// why the record it wrote is not kept, its failures being the test
-// environment's (execution.Watch.Refusal): the next run tries again too.
-func firstRunEnd(data string, r execution.Outcome, minutes float64, w *execution.Watch) (why, refused string) {
-	if r.Interrupted != nil || r.StartError != "" {
+// under a deadline of minutes and whose output w watched: the record when
+// pytest ran to its end (execution.FinishBuild), and when it was cut, what
+// pytest-testmon holds of it, when worth keeping (execution.CutBuild).
+func firstRunEnd(data string, r execution.Outcome, minutes float64, w *execution.Watch) (end firstEnd) {
+	if r.StartError != "" {
 		execution.FinishBuild(data, nil, nil)
-		return "", ""
+		return end
+	}
+	if r.Interrupted != nil || r.Code == nil {
+		end.kept, end.cut, end.refused = execution.CutBuild(data, w)
+		if r.Interrupted == nil && !end.cut {
+			end.why = "hit its " + js.NumberString(minutes) + " min deadline"
+			execution.MarkFirstRunCut(data, end.why)
+		}
+		return end
 	}
 	kept, refused := execution.FinishBuild(data, r.Code, w)
 	if refused != "" {
-		return "", refused
+		end.refused = refused
+		return end
 	}
-	switch {
-	case r.Code == nil:
-		why = "hit its " + js.NumberString(minutes) + " min deadline"
-	case !kept && (*r.Code == 0 || *r.Code == 1):
-		why = "ran to its end and left no record that narrows"
+	if !kept && (*r.Code == 0 || *r.Code == 1) {
+		end.why = "ran to its end and left no record that narrows"
+		execution.MarkFirstRunCut(data, end.why)
 	}
-	if why != "" {
-		execution.MarkFirstRunCut(data, why)
-	}
-	return why, ""
+	return end
 }
 
 // timeoutMinutes is --timeout's minutes, the default when arg is nil; ok is

@@ -245,6 +245,12 @@ func TestExecutionsSweepsWhatAKilledRunLeftAndPublishesTheRecord0644(t *testing.
 	if left, _ := os.ReadDir(tmp); len(left) > 0 {
 		t.Errorf("the killed run left %s in its TMPDIR", left)
 	}
+	// The command the killed run started holds the copy's lock while it
+	// lives (T299): the fake uv's sleep outlives the jhon it ran under.
+	copies, _ := filepath.Glob(p.data + ".*.run")
+	for _, c := range copies {
+		lockFree(t, c)
+	}
 	r := p.jhon(t, nil, "executions", "run", "c1", "--affected", "base", "--json")
 	equal(t, r.Code, 0, r.Out())
 	equal(t, leftBeside(t, p), []string(nil), "the killed run's files are swept")

@@ -141,6 +141,26 @@ func FinishBuild(data string, code *int, w *Watch) (kept bool, refused string) {
 	return true, ""
 }
 
+// CutBuild ends a first run that did not end (its deadline, a stop) and
+// whose output w watched: the file it wrote becomes the record at data when
+// it is worth more (keepCut: pytest-testmon holds the tests it finished, and
+// the rest as not run yet), and is removed otherwise (T299). kept is what
+// the record holds then; a kept record clears FirstRunCut.
+func CutBuild(data string, w *Watch) (kept Counts, ok bool, refused string) {
+	defer endBuild(data)
+	return keepCut(BuildFile(data), data, w)
+}
+
+// BuildLock is the lock this process holds on data's first-run file
+// (StartBuild), which the first run's command holds too (Run.Hold); nil
+// when it holds none.
+func BuildLock(data string) *os.File {
+	if lock, ok := builds.Load(BuildFile(data)); ok {
+		return lock.(*os.File)
+	}
+	return nil
+}
+
 // cutFile is the marker of a first run that built no record (MarkFirstRunCut).
 func cutFile(data string) string { return data + ".cut" }
 
@@ -202,8 +222,10 @@ func TestmonRecord(data string) string {
 // testmonReach prints, for a record and the files named after it: how many
 // tests ran any of the files, how many the record holds, the seconds each
 // set took when last recorded, how many tests it marks failed, how many of
-// those that ran the files it does not, and how many tests and seconds
-// pytest-testmon selects: those that ran the files and those marked failed.
+// those that ran the files it does not, how many tests and seconds
+// pytest-testmon selects: those that ran the files, those marked failed and
+// those it holds as not run yet (a cut run's, T299), and how many of the
+// last there are.
 const testmonReach = `import sqlite3, sys
 c = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)
 files = sys.argv[2:]
@@ -211,12 +233,13 @@ last = "select t.id, t.duration, t.failed from test_execution t join (select max
 rows = c.execute(last).fetchall()
 tests = {r[0]: r[1] for r in rows}
 failed = {r[0] for r in rows if r[2]}
+pending = {r[0] for r in rows if r[1] is None}
 hit = set()
 if files:
     q = "select distinct x.test_execution_id from test_execution_file_fp x join file_fp f on f.id = x.fingerprint_id where f.filename in (" + ",".join("?" * len(files)) + ")"
     hit = {r[0] for r in c.execute(q, files)} & tests.keys()
-run = hit | (failed & tests.keys())
-print(len(hit), len(tests), sum(tests[i] or 0 for i in hit), sum(d or 0 for d in tests.values()), len(failed), len(hit - failed), len(run), sum(tests[i] or 0 for i in run))`
+run = hit | (failed & tests.keys()) | pending
+print(len(hit), len(tests), sum(tests[i] or 0 for i in hit), sum(d or 0 for d in tests.values()), len(failed), len(hit - failed), len(run), sum(tests[i] or 0 for i in run), len(pending))`
 
 // WideShare is the share of a project's test time past which a narrowed
 // run is wide: it runs about what the PR's CI runs whole anyway.
@@ -238,10 +261,13 @@ type Reach struct {
 	// pytest-testmon runs again whatever changed; Passing how many of Tests
 	// it does not mark failed.
 	Failed, Passing int
-	// Selects is how many tests pytest-testmon would run, Tests and the
-	// failed ones, and SelectSeconds their last recorded time (T256).
+	// Selects is how many tests pytest-testmon would run, Tests, the
+	// failed ones and the Pending ones, and SelectSeconds their last
+	// recorded time (T256); Pending is how many tests the record holds as not
+	// run yet, which have none (Counts, T299).
 	Selects       int
 	SelectSeconds float64
+	Pending       int
 }
 
 // MostlyFailed is whether the record marks most of its tests failed, at
@@ -290,11 +316,11 @@ func TestmonReach(data string, files []string) (Reach, bool) {
 		return Reach{}, false
 	}
 	f := strings.Fields(string(out))
-	if len(f) != 8 {
+	if len(f) != 9 {
 		return Reach{}, false
 	}
 	var r Reach
-	var errs [8]error
+	var errs [9]error
 	r.Tests, errs[0] = strconv.Atoi(f[0])
 	r.Total, errs[1] = strconv.Atoi(f[1])
 	r.Seconds, errs[2] = strconv.ParseFloat(f[2], 64)
@@ -303,6 +329,7 @@ func TestmonReach(data string, files []string) (Reach, bool) {
 	r.Passing, errs[5] = strconv.Atoi(f[5])
 	r.Selects, errs[6] = strconv.Atoi(f[6])
 	r.SelectSeconds, errs[7] = strconv.ParseFloat(f[7], 64)
+	r.Pending, errs[8] = strconv.Atoi(f[8])
 	for _, e := range errs {
 		if e != nil {
 			return Reach{}, false

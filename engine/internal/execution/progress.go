@@ -1,0 +1,341 @@
+package execution
+
+import (
+	"bufio"
+	"crypto/sha256"
+	_ "embed"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+	"unicode"
+
+	"github.com/jachavarro2004/jhon-agent/engine/internal/lazyre"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
+)
+
+// A run's progress (T299): while a project's command runs, the run says at a
+// steady interval where it is, so the owner and the agent see a long run
+// moving with no watch on pytest-testmon's file (which pytest-testmon writes
+// every 250 tests). For a pytest command the numbers are the run's own: a
+// tiny plugin of Jhon's (jhon_pytest.py, written once into Jhon's cache,
+// never into the project, no dependency of the project's) that pytest loads
+// by its own plugin entry points when its folder is first on PYTHONPATH; it
+// writes how far pytest is to a pipe this process reads. A pytest that does
+// not load it (PYTHONPATH replaced by the command, plugin autoload off) runs
+// as before, its progress the elapsed time and its last output line, as any
+// other command's.
+//
+// The plugin also makes a cut end as a stop does: the first SIGTERM (the
+// deadline's, a stop's) becomes the KeyboardInterrupt on which pytest ends
+// its session and pytest-testmon writes the tests it finished (T299 part 2).
+
+//go:embed jhon_pytest.py
+var pytestPlugin string
+
+// The plugin's dist-info: pytest loads every `pytest11` entry point it
+// finds. Version 0.0.0, which pytest-testmon leaves out of the packages it
+// keys its record by, in case the plugin's folder is still on sys.path when
+// pytest-testmon reads them (the plugin takes it off when loaded).
+const (
+	pytestPluginMeta  = "Metadata-Version: 2.1\nName: jhon-pytest\nVersion: 0.0.0\n"
+	pytestPluginEntry = "[pytest11]\njhon = jhon_pytest\n"
+)
+
+// pytestPluginDir is the folder holding the plugin, under Jhon's cache
+// beside the pytest-testmon records, one per version of it, written once;
+// "" when it cannot be written (the run then has no plugin).
+func pytestPluginDir() string {
+	sum := sha256.Sum256([]byte(pytestPlugin + pytestPluginMeta + pytestPluginEntry))
+	dir := filepath.Join(filepath.Dir(testmonDir()), "pytest", hex.EncodeToString(sum[:8]))
+	if pluginWritten(dir) {
+		return dir
+	}
+	if os.MkdirAll(filepath.Dir(dir), 0o755) != nil {
+		return ""
+	}
+	tmp := dir + ".tmp-" + strconv.Itoa(os.Getpid()) + "-" + runNumber()
+	files := map[string]string{
+		"jhon_pytest.py": pytestPlugin,
+		filepath.Join("jhon_pytest-0.0.0.dist-info", "METADATA"):         pytestPluginMeta,
+		filepath.Join("jhon_pytest-0.0.0.dist-info", "entry_points.txt"): pytestPluginEntry,
+	}
+	ok := os.MkdirAll(filepath.Join(tmp, "jhon_pytest-0.0.0.dist-info"), 0o755) == nil
+	for name, body := range files {
+		ok = ok && os.WriteFile(filepath.Join(tmp, name), []byte(body), 0o644) == nil
+	}
+	// Another run may have written it meanwhile: its folder is as good.
+	if !ok || os.Rename(tmp, dir) != nil {
+		os.RemoveAll(tmp)
+	}
+	if pluginWritten(dir) {
+		return dir
+	}
+	return ""
+}
+
+func pluginWritten(dir string) bool {
+	b, err := os.ReadFile(filepath.Join(dir, "jhon_pytest.py"))
+	return err == nil && string(b) == pytestPlugin && project.Exists(filepath.Join(dir, "jhon_pytest-0.0.0.dist-info", "entry_points.txt"))
+}
+
+// RunsPytest is whether command runs pytest: a word `pytest` or `py.test`,
+// or a path to one.
+func RunsPytest(command string) bool {
+	for _, w := range strings.Fields(command) {
+		w = strings.Trim(w, `'"`)
+		if b := filepath.Base(w); b == "pytest" || b == "py.test" {
+			return true
+		}
+	}
+	return false
+}
+
+// pluginEnv is env with the plugin's folder dir first on PYTHONPATH and the
+// pipe w named for it (JHON_PYTEST_FD 3, ExtraFiles' first; JHON_PYTEST_PIPE
+// its device and inode, so the plugin writes to no other pipe), the
+// command's own PYTHONPATH kept for the plugin to put back.
+func pluginEnv(env []string, dir string, w *os.File) []string {
+	var st syscall.Stat_t
+	if syscall.Fstat(int(w.Fd()), &st) != nil {
+		return env
+	}
+	out := make([]string, 0, len(env)+4)
+	old, had := "", false
+	for _, kv := range env {
+		k, v, _ := strings.Cut(kv, "=")
+		switch k {
+		case "PYTHONPATH":
+			old, had = v, true
+			continue
+		case "JHON_PYTEST_FD", "JHON_PYTEST_PIPE", "JHON_PYTEST_PYTHONPATH":
+			continue
+		}
+		out = append(out, kv)
+	}
+	path := dir
+	if had {
+		out = append(out, "JHON_PYTEST_PYTHONPATH="+old)
+		if old != "" {
+			path += string(os.PathListSeparator) + old
+		}
+	}
+	return append(out, "PYTHONPATH="+path, "JHON_PYTEST_FD=3", fmt.Sprintf("JHON_PYTEST_PIPE=%d:%d", st.Dev, st.Ino))
+}
+
+// pytestState is one line of the plugin's.
+type pytestState struct {
+	Collected *int `json:"collected"`
+	Done      int  `json:"done"`
+	// Module is the test module of the last test started.
+	Module string `json:"module"`
+	// RecordedLeft is the seconds the tests not yet finished took when
+	// pytest-testmon last recorded them; UnrecordedLeft how many of them it
+	// has no duration of; Spent the seconds the finished ones took.
+	RecordedLeft   float64 `json:"recorded_left"`
+	UnrecordedLeft int     `json:"unrecorded_left"`
+	Spent          float64 `json:"spent"`
+}
+
+// Progress is where one command of a run is, for its progress lines: how
+// long it has run, its last output line, and for a pytest command that
+// loaded Jhon's plugin, the plugin's numbers. Write takes the command's
+// output.
+type Progress struct {
+	mu      sync.Mutex
+	started time.Time
+	line    []byte
+	last    string
+	pytest  *pytestState
+}
+
+// NewProgress is the progress of a command starting now.
+func NewProgress() *Progress { return &Progress{started: time.Now()} }
+
+// Write takes the command's output, keeping its last line.
+func (p *Progress) Write(b []byte) (int, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, c := range b {
+		if c == '\n' {
+			if s := cleanLine(string(p.line)); s != "" {
+				p.last = s
+			}
+			p.line = p.line[:0]
+			continue
+		}
+		if len(p.line) < maxLine {
+			p.line = append(p.line, c)
+		}
+	}
+	return len(b), nil
+}
+
+// MidLine is whether the command's output so far ends inside a line.
+func (p *Progress) MidLine() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return len(p.line) > 0
+}
+
+// Plugin is whether Jhon's pytest plugin reported from the command.
+func (p *Progress) Plugin() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.pytest != nil
+}
+
+// read takes the plugin's lines from r until it ends.
+func (p *Progress) read(r io.Reader) {
+	s := bufio.NewScanner(r)
+	s.Buffer(make([]byte, 0, 4096), 64<<10)
+	for s.Scan() {
+		var st pytestState
+		if json.Unmarshal(s.Bytes(), &st) != nil || st.Collected == nil {
+			continue
+		}
+		p.mu.Lock()
+		p.pytest = &st
+		p.mu.Unlock()
+	}
+}
+
+// ProgressPace is how many tests must have finished before their pace
+// estimates the tests pytest-testmon has no duration of.
+const ProgressPace = 10
+
+// ProgressWidth is the width a last output line is cut to.
+const ProgressWidth = 100
+
+// Line is where the command is at now, as a progress line says it after
+// the project's name: "running 12 min 30 s; 1,234 of 4,806 tests finished
+// (25%), now in tests/test_x.py; about 35 min left by the last recorded
+// durations", or for any other command "running 2 min 0 s; last output:
+// <line>".
+func (p *Progress) Line(now time.Time) string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	out := "running " + Elapsed(now.Sub(p.started))
+	if st := p.pytest; st != nil {
+		c := *st.Collected
+		pct := 0
+		if c > 0 {
+			pct = st.Done * 100 / c
+		}
+		out += fmt.Sprintf("; %s of %s tests finished (%d%%)", Count(st.Done), Count(c), pct)
+		// Every collected test finished: what is left is pytest's end of
+		// session (its teardown, pytest-testmon writing its record), which no
+		// duration estimates.
+		if st.Done >= c {
+			return out + "; pytest is ending its session"
+		}
+		if st.Module != "" {
+			out += ", now in " + st.Module
+		}
+		return out + "; " + st.estimate()
+	}
+	last := p.last
+	if s := cleanLine(string(p.line)); s != "" {
+		last = s
+	}
+	if last == "" {
+		return out + "; no output yet"
+	}
+	return out + "; last output: " + last
+}
+
+// estimate is what is left of a pytest run with tests left: by the
+// durations pytest-testmon recorded for the tests left in an earlier run
+// (the plugin reads them once, when pytest has collected, before any test of
+// this run finished: never one this run is writing), and for those it has
+// none of, by this run's pace once ProgressPace tests finished; "no estimate
+// yet" before that. A first run has none recorded, so it is never said to
+// be estimated by recorded durations.
+func (st *pytestState) estimate() string {
+	left := max(st.RecordedLeft, 0)
+	switch {
+	case st.UnrecordedLeft <= 0:
+		return "about " + Left(left) + " left by the last recorded durations"
+	case st.Done < ProgressPace || st.Spent <= 0:
+		return "no estimate yet"
+	}
+	left += float64(st.UnrecordedLeft) * st.Spent / float64(st.Done)
+	if st.RecordedLeft > 0 {
+		return "about " + Left(left) + " left by the last recorded durations and this run's pace"
+	}
+	return "about " + Left(left) + " left at this run's pace"
+}
+
+// Elapsed is a duration as a progress line says it: "45 s", "12 min 30 s",
+// "1 h 05 min".
+func Elapsed(d time.Duration) string {
+	s := int(d.Seconds())
+	switch {
+	case s < 60:
+		return fmt.Sprintf("%d s", s)
+	case s < 3600:
+		return fmt.Sprintf("%d min %d s", s/60, s%60)
+	}
+	return fmt.Sprintf("%d h %02d min", s/3600, s%3600/60)
+}
+
+// Left is seconds of an estimate, rounded as it deserves: "40 s", "35 min",
+// "1 h 20 min".
+func Left(seconds float64) string {
+	s := int(seconds + 0.5)
+	if s < 60 {
+		return fmt.Sprintf("%d s", s)
+	}
+	m := (s + 30) / 60
+	if m < 60 {
+		return fmt.Sprintf("%d min", m)
+	}
+	return fmt.Sprintf("%d h %02d min", m/60, m%60)
+}
+
+// Count is n with its thousands grouped: 4,806.
+func Count(n int) string {
+	s := strconv.Itoa(n)
+	if n < 0 {
+		return "-" + Count(-n)
+	}
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return s
+}
+
+// escapes are a terminal's control sequences: CSI (colours, cursor moves)
+// and OSC (titles, links).
+var escapes = lazyre.New(`\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b[@-_]`)
+
+// cleanLine is a line of output as a progress line shows it: what follows
+// its last carriage return (a progress bar redraws itself), with no control
+// character or terminal sequence, spaces trimmed, cut to ProgressWidth.
+func cleanLine(s string) string {
+	s = escapes.ReplaceAllString(s, "")
+	if i := strings.LastIndexByte(strings.TrimRight(s, "\r"), '\r'); i >= 0 {
+		s = s[i+1:]
+	}
+	s = strings.Map(func(r rune) rune {
+		if r == '\t' {
+			return ' '
+		}
+		if unicode.IsControl(r) || r == unicode.ReplacementChar {
+			return -1
+		}
+		return r
+	}, s)
+	s = strings.TrimSpace(s)
+	if r := []rune(s); len(r) > ProgressWidth {
+		s = string(r[:ProgressWidth-1]) + "…"
+	}
+	return s
+}

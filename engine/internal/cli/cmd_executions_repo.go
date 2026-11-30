@@ -6,6 +6,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -109,11 +110,16 @@ func runRepoExecutions(root, change, name string, minutes float64, json bool) (i
 	sigs := make(chan os.Signal, 2)
 	signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM)
 	defer signal.Stop(sigs)
+	var progressMu sync.Mutex
 	for _, s := range steps {
 		say(fmt.Sprintf("==> %s: %s", label(s), s.command))
 		started := time.Now()
 		tail := &execution.Tail{}
-		r := execution.RunOne(s.command, filepath.Join(lib, s.project), execution.Run{Stdout: stdout, Deadline: execution.Deadline(minutes), Signals: sigs, Capture: tail})
+		// Progress lines go to stderr while it runs, as a run's (T299).
+		progress := execution.NewProgress()
+		stopProgress := startProgress(progress, progressWriter(&progressMu, label(s), progress, true))
+		r := execution.RunOne(s.command, filepath.Join(lib, s.project), execution.Run{Stdout: stdout, Deadline: execution.Deadline(minutes), Signals: sigs, Capture: tail, Progress: progress})
+		stopProgress()
 		if r.Interrupted != nil {
 			sig := r.Interrupted.(syscall.Signal)
 			fmt.Fprintf(os.Stderr, "jhon executions: interrupted by %s; the partial record %s (repos.%s) holds %d execution(s)\n", js.SignalName(sig), shown, name, len(run.Executions))

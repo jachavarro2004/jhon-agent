@@ -6,6 +6,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/discover"
@@ -22,11 +23,16 @@ const executionsPrimeUsage = "usage: jhon executions prime [--timeout <minutes>]
 // another, the whole test command of each uv-run pytest project whose record
 // is missing or holds no fingerprints, collecting it (execution.Collect), a
 // first run its deadline cut included, which `jhon executions run` does not
-// try again. Its deadline is the first-run deadline (execution.FirstRunMinutes)
-// unless --timeout names another (T255, L1725). A run whose failures are the
-// test environment's (execution.Watch.Refusal) keeps no record. It belongs to
-// no change and writes no execution record. Exit 0 when every missing record
-// was built or none was missing, 1 otherwise, 2 on a usage error, 128 + the
+// try again; and for a project whose record a cut run kept
+// (execution.Counts.Partial), the command under pytest-testmon on a private
+// copy, which runs the tests the cut run never ran (and those a change since
+// reaches): it goes on from the cut (T299). A run cut again keeps what it ran
+// (execution.CutBuild, execution.Private.Cut) and says so. Its deadline is
+// the first-run deadline (execution.FirstRunMinutes) unless --timeout names
+// another (T255, L1725). A run whose failures are the test environment's
+// (execution.Watch.Refusal) keeps no record. It belongs to no change and
+// writes no execution record. Exit 0 when every missing or partial record
+// was built whole or none was, 1 otherwise, 2 on a usage error, 128 + the
 // signal when interrupted.
 func runExecutionsPrime(argv []string) (int, error) {
 	var rootArg, timeoutArg *string
@@ -60,7 +66,12 @@ func runExecutionsPrime(argv []string) (int, error) {
 		return 1, err
 	}
 	top := vcs.GitTopLevel(root)
-	type build struct{ project, command, data string }
+	// partial is a record a cut run kept, which this run goes on from.
+	type build struct {
+		project, command, data string
+		partial                *execution.Counts
+		notes                  []string
+	}
 	var builds []build
 	var all []string
 	for _, p := range resolved.Projects {
@@ -68,10 +79,24 @@ func runExecutionsPrime(argv []string) (int, error) {
 		if p.Testability != discover.Testable() || p.Command == nil {
 			continue
 		}
-		c, ok := execution.Collect(*p.Command, top, p.Path, execution.PytestCov(filepath.Join(root, p.Path)))
+		cov := execution.PytestCov(filepath.Join(root, p.Path))
+		c, ok := execution.Collect(*p.Command, top, p.Path, cov)
+		if !ok {
+			continue
+		}
 		data := execution.TestmonData(top, p.Path)
-		if ok && needsFirstRun(execution.TestmonRecord(data)) {
-			builds = append(builds, build{p.Path, c, data})
+		var notes []string
+		if kept, ok := execution.Adopt(data); ok {
+			notes = append(notes, adoptedNote(p.Path, kept))
+		}
+		if needsFirstRun(execution.TestmonRecord(data)) {
+			builds = append(builds, build{p.Path, c, data, nil, notes})
+			continue
+		}
+		if counts, ok := execution.TestmonCounts(data); ok && counts.Partial() {
+			precise, _ := execution.Precise(*p.Command, top, p.Path, cov)
+			notes = append(notes, fmt.Sprintf("%s: its pytest-testmon record is partial: a cut run kept the record of %s of %s tests; this run goes on from there: pytest-testmon runs the %s it never ran, and any test a change since reaches", p.Path, execution.Count(counts.Ran), execution.Count(counts.Total()), execution.Count(counts.Pending)))
+			builds = append(builds, build{p.Path, precise, data, &counts, notes})
 		}
 	}
 	if len(builds) == 0 {
@@ -87,6 +112,7 @@ func runExecutionsPrime(argv []string) (int, error) {
 	signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM)
 	defer signal.Stop(sigs)
 	built, timedOut := 0, false
+	var mu sync.Mutex
 	fmt.Printf("jhon executions prime: each first run's deadline is %s min (--timeout sets another)\n", js.NumberString(minutes))
 	for _, b := range builds {
 		// A project's exclusive groups hold against a run of its tests too.
@@ -96,16 +122,61 @@ func runExecutionsPrime(argv []string) (int, error) {
 		if !ok {
 			continue
 		}
+		for _, n := range b.notes {
+			fmt.Println("... " + n)
+		}
+		command := b.command
+		var private *execution.Private
+		var hold []*os.File
+		if b.partial != nil {
+			c, err := execution.CheckOut(b.data)
+			if err != nil {
+				release()
+				return 1, err
+			}
+			private, command = c, c.Command(command)
+			hold = append(hold, c.Lock())
+		} else {
+			execution.StartBuild(b.data)
+			if lock := execution.BuildLock(b.data); lock != nil {
+				hold = append(hold, lock)
+			}
+		}
 		fmt.Printf("==> %s: %s\n", b.project, b.command)
-		execution.StartBuild(b.data)
 		watch := execution.NewWatch()
-		r := execution.RunOne(b.command, filepath.Join(root, b.project), execution.Run{Stdout: os.Stdout, Deadline: execution.Deadline(minutes), Signals: sigs, Capture: watch})
-		why, refused := firstRunEnd(b.data, r, minutes, watch)
+		progress := execution.NewProgress()
+		stopProgress := startProgress(progress, progressWriter(&mu, b.project, progress, true))
+		r := execution.RunOne(command, filepath.Join(root, b.project), execution.Run{Stdout: os.Stdout, Deadline: execution.Deadline(minutes), Signals: sigs, Capture: watch, Progress: progress, Hold: hold})
+		stopProgress()
+		cutShort := r.StartError == "" && (r.Interrupted != nil || r.Code == nil)
+		var end firstEnd
+		if private != nil {
+			switch {
+			case cutShort:
+				end.kept, end.cut, end.refused = private.Cut(watch)
+			default:
+				code := r.Code
+				if r.StartError != "" {
+					code = nil
+				}
+				var published bool
+				published, end.refused = private.Finish(code, watch)
+				if !published && end.refused == "" && code != nil && (*code == 0 || *code == 1) {
+					end.why = "left no record that narrows"
+				}
+			}
+		} else {
+			end = firstRunEnd(b.data, r, minutes, watch)
+		}
 		release()
 		switch {
 		case r.Interrupted != nil:
 			sig := r.Interrupted.(syscall.Signal)
-			fmt.Fprintf(os.Stderr, "jhon executions prime: interrupted by %s; %d of %d record(s) built\n", js.SignalName(sig), built, len(builds))
+			what := ""
+			if end.cut {
+				what = "; " + b.project + ": " + keptWhat(end.kept)
+			}
+			fmt.Fprintf(os.Stderr, "jhon executions prime: interrupted by %s%s; %d of %d record(s) built\n", js.SignalName(sig), what, built, len(builds))
 			return 128 + int(sig), nil
 		case r.StartError != "":
 			fmt.Fprintf(os.Stderr, "jhon executions prime: could not start sh for %s: %s\n", b.project, r.StartError)
@@ -116,10 +187,14 @@ func runExecutionsPrime(argv []string) (int, error) {
 			if progress := watch.Progress(); progress != "" {
 				got = "; " + progress
 			}
+			if end.cut {
+				fmt.Printf("<== %s: timeout after %s min; its process group was killed; %s%s\n", b.project, js.NumberString(minutes), keptWhat(end.kept), got)
+				break
+			}
 			fmt.Printf("<== %s: timeout after %s min; its process group was killed and no record was kept%s\n", b.project, js.NumberString(minutes), got)
-		case refused != "":
-			fmt.Printf("<== %s: exit %d; no record was kept: %s, which points at the test environment, not the change: are the test services (a database, a cache) up?\n", b.project, *r.Code, refused)
-		case why == "" && (*r.Code == 0 || *r.Code == 1):
+		case end.refused != "":
+			fmt.Printf("<== %s: exit %d; no record was kept: %s, which points at the test environment, not the change: are the test services (a database, a cache) up?\n", b.project, *r.Code, end.refused)
+		case end.why == "" && (*r.Code == 0 || *r.Code == 1):
 			built++
 			fmt.Printf("<== %s: exit %d; its pytest-testmon record is kept\n", b.project, *r.Code)
 		default:

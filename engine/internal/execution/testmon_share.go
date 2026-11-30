@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -356,16 +357,28 @@ const staleAge = 24 * time.Hour
 var (
 	runFile = lazyre.New(`^([0-9a-f]{16}\.db\.[0-9]+(?:-[0-9]+)?\.(?:building|run|adopt))(?:-wal|-shm|-journal)?$`)
 	lockOf  = lazyre.New(`^([0-9a-f]{16}\.db\.[0-9]+-[0-9]+\.(?:building|run|adopt))\.lock$`)
+	// cutRun is a run's file a cut run may have left worth keeping (keepCut):
+	// a first run's or a private copy's, of a jhon that locks them; group 1
+	// is its record's name.
+	cutRun = lazyre.New(`^([0-9a-f]{16}\.db)\.[0-9]+-[0-9]+\.(?:building|run)$`)
 )
+
+// adopted is what sweep made records of, by record: the counts of each run
+// file a killed jhon left that it kept (Adopt).
+var adopted sync.Map
 
 // sweep removes from dir, the records' folder, the files a jhon killed while
 // it ran (SIGKILL, a closed terminal) left beside a record (T256, L1728): a
 // run's file (runFile) whose lock (hold) nobody holds, with that lock, and a
 // lock with no file that nobody holds. A file whose lock is held is a live
 // run's, whatever its age and the pid in its name, here or in another pid
-// namespace. A file with no lock, a jhon's from before locks, goes only
-// once it is older than staleAge. The records, their logs and cut markers
-// stay.
+// namespace: the command a run starts holds it too, so a jhon killed while
+// its pytest runs on leaves it held until that pytest ends. A first run's
+// file or a private copy whose lock nobody holds is first kept as its
+// record when it is worth more (keepCut, T299): the tests a killed run
+// finished are not run again. A file with no lock, a jhon's from before
+// locks, is never kept, and goes only once it is older than staleAge. The
+// records, their logs and cut markers stay.
 func sweep(dir string) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -383,10 +396,17 @@ func sweep(dir string) {
 			files[filepath.Join(dir, m[1])] = true
 		}
 	}
-	for file := range files {
+	names := slices.Sorted(maps.Keys(files))
+	for _, file := range names {
 		switch lock, held := takeOver(file); {
 		case held:
 		case lock != nil:
+			if m := cutRun.FindStringSubmatch(filepath.Base(file)); m != nil {
+				data := filepath.Join(dir, m[1])
+				if c, ok, _ := keepCut(file, data, nil); ok {
+					adopted.Store(data, c)
+				}
+			}
 			drop(file)
 			let(lock, file)
 		case before(file, old):
@@ -433,6 +453,98 @@ func before(file string, t time.Time) bool {
 // interrupted, 3 an internal error, 4 a usage error, 5 no test collected.
 func ranToEnd(code *int) bool { return code != nil && (*code == 0 || *code == 1) }
 
+// Counts is what a pytest-testmon record holds (T299): Ran the tests a run
+// finished, with a duration, and Pending those it holds as not run yet.
+// pytest-testmon (2.4.1, measured) records every test it collects at once,
+// with no duration and a fingerprint that matches no code, and writes a
+// test's own record in batches of 250 as tests finish (and on a
+// KeyboardInterrupt, the batch so far); a test not run yet is therefore
+// selected by every later run until one runs it. A record whose run was cut
+// holds both: what it finished, never what it did not.
+type Counts struct{ Ran, Pending int }
+
+// Total is every test the record holds.
+func (c Counts) Total() int { return c.Ran + c.Pending }
+
+// Partial is a record a cut run kept: tests it finished and tests it never ran.
+func (c Counts) Partial() bool { return c.Ran > 0 && c.Pending > 0 }
+
+// testmonCounts prints a sound record's tests that ran and that did not;
+// it exits 3 for a file sqlite finds damaged.
+const testmonCounts = `import sqlite3, sys
+c = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)
+if c.execute("pragma quick_check").fetchone()[0] != "ok":
+    sys.exit(3)
+print(*c.execute("select count(duration), count(*) - count(duration) from test_execution").fetchone())`
+
+// TestmonCounts is what the record at data holds (Counts); ok is false when
+// there is none, python3 cannot read it, or it is no sound pytest-testmon
+// record.
+func TestmonCounts(data string) (Counts, bool) {
+	if !project.Exists(data) {
+		return Counts{}, false
+	}
+	out, err := exec.Command("python3", "-I", "-c", testmonCounts, data).Output()
+	if err != nil {
+		return Counts{}, false
+	}
+	f := strings.Fields(string(out))
+	if len(f) != 2 {
+		return Counts{}, false
+	}
+	ran, err1 := strconv.Atoi(f[0])
+	pending, err2 := strconv.Atoi(f[1])
+	if err1 != nil || err2 != nil {
+		return Counts{}, false
+	}
+	return Counts{ran, pending}, true
+}
+
+// keepCut makes file, a run file pytest-testmon wrote in a run that did not
+// end (its deadline, a stop, a crash), the record at data when it is worth
+// more (T299): a sound pytest-testmon record with tests a run finished, more
+// of them than the record holds (none when there is none), whose failures
+// are not the test environment's (w's Refusal; w is nil for a run nobody
+// watched to its end). A test it holds as not run yet is selected by the
+// next run, so a kept file never lets a test that did not run count as
+// run. kept is what the record holds then; file is left in place when not
+// kept, for its caller to drop.
+func keepCut(file, data string, w *Watch) (kept Counts, ok bool, refused string) {
+	if refused = w.Refusal(); refused != "" {
+		return Counts{}, false, refused
+	}
+	c, sound := TestmonCounts(file)
+	if !sound || c.Ran == 0 {
+		return Counts{}, false, ""
+	}
+	if had, ok := TestmonCounts(data); ok && had.Ran >= c.Ran {
+		return Counts{}, false, ""
+	}
+	if !publish(file, data) {
+		return Counts{}, false, ""
+	}
+	os.Remove(cutFile(data))
+	return c, true, ""
+}
+
+// Adopt keeps, as the record at data, what a jhon killed while it ran left
+// beside it worth keeping (sweep, keepCut), and is what the record then
+// holds; ok is false when nothing was kept. A run calls it before reading
+// the record, which writes: a dry run never does.
+func Adopt(data string) (Counts, bool) {
+	if err := os.MkdirAll(filepath.Dir(data), 0o777); err != nil {
+		return Counts{}, false
+	}
+	sweep(filepath.Dir(data))
+	if c, ok := adopted.LoadAndDelete(data); ok {
+		if now, sound := TestmonCounts(data); sound {
+			return now, true
+		}
+		return c.(Counts), true
+	}
+	return Counts{}, false
+}
+
 // Private is a run's own copy of the shared record (T255): the run never
 // writes the shared record in place, so two runs at once (two worktrees)
 // never write one file, and a run cut short leaves it as it was.
@@ -467,6 +579,26 @@ func CheckOut(data string) (*Private, error) {
 
 // File is the private copy.
 func (p *Private) File() string { return p.file }
+
+// Lock is the lock this process holds on the private copy, which the run's
+// command holds too (Run.Hold).
+func (p *Private) Lock() *os.File { return p.lock }
+
+// Cut ends a run on the copy that did not end (its deadline, a stop) and
+// whose output w watched: when the shared record is a partial one (a cut
+// run's, Counts.Partial), the copy, which went on from it, replaces it when
+// it is worth more (keepCut), so a run that goes on from a cut is never lost
+// to a cut of its own (T299); otherwise, and when it is not worth more, it is
+// dropped and the shared record left as it was, as for any run that did not
+// end (Finish).
+func (p *Private) Cut(w *Watch) (kept Counts, ok bool, refused string) {
+	defer let(p.lock, p.file)
+	defer drop(p.file)
+	if had, sound := TestmonCounts(p.data); !sound || !had.Partial() || !p.changed() {
+		return Counts{}, false, ""
+	}
+	return keepCut(p.file, p.data, w)
+}
 
 // Command is a command that names the shared record (Precise) told to write
 // the private copy instead; any other command as it is.
