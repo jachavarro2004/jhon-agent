@@ -1559,14 +1559,37 @@ Glob tool, or hand the line to the agent that launched you).
   `-C`), `tee` (no file), `base64` (no `-o`), `date` (a `+format` only),
   `printf -v` and `read` (the names below), `set` (`-e -u -x -v -f`, `-o
   pipefail`).
+- `sed` to page through text (T300): `git show <commit>:<path> | sed -n
+  100,400p`, `… | cat -n | sed -n '60,140p;300,320p'`, `sed 's#^[^:]*:##'`.
+  Its script holds only `p`, `d`, `=`, `q`, `Q` and `s` without the `w` or
+  `e` flag, each with line, `$`, `first~step`, `+N`, `~N` or regex addresses
+  and `!`, separated by `;` or newlines, in `-e`, `--expression` or the first
+  operand; options only `-n -e -E -r -s -u -z -l` and `--quiet`,
+  `--silent`, `--expression`, `--regexp-extended`, `--separate`,
+  `--unbuffered`, `--null-data`, `--zero-terminated`, `--line-length`,
+  `--posix`, `--debug`, `--sandbox`, `--help`, `--version` (or the one
+  option a prefix names). Never `-i` or `--in-place` (wherever
+  it stands: getopt permutes), `-f`, a `w`, `W`, `r`, `R` or `e` command,
+  a block, a comment, a bracket expression that holds the delimiter or a
+  backslash, nor a sed word the shell builds or expands (a variable, a
+  substitution, `$'…'`, a glob, a brace). The script is read as GNU sed
+  compiles it, and a test holds the guard to GNU sed's own `--sandbox`
+  (which refuses e, r and w) over 20,000 generated scripts.
+- `awk` (`gawk`, `mawk`, `nawk`) and the pagers (`less`, `more`, `most`)
+  stay refused: proving an awk program print-only needs its grammar (`>`
+  is a comparison or a redirection, `|` a regex or a pipe to a command,
+  `getline`, `system()`), and a pager runs commands from its keys. Their
+  refusal, and every refusal of a sed line, names the safe form: page with
+  `sed -n 'N,Mp'`, head or tail, and filter with grep, cut or sort.
 - `git`: `-C`, `--git-dir`, `--work-tree`, `--no-pager` and the pathspec
   globals; the reading subcommands (log, show, diff, grep, blame, ls-files,
   ls-tree, cat-file, rev-parse, rev-list, describe, merge-base, status, …);
   branch and tag only listing, remote only bare, `-v` and `get-url`, config
   only get and list, stash, worktree, reflog and notes only list or show.
   Never `-c`, `--config-env`, `--exec-path`, `--output`, `--ext-diff`,
-  `--textconv`, `--filters` or `git grep -O`; fetch, push and ls-remote
-  reach the network.
+  `--textconv`, `--filters` or `git grep -O`, nor any abbreviation of
+  them; `--text` (`-a`) is an option of its own, not an abbreviation of
+  `--textconv` (T300). fetch, push and ls-remote reach the network.
 - Redirections: `<`, here-docs and here-strings, `N>&M`, and `>` only to
   `/dev/null`, `/dev/stdout` or `/dev/stderr`.
 - An assigned name (`x=v`, `read`, `for`, `printf -v`) is lowercase and
@@ -1585,3 +1608,9 @@ Glob tool, or hand the line to the agent that launched you).
 pi's `inspect` tool runs the very string the guard judged through `bash
 --noprofile --norc -c`, with `BASH_ENV` and `ENV` unset. This too is a
 filter, not a container: the sandbox contains.
+
+`jhon audit` reads the refusal a session recorded, not today's guard: a
+session from before T300 in which a reviewer's `… | sed -n 'N,Mp'` was
+refused and retried with head or tail keeps showing that retry as a
+refusal-bypass suspect. Sessions after it do not, because the line is no
+longer refused.

@@ -53,6 +53,12 @@ func ReadOnly(command string, inEnv func(string) bool, forms [][]string) string 
 	for _, c := range cmds {
 		ps, err := sh.CommandPrograms(c, nil, nil, sh.Opts{})
 		if err != nil {
+			// sed's e command, which the reader cannot follow, is sed's rule's to name (T300).
+			if len(c.Words) > 0 && c.Words[0] == "sed" {
+				if why := sedReadOnly(c.Words[1:], inEnv); why != "" {
+					return why
+				}
+			}
 			return refusal("`"+c.Raw+"`", "the guard cannot read what it runs ("+err.Error()+")", readOnlyFix)
 		}
 		for _, p := range ps {
@@ -132,6 +138,9 @@ func roNode(n syntax.Node, src string, inEnv func(string) bool, forms [][]string
 		}
 		if _, ruled := roRules[name]; !plainReaders[name] && !ruled && !slices.ContainsFunc(forms, func(f []string) bool { return len(f) > 0 && f[0] == name }) {
 			return refusal(name, "it is not on the read-only list: it may write, run another program or reach the network", readOnlyFix)
+		}
+		if name == "sed" {
+			return sedWords(x.Args[1:], text)
 		}
 		if optionPrograms[name] {
 			return injection(name, x.Args[1:], text)
@@ -358,6 +367,15 @@ var roRules = map[string]func(args []string, inEnv func(string) bool) string{
 	},
 	"xargs": func([]string, func(string) bool) string { return "" },
 	"git":   gitReadOnly,
+	// T300: sed pages through text; awk and the pagers are named for their safe form.
+	"sed":  sedReadOnly,
+	"awk":  refused("awk", awkWhy),
+	"gawk": refused("gawk", awkWhy),
+	"mawk": refused("mawk", awkWhy),
+	"nawk": refused("nawk", awkWhy),
+	"less": refused("less", pagerWhy),
+	"more": refused("more", pagerWhy),
+	"most": refused("most", pagerWhy),
 }
 
 // clusterRule is a rule that refuses the short option letters (alone or in
@@ -490,8 +508,9 @@ func gitReadOnly(args []string, _ func(string) bool) string {
 		}
 		n, _, _ := strings.Cut(a, "=")
 		for _, w := range gitWrites {
-			// git takes any unambiguous abbreviation of a long option.
-			if len(n) > 2 && strings.HasPrefix(n, "--") && strings.HasPrefix(w, n) {
+			// git takes any unambiguous abbreviation of a long option, and an
+			// option's own full name before it (--text is not --textconv, T300).
+			if len(n) > 2 && n != "--text" && strings.HasPrefix(n, "--") && strings.HasPrefix(w, n) {
 				return refusal("git "+g.Sub+" "+n, "it writes a file or runs a program", "drop the option")
 			}
 		}

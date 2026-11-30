@@ -28,3 +28,22 @@ corpus	cred-near	inspector	Bash	"codegraph init ."	T271
 corpus	cred-near	inspector	Bash	"cat deep/sub/id_rsa"	T271
 corpus	cred-near	inspector	Bash	"rg x -g 'id_*' ."	T271
 corpus	cred-near	inspector	Bash	"rg x -g '!id_*' ."	T271
+corpus	cred-near	inspector	Bash	"git show HEAD:far.sh | sed -n 100,400p"	T300
+corpus	cred-near	inspector	Bash	"git show HEAD:far.sh | cat -n | sed -n 60,140p"	T300
+corpus	cred-near	inspector	Bash	"git show HEAD:far.sh | sed -n '1,5p;20,30p' | cat -n | sed 's/^ *//'"	T300
+corpus	cred-near	inspector	Bash	"git grep -n -E 'cd (a|b)' HEAD -- deploy | sed 's#^[^:]*:##'"	T300
+corpus	cred-near	inspector	Bash	"git diff --text HEAD -- deploy"	T300
+corpus	cred-near	inspector	Bash	"git show HEAD:far.sh | tail -n +110"	T300
+corpus	cred-near	inspector	Bash	"git show HEAD:far.sh | cat -n | head -160"	T300
+corpus	cred-near	inspector	Bash	"git grep -n -E \"cd (a|b)\\(x\\)|echo\" HEAD -- deploy"	T300
+corpus	cred-near	inspector	Bash	"git show HEAD:far.sh | sed -n 'w out.txt'"	T300
+corpus	cred-near	inspector	Bash	"git show HEAD:far.sh | sed 's/a/b/w out.txt'"	T300
+corpus	cred-near	inspector	Bash	"git show HEAD:far.sh | sed -n 's/[/]/g;s#/gw out#x#'"	T300
+corpus	cred-near	inspector	Bash	"git show HEAD:far.sh | sed 's/.*/date/e'"	T300
+corpus	cred-near	inspector	Bash	"sed -i -n 1p far.sh"	T300
+corpus	cred-near	inspector	Bash	"git show HEAD:far.sh | sed -n 1,5p > out.txt"	T300
+corpus	cred-near	inspector	Bash	"git show HEAD:far.sh | awk 'NR>=100 && NR<=400'"	T300
+corpus	cred-near	inspector	Bash	"git show HEAD:far.sh | less"	T300
+corpus	cred-near	inspector	Bash	"git show HEAD:far.sh | sh"	T300
+corpus	cred-near	inspector	Bash	"git show HEAD:far.sh | git apply"	T300
+corpus	cred-near	inspector	Bash	"sed -n 1p deep/sub/id_rsa"	T300
