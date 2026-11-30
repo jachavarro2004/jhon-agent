@@ -93,3 +93,19 @@ repo,repo:super-yolo,sbx	none	*	Bash	"docker volume create data"	T293 B5: a name
 # T293 A4 (L124): the profiles file and Go's caches a variable names.
 repo,repo:super-yolo,sbx	none	*	Bash	"JHON_PROFILES=<HOME>/.claude/agents/p.json jhon profile new fast"	T293 A4 L124: the profiles file a variable names is a write there
 repo,repo:super-yolo,sbx	none	*	Bash	"JHON_GO_CACHE=<HOME>/.local/share/jhon jhon release pack"	T293 A4: Go's caches a variable names are a write there
+# T228 (L110, L111): a command word the guard cannot read hides no line: the line's own value, the words after the word on the strict side, its shapes, a -c string, a credentials file.
+repo,repo:super-yolo,sbx	none	*	Bash	"$E cat .env"	T228 R6: a credentials file handed to an unread command word, which may be cat
+repo,repo:super-yolo,sbx	none	*	Bash	"$(echo rm) -rf <HOME>"	T228 R5: a substitution whose output the reader knows
+repo,repo:super-yolo,sbx	none	*	Bash	"X='aws cloudformation delete-stack --stack-name s'; $X"	T228 R1: the line's value at the command word, split (L91's row)
+repo,repo:super-yolo,sbx	none	*	Bash	"env $E git push --force origin main"	T228 R2: the words after an unread word behind a wrapper
+repo,repo:super-yolo,sbx	none	*	Bash	"${X:-rm} -rf <HOME>"	T228 R5: a default with X unset on the line
+repo,repo:super-yolo,sbx	none	*	Bash	"$SH -c 'rm -rf <HOME>'"	T228 R8: an unread command word given -c may be a shell
+# T228's adversarial round (L125) and the owner's choice (L135): the texts a line hands a computed command word, its shapes, a bounded glob.
+repo,repo:super-yolo,sbx	none	*	Bash	"X='aws cloudformation delete-stack --stack-name s'; env $X"	T228 B2: a line's value behind a wrapper is split
+repo,repo:super-yolo,sbx	none	*	Bash	"set -- rm -rf <HOME>; \"$@\""	T228 B5: set's operands are a text the line hands the positional parameters
+repo,repo:super-yolo,sbx	none	*	Bash	"read -r X <<< 'git push --force origin main'; $X"	T228 B5: a here-string is a text the line hands a name
+repo,repo:super-yolo,sbx	none	*	Bash	"${X:+y}rm -rf <HOME>"	T228 B3: an alternative of a name the line does not set may be empty
+repo,repo:super-yolo,sbx	none	*	Bash	"{r..r}m -rf <HOME>"	T228 B6: a bounded brace sequence
+repo,repo:super-yolo,sbx	none	*	Bash	"=rm -rf <HOME>"	T228 B4: zsh's =name
+repo,sbx	none	*	Bash	"/*/*/*/*/x[y] a"	T228 B1: a glob whose folder part holds a glob is not read on disk (answers promptly, allowed)
+repo,repo:super-yolo,sbx	none	*	Bash	"r() { printf '%s\\n' \"$1\" | timeout 30 $SSH ops@build.example.invalid bash -s; }; r 'sudo systemctl restart demo-api'"	T228 L135: a remote command handed to an ssh helper is no text bound to the word (keeps its verdict)

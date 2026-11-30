@@ -170,10 +170,7 @@ func credentialHanded(p sh.Program, name string, args []string, ctx *Ctx, vars m
 			}
 			continue
 		}
-		// A quoted glob is the program's own pattern, which it may read to
-		// include or to leave files out of a walk: only the shell's
-		// expansion hands files.
-		if isGlob(w) && (strings.Contains(raw, "'"+w+"'") || strings.Contains(raw, `"`+w+`"`) || strings.Contains(raw, globEscape.Replace(w))) {
+		if quotedGlob(raw, w) {
 			continue
 		}
 		if w == "{}" && fromFind {
@@ -189,6 +186,13 @@ func credentialHanded(p sh.Program, name string, args []string, ctx *Ctx, vars m
 		}
 	}
 	return out
+}
+
+// quotedGlob is whether w is a glob the line raw quotes or escapes: the
+// program's own pattern, which it may read to include or to leave files
+// out of a walk; only the shell's expansion hands files.
+func quotedGlob(raw, w string) bool {
+	return isGlob(w) && (strings.Contains(raw, "'"+w+"'") || strings.Contains(raw, `"`+w+`"`) || strings.Contains(raw, globEscape.Replace(w)))
 }
 
 // handedWord is a word handedWords gives: the file it may name, and

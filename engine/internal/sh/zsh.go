@@ -826,17 +826,27 @@ func precommand(name string, w []string) (rest []string, ok bool) {
 	return rest, true
 }
 
+// braceSequence is a word that opens with a brace sequence, `{a..e}…`: a
+// word, not a group (T228 B6).
+var braceSequence = lazyre.New(`^\{[^{}\s]*\.\.[^{}\s]*\}`)
+
 // braceList is a word that is one brace list, `{a,b,…}`.
 var braceList = lazyre.New(`^\{([^{}]*,[^{}]*)\}$`)
 
 // group is the words of a brace group or a brace list that w opens with,
-// or nil: `{ a b }` and `{a b}` are a b; `{a,b} c` is a b c.
+// or nil: `{ a b }` and `{a b}` are a b; `{a,b} c` is a b c. An empty
+// alternative is no word, as bash expands it (`{git,} push` runs git
+// push, T228); zsh reads such a list as a parse error, and runs nothing.
 func group(w []string) []string {
 	switch {
-	case len(w) == 0:
+	case len(w) == 0 || braceSequence.MatchString(w[0]):
 		return nil
 	case braceList.MatchString(w[0]):
-		return append(strings.Split(braceList.FindStringSubmatch(w[0])[1], ","), w[1:]...)
+		alts := slices.DeleteFunc(strings.Split(braceList.FindStringSubmatch(w[0])[1], ","), func(a string) bool { return a == "" })
+		if len(alts) == 0 {
+			return nil
+		}
+		return append(alts, w[1:]...)
 	case w[0] == "{":
 		w = w[1:]
 	case strings.HasPrefix(w[0], "{") && w[0] != "{}":

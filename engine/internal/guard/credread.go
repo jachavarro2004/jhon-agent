@@ -362,6 +362,22 @@ func wordReach(w, dir string, ctx *Ctx, vars map[string]string, gitSpec bool) st
 	if w == "" || strings.Contains(w, "…") {
 		return ""
 	}
+	// One line asks for the same word many times (T228: the words of every
+	// command word the guard cannot read): what a word with no variable
+	// reaches does not change while the line is read.
+	if ctx.reach != nil && !strings.Contains(w, "$") {
+		key := dir + "\x00" + w + "\x00" + map[bool]string{true: "git"}[gitSpec]
+		if hit, ok := ctx.reach[key]; ok {
+			return hit
+		}
+		hit := wordReachOf(w, dir, ctx, vars, gitSpec)
+		ctx.reach[key] = hit
+		return hit
+	}
+	return wordReachOf(w, dir, ctx, vars, gitSpec)
+}
+
+func wordReachOf(w, dir string, ctx *Ctx, vars map[string]string, gitSpec bool) string {
 	for _, alt := range braces(w) {
 		if alt != w {
 			if hit := wordReach(alt, dir, ctx, vars, gitSpec); hit != "" {

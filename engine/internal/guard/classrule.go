@@ -158,7 +158,9 @@ func classTexts(args, input []string) []classText {
 // refuse or ask: nil otherwise. The candidates are judged as a program of
 // their own, on a copy of the state, with the rule off.
 func classFinding(p sh.Program, name string, args []string, ctx *Ctx, vars map[string]string, st *State, depth int) *Finding {
-	if ctx.noClass || depth >= 2 {
+	// Inside a text the general rule judges, only refusals and questions of
+	// a class count (keepJudged): the class rule's own is not asked for.
+	if ctx.noClass || ctx.general || depth >= 2 {
 		return nil
 	}
 	// rg runs the program its --pre (or --hostname-bin, or a config file) names.

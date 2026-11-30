@@ -26,6 +26,9 @@ type Finding struct {
 	// Content marks the refusal of a credentials file's contents read or
 	// handed to a program (T271, T287): the class rule keeps it a refusal.
 	Content bool
+	// Fix is a sentence the refusal says after its class's, the form an
+	// agent writes instead (T228: a command word the shell computes).
+	Fix string
 }
 
 const (

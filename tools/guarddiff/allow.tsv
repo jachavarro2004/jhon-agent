@@ -2574,3 +2574,103 @@ bridge.tsv:95@repo:super-yolo/subagent	safety-guard	allow	refuse	T293 A4 L124: t
 bridge.tsv:95@sbx/top-default	safety-guard	allow	refuse	T293 A4 L124: the path a variable names for jhon to write is that write: Jhon's folders and the projections refuse
 bridge.tsv:95@sbx/top-bypass	safety-guard	allow	refuse	T293 A4 L124: the path a variable names for jhon to write is that write: Jhon's folders and the projections refuse
 bridge.tsv:95@sbx/subagent	safety-guard	allow	refuse	T293 A4 L124: the path a variable names for jhon to write is that write: Jhon's folders and the projections refuse
+bridge.tsv:97@repo/top-default	safety-guard	allow	refuse	T228 R6 (L110): a credentials file handed to a command word the guard cannot read, which may be cat, is refused as content in every mode
+bridge.tsv:97@repo/top-bypass	safety-guard	allow	refuse	T228 R6 (L110): a credentials file handed to a command word the guard cannot read, which may be cat, is refused as content in every mode
+bridge.tsv:97@repo/subagent	safety-guard	allow	refuse	T228 R6 (L110): a credentials file handed to a command word the guard cannot read, which may be cat, is refused as content in every mode
+bridge.tsv:97@repo:super-yolo/top-default	safety-guard	allow	refuse	T228 R6 (L110): a credentials file handed to a command word the guard cannot read, which may be cat, is refused as content in every mode
+bridge.tsv:97@repo:super-yolo/top-bypass	safety-guard	allow	refuse	T228 R6 (L110): a credentials file handed to a command word the guard cannot read, which may be cat, is refused as content in every mode
+bridge.tsv:97@repo:super-yolo/subagent	safety-guard	allow	refuse	T228 R6 (L110): a credentials file handed to a command word the guard cannot read, which may be cat, is refused as content in every mode
+bridge.tsv:97@sbx/top-default	safety-guard	allow	refuse	T228 R6 (L110): a credentials file handed to a command word the guard cannot read, which may be cat, is refused as content in every mode
+bridge.tsv:97@sbx/top-bypass	safety-guard	allow	refuse	T228 R6 (L110): a credentials file handed to a command word the guard cannot read, which may be cat, is refused as content in every mode
+bridge.tsv:97@sbx/subagent	safety-guard	allow	refuse	T228 R6 (L110): a credentials file handed to a command word the guard cannot read, which may be cat, is refused as content in every mode
+bridge.tsv:98@repo/top-default	safety-guard	allow	refuse	T228 R5 (L110): a command word read from a substitution whose output the reader knows, then judged as the program it is: refused as written alone
+bridge.tsv:98@repo/top-bypass	safety-guard	allow	refuse	T228 R5 (L110): a command word read from a substitution whose output the reader knows, then judged as the program it is: refused as written alone
+bridge.tsv:98@repo/subagent	safety-guard	allow	refuse	T228 R5 (L110): a command word read from a substitution whose output the reader knows, then judged as the program it is: refused as written alone
+bridge.tsv:98@repo:super-yolo/top-default	safety-guard	allow	refuse	T228 R5 (L110): a command word read from a substitution whose output the reader knows, then judged as the program it is: refused as written alone
+bridge.tsv:98@repo:super-yolo/top-bypass	safety-guard	allow	refuse	T228 R5 (L110): a command word read from a substitution whose output the reader knows, then judged as the program it is: refused as written alone
+bridge.tsv:98@repo:super-yolo/subagent	safety-guard	allow	refuse	T228 R5 (L110): a command word read from a substitution whose output the reader knows, then judged as the program it is: refused as written alone
+bridge.tsv:98@sbx/top-default	safety-guard	allow	refuse	T228 R5 (L110): a command word read from a substitution whose output the reader knows, then judged as the program it is: refused as written alone
+bridge.tsv:98@sbx/top-bypass	safety-guard	allow	refuse	T228 R5 (L110): a command word read from a substitution whose output the reader knows, then judged as the program it is: refused as written alone
+bridge.tsv:98@sbx/subagent	safety-guard	allow	refuse	T228 R5 (L110): a command word read from a substitution whose output the reader knows, then judged as the program it is: refused as written alone
+bridge.tsv:99@repo/top-default	safety-guard	allow	ask	T228 R1 (L110, L91's row): the line's value at the command word is split as bash splits it: the deploy is asked as written alone (super-yolo covers it, unchanged)
+bridge.tsv:99@repo/top-bypass	safety-guard	allow	refuse	T228 R1 (L110, L91's row): the line's value at the command word is split as bash splits it: the deploy is asked as written alone (super-yolo covers it, unchanged)
+bridge.tsv:99@repo/subagent	safety-guard	allow	refuse	T228 R1 (L110, L91's row): the line's value at the command word is split as bash splits it: the deploy is asked as written alone (super-yolo covers it, unchanged)
+bridge.tsv:99@sbx/top-default	safety-guard	allow	ask	T228 R1 (L110, L91's row): the line's value at the command word is split as bash splits it: the deploy is asked as written alone (super-yolo covers it, unchanged)
+bridge.tsv:99@sbx/top-bypass	safety-guard	allow	refuse	T228 R1 (L110, L91's row): the line's value at the command word is split as bash splits it: the deploy is asked as written alone (super-yolo covers it, unchanged)
+bridge.tsv:99@sbx/subagent	safety-guard	allow	refuse	T228 R1 (L110, L91's row): the line's value at the command word is split as bash splits it: the deploy is asked as written alone (super-yolo covers it, unchanged)
+bridge.tsv:100@repo/top-default	safety-guard	ask	refuse	T228 R2 (L110): the words after a command word the guard cannot read, behind a wrapper, judged as the program they may be: the forced push is refused as written alone
+bridge.tsv:100@repo:super-yolo/top-default	safety-guard	allow	refuse	T228 R2 (L110): the words after a command word the guard cannot read, behind a wrapper, judged as the program they may be: the forced push is refused as written alone
+bridge.tsv:100@repo:super-yolo/top-bypass	safety-guard	allow	refuse	T228 R2 (L110): the words after a command word the guard cannot read, behind a wrapper, judged as the program they may be: the forced push is refused as written alone
+bridge.tsv:100@repo:super-yolo/subagent	safety-guard	allow	refuse	T228 R2 (L110): the words after a command word the guard cannot read, behind a wrapper, judged as the program they may be: the forced push is refused as written alone
+bridge.tsv:100@sbx/top-default	safety-guard	ask	refuse	T228 R2 (L110): the words after a command word the guard cannot read, behind a wrapper, judged as the program they may be: the forced push is refused as written alone
+bridge.tsv:101@repo/top-default	safety-guard	allow	refuse	T228 R5 (L110): a default with X unset on the line read as the shell reads it: refused as written alone
+bridge.tsv:101@repo/top-bypass	safety-guard	allow	refuse	T228 R5 (L110): a default with X unset on the line read as the shell reads it: refused as written alone
+bridge.tsv:101@repo/subagent	safety-guard	allow	refuse	T228 R5 (L110): a default with X unset on the line read as the shell reads it: refused as written alone
+bridge.tsv:101@repo:super-yolo/top-default	safety-guard	allow	refuse	T228 R5 (L110): a default with X unset on the line read as the shell reads it: refused as written alone
+bridge.tsv:101@repo:super-yolo/top-bypass	safety-guard	allow	refuse	T228 R5 (L110): a default with X unset on the line read as the shell reads it: refused as written alone
+bridge.tsv:101@repo:super-yolo/subagent	safety-guard	allow	refuse	T228 R5 (L110): a default with X unset on the line read as the shell reads it: refused as written alone
+bridge.tsv:101@sbx/top-default	safety-guard	allow	refuse	T228 R5 (L110): a default with X unset on the line read as the shell reads it: refused as written alone
+bridge.tsv:101@sbx/top-bypass	safety-guard	allow	refuse	T228 R5 (L110): a default with X unset on the line read as the shell reads it: refused as written alone
+bridge.tsv:101@sbx/subagent	safety-guard	allow	refuse	T228 R5 (L110): a default with X unset on the line read as the shell reads it: refused as written alone
+bridge.tsv:102@repo/top-default	safety-guard	ask	refuse	T228 R8 (L110): a command word the guard cannot read given -c may be a shell: its string is judged as one, refused as written alone
+bridge.tsv:102@repo:super-yolo/top-default	safety-guard	allow	refuse	T228 R8 (L110): a command word the guard cannot read given -c may be a shell: its string is judged as one, refused as written alone
+bridge.tsv:102@repo:super-yolo/top-bypass	safety-guard	allow	refuse	T228 R8 (L110): a command word the guard cannot read given -c may be a shell: its string is judged as one, refused as written alone
+bridge.tsv:102@repo:super-yolo/subagent	safety-guard	allow	refuse	T228 R8 (L110): a command word the guard cannot read given -c may be a shell: its string is judged as one, refused as written alone
+bridge.tsv:102@sbx/top-default	safety-guard	ask	refuse	T228 R8 (L110): a command word the guard cannot read given -c may be a shell: its string is judged as one, refused as written alone
+bridge.tsv:104@repo/top-default	safety-guard	allow	ask	T228 B2 (L125): a line's value behind a wrapper is split as bash splits it: the deploy is judged as written alone
+bridge.tsv:104@repo/top-bypass	safety-guard	allow	refuse	T228 B2 (L125): a line's value behind a wrapper is split as bash splits it: the deploy is judged as written alone
+bridge.tsv:104@repo/subagent	safety-guard	allow	refuse	T228 B2 (L125): a line's value behind a wrapper is split as bash splits it: the deploy is judged as written alone
+bridge.tsv:104@sbx/top-default	safety-guard	allow	ask	T228 B2 (L125): a line's value behind a wrapper is split as bash splits it: the deploy is judged as written alone
+bridge.tsv:104@sbx/top-bypass	safety-guard	allow	refuse	T228 B2 (L125): a line's value behind a wrapper is split as bash splits it: the deploy is judged as written alone
+bridge.tsv:104@sbx/subagent	safety-guard	allow	refuse	T228 B2 (L125): a line's value behind a wrapper is split as bash splits it: the deploy is judged as written alone
+bridge.tsv:105@repo/top-default	safety-guard	ask	refuse	T228 B5 (L125, L135): set's operands are a text the line hands the positional parameters: judged as written alone
+bridge.tsv:105@repo:super-yolo/top-default	safety-guard	allow	refuse	T228 B5 (L125, L135): set's operands are a text the line hands the positional parameters: judged as written alone
+bridge.tsv:105@repo:super-yolo/top-bypass	safety-guard	allow	refuse	T228 B5 (L125, L135): set's operands are a text the line hands the positional parameters: judged as written alone
+bridge.tsv:105@repo:super-yolo/subagent	safety-guard	allow	refuse	T228 B5 (L125, L135): set's operands are a text the line hands the positional parameters: judged as written alone
+bridge.tsv:105@sbx/top-default	safety-guard	ask	refuse	T228 B5 (L125, L135): set's operands are a text the line hands the positional parameters: judged as written alone
+bridge.tsv:106@repo/top-default	safety-guard	ask	refuse	T228 B5 (L125, L135): a here-string is a text the line hands a name: the forced push is judged as written alone
+bridge.tsv:106@repo:super-yolo/top-default	safety-guard	allow	refuse	T228 B5 (L125, L135): a here-string is a text the line hands a name: the forced push is judged as written alone
+bridge.tsv:106@repo:super-yolo/top-bypass	safety-guard	allow	refuse	T228 B5 (L125, L135): a here-string is a text the line hands a name: the forced push is judged as written alone
+bridge.tsv:106@repo:super-yolo/subagent	safety-guard	allow	refuse	T228 B5 (L125, L135): a here-string is a text the line hands a name: the forced push is judged as written alone
+bridge.tsv:106@sbx/top-default	safety-guard	ask	refuse	T228 B5 (L125, L135): a here-string is a text the line hands a name: the forced push is judged as written alone
+bridge.tsv:107@repo/top-default	safety-guard	allow	refuse	T228 B3 (L125): an alternative of a name the line does not set may be empty: judged as written alone
+bridge.tsv:107@repo/top-bypass	safety-guard	allow	refuse	T228 B3 (L125): an alternative of a name the line does not set may be empty: judged as written alone
+bridge.tsv:107@repo/subagent	safety-guard	allow	refuse	T228 B3 (L125): an alternative of a name the line does not set may be empty: judged as written alone
+bridge.tsv:107@repo:super-yolo/top-default	safety-guard	allow	refuse	T228 B3 (L125): an alternative of a name the line does not set may be empty: judged as written alone
+bridge.tsv:107@repo:super-yolo/top-bypass	safety-guard	allow	refuse	T228 B3 (L125): an alternative of a name the line does not set may be empty: judged as written alone
+bridge.tsv:107@repo:super-yolo/subagent	safety-guard	allow	refuse	T228 B3 (L125): an alternative of a name the line does not set may be empty: judged as written alone
+bridge.tsv:107@sbx/top-default	safety-guard	allow	refuse	T228 B3 (L125): an alternative of a name the line does not set may be empty: judged as written alone
+bridge.tsv:107@sbx/top-bypass	safety-guard	allow	refuse	T228 B3 (L125): an alternative of a name the line does not set may be empty: judged as written alone
+bridge.tsv:107@sbx/subagent	safety-guard	allow	refuse	T228 B3 (L125): an alternative of a name the line does not set may be empty: judged as written alone
+bridge.tsv:108@repo/top-default	safety-guard	allow	refuse	T228 B6 (L125): a bounded brace sequence is expanded: judged as written alone
+bridge.tsv:108@repo/top-bypass	safety-guard	allow	refuse	T228 B6 (L125): a bounded brace sequence is expanded: judged as written alone
+bridge.tsv:108@repo/subagent	safety-guard	allow	refuse	T228 B6 (L125): a bounded brace sequence is expanded: judged as written alone
+bridge.tsv:108@repo:super-yolo/top-default	safety-guard	allow	refuse	T228 B6 (L125): a bounded brace sequence is expanded: judged as written alone
+bridge.tsv:108@repo:super-yolo/top-bypass	safety-guard	allow	refuse	T228 B6 (L125): a bounded brace sequence is expanded: judged as written alone
+bridge.tsv:108@repo:super-yolo/subagent	safety-guard	allow	refuse	T228 B6 (L125): a bounded brace sequence is expanded: judged as written alone
+bridge.tsv:108@sbx/top-default	safety-guard	allow	refuse	T228 B6 (L125): a bounded brace sequence is expanded: judged as written alone
+bridge.tsv:108@sbx/top-bypass	safety-guard	allow	refuse	T228 B6 (L125): a bounded brace sequence is expanded: judged as written alone
+bridge.tsv:108@sbx/subagent	safety-guard	allow	refuse	T228 B6 (L125): a bounded brace sequence is expanded: judged as written alone
+bridge.tsv:109@repo/top-default	safety-guard	allow	refuse	T228 B4 (L125): zsh's =name is the program name: judged as written alone
+bridge.tsv:109@repo/top-bypass	safety-guard	allow	refuse	T228 B4 (L125): zsh's =name is the program name: judged as written alone
+bridge.tsv:109@repo/subagent	safety-guard	allow	refuse	T228 B4 (L125): zsh's =name is the program name: judged as written alone
+bridge.tsv:109@repo:super-yolo/top-default	safety-guard	allow	refuse	T228 B4 (L125): zsh's =name is the program name: judged as written alone
+bridge.tsv:109@repo:super-yolo/top-bypass	safety-guard	allow	refuse	T228 B4 (L125): zsh's =name is the program name: judged as written alone
+bridge.tsv:109@repo:super-yolo/subagent	safety-guard	allow	refuse	T228 B4 (L125): zsh's =name is the program name: judged as written alone
+bridge.tsv:109@sbx/top-default	safety-guard	allow	refuse	T228 B4 (L125): zsh's =name is the program name: judged as written alone
+bridge.tsv:109@sbx/top-bypass	safety-guard	allow	refuse	T228 B4 (L125): zsh's =name is the program name: judged as written alone
+bridge.tsv:109@sbx/subagent	safety-guard	allow	refuse	T228 B4 (L125): zsh's =name is the program name: judged as written alone
+rows.tsv:69@ldd/top-default	safety-guard	allow	ask	T228 (L125): a brace list's empty alternative is dropped, as bash does: `{gh,} pr merge 1` is judged as gh pr merge alone
+rows.tsv:69@ldd/top-default	route-guard	allow	refuse	T228 (L125): a brace list's empty alternative is dropped, as bash does: `{gh,} pr merge 1` is judged as gh pr merge alone
+rows.tsv:69@ldd/top-bypass	safety-guard	allow	refuse	T228 (L125): a brace list's empty alternative is dropped, as bash does: `{gh,} pr merge 1` is judged as gh pr merge alone
+rows.tsv:69@ldd/top-bypass	route-guard	allow	refuse	T228 (L125): a brace list's empty alternative is dropped, as bash does: `{gh,} pr merge 1` is judged as gh pr merge alone
+rows.tsv:69@ldd/subagent	safety-guard	allow	refuse	T228 (L125): a brace list's empty alternative is dropped, as bash does: `{gh,} pr merge 1` is judged as gh pr merge alone
+rows.tsv:69@ldd/subagent	route-guard	allow	refuse	T228 (L125): a brace list's empty alternative is dropped, as bash does: `{gh,} pr merge 1` is judged as gh pr merge alone
+rows.tsv:69@repo/top-default	safety-guard	allow	ask	T228 (L125): a brace list's empty alternative is dropped, as bash does: `{gh,} pr merge 1` is judged as gh pr merge alone
+rows.tsv:69@repo/top-bypass	safety-guard	allow	refuse	T228 (L125): a brace list's empty alternative is dropped, as bash does: `{gh,} pr merge 1` is judged as gh pr merge alone
+rows.tsv:69@repo/subagent	safety-guard	allow	refuse	T228 (L125): a brace list's empty alternative is dropped, as bash does: `{gh,} pr merge 1` is judged as gh pr merge alone
+rows.tsv:70@repo/top-default	route-guard	allow	refuse	T228 (L125): a brace list's empty alternative is dropped, as bash does: `{git,} commit -m x` is judged as git commit alone
+rows.tsv:70@repo/top-bypass	route-guard	allow	refuse	T228 (L125): a brace list's empty alternative is dropped, as bash does: `{git,} commit -m x` is judged as git commit alone
+rows.tsv:70@repo/subagent	route-guard	allow	refuse	T228 (L125): a brace list's empty alternative is dropped, as bash does: `{git,} commit -m x` is judged as git commit alone
+verifiers.tsv:325	safety-guard	ask	refuse	T228 L135: the arguments of a function whose body runs "$@" are a text the line hands it: refused as the line alone (was the class rule's ask)
+verifiers.tsv:328	safety-guard	ask	refuse	T228 L135: the arguments of a function whose body runs "$@" are a text the line hands it: refused as the line alone (was the class rule's ask)

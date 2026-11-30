@@ -65,7 +65,7 @@ func SafetyGuard(args []string, io IO) int {
 	ctx := guard.ContextOf(cwd)
 	findings, writes := guard.ClassifyWrites(command, ctx)
 
-	var lines, alts []string
+	var lines, alts, fixes []string
 	for _, f := range findings {
 		if f.Level != "deny" {
 			continue
@@ -76,11 +76,18 @@ func SafetyGuard(args []string, io IO) int {
 		if f.Alt != "" && !slices.Contains(alts, f.Alt) {
 			alts = append(alts, f.Alt)
 		}
+		if f.Fix != "" && !slices.Contains(fixes, f.Fix) {
+			fixes = append(fixes, f.Fix)
+		}
 	}
 	if len(lines) > 0 {
 		instead := ""
 		if len(alts) > 0 {
 			instead = "Allowed instead: " + strings.Join(alts, "; ") + ". "
+		}
+		// A fix the finding names (T228: write the command itself).
+		for _, f := range fixes {
+			instead += f + " "
 		}
 		return block("refused: " + strings.Join(lines, "; ") + ". This is destructive or irreversible, and never granted to an agent. " +
 			instead + "Stop and report this refusal verbatim; if it is intended, the owner runs it with `!` in Claude Code, or in their own terminal in pi.")
@@ -192,7 +199,7 @@ func SafetyGuard(args []string, io IO) int {
 		if slices.Contains(grant.Classes, c) {
 			parts = append(parts, what(c)+": "+grantHint(c))
 		} else {
-			parts = append(parts, c+": "+what(c)+"; it is refused outside a prompt the owner can answer")
+			parts = append(parts, c+": "+what(c)+"; it is refused outside a prompt the owner can answer.")
 		}
 	}
 	var instead []string
@@ -204,6 +211,13 @@ func SafetyGuard(args []string, io IO) int {
 	if len(instead) > 0 {
 		parts = append(parts, "Allowed instead: "+strings.Join(instead, "; ")+".")
 	}
+	var openFixes []string
+	for _, f := range open {
+		if f.Fix != "" && !slices.Contains(openFixes, f.Fix) {
+			openFixes = append(openFixes, f.Fix)
+		}
+	}
+	parts = append(parts, openFixes...)
 	if len(whats) > 0 {
 		parts = append(parts, openRefusal(cwd, whats, folders))
 	}

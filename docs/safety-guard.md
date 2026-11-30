@@ -1208,6 +1208,158 @@ line:
   deletion rule's scratch roots come first, while a write there stays
   refused. The owner's real home never lies in a scratch root.
 
+## A command word the guard cannot read (T228)
+
+The reader takes a program's first word as written, so a word the shell
+computes named a program of its own that no rule knew, and the line behind
+it was judged nowhere: `$E rm -rf ~` (`E` unset, or set empty) reached
+only the class rule's question, which super-yolo passes with a note, and
+`$E cat .env` and `$E touch <grants>/x` passed in every mode; so did
+`$(echo rm) -rf ~`, `${X:-rm} -rf ~`, `${E}rm -rf ~`, `/usr/bin/r[m] -rf
+~`, `X='aws cloudformation delete-stack …'; $X`, `"$@" <line>`, an array
+(`a=(<line>); "${a[@]}"`), and each behind `command`, `env`, `exec`,
+`nice`, `xargs`, `noglob`, zsh's `-` and `repeat`, `sh -c '…'` and `jhon
+sandbox run … --`. Now, for every caller, in every mode, a command word
+the guard cannot read, or the program a wrapper it unwraps runs (env,
+command, exec, nice, nohup, timeout, setsid, stdbuf, time, xargs, find
+-exec, builtin, zsh's precommands, repeat), is judged in these
+readings, each beside the others:
+
+- **The line's own value.** A value the line gives the command word is
+  read as the shell runs it: an empty one is dropped (the next word is the
+  program), one with blanks, or with a character the line sets `IFS` to,
+  is split as bash splits it (zsh does not, so for zsh this is the strict
+  side), an array's elements stand in its place (`$a`, `${a[@]}`,
+  `${a[*]}`; `${a[N]}` as bash's and as zsh's element), `X+=` and
+  `a+=(…)` append, and an operator on a name the line sets is applied
+  (`${X#…}`, `${X%…}`, `${X/…/…}`, `${X:n}`, `${X,,}`, `${X^^}`). Behind a
+  wrapper the same value is split too (`X='<line>'; env $X`). The value read
+  replaces the word: a line such as `E="env -i PATH=…"; $E git push` is
+  judged as the push it is, not as the class rule's question about a
+  program it cannot see.
+- **The texts the line hands the word.** The ways a line can hand a value
+  to a word the shell computes are an open list, so the guard does not
+  follow them one by one: when such a word stays unread, every literal text
+  the line binds to a name or to the positional parameters may be its
+  value, and is judged as what may run: as a line of its own, as its words,
+  and in the word's place before the command's other words. Those texts
+  are: an assignment's value (a prefix assignment's, as in `X='<line>' bash
+  -c '$X'`, and `env NAME=value`'s included), the operands of `set`, a
+  `for` list, a here-string (`read X <<< '…'`, `while read …; done <<<
+  …`), the arguments of `printf -v`, a parameter's default, assignment or
+  alternative word (`${X:=…}`), the arguments of echo and printf inside a
+  substitution (nested, or after `;`), and the arguments of a call to a
+  function the line defines whose body runs a positional parameter as its
+  command word (`f() { "$@"; }; f <line>`). A text that judges allow adds
+  nothing; a refusal or a question is the line's, named `(written on the
+  line, and the command word `$X` may run it)`. A quoted string the line
+  hands no name keeps main's verdict: a remote command given to an ssh
+  helper, a commit message, a hook's payload, or `echo '<line>' | $SH`,
+  whose input the class rule asks about as before.
+- **The strict side.** A command word that stays unread may become
+  nothing, `--` or a wrapper, so the words after it are judged as the
+  program they may be, from the places T292's strict reading names: after
+  the word, after each later `--` and after each later word the shell
+  rewrites.
+- **Its own shapes.** Where the line or the disk tells what the shell
+  makes of the word, it is read so too: a substitution whose output the
+  reader knows (`$(echo rm)`, backquotes, quoted or not, after another
+  unread word too); an operator on a name the line does not set, where a
+  default or an assignment gives its word, an alternative (`${X+w}`,
+  `${X:+w}`) gives both nothing and its word, as the environment may set
+  the name or not, and a stop (`${X?}`) gives no reading (the shell stops,
+  or runs the environment's value); a variable the line does not set glued
+  to a name (`${E}rm`, read empty) and a positional parameter a shell's
+  string is given; zsh's `=name`, a glob qualifier at the word's end
+  (`rm(N)`) and an extended glob's alternatives (`@(rm)`); a brace list's
+  alternatives with an empty one dropped (`{git,} push` is `git push`,
+  bash's reading; zsh refuses the line) and a brace sequence (`{r..r}m`:
+  letters, or integers at most 64 apart); and a glob's matches. A glob is
+  read on disk only where its folder part holds no glob character, by one
+  listing of at most 4,096 entries of a path that is a folder (no entry is
+  opened, nothing is recursive), keeping at most 16 matches, while the line
+  has spent less than 100 ms listing folders; every match is a word, the
+  first the program, and each match is the program too. A glob with no
+  folder part is the line's folder's (its `cd` followed), its matches bare
+  names as the shell runs them, and a name the line writes elsewhere that
+  it matches is one (`touch rm && r[m] …`). Past any of these bounds the
+  glob gets the strict side only. A glob inside a text the line hands the
+  word is not read on disk.
+- **A shell's string.** Such a word given `-c <string>` may be a shell:
+  the string is judged as a line, its refusals and its questions kept, the
+  class rule's own aside (`$SH -c 'rm -rf ~'` is refused).
+- **Credentials.** A credentials file among the words of such a word is
+  refused as content, as a listed reader's operand is (the word may be
+  `cat`): by its name where it is not there, beside T287's refusal of one
+  that is. A template, an option's value and a glob the line quotes are not.
+- **zsh's spellings the parser refuses** (`${=X}`, `${(z)X}`, `$=X`,
+  `rm(N)`, and a bracket glob that opens a command, `r[m] …`) are read as
+  bash reads the same command too, beside the question about a line the
+  guard cannot read.
+
+The refusal names the hidden command, the word that hid it and the fix:
+`refused: rm -r ~ (behind the command word `$E`, which the shell computes,
+so the guard judges the words after it as the program they may be): it
+reaches the home directory. This is destructive or irreversible, and never
+granted to an agent. Write the command itself, with no computed word in
+front of it.` A question names the same (`push: git push (behind the
+command word `$E`, which the shell computes)`); a value read is named as
+`(the value the line gave `$X`)` and a shape as `(read from `${X:-git}`)`.
+The credentials reason of `$E cat .env` is said once. A harmless line
+behind any of these words stays allowed, and so do a variable the line sets
+to a one-word program (`X=rm; $X`), zsh's precommands and qualifiers,
+path-shaped words (`$HOME/bin/x`, `"$dir"/script.sh`, `./$x`, read by their
+last part as before), eval, and a verifier's `$J version` or `"$J" hook …`
+with `J` set on an earlier line (test/guards/t228_owner_shapes_test.go
+pins 45 such shapes allowed with no output).
+
+Bounds, per line: the texts the line hands the word are at most 64, with
+at most 2,048 words in them, and at most 512 readings of them are judged;
+the strict readings judge at most 4,096 word lists. A line past a bound
+that has a command word the guard cannot read is refused, with the same
+fix; a line with no such word never enters these readings.
+
+Measured on the owner's agent shell lines since 2026-11-01 (154,429),
+each judged in process by main (08c4a18) and by the change: 133 change
+verdict, 50 in Jhon's own repository, 80 in verifier probes and 3
+elsewhere, those 3 asks of a remote program (ssh) found behind a `$VAR`
+that a substitution sets (asked at the top and refused to a sub-agent in
+normal mode, passed in yolo and super-yolo), none a refusal. 5 lines of
+Jhon's own verifiers drop the class rule's question, as the line's value
+(`E="env -i …"; $E …`) is now read and judged as the line it is.
+Judging every quoted string, as the adversarial round first proposed,
+refused 3 lines outside Jhon's repository (an ssh helper given a remote
+command that holds sudo); the owner chose the texts the line hands the word
+(phase2-guards L135), and test/guards/t228_ssh_helper_test.go keeps that
+shape's verdict. Cost, `jhon hook safety-guard`, median of 20 runs, main
+against the change: an ordinary 2k line 62.0 and 63.4 ms; 42 commands
+behind unread words 67.1 and 84.9 ms; 500 such commands joined by `;`
+75.1 and 85.2 ms; an 87 KB line behind `$E` 777 and 780 ms (5 runs);
+`/*/*/*/*/x[y] a` 37.3 and 41.5 ms.
+
+What stays open, by the owner's decision (phase2-guards L111, option A): a
+command word whose value is not written on the line: a file (`$(cat f) -rf
+~`), a program's output the reader does not know (`X=$(command -v rm); $X
+-rf ~`), the environment, or arguments from outside (a function's `"$@"`
+reached from outside the line). The class rule asks when the words after it
+hold a command it names (rm and its kin, git, gh, jhon, a shell, a
+wrapper), and super-yolo passes that question with a note, as before.
+
+What contains them is the sandbox, when it is on: every form above runs
+with `--profile work` (`jhon sandbox profile` answers `work` for any line
+that is not literal, even with `sandbox.deploy_tools` set), so the hidden
+command runs inside. There a write outside the working set, into Jhon's
+grants and into the home fails (`Read-only file system`), gh's tokens and
+the clouds' credential variables are unset and the home's credentials
+folders hidden; the network is open. Three cases it does not contain: a
+read of a credentials file inside the working set (a project's `.env`,
+which nothing in the sandbox masks: the guard's refusal above is what
+stops the visible ones), the removal of the working set (the project, its
+worktrees, the workspace members and the `sandbox.allow_write` folders are
+writable), and an outward line whose credential is in reach inside (a
+token in a repository's `.git/config` remote URL, or a token file in the
+working set). With the sandbox off nothing contains them.
+
 ## Read-only by construction: inspect-guard (T271)
 
 An inspecting agent (the Prism facets, pi's `inspect` tool) runs any line

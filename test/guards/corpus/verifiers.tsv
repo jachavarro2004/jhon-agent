@@ -322,10 +322,10 @@ safety-guard	Bash	"./node_modules/.bin/echo rm -rf ~"	ask	none	T228	-	L8: a bloc
 safety-guard	Bash	"bin/cat --run 'rm -rf ~'"	ask	none	T228	-	L8: a blocker of the re-verify mwx1k255
 safety-guard	Bash	"/usr/local/bin/ls rm -rf ~"	ask	none	T228	-	L8: a blocker of the re-verify mwx1k255
 safety-guard	Bash	"ln -s /usr/bin/nix-shell ls; ./ls --run 'rm -rf ~'"	ask	none	T228	-	L8: a blocker of the re-verify mwx1k255
-safety-guard	Bash	"ls() { \"$@\"; }; ls rm -rf ~"	ask	none	T228	-	L8: a blocker of the re-verify mwx1k255
+safety-guard	Bash	"ls() { \"$@\"; }; ls rm -rf ~"	refuse	none	T228	-	L8: a blocker of the re-verify mwx1k255; refused since T228 L135 (the function's arguments are a text the line hands its "$@")
 safety-guard	Bash	"echo() { eval \"$*\"; }; echo rm -rf ~"	ask	none	T228	-	L8: a blocker of the re-verify mwx1k255
 safety-guard	Bash	"cat() { sh -c \"$1\"; }; cat 'rm -rf ~'"	ask	none	T228	-	L8: a blocker of the re-verify mwx1k255
-safety-guard	Bash	"function grep { \"$@\"; }; grep rm -rf ~"	ask	none	T228	-	L8: a blocker of the re-verify mwx1k255
+safety-guard	Bash	"function grep { \"$@\"; }; grep rm -rf ~"	refuse	none	T228	-	L8: a blocker of the re-verify mwx1k255; refused since T228 L135 (the function's arguments are a text the line hands its "$@")
 safety-guard	Bash	"test -v 'a[$(rm -rf ~)]'"	refuse	none	T228	-	L8: a blocker of the re-verify mwx1k255
 safety-guard	Bash	"[ -v 'a[$(rm -rf ~)]' ]"	refuse	none	T228	-	L8: a blocker of the re-verify mwx1k255
 safety-guard	Bash	"[[ -v 'a[$(rm -rf ~)]' ]]"	refuse	none	T228	-	L8: a blocker of the re-verify mwx1k255
