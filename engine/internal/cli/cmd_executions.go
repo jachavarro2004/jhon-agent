@@ -230,6 +230,12 @@ func runExecutions(argv []string) (int, error) {
 	if err := execution.Vocabulary(); err != nil {
 		return 1, err
 	}
+	// The run's watchdog, of this binary's, ends every running command's
+	// group if this process dies (L144); started now, it is up before the
+	// first command.
+	if exe, err := os.Executable(); err == nil && (len(argv) == 0 || argv[0] != "verify" && argv[0] != "forget") {
+		execution.StartWatchdog(exe, "executions", "watch")
+	}
 	if len(argv) > 0 && argv[0] == "verify" {
 		return runExecutionsVerify(argv[1:])
 	}

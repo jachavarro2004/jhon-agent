@@ -92,6 +92,11 @@ def _send():
         ).encode())
     except BlockingIOError:
         pass
+    except BrokenPipeError:
+        # Jhon is gone: the session ends at the next test's start, as on an
+        # interrupt between two tests, what finished written (L144).
+        _fd = None
+        _pending[0] = True
     except OSError:
         _fd = None
 

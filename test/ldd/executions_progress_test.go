@@ -14,12 +14,15 @@ package ldd
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -150,12 +153,13 @@ func touch(t *testing.T, path string) {
 // beside it, its progress never held.
 func TestExecutionsRunSaysWhereALongCommandIs(t *testing.T) {
 	t.Parallel()
-	app := `printf 'step one\n'; printf '\033[1mbuilding\033[0m 42%%'; touch "$T299_PRINTED"; while [ ! -e "$T299_RELEASE" ]; do sleep 0.05; done`
+	app := `printf 'step one\n'; printf '\033[1mbuilding\033[0m 42%%'; echo $$ > "$T299_PRINTED"; while [ ! -e "$T299_RELEASE" ]; do sleep 0.05; done`
 	root := nodeWorkspace(t, map[string]string{"openspec/config.yaml": "test_command_override:\n  lib: true\n  app: " + app + "\n  tool: true\n  other: true\n"})
 	scratch := temp(t)
 	line := regexp.MustCompile(`^\.\.\. app: running (\d+) s; (no output yet|last output: (step one|building 42%))$`)
 	for i, args := range [][]string{{"--json"}, {"--force"}} {
 		printed, release := filepath.Join(scratch, "printed"+strconv.Itoa(i)), filepath.Join(scratch, "release"+strconv.Itoa(i))
+		endAtCleanup(t, printed)
 		start := time.Now()
 		r := startJhon(t, root, support.Env("JHON_EXECUTIONS_PROGRESS=1,1", "T299_PRINTED="+printed, "T299_RELEASE="+release), append([]string{"executions", "run", "c1"}, args...)...)
 		waitFile(t, printed)
@@ -214,8 +218,10 @@ func TestExecutionsAPytestWithoutThePluginSaysItsLastLine(t *testing.T) {
 	say := `collected 4 items\ntests/test_util.py ..`
 	for _, args := range [][]string{{"executions", "run", "c1", "--affected", "base", "--json"}, {"executions", "prime"}} {
 		p := newPytestProject(t)
-		release := filepath.Join(temp(t), "release")
-		r := startJhon(t, p.root, support.Env(append(append([]string{}, p.env...), "FAKE_UV_SAY="+say, "FAKE_UV_WAIT="+release, "JHON_EXECUTIONS_PROGRESS=1,1")...), args...)
+		scratch := temp(t)
+		release, ready := filepath.Join(scratch, "release"), filepath.Join(scratch, "ready")
+		endAtCleanup(t, ready)
+		r := startJhon(t, p.root, support.Env(append(append([]string{}, p.env...), "FAKE_UV_SAY="+say, "FAKE_UV_WAIT="+release, "FAKE_UV_READY="+ready, "JHON_EXECUTIONS_PROGRESS=1,1")...), args...)
 		r.waitLines(t, "lib", `^\.\.\. lib: running \d+ s; last output: tests/test_util\.py \.\.$`, 1)
 		touch(t, release)
 		equal(t, r.wait(t), 0, r.Stderr())
@@ -226,4 +232,37 @@ func TestExecutionsAPytestWithoutThePluginSaysItsLastLine(t *testing.T) {
 func jhonGitEnv(t *testing.T, root string, env []string, args ...string) support.Result {
 	t.Helper()
 	return support.Jhon(t, root, support.Env(env...), args...)
+}
+
+// endAtCleanup ends, when the test ends whatever its outcome, the process
+// whose pid each file holds (a process the test holds at a point of its
+// own, which wrote it): only when that process's environment names the file
+// (a pid another process took since is never touched), with SIGKILL, and it
+// waits for it to go. No test leaves a process behind, also when an
+// assertion fails before the test released it (L144).
+func endAtCleanup(t *testing.T, pidFiles ...string) {
+	t.Helper()
+	t.Cleanup(func() {
+		for _, f := range pidFiles {
+			b, err := os.ReadFile(f)
+			if err != nil {
+				continue
+			}
+			pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+			if err != nil || pid <= 1 {
+				continue
+			}
+			env, err := os.ReadFile(fmt.Sprintf("/proc/%d/environ", pid))
+			if err != nil || !bytes.Contains(env, []byte("="+f+"\x00")) {
+				continue
+			}
+			syscall.Kill(pid, syscall.SIGKILL)
+			for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+				st, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+				if err != nil || strings.Contains(string(st), ") Z ") {
+					break
+				}
+			}
+		}
+	})
 }

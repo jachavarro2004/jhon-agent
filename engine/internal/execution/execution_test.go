@@ -14,6 +14,10 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	// This binary is the run's watchdog in watchdog_test.go.
+	if os.Getenv("T299_WATCH_MAIN") == "1" {
+		os.Exit(WatchMain(nil))
+	}
 	root, _ := filepath.Abs("../../..")
 	os.Setenv("JHON_ROOT", root)
 	os.Exit(m.Run())
