@@ -334,7 +334,7 @@ func (s spec) accepted() string {
 	case kProfiles:
 		return `a list of AWS profile names, each of letters, digits, '.', '_', '@' or '-', such as default,prod; jhon settings set takes them separated by commas, and "" for none`
 	case kNames:
-		return `a list of program names, each a bare name with no / and no whitespace, such as aws,cdk,sam, and none of the shells, wrappers, terminals, editors, interpreters, remote shells or script runners Jhon knows (bash, env, sudo, xargs, python, node, ssh, make, npx and the like, in any case and with any version suffix); jhon settings set takes them separated by commas, and "" for none`
+		return `a list of program names, each a bare name with no / and no whitespace, such as aws,cdk,sam, and none of the shells, wrappers, terminals, editors, interpreters, remote shells or script runners Jhon knows (bash, env, sudo, xargs, python, node, ssh, make, npx and the like, in any case and with any version suffix), nor jhon, an agent runtime (claude, pi, codex) or another program Jhon's guard reads as running one (rtk, herdr, git, pipenv and the like); jhon settings set takes them separated by commas, and "" for none`
 	}
 	return ""
 }
@@ -357,6 +357,11 @@ func (s spec) list(v any, accepts func(string) bool) (any, error) {
 	out := []string{}
 	for _, item := range items {
 		p, ok := item.(string)
+		if ok && s.kind == kNames {
+			if why := runnerWhy(p); why != "" {
+				return nil, &InvalidError{s.key, fmt.Sprintf("%s is not accepted: %s; listed, a line of it would run outside the sandbox with everything it runs (accepted: %s)", show(item), why, s.accepted())}
+			}
+		}
 		if !ok || !accepts(p) {
 			return nil, &InvalidError{s.key, fmt.Sprintf("%s is not accepted (accepted: %s)", show(item), s.accepted())}
 		}
@@ -371,21 +376,136 @@ func bareName(n string) bool {
 	return n != "" && !strings.ContainsFunc(n, func(r rune) bool { return r == '/' || unicode.IsSpace(r) })
 }
 
-// deployTool is whether n may be a deploy tool (odd/tasks/sandbox-deploy-tools.md
-// S8): a bare name that is not one of runsAnything, with one of them any
-// line would run outside the sandbox.
 // awsProfile is whether n can be an AWS profile's name in a
 // sandbox.deploy_profiles list: letters, digits, '.', '_', '@' and '-'.
 func awsProfile(n string) bool { return profileRe.MatchString(n) }
 
 var profileRe = regexp.MustCompile(`^[A-Za-z0-9._@-]+$`)
 
+// deployTool is whether n may be a deploy tool (odd/tasks/sandbox-deploy-tools.md
+// S8): a bare name that is not one of runsAnything, with one of them any
+// line would run outside the sandbox, nor one of runsOutside (T293 U4).
 func deployTool(n string) bool {
-	if !bareName(n) {
+	if !bareName(n) || runnerWhy(n) != "" {
 		return false
 	}
 	lower := strings.ToLower(n)
 	return !runsAnything[lower] && !runsAnything[versionSuffix.ReplaceAllString(lower, "")]
+}
+
+// runnerWhy is why n is no deploy tool though S8's list (runsAnything)
+// takes it (T293 U4, odd/tasks/t293-design.md Class 1): Jhon itself, an
+// agent runtime, or a program Jhon's guard reads as running another
+// (runsOutside), in any case and with any version suffix; "" for any
+// other name. With `jhon` listed, an agent's `jhon settings set
+// sandbox.mode off` ran outside the sandbox and turned it off. Set refuses
+// such a name with why; a file that lists one is read without it, and
+// IgnoredDeployTools says so.
+func runnerWhy(n string) string {
+	lower := strings.ToLower(n)
+	why, ok := runsOutside[lower]
+	if !ok {
+		why = runsOutside[versionSuffix.ReplaceAllString(lower, "")]
+	}
+	return why
+}
+
+const (
+	whyJhon    = "it is Jhon itself, whose own commands change the sandbox, the settings and the grants"
+	whyRuntime = "it is an agent runtime, which runs the commands its model chooses"
+	whyRunner  = "Jhon's guard reads it as a program that runs another program or a command line"
+)
+
+// runsOutside are the names runnerWhy refuses, by why. The runners are the
+// ones the guard's own tables name that runsAnything does not: settings
+// cannot import the guard (guard -> workspace -> settings), so they are
+// mirrored here, and deploy_tools_runners_test.go reads the tables
+// (engine/internal/sh: Wrappers, Shells, runnerGrammars, runs, Unwrap,
+// precommand; engine/internal/guard: runners, paneMultiplexers, rtk) and
+// fails on a name that is taken. The agent runtimes are the two Jhon
+// starts (runtimeCommand) and codex.
+var runsOutside = map[string]string{"jhon": whyJhon, "claude": whyRuntime, "pi": whyRuntime, "codex": whyRuntime}
+
+func init() {
+	for _, n := range strings.Fields(`
+		rtk herdr pipenv git socat nc ncat netcat pee zpty alias emulate print noglob nocorrect repeat
+		cgexec xvfb-run catchsegv eatmydata fakeroot gosu su-exec setuidgid chronic ifne lckdo
+	`) {
+		runsOutside[n] = whyRunner
+	}
+}
+
+// IgnoredTool is a name the settings file lists in sandbox.deploy_tools
+// that runnerWhy refuses: the file is read as if it did not list it, so the
+// owner's other settings still load (T293 U4).
+type IgnoredTool struct {
+	Name string `json:"name"`
+	Why  string `json:"why"`
+	// kept is the rest of the file's list, for the fix.
+	kept []string
+}
+
+// Line is what `jhon settings`, `jhon sandbox status`, doctor and `jhon
+// start` say of i.
+func (i IgnoredTool) Line() string {
+	fix := strings.Join(i.kept, ",")
+	if fix == "" {
+		fix = `""`
+	}
+	return "sandbox.deploy_tools names " + strconv.Quote(i.Name) + ", which is not taken as a deploy tool: " + i.Why +
+		"; its lines run in the sandbox, the other deploy tools still apply (fix: jhon settings set sandbox.deploy_tools " + fix + ")"
+}
+
+// IgnoredDeployTools are the names the settings file at path lists in
+// sandbox.deploy_tools that are read as absent (runnerWhy), each once, in
+// the file's order; none for a file that cannot be read.
+func IgnoredDeployTools(path string) []IgnoredTool {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	var doc map[string]any
+	if _, err := toml.Decode(string(b), &doc); err != nil {
+		return nil
+	}
+	box, _ := doc["sandbox"].(map[string]any)
+	items, _ := box["deploy_tools"].([]any)
+	var out []IgnoredTool
+	var kept []string
+	seen := map[string]bool{}
+	for _, item := range items {
+		n, ok := item.(string)
+		if !ok {
+			continue
+		}
+		if why := runnerWhy(n); why == "" {
+			kept = append(kept, n)
+		} else if !seen[n] {
+			seen[n] = true
+			out = append(out, IgnoredTool{Name: n, Why: why})
+		}
+	}
+	for i := range out {
+		out[i].kept = kept
+	}
+	return out
+}
+
+// withoutRunners is a file's sandbox.deploy_tools value without the names
+// runnerWhy refuses (IgnoredDeployTools says them).
+func withoutRunners(v any) any {
+	items, ok := v.([]any)
+	if !ok {
+		return v
+	}
+	out := []any{}
+	for _, item := range items {
+		if n, ok := item.(string); ok && runnerWhy(n) != "" {
+			continue
+		}
+		out = append(out, item)
+	}
+	return out
 }
 
 // versionSuffix is a trailing version on a program's name (python3.14,
@@ -604,6 +724,9 @@ func parse(path, text string) (map[string]any, []string, []Note, error) {
 		if !known {
 			problems = append(problems, key+": unknown key")
 			continue
+		}
+		if key == "sandbox.deploy_tools" {
+			v = withoutRunners(v)
 		}
 		got, err := s.check(v)
 		if err != nil {

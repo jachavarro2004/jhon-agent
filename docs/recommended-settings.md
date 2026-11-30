@@ -69,7 +69,13 @@ into the hook command written in `~/.claude/agents/jhon-orchestrator.md`, with
   stays refused). A folder that holds Jhon's source checkout, its
   release or a PATH folder makes every sandboxed command refuse to run.
 - **Listing a runner as a deploy tool** (`npx`, `node`, `bash`, `make`). Jhon
-  refuses it, because any line would then run outside the sandbox.
+  refuses it, because any line would then run outside the sandbox. So it does
+  `jhon` itself, an agent runtime (`claude`, `pi`, `codex`) and any program
+  Jhon's guard reads as running another (`rtk`, `git`, `pipenv` and the like,
+  T293): with `jhon` listed, an agent's `jhon settings set sandbox.mode off`
+  ran outside and turned the sandbox off. A file that already lists one is
+  read without it, and `jhon settings`, `jhon sandbox status` and `jhon
+  doctor` name it with the fix.
 - **Keeping the settings file or the state folder inside a writable folder**
   (`JHON_SETTINGS` under `/tmp` or a project). `jhon sandbox run` then runs
   nothing (exit 126).

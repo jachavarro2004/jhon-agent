@@ -420,7 +420,13 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            xargs, python, node, ssh, make, npx and the
                            like, in any case and with any version suffix)
                            are refused: with one, any line would run
-                           outside. A name Jhon does not know is taken:
+                           outside. So are jhon itself, the agent runtimes
+                           (claude, pi, codex) and the other programs Jhon's
+                           guard reads as running one (rtk, git, pipenv and
+                           the like): a file that already lists
+                           one is read without it, and jhon settings,
+                           jhon sandbox status and jhon doctor name it.
+                           A name Jhon does not know is taken:
                            list only deploy tools. A pattern (* ? […]) or
                            a brace in one's arguments, as in aws ... --query
                            [A,B], keeps the line outside, the pattern passed

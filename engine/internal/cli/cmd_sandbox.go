@@ -661,6 +661,10 @@ type sandboxState struct {
 	// that the fence does not open, with why (sandbox.ClosedAllowWrite,
 	// T273b): not bound, the rest of the settings apply.
 	ClosedAllowWrite []sandbox.ClosedFolder `json:"closed_allow_write,omitempty"`
+	// IgnoredDeployTools are the sandbox.deploy_tools names the settings
+	// read as absent: Jhon itself, an agent runtime or a runner the guard
+	// reads (settings.IgnoredDeployTools, T293 U4).
+	IgnoredDeployTools []settings.IgnoredTool `json:"ignored_deploy_tools,omitempty"`
 	// UnusedWriteAreas are the writable areas the sandbox does not bind as
 	// each is or passes through a link (sandbox.UnusedWriteAreas, L28), holds
 	// a PATH folder (L29) or holds one of Jhon's own paths (T250 A6).
@@ -796,6 +800,7 @@ func sandboxNow(pinned string) sandboxState {
 	in := sandboxInput(pinned)
 	s.MissingAllowWrite = sandbox.MissingAllowWrite(in)
 	s.ClosedAllowWrite = sandbox.ClosedAllowWrite(in)
+	s.IgnoredDeployTools = settings.IgnoredDeployTools(settings.Path())
 	s.UnusedWriteAreas = sandbox.UnusedWriteAreas(in)
 	if in.Docker {
 		s.AcceptedEscapes = append(s.AcceptedEscapes, sandbox.DockerEscape)
@@ -861,6 +866,9 @@ func sandboxStatus(asJSON bool, pinned string) (int, error) {
 	for _, c := range s.ClosedAllowWrite {
 		where += "; " + c.Line()
 	}
+	for _, i := range s.IgnoredDeployTools {
+		where += "; " + i.Line()
+	}
 	for _, u := range s.UnusedWriteAreas {
 		where += "; " + u.Line()
 	}
@@ -918,6 +926,9 @@ func (d doctor) sandbox() {
 	}
 	for _, c := range s.ClosedAllowWrite {
 		d.o.Warn(c.Line())
+	}
+	for _, i := range s.IgnoredDeployTools {
+		d.o.Warn(i.Line())
 	}
 	for _, u := range s.UnusedWriteAreas {
 		d.o.Warn(u.Line())

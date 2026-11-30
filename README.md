@@ -240,7 +240,8 @@ load a plugin planted there outside the sandbox. The programs you list in `sandb
 (empty by default; `jhon settings set sandbox.deploy_tools aws,cdk,sam`,
 `""` empties it; the shells, wrappers, terminals, editors, interpreters,
 remote shells and script runners Jhon knows, such as `bash`, `env`, `sudo`,
-`python3.12`, `ssh`, `vim` or `npx`, are refused, and a name it does not know is
+`python3.12`, `ssh`, `vim` or `npx`, are refused, and so are `jhon` itself, the agent
+runtimes (`claude`, `pi`, `codex`) and `git`; a name it does not know is
 taken, so list only deploy tools) run outside the sandbox the same way, so a deploy finds
 your cloud credentials (the AWS ones) and the rest of your environment: on a line of their own, or with
 other programs that run outside, with no pipe to another program, redirect to a file, `$` or

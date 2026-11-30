@@ -2,6 +2,7 @@ package settings
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -83,5 +84,58 @@ func TestDeployToolsRefusesVariantsAndOtherEscapes(t *testing.T) {
 		if _, err := Set(path, "sandbox.deploy_tools", name); err != nil {
 			t.Errorf("Set(%s) = %v, want a deploy tool taken", name, err)
 		}
+	}
+}
+
+// T293 U4 (S10, odd/tasks/t293-design.md Class 1): Jhon itself, the agent
+// runtimes and the programs Jhon's guard reads as running another program
+// are refused as deploy tools by set, with why; with `jhon` listed, an
+// agent's `jhon settings set sandbox.mode off` ran outside the sandbox and
+// turned it off. A file that already lists one is read as if it did not,
+// so the owner's settings still load; the rest of the list applies.
+func TestDeployToolsRefusesJhonTheAgentRuntimesAndTheGuardsRunners(t *testing.T) {
+	refused := map[string]string{
+		"jhon":   "it is Jhon itself",
+		"Jhon":   "it is Jhon itself",
+		"claude": "it is an agent runtime",
+		"pi":     "it is an agent runtime",
+		"codex":  "it is an agent runtime",
+		"rtk":    "Jhon's guard reads it as a program that runs another program or a command line",
+		"herdr":  "Jhon's guard reads it as a program that runs another program or a command line",
+		"git":    "Jhon's guard reads it as a program that runs another program or a command line",
+		"pipenv": "Jhon's guard reads it as a program that runs another program or a command line",
+		"gosu":   "Jhon's guard reads it as a program that runs another program or a command line",
+		"socat":  "Jhon's guard reads it as a program that runs another program or a command line",
+		"noglob": "Jhon's guard reads it as a program that runs another program or a command line",
+	}
+	path := write(t, "schema = 1\n")
+	if _, err := Set(path, "sandbox.deploy_tools", "aws,cdk,sam"); err != nil {
+		t.Fatal(err)
+	}
+	saved := read(t, path)
+	for name, why := range refused {
+		var inv *InvalidError
+		_, err := Set(path, "sandbox.deploy_tools", "aws,"+name)
+		if !errors.As(err, &inv) || !strings.Contains(err.Error(), `sandbox.deploy_tools: "`+name+`" is not accepted: `+why) ||
+			!strings.Contains(err.Error(), "listed, a line of it would run outside the sandbox with everything it runs") {
+			t.Errorf("Set(aws,%s) = %v; want it refused because %s", name, err, why)
+		}
+	}
+	if got := read(t, path); got != saved {
+		t.Errorf("a refused value changed the file:\n%s", got)
+	}
+	file := write(t, "schema = 1\n\n[sandbox]\ndeploy_tools = [\"aws\", \"jhon\", \"cdk\", \"rtk\", \"sam\", \"codex\"]\n")
+	vals, err := Load(file, noEnv)
+	if err != nil {
+		t.Fatalf("a file listing jhon, rtk and codex: %v; want it read without them", err)
+	}
+	if v, _ := Find(vals, "sandbox.deploy_tools"); !slices.Equal(v.Value.([]string), []string{"aws", "cdk", "sam"}) || v.Source != SourceFile {
+		t.Errorf("sandbox.deploy_tools read as %#v from %s; want [aws cdk sam] from the file", v.Value, v.Source)
+	}
+	if _, err := Set(file, "sandbox.deploy_tools", "aws,cdk,sam"); err != nil {
+		t.Errorf("Set(aws,cdk,sam) on a file listing jhon = %v; want it taken", err)
+	}
+	if got := read(t, file); !strings.Contains(got, "deploy_tools = [\"aws\", \"cdk\", \"sam\"]") {
+		t.Errorf("after the set the file holds:\n%s", got)
 	}
 }

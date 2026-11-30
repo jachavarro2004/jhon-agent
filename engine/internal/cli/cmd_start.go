@@ -255,6 +255,9 @@ func sandboxStartNotes() []string {
 	for _, c := range sandbox.ClosedAllowWrite(in) {
 		out = append(out, "jhon: "+c.Line())
 	}
+	for _, i := range settings.IgnoredDeployTools(settings.Path()) {
+		out = append(out, "jhon: "+i.Line())
+	}
 	top := project.Root(cwd())
 	if top == "" {
 		return out

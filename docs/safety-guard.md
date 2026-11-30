@@ -883,6 +883,16 @@ the agent's line, and Claude Code's wrap and pi's shell build the run after
   askpass, external diff, textconv or filter driver the repository names
   runs, and no replace ref is honoured. The owner's system and global
   configuration still apply.
+- **A deploy tool is never a runner (U4).** `sandbox.deploy_tools` refuses
+  `jhon`, the agent runtimes (`claude`, `pi`, `codex`) and every program the
+  guard's tables read as running another (`rtk`, `herdr`, `git`, `pipenv`,
+  `socat`, `gosu`, zsh's `noglob` and the like), besides the shells and
+  interpreters it refused already: listed, a line of one would run outside
+  the sandbox with everything it runs (`jhon settings set sandbox.mode off`
+  among them). A settings file that already lists one is read without it,
+  named once by `jhon settings`, `jhon sandbox status`, `jhon doctor` and
+  `jhon start`. A line handed back unsandboxed says it runs outside Jhon's
+  sandbox, never that it runs in it.
 
 ## Read-only by construction: inspect-guard (T271)
 
