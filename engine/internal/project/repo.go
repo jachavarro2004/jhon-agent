@@ -4,7 +4,15 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 )
+
+// gitPathLimit is the most a `.git` file, a worktree's gitdir file or a
+// commondir file is read for: each holds one path (T301). One that is not
+// a regular file within it (a FIFO a sandboxed command planted, a device,
+// a folder) cannot be read, and proves nothing.
+const gitPathLimit = 64 << 10
 
 // A Repo is where a directory's project is for the OS sandbox (T128a): its
 // top folder, the folder that holds the `.git` entry, and the git common dir
@@ -185,10 +193,11 @@ func linkedCommon(dot string) string {
 }
 
 // target is the real path the first line of file names after prefix,
-// relative to the file's folder; ok is false when the file cannot be read or
-// its line lacks the prefix or the path.
+// relative to the file's folder; ok is false when the file cannot be read
+// (boundedfile: never a FIFO, a device or a folder, never past
+// gitPathLimit) or its line lacks the prefix or the path.
 func target(file, prefix string) (string, bool) {
-	b, err := os.ReadFile(file)
+	b, err := boundedfile.Read(file, gitPathLimit)
 	if err != nil {
 		return "", false
 	}
@@ -201,14 +210,15 @@ func target(file, prefix string) (string, bool) {
 }
 
 // commonOf is a git folder's common dir: where its commondir file leads (a
-// linked worktree's), or itself.
+// linked worktree's), or itself, as for one whose commondir file cannot be
+// read (boundedfile).
 //
 // The path is the file's as git reads it: only its trailing newline and
 // carriage returns are dropped, never other white space (L41), so the
 // folder judged is the one git uses, not a decoy beside it whose name lacks
 // the white space.
 func commonOf(gitdir string) string {
-	b, err := os.ReadFile(filepath.Join(gitdir, "commondir"))
+	b, err := boundedfile.Read(filepath.Join(gitdir, "commondir"), gitPathLimit)
 	if err != nil {
 		return gitdir
 	}

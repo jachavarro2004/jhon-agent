@@ -10,13 +10,13 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/lazyre"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd/layout"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/contract"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/discover"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/execution"
@@ -339,7 +339,7 @@ func testFiles(root string) func(visit func(path, src string)) {
 			if info, err := d.Info(); err != nil || info.Size() > maxTestBytes {
 				return nil
 			}
-			if b, err := os.ReadFile(p); err == nil {
+			if b, err := boundedfile.ReadFile(p); err == nil {
 				seen++
 				visit(rel, string(b))
 			}
@@ -351,7 +351,7 @@ func testFiles(root string) func(visit func(path, src string)) {
 // recordedRuns are the commands the change's execution record ran and their
 // exit codes; none when it has no readable record.
 func recordedRuns(root, change string) []RecordedRun {
-	b, err := os.ReadFile(execution.RecordFile(root, change))
+	b, err := boundedfile.ReadFile(execution.RecordFile(root, change))
 	if err != nil {
 		return nil
 	}

@@ -5,6 +5,8 @@ import (
 	"os"
 	"slices"
 	"strings"
+
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 )
 
 // A change's RED before GREEN (T31): the record keeps, beside its last run,
@@ -46,7 +48,7 @@ func runsAt(abs string) []PastRun {
 	if last.Complete {
 		run := PastRun{Timestamp: last.Timestamp, Passed: last.Passed}
 		var r Record
-		if b, err := os.ReadFile(abs); err == nil && json.Unmarshal(b, &r) == nil {
+		if b, err := boundedfile.ReadFile(abs); err == nil && json.Unmarshal(b, &r) == nil {
 			run.WorkingTree, run.Tests = r.WorkingTree, testRunsOf(r.Executions)
 		}
 		out = append(out, run)
@@ -62,7 +64,7 @@ func pastRuns(root, change string) []PastRun {
 
 // historyAt is the record at abs's history as written; none when it has none.
 func historyAt(abs string) []PastRun {
-	b, err := os.ReadFile(abs)
+	b, err := boundedfile.ReadFile(abs)
 	var r struct {
 		History []PastRun `json:"history"`
 	}

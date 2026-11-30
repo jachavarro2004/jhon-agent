@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/contract"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/execution"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/js"
@@ -504,7 +505,7 @@ func rank(l Level) int { return slices.Index(Levels, l) }
 func deliveredTier(root, change string) Level {
 	var tier Level
 	for _, f := range []string{DeliveryRecord(root, change), execution.ChangeFile(root, change, DeliveryFile)} {
-		b, err := os.ReadFile(f)
+		b, err := boundedfile.ReadFile(f)
 		if err != nil {
 			continue
 		}

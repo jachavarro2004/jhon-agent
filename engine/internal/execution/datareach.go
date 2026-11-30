@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 )
 
@@ -124,7 +125,7 @@ func TestmonUnheld(top, root, projectPath, data string, candidates, touched []st
 		if info, err := os.Stat(abs); err != nil || info.Size() > maxReaderBytes {
 			return
 		}
-		b, err := os.ReadFile(abs)
+		b, err := boundedfile.ReadFile(abs)
 		if err != nil {
 			return
 		}

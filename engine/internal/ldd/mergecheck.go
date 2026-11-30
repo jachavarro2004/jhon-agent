@@ -2,10 +2,10 @@ package ldd
 
 import (
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/execution"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/vcs"
 )
@@ -60,7 +60,7 @@ func mergeRecords(root string) []mergeRecord {
 			files, _ := filepath.Glob(filepath.Join(dir, pattern, DeliveryFile))
 			for _, f := range files {
 				change, err := filepath.Rel(dir, filepath.Dir(f))
-				if b, rerr := os.ReadFile(f); err == nil && rerr == nil {
+				if b, rerr := boundedfile.ReadFile(f); err == nil && rerr == nil {
 					add(filepath.ToSlash(change), b)
 				}
 			}

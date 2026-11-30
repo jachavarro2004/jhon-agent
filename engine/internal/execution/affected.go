@@ -10,13 +10,13 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/lazyre"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd/layout"
 	"io"
-	"os"
 	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/js"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/toml"
@@ -525,7 +525,7 @@ func Dependencies(root string, projects []string) (deps map[string][]string, inc
 			if !project.Exists(file) {
 				continue
 			}
-			b, err := os.ReadFile(file)
+			b, err := boundedfile.ReadFile(file)
 			if err != nil {
 				return nil, nil, err
 			}

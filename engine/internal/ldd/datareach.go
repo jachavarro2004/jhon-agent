@@ -3,11 +3,11 @@ package ldd
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/contract"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/execution"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/lazyre"
@@ -119,7 +119,7 @@ func DataReachOf(top, change string) *execution.DataReach {
 // false when no test project of the run has a usable one, recorded false
 // when the change has no record to read.
 func reachedBy(top, change string, tests, touched []string) (reached map[string]bool, checked, recorded bool) {
-	b, err := os.ReadFile(execution.RecordFile(top, change))
+	b, err := boundedfile.ReadFile(execution.RecordFile(top, change))
 	var record struct {
 		Executions []struct {
 			Project string `json:"project"`

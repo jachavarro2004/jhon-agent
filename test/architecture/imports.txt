@@ -64,6 +64,7 @@ internal/dashboard -> internal/palette
 internal/dashboard -> internal/project
 internal/dashboard -> internal/settings
 internal/dashboard -> internal/telemetry
+internal/discover -> internal/boundedfile
 internal/discover -> internal/contract
 internal/discover -> internal/js
 internal/discover -> internal/lazyre
@@ -71,6 +72,7 @@ internal/discover -> internal/ldd/layout
 internal/discover -> internal/project
 internal/discover -> internal/toml
 internal/discover -> internal/vcs
+internal/execution -> internal/boundedfile
 internal/execution -> internal/contract
 internal/execution -> internal/js
 internal/execution -> internal/lazyre
@@ -82,6 +84,7 @@ internal/grant -> internal/isodate
 internal/grant -> internal/js
 internal/grant -> internal/lazyre
 internal/grant -> internal/project
+internal/guard -> internal/boundedfile
 internal/guard -> internal/grant
 internal/guard -> internal/lazyre
 internal/guard -> internal/ldd/layout
@@ -90,6 +93,7 @@ internal/guard -> internal/project
 internal/guard -> internal/session
 internal/guard -> internal/sh
 internal/guard -> internal/workspace
+internal/hook -> internal/boundedfile
 internal/hook -> internal/discover
 internal/hook -> internal/execution
 internal/hook -> internal/grant
@@ -108,6 +112,7 @@ internal/hook -> internal/settings
 internal/hook -> internal/sh
 internal/hook -> internal/workspace
 internal/integrations -> internal/version
+internal/ldd -> internal/boundedfile
 internal/ldd -> internal/contract
 internal/ldd -> internal/discover
 internal/ldd -> internal/execution
@@ -135,6 +140,7 @@ internal/palette -> internal/settings
 internal/profiles -> internal/js
 internal/profiles -> internal/lazyre
 internal/profiles -> internal/rename
+internal/project -> internal/boundedfile
 internal/project -> internal/lazyre
 internal/project -> internal/ldd/layout
 internal/project -> internal/lddswitch
@@ -162,6 +168,7 @@ internal/sandbox -> internal/settings
 internal/sandbox -> internal/sh
 internal/sandbox -> internal/toml
 internal/sandbox -> internal/workspace
+internal/session -> internal/boundedfile
 internal/session -> internal/isodate
 internal/session -> internal/js
 internal/session -> internal/lazyre
@@ -178,6 +185,7 @@ internal/toml -> internal/js
 internal/update -> internal/integrations
 internal/update -> internal/release
 internal/update -> internal/version
+internal/vcs -> internal/boundedfile
 internal/vcs -> internal/contract
 internal/vcs -> internal/js
 internal/vcs -> internal/lazyre

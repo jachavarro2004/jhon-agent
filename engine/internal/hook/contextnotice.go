@@ -4,13 +4,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/lazyre"
+	goio "io"
 	"math"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 )
 
@@ -38,7 +41,12 @@ func ContextNotice(_ []string, io IO) int {
 	if !isStr || sess == "" || !project.Exists(path) {
 		return 0
 	}
-	text, err := os.ReadFile(path)
+	f, err := boundedfile.Open(path)
+	if err != nil {
+		return 0
+	}
+	text, err := goio.ReadAll(f)
+	f.Close()
 	if err != nil {
 		return 0
 	}
@@ -58,7 +66,9 @@ func ContextNotice(_ []string, io IO) int {
 	dir := filepath.Join(cache, "jhon", "context-notice")
 	state := filepath.Join(dir, sess)
 	last := 0.0
-	if b, err := os.ReadFile(state); err == nil {
+	// The cache is writable from the sandbox (T301): the band is read
+	// only from a regular file, and written without waiting on a FIFO.
+	if b, err := boundedfile.Read(state, 64); err == nil {
 		if n, err := strconv.ParseFloat(strings.TrimSpace(string(b)), 64); err == nil {
 			last = n
 		}
@@ -67,7 +77,12 @@ func ContextNotice(_ []string, io IO) int {
 		return 0
 	}
 	if os.MkdirAll(dir, 0o777) == nil {
-		_ = os.WriteFile(state, []byte(strconv.Itoa(band)), 0o666)
+		if f, err := os.OpenFile(state, os.O_WRONLY|os.O_CREATE|os.O_TRUNC|syscall.O_NONBLOCK, 0o666); err == nil {
+			if fi, err := f.Stat(); err == nil && fi.Mode().IsRegular() {
+				_, _ = f.WriteString(strconv.Itoa(band))
+			}
+			f.Close()
+		}
 	}
 	k := int(math.Floor(tokens/1000 + 0.5))
 	fmt.Fprintln(io.Out, marshal(map[string]string{

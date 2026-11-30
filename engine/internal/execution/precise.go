@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 )
 
@@ -176,7 +177,7 @@ func MarkFirstRunCut(data, why string) {
 // FirstRunCut is why the last first run of the record at data built none;
 // ok is false when none was cut, or a record was built since.
 func FirstRunCut(data string) (why string, ok bool) {
-	b, err := os.ReadFile(cutFile(data))
+	b, err := boundedfile.ReadFile(cutFile(data))
 	if err != nil {
 		return "", false
 	}
@@ -443,7 +444,7 @@ func CommandParts(command string) (parts []string, each bool) {
 // PytestCov is whether the Python project at dir declares pytest-cov in its
 // pyproject.toml.
 func PytestCov(dir string) bool {
-	b, err := os.ReadFile(filepath.Join(dir, "pyproject.toml"))
+	b, err := boundedfile.ReadFile(filepath.Join(dir, "pyproject.toml"))
 	return err == nil && strings.Contains(string(b), "pytest-cov")
 }
 
@@ -525,7 +526,7 @@ func RelatedFiles(root string, changed []string) ([]string, bool) {
 // its package.json lists vitest and no jest, since Nx hands `--related` to
 // every project's executor and Jest does not take it.
 func VitestOnly(dir string) bool {
-	b, err := os.ReadFile(filepath.Join(dir, "package.json"))
+	b, err := boundedfile.ReadFile(filepath.Join(dir, "package.json"))
 	if err != nil {
 		return false
 	}
@@ -633,7 +634,7 @@ func testModules(root, projectPath string, candidates []string, fn func(rel, src
 		if info, err := e.Info(); err != nil || info.Size() > maxReaderBytes {
 			return nil
 		}
-		b, err := os.ReadFile(path)
+		b, err := boundedfile.ReadFile(path)
 		if err != nil {
 			return nil
 		}

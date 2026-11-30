@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/contract"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/execution"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/js"
@@ -29,7 +30,7 @@ const umbrellaKind = "umbrella"
 func IsUmbrella(root, change string) bool {
 	l := layout.For(root)
 	dir := filepath.Join(root, changesOf(root), change)
-	if b, err := os.ReadFile(filepath.Join(dir, ".openspec.yaml")); err == nil && contract.Scalar(string(b), "kind") == umbrellaKind {
+	if b, err := boundedfile.ReadFile(filepath.Join(dir, ".openspec.yaml")); err == nil && contract.Scalar(string(b), "kind") == umbrellaKind {
 		return true
 	}
 	if !project.Exists(filepath.Join(dir, "exploration.md")) {
@@ -86,7 +87,7 @@ func RankChanges(root string, changes []string) []string {
 	l := layout.For(root)
 	for i, c := range changes {
 		var src *string
-		if b, err := os.ReadFile(filepath.Join(root, changesOf(root), c, l.Tasks())); err == nil {
+		if b, err := ReadTasks(filepath.Join(root, changesOf(root), c, l.Tasks())); err == nil {
 			src = new(string(b))
 		}
 		p := ProgressOf(l, src)

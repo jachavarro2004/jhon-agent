@@ -3,6 +3,7 @@ package project
 import (
 	"os"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd/layout"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/lddswitch"
 )
@@ -39,12 +40,21 @@ func OldSwitchOffUntold(root string) bool {
 // TellOldSwitchOff records that the project at root was told.
 func TellOldSwitchOff(root string) error { return lddswitch.Tell(switchKey(root)) }
 
+// LddConfigLimit is the most an LDD config is read for (T301): this
+// repository's is 557 bytes.
+const LddConfigLimit = 1 << 20
+
 // ReadLddConfig is the text of root's LDD config; an error when root is no
-// project or the file cannot be read.
+// project or the file cannot be read: one that is not a regular file of at
+// most LddConfigLimit (a FIFO a sandboxed command planted, a device, a
+// folder), or is a link (to a file outside the project the sandbox hides,
+// which the hooks, outside it, would read for the session), is not read
+// (boundedfile), and every reader takes it as absent, what an agent could
+// make it by editing the file.
 func ReadLddConfig(root string) (string, error) {
 	if root == "" {
 		return "", os.ErrNotExist
 	}
-	b, err := os.ReadFile(LddConfigFile(root))
+	b, err := boundedfile.Read(LddConfigFile(root), LddConfigLimit, boundedfile.NoFollow)
 	return string(b), err
 }

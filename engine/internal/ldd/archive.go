@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/execution"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/lazyre"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd/layout"
@@ -229,7 +230,7 @@ func copyTree(src, dst string) error {
 			}
 			return os.Symlink(link, target)
 		default:
-			b, err := os.ReadFile(p)
+			b, err := boundedfile.ReadFile(p)
 			if err != nil {
 				return err
 			}
@@ -277,8 +278,8 @@ func diffTrees(a, b string) []string {
 					out = append(out, fmt.Sprintf("Symbolic links %s and %s differ", pa, pb))
 				}
 			default:
-				ba, _ := os.ReadFile(pa)
-				bb, _ := os.ReadFile(pb)
+				ba, _ := boundedfile.ReadFile(pa)
+				bb, _ := boundedfile.ReadFile(pb)
 				if !bytes.Equal(ba, bb) {
 					out = append(out, fmt.Sprintf("Files %s and %s differ", pa, pb))
 				}

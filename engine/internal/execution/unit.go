@@ -2,7 +2,8 @@ package execution
 
 import (
 	"encoding/json"
-	"os"
+
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 )
 
 // A unit's run (T133): `--affected` with no base runs what changed since
@@ -31,7 +32,7 @@ func LastPassOf(root, change string) *PassedRun {
 	if err != nil || last == nil {
 		return nil
 	}
-	b, err := os.ReadFile(RecordFile(root, change))
+	b, err := boundedfile.ReadFile(RecordFile(root, change))
 	var r struct {
 		WorkingTree      string     `json:"working_tree"`
 		AfterWorkingTree string     `json:"after_working_tree"`

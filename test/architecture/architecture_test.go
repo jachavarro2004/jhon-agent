@@ -80,6 +80,7 @@ func TestOnlyTheBinaryComposesAndTheLeavesDependOnNothing(t *testing.T) {
 	leaves := map[string][]string{
 		"internal/js":           {},
 		"internal/isodate":      {},
+		"internal/boundedfile":  {},
 		"internal/contract":     {"internal/js"},
 		"internal/toml":         {"internal/js"},
 		"internal/requirements": {"internal/contract", "internal/js"},

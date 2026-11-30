@@ -417,6 +417,20 @@ func (d doctor) integrity() {
 // the VCS state of the project enclosing the working directory, a warning
 // below ready and never a failure; outside a project, no section.
 func (d doctor) project() {
+	// T301: a FIFO or a device where git and the guards read a file of the
+	// repository holds every git process and refuses every guarded call
+	// there; the checks below run git, so they wait for its removal.
+	if planted := project.PlantedFiles(cwd()); len(planted) > 0 {
+		d.o.Head("project")
+		for _, p := range planted {
+			q := p
+			if strings.ContainsAny(p, " '\"$`\\*?[](){};&|<>!#~\t\n") {
+				q = "'" + strings.ReplaceAll(p, "'", `'\''`) + "'"
+			}
+			d.o.Bad(fmt.Sprintf("%s is a FIFO, a socket or a device where git and Jhon's guards read a file: git waits on it forever, and every guarded call from this repository is refused after %v — if you did not make it, remove it: rm %s", p, hook.GateDeadline, q))
+		}
+		return
+	}
 	level, msg, ok := projectLine(cwd())
 	if !ok {
 		return

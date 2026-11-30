@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/isodate"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/js"
 )
@@ -69,7 +70,7 @@ type Install struct{ InstalledAt, Commit, Source string }
 // sandbox sets, JHON_IN_SANDBOX, says so) and only when the write succeeds.
 // Once a record is at InstallPath the legacy one is never read again.
 func ReadInstall(home string) (Install, bool) {
-	data, err := os.ReadFile(InstallPath(home))
+	data, err := boundedfile.Read(InstallPath(home), recordLimit)
 	if errors.Is(err, fs.ErrNotExist) {
 		return migrateInstall(home)
 	}
@@ -87,7 +88,9 @@ func migrateInstall(home string) (Install, bool) {
 	if os.Getenv("JHON_IN_SANDBOX") == "1" || home == "" {
 		return Install{}, false
 	}
-	data, err := os.ReadFile(filepath.Join(home, LegacyInstallRecord))
+	// In the cache, which a sandboxed command may write (T301): never a
+	// FIFO, a device or a folder.
+	data, err := boundedfile.Read(filepath.Join(home, LegacyInstallRecord), recordLimit)
 	if err != nil {
 		return Install{}, false
 	}
@@ -134,12 +137,16 @@ func WriteInstall(home string, r Install) error {
 
 const headBytes = 1 << 20
 
+// recordLimit is the most the install record is read for: it holds a date,
+// a commit and a path.
+const recordLimit = 64 << 10
+
 // TranscriptStart is the first timestamp in a transcript's first megabyte, or "".
 func TranscriptStart(path string) string {
 	if path == "" {
 		return ""
 	}
-	f, err := os.Open(path)
+	f, err := boundedfile.Open(path)
 	if err != nil {
 		return ""
 	}

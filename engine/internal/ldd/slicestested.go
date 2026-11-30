@@ -2,12 +2,12 @@ package ldd
 
 import (
 	"fmt"
-	"os"
 	"path"
 	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/contract"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/execution"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd/layout"
@@ -155,7 +155,7 @@ func (g gitReads) recordedRuns(root, change, base string) []recordedRun {
 	list, _ := g.git(top, "worktree", "list", "--porcelain")
 	for _, l := range strings.Split(list, "\n") {
 		if wt, ok := strings.CutPrefix(l, "worktree "); ok {
-			if b, err := os.ReadFile(filepath.Join(wt, filepath.FromSlash(rel))); err == nil {
+			if b, err := boundedfile.ReadFile(filepath.Join(wt, filepath.FromSlash(rel))); err == nil {
 				add("", string(b))
 			}
 		}
