@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/execution"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/hook"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/palette"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/release"
@@ -70,6 +71,12 @@ func Run(args []string) (int, error) {
 	// does nothing else.
 	if len(args) > 1 && args[0] == "sandbox" && args[1] == "credentials" {
 		return sandbox.CredentialsMain(args[2:]), nil
+	}
+	// `jhon executions watch` is a run's watchdog (execution.WatchMain,
+	// L144): it waits for the run's jhon and ends its command's group if
+	// that jhon dies, and does nothing else.
+	if len(args) > 1 && args[0] == "executions" && args[1] == "watch" {
+		return execution.WatchMain(args[2:]), nil
 	}
 	// Outside Jhon's sandbox, first the state records queued inside it
 	// (T222 S1b): the hooks' calls too, so the next tool call saves them.

@@ -20,6 +20,8 @@ import (
 func stopAt(t *testing.T, root, base string, env []string) string {
 	t.Helper()
 	reached := filepath.Join(temp(t), "reached")
+	// Added by the worker (L144): no pytest of the test is left behind.
+	endAtCleanup(t, reached)
 	run := exec.Command(support.Bin(t), "executions", "run", "c1", "--affected", base)
 	var out strings.Builder
 	run.Dir, run.Env, run.Stdout, run.Stderr = root, support.Env(append(append([]string{}, env...), "T299_BLOCK=1", "T299_REACHED="+reached)...), &out, &out

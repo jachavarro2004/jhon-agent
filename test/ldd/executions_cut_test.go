@@ -12,6 +12,7 @@
 package ldd
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -191,6 +192,7 @@ func TestExecutionsAStoppedFirstRunKeepsWhatItRan(t *testing.T) {
 		p := newPytestProject(t)
 		scratch := temp(t)
 		ready, never := filepath.Join(scratch, "ready"), filepath.Join(scratch, "never")
+		endAtCleanup(t, ready)
 		run := startJhon(t, p.root, support.Env(append(append([]string{}, p.env...), "FAKE_UV_RECORD="+p.partialRecord(t, 2), "FAKE_UV_READY="+ready, "FAKE_UV_WAIT="+never)...), "executions", "run", "c1", "--affected", "base", "--json")
 		waitFile(t, ready)
 		run.cmd.Process.Signal(sig)
@@ -221,17 +223,68 @@ func lockFree(t *testing.T, file string) {
 	t.Fatal("the killed run's lock is still held")
 }
 
+// forkingShell is a folder holding a stand-in `sh` that, as dash does,
+// runs its command in a child of its own and waits for it, never exec'ing
+// it (bash execs a -c string's last simple command; dash, Ubuntu's sh, does
+// not: L144). Put first on jhon's PATH, it is the shell jhon's command runs
+// under (exec.Command("sh") looks it up there).
+func forkingShell(t *testing.T) string {
+	t.Helper()
+	dir := temp(t)
+	support.Write(t, dir, map[string]string{"sh": "#!/bin/bash\n# A shell that forks its command and waits, as dash does.\n/bin/bash \"$@\"\nexit $?\n"})
+	if err := os.Chmod(filepath.Join(dir, "sh"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// shellShapes are the two shapes of the shell jhon's command runs under:
+// one that execs the command (bash) and one that forks it and waits (dash),
+// each as what it does to an environment: the second puts forkingShell
+// first on its PATH.
+func shellShapes(t *testing.T) map[string]func([]string) []string {
+	dir := forkingShell(t)
+	return map[string]func([]string) []string{
+		"a shell that execs":           func(env []string) []string { return env },
+		"a shell that forks and waits": func(env []string) []string { return withFirstOnPath(env, dir) },
+	}
+}
+
+// withFirstOnPath is env with dir first on its PATH (the last PATH it sets,
+// else this process's).
+func withFirstOnPath(env []string, dir string) []string {
+	path := os.Getenv("PATH")
+	for _, kv := range env {
+		if v, ok := strings.CutPrefix(kv, "PATH="); ok {
+			path = v
+		}
+	}
+	return append(append([]string{}, env...), "PATH="+dir+string(os.PathListSeparator)+path)
+}
+
 // A jhon killed with SIGKILL (a job's stop) leaves its first run's file and
-// lock; its command gets SIGTERM and ends, and the next run keeps what it
-// ran as the record, and says so. The kill is sent once the fake uv wrote its
-// record, while it waits for a file nobody makes: nothing here races the
-// wall's clock.
+// lock; its command's whole process group gets SIGTERM, whatever the shell
+// (jhon's watchdog: L144), and ends, and the next run keeps what it ran as
+// the record, and says so. The kill is sent once the fake uv wrote its
+// record, while it waits for a file nobody makes until the test ends:
+// nothing here races the wall's clock.
 func TestExecutionsAKilledFirstRunIsKeptByTheNextRun(t *testing.T) {
 	t.Parallel()
+	for shape, shell := range shellShapes(t) {
+		t.Run(shape, func(t *testing.T) {
+			t.Parallel()
+			killedFirstRun(t, shell)
+		})
+	}
+}
+
+func killedFirstRun(t *testing.T, shell func([]string) []string) {
 	p := newPytestProject(t)
 	scratch := temp(t)
 	ready, never := filepath.Join(scratch, "ready"), filepath.Join(scratch, "never")
-	run := startJhon(t, p.root, support.Env(append(append([]string{}, p.env...), "FAKE_UV_RECORD="+p.partialRecord(t, 2), "FAKE_UV_READY="+ready, "FAKE_UV_WAIT="+never)...), "executions", "run", "c1", "--affected", "base", "--json")
+	// Whatever happens, the fake uv is ended when the test ends.
+	endAtCleanup(t, ready)
+	run := startJhon(t, p.root, support.Env(shell(append(append([]string{}, p.env...), "FAKE_UV_RECORD="+p.partialRecord(t, 2), "FAKE_UV_READY="+ready, "FAKE_UV_WAIT="+never))...), "executions", "run", "c1", "--affected", "base", "--json")
 	waitFile(t, ready)
 	files, _ := filepath.Glob(p.data + ".*.building")
 	equal(t, len(files), 1, "the first run's file")
@@ -247,4 +300,48 @@ func TestExecutionsAKilledFirstRunIsKeptByTheNextRun(t *testing.T) {
 	match(t, strings.Join(notesOf(t, r.Stdout), "\n"), `(?m)^lib: its pytest-testmon record is now what a run that was killed left beside it \(2 of 8 tests ran\)$`)
 	equal(t, recordCounts(t, p.data), "2 6")
 	equal(t, besideRecord(t, p), []string(nil), "the killed run's file and lock are gone")
+}
+
+// A command with no plugin of Jhon's (here not pytest at all) that starts a
+// child of its own: when jhon is killed with SIGKILL, that child ends too,
+// whatever the shell, within the grace (jhon's watchdog ends the command's
+// whole process group: L144). The child waits for a file nobody makes until
+// the test ends, and says its pid first.
+func TestExecutionsAKilledRunEndsTheCommandsChildren(t *testing.T) {
+	t.Parallel()
+	for shape, shell := range shellShapes(t) {
+		t.Run(shape, func(t *testing.T) {
+			t.Parallel()
+			root := nodeWorkspace(t, map[string]string{
+				"openspec/config.yaml": "test_command_override:\n  lib: true\n  app: sh run.sh\n  tool: true\n  other: true\n",
+				"app/run.sh":           "sh -c 'echo $$ > \"$T299_CHILD\"; while [ ! -e \"$T299_NEVER\" ]; do sleep 0.05; done' &\nwait\n",
+			})
+			scratch := temp(t)
+			child, never := filepath.Join(scratch, "child"), filepath.Join(scratch, "never")
+			// Whatever happens, the command's child is ended when the test ends.
+			endAtCleanup(t, child)
+			run := startJhon(t, root, support.Env(shell([]string{"T299_CHILD=" + child, "T299_NEVER=" + never})...), "executions", "run", "c1", "--jobs", "1")
+			waitFile(t, child, run)
+			var pid int
+			for end := time.Now().Add(30 * time.Second); pid == 0 && time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+				b, _ := os.ReadFile(child)
+				pid, _ = strconv.Atoi(strings.TrimSpace(string(b)))
+			}
+			if pid == 0 {
+				t.Fatal("the child said no pid")
+			}
+			run.cmd.Process.Kill()
+			run.wait(t)
+			// Within the grace: 5 s for a command with no plugin (60 s here, a
+			// bound, never a wait the test needs).
+			for end := time.Now().Add(60 * time.Second); syscall.Kill(pid, 0) == nil; time.Sleep(50 * time.Millisecond) {
+				if b, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid)); err == nil && strings.Contains(string(b), ") Z ") {
+					break
+				}
+				if time.Now().After(end) {
+					t.Fatalf("the command's child %d outlived the killed jhon", pid)
+				}
+			}
+		})
+	}
 }

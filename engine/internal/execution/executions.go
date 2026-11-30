@@ -718,6 +718,13 @@ func RunOne(command, cwd string, r Run) Outcome {
 		return grace
 	}
 	pgid := cmd.Process.Pid
+	// Should this process die, the whole group ends, whatever the shell
+	// (the run's watchdog, L144): pytest's under its plugin's grace.
+	watchGrace := grace
+	if plugin != nil {
+		watchGrace = pluginGrace
+	}
+	defer watch(pgid, watchGrace)()
 	done := make(chan *os.ProcessState, 1)
 	go func() {
 		cmd.Wait()

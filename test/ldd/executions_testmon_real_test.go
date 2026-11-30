@@ -7,6 +7,7 @@ package ldd
 
 import (
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -93,7 +94,8 @@ func TestExecutionsASecondWorktreeSelectsOnlyTheAffectedTestsWithRealTestmon(t *
 	match(t, second.Stdout, `=+ 1 passed in `)
 }
 
-// realConftest is realLib's conftest: lib on sys.path; with T299_BETWEEN
+// realConftest is realLib's conftest (each file it makes holds pytest's
+// pid, which endAtCleanup ends): lib on sys.path; with T299_BETWEEN
 // naming a test, pytest is held between that test and the one before it,
 // where the verifier's random cuts lost tests (L131 B5): pytest-testmon has
 // begun the test's bookkeeping (start_testmon) and pytest has not started
@@ -114,7 +116,7 @@ try:
     def _held_start(self, test_name, next_test_name=None):
         _start(self, test_name, next_test_name)
         if os.environ.get("T299_BETWEEN") and test_name.endswith("::" + os.environ["T299_BETWEEN"]):
-            open(os.environ["T299_REACHED"], "w").close()
+            open(os.environ["T299_REACHED"], "w").write(str(os.getpid()))
             while not os.path.exists(os.environ["T299_RELEASE"]):
                 time.sleep(0.05)
 
@@ -127,14 +129,14 @@ except ImportError:
 def _t299_teardown(request):
     yield
     if os.environ.get("T299_TEARDOWN") == request.node.name:
-        open(os.environ["T299_REACHED"], "w").close()
+        open(os.environ["T299_REACHED"], "w").write(str(os.getpid()))
         while not os.path.exists(os.environ["T299_RELEASE"]):
             time.sleep(0.05)
 
 
 def pytest_sessionfinish(session):
     if os.environ.get("T299_END_REACHED"):
-        open(os.environ["T299_END_REACHED"], "w").close()
+        open(os.environ["T299_END_REACHED"], "w").write(str(os.getpid()))
         while not os.path.exists(os.environ["T299_END_RELEASE"]):
             try:
                 time.sleep(0.05)
@@ -164,7 +166,7 @@ func realLib(t *testing.T, n, block int, sleep float64) string {
 		for i := m * 10; i < min(n, m*10+10); i++ {
 			src += fmt.Sprintf("\n\ndef test_%02d():\n", i)
 			if i == block {
-				src += "    if os.environ.get(\"T299_BLOCK\"):\n        open(os.environ[\"T299_REACHED\"], \"w\").close()\n" +
+				src += "    if os.environ.get(\"T299_BLOCK\"):\n        open(os.environ[\"T299_REACHED\"], \"w\").write(str(os.getpid()))\n" +
 					"        end = time.time() + 120\n        while time.time() < end and not os.path.exists(os.environ.get(\"T299_RELEASE\", \"/nonexistent\")):\n            time.sleep(0.05)\n"
 			}
 			src += fmt.Sprintf("    time.sleep(%g)\n    assert f(%d) == %d\n", sleep, i, i+1)
@@ -230,15 +232,26 @@ func TestExecutionsACutRealPytestRunKeepsWhatItRanAndTheNextRunRunsTheRest(t *te
 		{"30% by the deadline", 12, "deadline"},
 		{"90% by a stop", 36, "SIGINT"},
 		{"killed", 20, "SIGKILL"},
+		// dash, Ubuntu's sh, forks the command where bash execs it (L144).
+		{"killed, under a shell that forks", 20, "SIGKILL fork"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			cache := temp(t)
 			env := realUv(t, cache)
+			if c.cut == "SIGKILL fork" {
+				env = shellShapes(t)["a shell that forks and waits"](env)
+				c.cut = "SIGKILL"
+			}
 			root := realLib(t, 40, c.block, 0)
 			data := testmonData(cache, filepath.Join(root, ".git"), "lib")
-			reached := filepath.Join(temp(t), "reached")
-			blocking := support.Env(append(append([]string{}, env...), "T299_BLOCK=1", "T299_REACHED="+reached)...)
+			scratch := temp(t)
+			reached, release := filepath.Join(scratch, "reached"), filepath.Join(scratch, "release")
+			// Whatever happens, the blocking test stops waiting when the test
+			// ends, and no pytest of it is left.
+			t.Cleanup(func() { os.WriteFile(release, nil, 0o644) })
+			endAtCleanup(t, reached)
+			blocking := support.Env(append(append([]string{}, env...), "T299_BLOCK=1", "T299_REACHED="+reached, "T299_RELEASE="+release)...)
 			args := []string{"executions", "run", "c1", "--affected", "base"}
 			// The deadline is the wall's clock: 15 s is the margin a loaded
 			// machine has to start uv and reach the blocking test, which then
@@ -320,6 +333,7 @@ func TestExecutionsProgressOfARealPytestRun(t *testing.T) {
 	run := func(n int, held, estimate string) string {
 		t.Helper()
 		f := func(name string) string { return filepath.Join(scratch, name+strconv.Itoa(n)) }
+		endAtCleanup(t, f("reached"), f("end"))
 		r := startJhon(t, root, support.Env(append(append([]string{}, env...), "JHON_EXECUTIONS_PROGRESS=0.2,0.2",
 			"T299_BLOCK=1", "T299_REACHED="+f("reached"), "T299_RELEASE="+f("release"),
 			"T299_END_REACHED="+f("end"), "T299_END_RELEASE="+f("end-release"))...), "executions", "run", "c1", "--affected", "base", "--json")
@@ -389,6 +403,7 @@ func TestExecutionsACutBetweenTwoTestsKeepsEveryFinishedTest(t *testing.T) {
 		{"T299_BETWEEN=test_13", 40, 13, syscall.SIGINT},
 		{"T299_BETWEEN=test_13", 40, 13, syscall.SIGTERM},
 		{"T299_BETWEEN=test_13", 40, 13, syscall.SIGKILL},
+		{"T299_BETWEEN=test_13 fork", 40, 13, syscall.SIGKILL},
 		// In test 249's teardown, before pytest-testmon writes its batch of
 		// 250 there: the test finished, and is kept.
 		{"T299_TEARDOWN=test_249", 260, 250, syscall.SIGINT},
@@ -398,10 +413,17 @@ func TestExecutionsACutBetweenTwoTestsKeepsEveryFinishedTest(t *testing.T) {
 			t.Parallel()
 			cache := temp(t)
 			env := realUv(t, cache)
+			where, forks := strings.CutSuffix(c.where, " fork")
+			if forks {
+				// dash, Ubuntu's sh, forks the command where bash execs it (L144).
+				env = shellShapes(t)["a shell that forks and waits"](env)
+			}
 			root := realLib(t, c.n, -1, 0)
 			scratch := temp(t)
 			reached, release := filepath.Join(scratch, "reached"), filepath.Join(scratch, "release")
-			r := startJhon(t, root, support.Env(append(append([]string{}, env...), c.where, "T299_REACHED="+reached, "T299_RELEASE="+release)...), "executions", "run", "c1", "--affected", "base")
+			t.Cleanup(func() { os.WriteFile(release, nil, 0o644) })
+			endAtCleanup(t, reached)
+			r := startJhon(t, root, support.Env(append(append([]string{}, env...), where, "T299_REACHED="+reached, "T299_RELEASE="+release)...), "executions", "run", "c1", "--affected", "base")
 			waitFile(t, reached, r)
 			r.cmd.Process.Signal(c.sig)
 			if c.sig == syscall.SIGKILL {
@@ -441,6 +463,7 @@ func TestExecutionsASecondInterruptEndsTheRunAtOnce(t *testing.T) {
 	root := realLib(t, 20, 5, 0)
 	scratch := temp(t)
 	reached, end, never := filepath.Join(scratch, "reached"), filepath.Join(scratch, "end"), filepath.Join(scratch, "never")
+	endAtCleanup(t, reached, end)
 	r := startJhon(t, root, support.Env(append(append([]string{}, env...), "T299_BLOCK=1", "T299_REACHED="+reached, "T299_END_REACHED="+end, "T299_END_RELEASE="+never)...), "executions", "run", "c1", "--affected", "base")
 	waitFile(t, reached, r)
 	r.cmd.Process.Signal(syscall.SIGINT)

@@ -144,7 +144,11 @@ names the run's deadline).
 
 A first run that is cut keeps every test it finished (T299): by its
 deadline, a stop (SIGINT or SIGTERM to jhon) or a SIGKILL of jhon (a job's
-stop, which gives jhon's command SIGTERM). pytest-testmon records every test
+stop: the run's watchdog, a process of jhon's own per run in a session of
+its own, then gives every running command's whole process group SIGTERM,
+then SIGKILL past the grace, whatever the shell, as a deadline does; the
+shell's parent-death signal alone does not reach a command dash forks, nor
+a command's own children). pytest-testmon records every test
 it collects at once, with no duration and a fingerprint that matches no
 code, so a later run selects it until it has run, and writes the finished
 tests in batches of 250 and on an interrupt raised in a test. Jhon's pytest

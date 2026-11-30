@@ -28,7 +28,7 @@ import (
 // fakeUvScript stands in for uv: one line per call in FAKE_UV_LOG (the record
 // it was told to write, then its arguments), a copy of FAKE_UV_RECORD at
 // TESTMON_DATAFILE, FAKE_UV_SAY's lines as its output, the file
-// FAKE_UV_READY names made once those are written, a wait until the file
+// FAKE_UV_READY names made once those are written, holding its pid, a wait until the file
 // FAKE_UV_WAIT names exists (a test's own clock, never the wall's), a wait
 // of FAKE_UV_SLEEP seconds, and pytest's exit code, FAKE_UV_EXIT, or
 // FAKE_UV_EXIT_WHOLE when set for a call outside pytest-testmon. With
@@ -38,7 +38,7 @@ const fakeUvScript = `#!/bin/sh
 printf '%s|%s\n' "${TESTMON_DATAFILE-}" "$*" >> "$FAKE_UV_LOG"
 if [ -n "${TESTMON_DATAFILE-}" ]; then cp "$FAKE_UV_RECORD" "$TESTMON_DATAFILE"; fi
 if [ -n "${FAKE_UV_SAY-}" ]; then printf '%b\n' "$FAKE_UV_SAY"; fi
-if [ -n "${FAKE_UV_READY-}" ]; then : > "$FAKE_UV_READY"; fi
+if [ -n "${FAKE_UV_READY-}" ]; then echo $$ > "$FAKE_UV_READY"; fi
 if [ -n "${FAKE_UV_WAIT-}" ]; then while [ ! -e "$FAKE_UV_WAIT" ]; do sleep 0.05; done; fi
 if [ -n "${FAKE_UV_SLEEP-}" ]; then sleep "$FAKE_UV_SLEEP"; fi
 code="${FAKE_UV_EXIT:-0}"
