@@ -49,16 +49,28 @@ function view(options: { snapshot?: ChangesSnapshot; open?: (file: string, line:
 	let loads = 0;
 	const opened: Array<[string, number]> = [];
 	let closed = false;
+	// The view's reads in flight (a load, a chosen file's diff): settle waits for them, not for a number of loop turns. An
+	// untracked file's diff is four fs calls on libuv's pool, which a loaded machine can finish after one setImmediate.
+	const inflight = new Set<Promise<unknown>>();
+	const tracked = <T>(read: Promise<T>): Promise<T> => {
+		inflight.add(read);
+		void read.then(() => inflight.delete(read), () => inflight.delete(read));
+		return read;
+	};
 	const v = new ChangesView({
 		theme: plain,
 		rows: () => options.rows ?? 20,
-		load: async () => { loads++; return options.load ? options.load() : options.snapshot ?? SNAPSHOT; },
+		load: () => tracked((async () => { loads++; return options.load ? options.load() : options.snapshot ?? SNAPSHOT; })()),
 		open: options.open ?? ((file, line) => { opened.push([file, line]); return undefined; }),
-		...(options.diff ? { diff: options.diff } : {}),
+		...(options.diff ? { diff: (root: string, file: ChangedPath) => tracked(options.diff!(root, file)) } : {}),
 		onClose: () => { closed = true; },
 		requestRender: () => {},
 	});
-	const settle = () => new Promise((resolve) => setImmediate(resolve));
+	const turn = () => new Promise((resolve) => setImmediate(resolve));
+	const settle = async () => {
+		await turn();
+		while (inflight.size) { await Promise.allSettled([...inflight]); await turn(); }
+	};
 	const lines = (width = 120) => v.render(width).map(stripAnsi);
 	const press = async (key: string) => { v.handleInput(key); await settle(); await settle(); };
 	return { v, lines, press, settle, loads: () => loads, opened, closed: () => closed };
@@ -149,14 +161,18 @@ test("git runs when the view opens and on refresh, never per frame: fifty frames
 	assert.equal(snapshot.diffs.has(`${root}\0c.ts`), false);
 	assert.match((await loadDiff(root, snapshot.trees[0]!.files[2]!, run)).text, /^@@ -0,0 \+1,1 @@\n\+new\n$/, "an untracked file: its lines, all added");
 	assert.equal(spawns, opened, "and no git for it");
-	const c = new ChangesView({ theme: plain, rows: () => 20, load: () => loadChanges([root], run), open: () => undefined, onClose() {}, requestRender() {} });
-	await new Promise((resolve) => setTimeout(resolve, 200));
+	// The view's last load, awaited instead of a fixed wait: its three reads run one after another, which a loaded
+	// machine can take past any fixed time.
+	let loaded: Promise<unknown> = Promise.resolve();
+	const c = new ChangesView({ theme: plain, rows: () => 20, load: () => (loaded = loadChanges([root], run)), open: () => undefined, onClose() {}, requestRender() {} });
+	const read = async () => { await loaded; await new Promise((resolve) => setImmediate(resolve)); };
+	await read();
 	const afterOpen = spawns;
 	assert.equal(afterOpen - opened, opened, "opening the view read once");
 	for (let i = 0; i < 50; i++) c.render(120);
 	assert.equal(spawns, afterOpen, "fifty frames: no spawn");
 	c.handleInput("r");
-	await new Promise((resolve) => setTimeout(resolve, 200));
+	await read();
 	assert.equal(spawns, afterOpen + opened, "r: one read");
 });
 
