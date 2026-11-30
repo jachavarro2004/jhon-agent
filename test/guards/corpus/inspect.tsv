@@ -47,3 +47,9 @@ corpus	cred-near	inspector	Bash	"git show HEAD:far.sh | less"	T300
 corpus	cred-near	inspector	Bash	"git show HEAD:far.sh | sh"	T300
 corpus	cred-near	inspector	Bash	"git show HEAD:far.sh | git apply"	T300
 corpus	cred-near	inspector	Bash	"sed -n 1p deep/sub/id_rsa"	T300
+corpus	cred-near	inspector	Bash	"git show HEAD:far.sh | sed -n 'sd\\c\\dadw victim.md'"	T300 L154
+corpus	cred-near	inspector	Bash	"sed -n 'sh\\c\\hahw far.sh' deploy/a.sh"	T300 L154
+corpus	cred-near	inspector	Bash	"git show HEAD:far.sh | sed -n 's#\\c\\#a#w out#'"	T300 L154
+corpus	cred-near	inspector	Bash	"git show HEAD:far.sh | sed -n 'sX\\c\\XaXw outX'"	T300 L154
+corpus	cred-near	inspector	Bash	"git show HEAD:far.sh | sed -n 's/\\x2f/b/'"	T300 L154
+corpus	cred-near	inspector	Bash	"c=HEAD; git show \"$c:far.sh\""	T300 L154

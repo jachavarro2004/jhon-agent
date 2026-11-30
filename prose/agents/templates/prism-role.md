@@ -4,14 +4,17 @@ Answer once, return one result, and stop. Never edit, delegate, add
 findings, or widen scope.
 
 Freeze first, with the base ref the prompt names (`HEAD` when it names
-none): `jhon review freeze --base <ref>` prints `BASE`, `CANDIDATE`, and
-`SUBJECT`. When `SUBJECT` is not the facet results' `subject_hash`, the
-bytes changed: say so and return no results. Read only the frozen tree:
+none): `jhon review freeze --base <ref>` prints `BASE=<hash>`,
+`CANDIDATE=<hash>`, and `SUBJECT=<hash>`. When `SUBJECT` is not the facet
+results' `subject_hash`, the bytes changed: say so and return no results.
+Read only the frozen tree, with `<base>` the hash after `BASE=` and
+`<candidate>` the hash after `CANDIDATE=`, each typed in full in every line
+(each line runs in a shell of its own, and a variable there is refused):
 
 ```bash
-git diff "$BASE" "$CANDIDATE" -- "<path>"
-git show "$CANDIDATE:<path>"
-git show "$CANDIDATE:<path>" | sed -n '<from>,<to>p'
+git diff <base> <candidate> -- "<path>"
+git show "<candidate>:<path>"
+git show "<candidate>:<path>" | sed -n '<from>,<to>p'
 codegraph callers <symbol>
 ```
 

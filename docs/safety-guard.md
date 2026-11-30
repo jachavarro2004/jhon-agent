@@ -1560,27 +1560,37 @@ Glob tool, or hand the line to the agent that launched you).
   `printf -v` and `read` (the names below), `set` (`-e -u -x -v -f`, `-o
   pipefail`).
 - `sed` to page through text (T300): `git show <commit>:<path> | sed -n
-  100,400p`, `… | cat -n | sed -n '60,140p;300,320p'`, `sed 's#^[^:]*:##'`.
-  Its script holds only `p`, `d`, `=`, `q`, `Q` and `s` without the `w` or
-  `e` flag, each with line, `$`, `first~step`, `+N`, `~N` or regex addresses
-  and `!`, separated by `;` or newlines, in `-e`, `--expression` or the first
-  operand; options only `-n -e -E -r -s -u -z -l` and `--quiet`,
-  `--silent`, `--expression`, `--regexp-extended`, `--separate`,
-  `--unbuffered`, `--null-data`, `--zero-terminated`, `--line-length`,
-  `--posix`, `--debug`, `--sandbox`, `--help`, `--version` (or the one
-  option a prefix names). Never `-i` or `--in-place` (wherever
-  it stands: getopt permutes), `-f`, a `w`, `W`, `r`, `R` or `e` command,
-  a block, a comment, a bracket expression that holds the delimiter or a
-  backslash, nor a sed word the shell builds or expands (a variable, a
-  substitution, `$'…'`, a glob, a brace). The script is read as GNU sed
-  compiles it, and a test holds the guard to GNU sed's own `--sandbox`
-  (which refuses e, r and w) over 20,000 generated scripts.
+  '100,400p'`, `… | cat -n | sed -n '60,140p;300,320p'`, `sed
+  's#^[^:]*:##'`. Its script holds only `p`, `d`, `=`, `q`, `Q` and `s`
+  without the `w` or `e` flag, each with line, `$`, `first~step`, `+N`,
+  `~N` or regex addresses and `!`, separated by `;` or newlines, in `-e`,
+  `--expression` or the first operand; options only `-n -e -E -r -s -u -z
+  -l` and `--quiet`, `--silent`, `--expression`, `--regexp-extended`,
+  `--separate`, `--unbuffered`, `--null-data`, `--zero-terminated`,
+  `--line-length`, `--posix`, `--debug`, `--sandbox`, `--help`, `--version`
+  (or the one option a prefix names), and a script is needed: `sed --help`
+  or `sed --version` alone is refused. Never `-i` or `--in-place`
+  (wherever it stands: getopt permutes), `-f`, a `w`, `W`, `r`, `R` or `e`
+  command, a block, a comment, nor a sed word the shell builds or expands
+  (a variable, a substitution, `$'…'`, a glob, a brace). Where the guard
+  and GNU sed could disagree on where a regex, a replacement or an address
+  ends, which is what turns a tail into a `w` flag, the script is refused:
+  a `\c`, `\d`, `\o` or `\x` escape (GNU sed reads `\c` with the
+  character after it, a backslash included, so `s#\c\#a#w f#` writes `f#`,
+  and sed opens a `w` file while it parses, before a later error: L154), a
+  bracket expression that holds the delimiter or a backslash, a delimiter
+  other than one of `/#|:,@%!^_=+~.;-`, a byte past ASCII, and a piece that
+  ends in a backslash (sed joins it with the next `-e`). A test runs every
+  line the guard passes of 37,349 generated ones (1,660 pass, 1,502 compile)
+  with the real GNU sed in a folder of victim files, and fails on any file
+  created or changed, whether or not sed compiles it; GNU sed's own
+  `--sandbox` (which refuses e, r and w) is a second signal.
 - `awk` (`gawk`, `mawk`, `nawk`) and the pagers (`less`, `more`, `most`)
   stay refused: proving an awk program print-only needs its grammar (`>`
   is a comparison or a redirection, `|` a regex or a pipe to a command,
   `getline`, `system()`), and a pager runs commands from its keys. Their
   refusal, and every refusal of a sed line, names the safe form: page with
-  `sed -n 'N,Mp'`, head or tail, and filter with grep, cut or sort.
+  `sed -n '<from>,<to>p'`, head or tail, and filter with grep, cut or sort.
 - `git`: `-C`, `--git-dir`, `--work-tree`, `--no-pager` and the pathspec
   globals; the reading subcommands (log, show, diff, grep, blame, ls-files,
   ls-tree, cat-file, rev-parse, rev-list, describe, merge-base, status, …);
@@ -1600,6 +1610,10 @@ Glob tool, or hand the line to the agent that launched you).
 - A word whose first character the shell decides (a leading glob, a
   variable, a substitution) before `--`, given to a program with an option
   that writes or runs, is refused: a file named `--pre=sh` would become one.
+  The fix is to write it after `--`; for git, where a word after `--` is a
+  path, a revision or a `<revision>:<path>` is written as the commit's hash
+  itself (`git show <hash>:<path>`, `git diff <hash> <hash>`): `git show --
+  "<rev>:<path>"` prints nothing (T300, L154).
 - Jhon's own readers in `inspect_allow` (`codegraph callers`, `jhon review
   freeze`, …) run besides, each as one program of the line. A read reaches
   any folder, as the Read tool's does; credential contents stay refused as
@@ -1610,7 +1624,7 @@ pi's `inspect` tool runs the very string the guard judged through `bash
 filter, not a container: the sandbox contains.
 
 `jhon audit` reads the refusal a session recorded, not today's guard: a
-session from before T300 in which a reviewer's `… | sed -n 'N,Mp'` was
+session from before T300 in which a reviewer's `… | sed -n '<from>,<to>p'` was
 refused and retried with head or tail keeps showing that retry as a
 refusal-bypass suspect. Sessions after it do not, because the line is no
 longer refused.

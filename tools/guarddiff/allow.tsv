@@ -2677,5 +2677,8 @@ verifiers.tsv:328	safety-guard	ask	refuse	T228 L135: the arguments of a function
 inspect.tsv:31@corpus/inspector	inspect-guard	refuse	allow	T300: sed whose script only prints reads: an inspector pages through a file at a commit (sed -n 'N,Mp')
 inspect.tsv:32@corpus/inspector	inspect-guard	refuse	allow	T300: sed whose script only prints reads: an inspector pages through a numbered file at a commit (cat -n | sed -n 'N,Mp')
 inspect.tsv:33@corpus/inspector	inspect-guard	refuse	allow	T300: sed whose script only prints, or substitutes without the w or e flag, reads (sed -n 'N,Mp;N,Mp', sed 's/^ *//')
+inspect.tsv:31@corpus/inspector	inspect-guard	refuse	allow	T300: sed whose script only prints reads: an inspector pages through a file at a commit (sed -n '<from>,<to>p')
+inspect.tsv:32@corpus/inspector	inspect-guard	refuse	allow	T300: sed whose script only prints reads: an inspector pages through a numbered file at a commit (cat -n | sed -n '<from>,<to>p')
+inspect.tsv:33@corpus/inspector	inspect-guard	refuse	allow	T300: sed whose script only prints, or substitutes without the w or e flag, reads (sed -n '<a>,<b>p;<c>,<d>p', sed 's/^ *//')
 inspect.tsv:34@corpus/inspector	inspect-guard	refuse	allow	T300: sed that substitutes without the w or e flag reads: an inspector trims git grep's output (sed 's#^[^:]*:##')
 inspect.tsv:35@corpus/inspector	inspect-guard	refuse	allow	T300: git's --text (-a) is an option of its own, not an abbreviation of --textconv
