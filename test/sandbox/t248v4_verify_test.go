@@ -87,7 +87,11 @@ loop:
 		}
 		if strings.HasPrefix(r.Stderr, "bwrap: Race condition binding dirfd") {
 			raceLines++
-			if r.Stderr == t248v4Race+t248v4Note && r.Code == 1 {
+			// bubblewrap's line ends in the error of the bind that lost the race:
+			// "File exists" as a rule, "Resource temporarily unavailable" now and
+			// then under load. One line of its, then the note, whatever the error.
+			line, rest, _ := strings.Cut(r.Stderr, "\n")
+			if strings.HasPrefix(line, strings.TrimSuffix(t248v4Race, "File exists\n")) && rest == t248v4Note && r.Code == 1 {
 				noted++
 			} else {
 				t.Errorf("run %d: bubblewrap refused, but exit %d, stderr %q; want its line and the note", runs, r.Code, r.Stderr)
