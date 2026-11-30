@@ -232,12 +232,17 @@ func gitDiffPrograms(dir string) [][2]string {
 // run a program neutralised (gitNeutral, T250), the repository's filters
 // among them for a command that may run one (gitFilters), and an external
 // diff and a textconv off for a diff, log or show, and no replace ref
-// honoured (gitNoReplace). A `git config` runs as written otherwise: it
+// honoured (gitNoReplace), and a status or a diff with
+// --ignore-submodules=dirty (T293 B4). A `git config` runs as written otherwise: it
 // runs no program, and a command-line value would stand in for the one it
 // reads (core.hooksPath).
 func ReadGitCmd(dir string, args ...string) *exec.Cmd {
 	if len(args) > 0 && (args[0] == "diff" || args[0] == "log" || args[0] == "show") {
 		args = append([]string{args[0], "--no-ext-diff", "--no-textconv"}, args[1:]...)
+	}
+	// On the command line too, so no submodule.<name>.ignore stands for it (B4).
+	if len(args) > 0 && (args[0] == "status" || args[0] == "diff") {
+		args = append([]string{args[0], "--ignore-submodules=dirty"}, args[1:]...)
 	}
 	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
 	env := []string{"GIT_OPTIONAL_LOCKS=0", gitNoReplace}
@@ -273,6 +278,13 @@ var gitNeutral = [][2]string{
 	{"gc.auto", "0"},
 	{"gc.autoDetach", "false"},
 	{"maintenance.auto", "false"},
+	// A submodule is a git of its own, whose filter drivers gitFilters never
+	// reads: a status or a diff does not look into a submodule's work tree,
+	// nor recurses into one, nor summarizes one (T293 B4). A submodule dirty
+	// only in its work tree is then not listed.
+	{"diff.ignoreSubmodules", "dirty"},
+	{"submodule.recurse", "false"},
+	{"status.submoduleSummary", "false"},
 }
 
 // GitHookEvents are the hook events of githooks(5) (git 2.56). Since git

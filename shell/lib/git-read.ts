@@ -16,6 +16,11 @@
  *     configuration names emptied (read with `git config --name-only`, which
  *     runs no program);
  *   - for a diff, log or show, --no-ext-diff and --no-textconv;
+ *   - for a status or a diff, --ignore-submodules=dirty, with
+ *     diff.ignoreSubmodules=dirty, submodule.recurse=false and
+ *     status.submoduleSummary=false (T293 B4): a submodule's own
+ *     configuration, whose filter drivers are never read here, is never
+ *     reached; a submodule dirty only in its work tree is not listed;
  *   - optional locks off (GIT_OPTIONAL_LOCKS=0 and --no-optional-locks: a
  *     status never takes .git/index.lock, and one killed by a timeout leaves
  *     none behind, L320), no pager (GIT_PAGER=cat), and no replace ref
@@ -45,6 +50,12 @@ export const GIT_NEUTRAL: readonly Entry[] = Object.freeze([
 	["gc.auto", "0"],
 	["gc.autoDetach", "false"],
 	["maintenance.auto", "false"],
+	// A submodule is a git of its own, whose filter drivers this module never
+	// reads: a status or diff does not look into a submodule's work tree
+	// (T293 B4), nor recurses into one, nor summarizes one.
+	["diff.ignoreSubmodules", "dirty"],
+	["submodule.recurse", "false"],
+	["status.submoduleSummary", "false"],
 ] as const);
 
 /**
@@ -134,6 +145,8 @@ export interface GitCall { args: string[]; env: NodeJS.ProcessEnv }
 export function neutralCall(args: readonly string[], env: NodeJS.ProcessEnv = process.env, filters: readonly Entry[] = []): GitCall {
 	const out = [...args];
 	const i = commandAt(out);
+	// On the command line, so no submodule.<name>.ignore of the configuration stands for it (B4).
+	if (i >= 0 && (out[i] === "status" || out[i] === "diff")) out.splice(i + 1, 0, "--ignore-submodules=dirty");
 	if (i >= 0 && (out[i] === "diff" || out[i] === "log" || out[i] === "show")) out.splice(i + 1, 0, "--no-ext-diff", "--no-textconv");
 	return { args: ["--no-optional-locks", ...out], env: gitReadEnv(env, filters) };
 }
