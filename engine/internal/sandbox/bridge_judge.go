@@ -17,6 +17,7 @@ import (
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/guard"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/sh"
 )
 
 // BridgeLine is call as the line of its own a shell would run: the tool's
@@ -195,11 +196,12 @@ func BridgeAuditWords(tool string, args []string) []string {
 //
 // A tool run as a project's copy (T286 S5) is the line's too where the
 // safety guard judges it by the same words: through a package runner the
-// guard unwraps (npx, bunx, npm exec, pnpm exec or dlx, yarn exec or dlx,
-// bun x: runnerCommand) when the command it runs is the tool by its bare
-// name, and by a path to node_modules/.bin/<tool>, which the guard judges
-// by its base name. The call the trusted tool then makes in the copy's
-// place has those words.
+// guard unwraps, read with the guard's own reading (guard.RunnerTarget:
+// npx, pnpx, bunx, npm exec, pnpm exec or dlx, yarn exec or dlx, bun x, …,
+// by the runner's base name, a path to one included) when the command it
+// runs is the tool by its bare name; and by a path to
+// node_modules/.bin/<tool>, which the guard judges by its base name. The
+// call the trusted tool then makes in the copy's place has those words.
 func WrittenCalls(line string, tools []string) [][]string {
 	if len(tools) == 0 {
 		return nil
@@ -223,7 +225,7 @@ func WrittenCalls(line string, tools []string) [][]string {
 			argv = append(argv, v)
 		}
 		name := filepath.Base(argv[0])
-		if cmd := runnerCommand(argv); len(cmd) > 0 && slices.Contains(tools, cmd[0]) {
+		if cmd := guard.RunnerTarget(sh.Base(argv[0]), argv[1:]); len(cmd) > 0 && slices.Contains(tools, cmd[0]) {
 			argv, name = slices.Clone(cmd), cmd[0]
 		}
 		if slices.Contains(tools, name) && (argv[0] == name || filepath.IsAbs(argv[0]) || strings.HasSuffix("/"+argv[0], "/node_modules/.bin/"+name)) {

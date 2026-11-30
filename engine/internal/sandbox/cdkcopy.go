@@ -10,7 +10,8 @@ package sandbox
 // node_modules/.bin/cdk, or pnpm's wrapper that runs node on it). So the
 // run shows, for a line that runs the copy (ProjectCDKNote sees one) and
 // whose bridge hands the owner's credentials, a shim over the trusted node
-// (the first node on PATH, in a folder the sandbox cannot write): node
+// (trustedNode: the first node on PATH, in a folder the sandbox cannot
+// write, a program really named node, not a dispatcher shim): node
 // asked to run a copy's bin hands the call to the bridge as `cdk <args>`,
 // which runs the trusted cdk in the copy's place with every rule of S3-S4,
 // as for cdk called by its name; anything else node is asked runs node.
@@ -18,24 +19,27 @@ package sandbox
 // Nothing of the project's is changed or shadowed: a shim over the copy
 // itself would be a mount point in node_modules, and an npm ci or an
 // install in the same line could no longer remove it (EBUSY). A call the
-// bridge would hand no credentials (the script's own keys, a profile
-// sandbox.deploy_profiles does not list) is not taken: the bridge answers
-// so, and the shim's bridge-call runs node on the copy itself, in the
-// script's sandbox, as before S5.
+// bridge would hand none of the owner's credentials (the script's own
+// keys, a profile sandbox.deploy_profiles does not list) is not taken: the
+// bridge answers so, and the shim's bridge-call runs node on the copy
+// itself, in the script's sandbox, as before S5. The line's note then says
+// which calls ran the copy (Bridge.EndNote, L136 B2).
 
 import (
 	"encoding/json"
+	"io"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/guard"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 )
 
 // CopyPlaceRule is when Jhon runs the trusted cdk in the copy's place, as
 // the line's note for the project's own cdk (ProjectCDKNote) says it.
-const CopyPlaceRule = "Jhon runs it in the copy's place itself only for a call that node, from a folder the sandbox cannot write, starts, and that the bridge hands the owner's credentials (a profile sandbox.deploy_profiles lists, and no AWS credentials of the script's own)"
+const CopyPlaceRule = "Jhon runs it in the copy's place itself only for a call that node starts (the first node on PATH, a program installed outside the project, not a shim that picks the node to run, as mise's, volta's or asdf's do) and that the bridge hands the owner's credentials (a profile sandbox.deploy_profiles lists, and no AWS credentials of the script's own)"
 
 // copyBinSuffix is where a cdk package's bin file is, as npm, pnpm, yarn
 // and bun lay out node_modules: the file node runs for the project's copy.
@@ -97,11 +101,15 @@ type CopyRun struct {
 // said is r as the note says it: "the trusted cdk (<file>, aws-cdk <v>)
 // ran in the place of the project's own copy (<copy>, aws-cdk <v'>), <n>
 // calls, …"; the copy's version when it differs, "the same version" when
-// it does not, nothing of a version that is not known.
+// it does not, nothing of a version that is not known. A copy the bridge
+// could not place in the run's project (placeCopy: Copy "") is not named.
 func (r CopyRun) said() string {
 	trusted := r.Trusted
 	if r.TrustedVersion != "" {
 		trusted += ", aws-cdk " + r.TrustedVersion
+	}
+	if r.Copy == "" {
+		return "the trusted cdk (" + trusted + ") ran in the place of a copy of cdk that is not a file of the run's project (so not named here), " + calls(r.Calls) + ", as cdk called by its name runs, through the bridge and its rules"
 	}
 	copy := r.Copy
 	switch {
@@ -137,22 +145,39 @@ func mismatchLine(r CopyRun) string {
 // cdkVersionWord is a version as npm writes one.
 var cdkVersionWord = regexp.MustCompile(`^[0-9]{1,6}(\.[0-9]{1,9}){1,3}([-+][0-9A-Za-z.-]{1,32})?$`)
 
+// placeCopy is copy, the bin a call in a copy's place names, when it is a
+// file of one of roots (the run's project roots) at that very path, no
+// link on its way (the node shim sends the bin's real path); "" otherwise:
+// a path a script hands the bridge by itself, elsewhere or not there, is
+// never the note's text (T286 S5's round, L136).
+func placeCopy(copy string, roots []string) string {
+	real, dir, ok := Disk(copy)
+	if !ok || dir || real != copy || !slices.ContainsFunc(roots, func(r string) bool { return filepath.IsAbs(r) && project.Within(copy, r) }) {
+		return ""
+	}
+	return copy
+}
+
 // cdkPackageVersion is the version of the cdk package whose bin file is
 // bin (<package>/bin/cdk): its package.json's, read without blocking and
-// within a limit (readBounded), when the package is named aws-cdk and the
-// version is one (cdkVersionWord); "" otherwise, and for a package.json
-// that is or leads to a credentials file, which is never read for a note.
+// within a limit (readBounded), when the file opened is the package
+// folder's own (no link out of it, L136), the package is named aws-cdk
+// and the version is one (cdkVersionWord); "" otherwise (unknown), and
+// for a package.json that is or leads to a credentials file, which is
+// never read for a note.
 func cdkPackageVersion(bin string) string {
 	if !filepath.IsAbs(bin) {
 		return ""
 	}
-	p := filepath.Join(filepath.Dir(filepath.Dir(bin)), "package.json")
-	real, _, ok := Disk(p)
-	if !ok || credentialPath(p) || credentialPath(real) {
+	pkgDir := filepath.Dir(filepath.Dir(bin))
+	p := filepath.Join(pkgDir, "package.json")
+	folder, isDir, ok := Disk(pkgDir)
+	real, _, ok2 := Disk(p)
+	if !ok || !isDir || !ok2 || real != filepath.Join(folder, "package.json") || credentialPath(p) || credentialPath(real) {
 		return ""
 	}
 	data, opened, _, problem := readBounded(p, copyFileLimit)
-	if problem != "" || data == nil || credentialPath(opened) {
+	if problem != "" || data == nil || opened != real || credentialPath(opened) {
 		return ""
 	}
 	var pkg struct {
@@ -171,20 +196,25 @@ func credentialPath(p string) bool {
 	return guard.CredentialFile(p) || guard.HomeCredentialPath(p, filepath.Dir(p), false) || hiddenCredential(p, false)
 }
 
-// ECRCall is whether call may publish image assets, and so log docker in
-// to the account's ECR registry with a token from its credentials (L121):
-// cdk deploy, watch and publish-assets; sam deploy, package and sync. The
-// bridge cannot see whether the stack has image assets.
-func ECRCall(call BridgeCall) bool {
+// ECRCall is the label of call ("cdk deploy", "sam sync") when it may
+// publish image assets, and so log docker in to the account's ECR registry
+// with a token from its credentials (L121): cdk deploy, watch and
+// publish-assets; sam deploy, package and sync; "" for any other. The
+// subcommand is S4's readers' (cdkRead, samRead), past the tool's global
+// options (`cdk --profile p deploy` is cdk deploy). The bridge cannot see
+// whether the stack has image assets.
+func ECRCall(call BridgeCall) string {
 	switch call.Tool {
 	case "cdk":
-		sub, _, problem := cdkRead(call.Args)
-		return problem == "" && slices.Contains([]string{"deploy", "watch", "publish-assets"}, sub)
+		if sub, _, problem := cdkRead(call.Args); problem == "" && slices.Contains([]string{"deploy", "watch", "publish-assets"}, sub) {
+			return "cdk " + sub
+		}
 	case "sam":
-		path, problem := samRead(call.Args)
-		return problem == "" && len(path) > 0 && slices.Contains([]string{"deploy", "package", "sync"}, path[0])
+		if path, problem := samRead(call.Args); problem == "" && len(path) > 0 && slices.Contains([]string{"deploy", "package", "sync"}, path[0]) {
+			return "sam " + path[0]
+		}
 	}
-	return false
+	return ""
 }
 
 // ECRNote is the note's sentence for the brokered calls labels that may
@@ -194,64 +224,72 @@ func ECRNote(labels ...string) string {
 	return "docker may now be logged in to ECR for 12 hours: with sandbox.docker on, " + joinAnd(labels) + " ran with the owner's credentials, and a deploy that publishes image assets logs docker in to the account's ECR registry with a 12-hour token kept in docker's own store (the bridge cannot see whether the stack has image assets); `docker logout <account>.dkr.ecr.<region>.amazonaws.com` ends it"
 }
 
-// runnerUnwrap is how the safety guard reads a package runner's line
-// (engine/internal/guard's runners and runnerTarget, mirrored for the
-// runners that run a node package's bin): options before a subcommand
-// (globals take a value), the subcommand, options before the command
-// (valued take a value; shell ones make a shell string, which is not
-// unwrapped), then the command and its words.
-type runnerUnwrap struct {
-	globals, subs, valued, shell []string
+// nodeFix is the fix when the first node on PATH is none Jhon shows its
+// shim over.
+const nodeFix = "fix: put a real node, installed outside the project, first on PATH (with mise, the folder `mise activate` puts there, not its shims folder)"
+
+// trustedNode is the real file of the first node on in's PATH when Jhon
+// may show its shim over it (Bridge.Substitute): a file no sandboxed
+// command may write (trustedFile), really named node, and a program file,
+// not a script (no #!): a dispatcher that picks the node to run (mise's,
+// volta's, asdf's shims) is never shadowed. Else why not, with the fix
+// (nodeFix), "" when there is no node on PATH or PATH has a relative
+// folder.
+func trustedNode(h Host, in Input) (real, why string) {
+	if slices.ContainsFunc(in.Path, func(d string) bool { return !filepath.IsAbs(d) }) {
+		return "", ""
+	}
+	file, _ := onPath(h, in, "node")
+	if file == "" {
+		return "", ""
+	}
+	if !trustedFile(in, writable(in), file) {
+		return "", "the first node on PATH (" + file + ") is in a folder the sandbox can write, so Jhon shows no shim over it; " + nodeFix
+	}
+	real, _, ok := in.Stat(file)
+	if !ok || !filepath.IsAbs(real) || filepath.Base(real) != "node" || !programFile(real) {
+		return "", "the first node on PATH (" + file + ") is a shim that picks the node to run (" + real + "), not node itself, so Jhon shows no shim over it; " + nodeFix
+	}
+	return real, ""
 }
 
-var copyRunners = map[string]runnerUnwrap{
-	"npx":  {valued: []string{"-p", "--package", "--cache", "--userconfig", "-w", "--workspace"}, shell: []string{"-c", "--call"}},
-	"bunx": {valued: []string{"-p", "--package"}},
-	"npm":  {globals: []string{"--prefix", "-w", "--workspace"}, subs: []string{"exec", "x"}, valued: []string{"--package", "-w", "--workspace"}, shell: []string{"-c", "--call"}},
-	"pnpm": {globals: []string{"-C", "--dir", "--filter", "-F", "--workspace-dir", "--reporter", "--loglevel"}, subs: []string{"exec", "dlx"}, valued: []string{"--package", "--filter", "-F"}, shell: []string{"-c", "--shell-mode"}},
-	"yarn": {globals: []string{"--cwd"}, subs: []string{"exec", "dlx"}, valued: []string{"-p", "--package"}},
-	"bun":  {globals: []string{"--cwd"}, subs: []string{"x"}},
+// programFile is whether p is a regular file whose first bytes are no #!
+// (a program the kernel loads, not a script an interpreter reads), read
+// without blocking.
+func programFile(p string) bool {
+	f, _, problem := openBounded(p, 1<<62)
+	if f == nil || problem != "" {
+		return false
+	}
+	defer f.Close()
+	head := make([]byte, 2)
+	n, _ := io.ReadFull(f, head)
+	return n == 2 && string(head) != "#!"
 }
 
-// runnerCommand is the command and its words a package runner's argv runs
-// as the guard reads it (copyRunners), nil for none or a shell string.
-func runnerCommand(argv []string) []string {
-	r, ok := copyRunners[filepath.Base(argv[0])]
-	if !ok || argv[0] != filepath.Base(argv[0]) {
-		return nil
-	}
-	args, k := argv[1:], 0
-	if r.subs != nil {
-		for k < len(args) && strings.HasPrefix(args[k], "-") {
-			if slices.Contains(r.globals, args[k]) {
-				k += 2
-			} else {
-				k++
-			}
-		}
-		if k >= len(args) || !slices.Contains(r.subs, args[k]) {
-			return nil
-		}
-		k++
-	}
-	for k < len(args) && strings.HasPrefix(args[k], "-") {
-		a := args[k]
-		if a == "--" {
-			k++
-			break
-		}
-		n, _, attached := strings.Cut(a, "=")
-		if slices.Contains(r.shell, n) {
-			return nil
-		}
-		if slices.Contains(r.valued, n) && !attached {
-			k += 2
-		} else {
-			k++
-		}
-	}
-	if k >= len(args) {
-		return nil
-	}
-	return args[k:]
+// CopyUntaken is a spelling of the project's own cdk the line runs (as
+// ProjectCDK reads it) that the node shim cannot take, or may not, and why:
+// Maybe for a runner that may start its own node.
+type CopyUntaken struct {
+	Spelling, Why string
+	Maybe         bool
 }
+
+// said is u as the note says it beside the trusted cdk's run (L136 B2).
+func (u CopyUntaken) said() string {
+	if u.Maybe {
+		return "the line runs the project's own cdk (" + u.Spelling + ") too, which the trusted cdk may not take (" + u.Why + "): where it does not, that call runs the copy, in the sandbox, as the project's code, with none of the owner's credentials"
+	}
+	return "the line runs the project's own cdk (" + u.Spelling + ") too, which the trusted cdk does not take (" + u.Why + "): that call runs the copy, in the sandbox, as the project's code, with none of the owner's credentials"
+}
+
+// fellBackSaid is what the note says of a call in a copy's place the
+// bridge did not take (label, why), beside the trusted cdk's run.
+func fellBackSaid(label, why string) string {
+	return "the line runs the project's own cdk (" + label + ") too, which the bridge did not take (" + why + "): that call ran the copy, in the sandbox, as the project's code, with none of the owner's credentials"
+}
+
+// unknownCdkSaid is how T285's deploy note says it cannot tell which cdk
+// runs; beside a call the trusted cdk took in the copy's place it is not
+// said (L136).
+const unknownCdkSaid = ", not by its name, so which cdk runs is not known"

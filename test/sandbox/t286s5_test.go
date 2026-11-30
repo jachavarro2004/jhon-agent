@@ -11,11 +11,13 @@ package sandbox
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -73,8 +75,7 @@ func s5Copy(t *testing.T, b box, version string) {
 	tools := filepath.Join(b.base, "tools")
 	runner := "#!/bin/sh\nPATH=$PWD/node_modules/.bin:$PATH\n[ \"$1\" = exec ] && shift\nwhile [ \"${1#-}\" != \"$1\" ]; do [ \"$1\" = -- ] && { shift; break; }; shift; done\nexec \"$@\"\n"
 	stands := map[string]string{
-		"node": "#!/bin/sh\n# the test's node: runs the file it is given as a shell script\nexec /bin/sh \"$@\"\n",
-		"npx":  runner, "bunx": runner, "pnpm": runner, "yarn": runner,
+		"npx": runner, "bunx": runner, "pnpm": runner, "yarn": runner,
 		"npm": "#!/bin/sh\nPATH=$PWD/node_modules/.bin:$PATH\ncase $1 in\nrun) s=$(sed -n 's/.*\"'\"$2\"'\": *\"\\([^\"]*\\)\".*/\\1/p' package.json); exec sh -c \"$s\" ;;\n" +
 			"exec|x) shift; [ \"$1\" = -- ] && shift; exec \"$@\" ;;\nesac\necho 'npm here is the test stand-in' >&2\nexit 127\n",
 		"docker": "#!/bin/sh\necho 'docker here is the test stand-in' >&2\nexit 127\n",
@@ -84,6 +85,76 @@ func s5Copy(t *testing.T, b box, version string) {
 		if err := os.Chmod(filepath.Join(tools, tool), 0o755); err != nil {
 			t.Fatal(err)
 		}
+	}
+	putS5Node(t, filepath.Join(tools, "node"))
+}
+
+// s5NodeSource is the test's node: a program file, as the trusted node
+// must be (L136: a script named node never qualifies), that skips node's
+// own options and runs the file it is given with /bin/sh.
+const s5NodeSource = `package main
+
+import (
+	"os"
+	"strings"
+	"syscall"
+)
+
+func main() {
+	args := os.Args[1:]
+	for len(args) > 0 && strings.HasPrefix(args[0], "-") {
+		args = args[1:]
+	}
+	err := syscall.Exec("/bin/sh", append([]string{"sh"}, args...), os.Environ())
+	os.Stderr.WriteString("node here is the test's stand-in: " + err.Error() + "\n")
+	os.Exit(127)
+}
+`
+
+// s5Node is where the test's node is built, once per test process, and
+// removed after the run (removeS5Node, TestMain).
+var s5Node struct {
+	once      sync.Once
+	dir, file string
+	err       error
+}
+
+// putS5Node copies the test's node, built once, to dst, executable.
+func putS5Node(t *testing.T, dst string) {
+	t.Helper()
+	s5Node.once.Do(func() {
+		if s5Node.dir, s5Node.err = os.MkdirTemp("", "jhon-t286s5-node-"); s5Node.err != nil {
+			return
+		}
+		src := filepath.Join(s5Node.dir, "main.go")
+		if s5Node.err = os.WriteFile(src, []byte(s5NodeSource), 0o644); s5Node.err != nil {
+			return
+		}
+		s5Node.file = filepath.Join(s5Node.dir, "node")
+		cmd := exec.Command("go", "build", "-o", s5Node.file, src)
+		cmd.Dir = s5Node.dir
+		cmd.Env = append(os.Environ(), "GOFLAGS=", "GO111MODULE=on", "GOWORK=off")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			s5Node.err = fmt.Errorf("go build of the test's node: %v: %s", err, out)
+		}
+	})
+	if s5Node.err != nil {
+		t.Fatal(s5Node.err)
+	}
+	data, err := os.ReadFile(s5Node.file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Remove(dst)
+	if err := os.WriteFile(dst, data, 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// removeS5Node removes the test's node's build folder.
+func removeS5Node() {
+	if s5Node.dir != "" {
+		os.RemoveAll(s5Node.dir)
 	}
 }
 
@@ -128,7 +199,7 @@ func placed(trusted, copy string, calls string) string {
 // and copyPlaceRule how it ends since S5 (sandbox.CopyPlaceRule).
 const (
 	copyNoteHead  = "the line runs the project's own cdk ("
-	copyPlaceRule = "Jhon runs it in the copy's place itself only for a call that node, from a folder the sandbox cannot write, starts, and that the bridge hands the owner's credentials (a profile sandbox.deploy_profiles lists, and no AWS credentials of the script's own)"
+	copyPlaceRule = "Jhon runs it in the copy's place itself only for a call that node starts (the first node on PATH, a program installed outside the project, not a shim that picks the node to run, as mise's, volta's or asdf's do) and that the bridge hands the owner's credentials (a profile sandbox.deploy_profiles lists, and no AWS credentials of the script's own)"
 )
 
 // D6's second step: every spelling of the project's own cdk that node
@@ -408,6 +479,171 @@ func TestT286S5TheStatusNeverBlocksOnTheProjectsClaudeSettings(t *testing.T) {
 		cancel()
 		if hung || err != nil || !strings.Contains(string(out), `"unreadable":["`+local+`"]`) || !strings.Contains(string(out), `"deny":0`) {
 			t.Errorf("%s as .claude/settings.local.json: %v (%v), out %s; want the status, the file named unreadable", kind, err, ctx.Err(), out)
+		}
+	}
+}
+
+// L136 (the round's advisories): the note tells only what holds. A call
+// in the copy's place that is refused leaves no "it runs in the sandbox";
+// T285's "so which cdk runs is not known" is not said once the trusted cdk
+// took the call; a call the bridge does not take, and a spelling the shim
+// cannot take, are each said, beside the trusted cdk's run, in a short
+// form that names the call (B2).
+func TestT286S5TheNoteSaysWhatRanAndNothingElse(t *testing.T) {
+	b := s5Box(t, `"default", "prod"`)
+	r := b.sh(t, b.proj, "", "npx cdk --app 'sh grab.sh' deploy --profile prod")
+	if r.Code != 126 || strings.Contains(r.Stderr, copyNoteHead) || strings.Contains(r.Stderr, "it runs in the sandbox, as the project's code") || len(readLines(t, filepath.Join(b.proj, "copy.log"))) != 0 {
+		t.Errorf("a refused call in the copy's place: exit %d, stderr %q; want the refusal and no note that the copy runs", r.Code, r.Stderr)
+	}
+	r = b.sh(t, b.proj, "", "npx cdk deploy --profile prod")
+	if strings.Contains(r.Stderr, "so which cdk runs is not known") || !strings.Contains(r.Stderr, "cdk is started through npx, not by its name; fix: call it by its name") {
+		t.Errorf("a call the trusted cdk took: stderr %q; want T285's note without \"which cdk runs is not known\"", r.Stderr)
+	}
+	os.Remove(filepath.Join(b.proj, "copy.log"))
+	r = b.sh(t, b.proj, "", "npx cdk deploy --profile prod; npx cdk deploy --profile staging")
+	fell := "the line runs the project's own cdk (cdk deploy) too, which the bridge did not take (its profile staging is not one sandbox.deploy_profiles lists): that call ran the copy, in the sandbox, as the project's code, with none of the owner's credentials"
+	if copied := readLines(t, filepath.Join(b.proj, "copy.log")); len(copied) != 1 || !strings.Contains(r.Stderr, "ran in the place of the project's own copy") || !strings.Contains(r.Stderr, fell) || strings.Contains(r.Stderr, "a copy in a folder the sandbox can write") {
+		t.Errorf("one call taken, one not: copy %q, stderr %q; want both said, %q", copied, r.Stderr, fell)
+	}
+	os.Remove(filepath.Join(b.proj, "copy.log"))
+	r = b.sh(t, b.proj, "", "npx cdk synth --profile prod; PATH=$PWD/nodebin:$PATH npx cdk deploy --profile prod")
+	maybe := "the line runs the project's own cdk (npx cdk) too, which the trusted cdk may not take (the line sets PATH for it, so the node that starts it may be another): where it does not, that call runs the copy, in the sandbox, as the project's code, with none of the owner's credentials"
+	if copied := readLines(t, filepath.Join(b.proj, "copy.log")); len(copied) != 1 || !strings.Contains(r.Stderr, maybe) {
+		t.Errorf("a PATH the line sets: copy %q, stderr %q; want %q", copied, r.Stderr, maybe)
+	}
+	r = b.sh(t, b.proj, "", "npx cdk synth --profile prod && node --max-old-space-size=4096 node_modules/aws-cdk/bin/cdk deploy --profile prod")
+	options := "the line runs the project's own cdk (node node_modules/aws-cdk/bin/cdk) too, which the trusted cdk does not take (node's own options come before the file): that call runs the copy, in the sandbox, as the project's code, with none of the owner's credentials"
+	if !strings.Contains(r.Stderr, options) {
+		t.Errorf("node's own options: stderr %q; want %q", r.Stderr, options)
+	}
+}
+
+// L136, the note's truth: a call a script hands the bridge by itself, with
+// a --copy that is no file of the run's project (not there, elsewhere) or
+// a package.json that links out of the copy's package folder, never puts
+// that path or that version in the note.
+func TestT286S5ACraftedCopyNeverBecomesTheNotesText(t *testing.T) {
+	b := s5Box(t, `"default", "prod"`)
+	outside := filepath.Join(b.base, "outside")
+	support.Write(t, outside, map[string]string{"cdkish.json": `{"name": "aws-cdk", "version": "7.7.7"}`, "node_modules/aws-cdk/bin/cdk": "x\n"})
+	support.Write(t, b.proj, map[string]string{"leak/node_modules/aws-cdk/bin/cdk": "x\n"})
+	if err := os.Symlink(filepath.Join(outside, "cdkish.json"), filepath.Join(b.proj, "leak", "node_modules", "aws-cdk", "package.json")); err != nil {
+		t.Fatal(err)
+	}
+	find := `N=$(command -v node); L=$(grep 'bridge-call' "$N"); J=$(printf %s "$L" | sed "s/^[[:space:]]*exec '\([^']*\)'.*/\1/"); S=$(printf %s "$L" | sed "s/.*--socket '\([^']*\)'.*/\1/"); I=$(printf %s "$L" | sed "s/.*--node '\([^']*\)'.*/\1/")` + "\n"
+	for _, copy := range []string{"/nonexistent/node_modules/aws-cdk/bin/cdk", filepath.Join(outside, "node_modules", "aws-cdk", "bin", "cdk"), "$PWD/leak/node_modules/aws-cdk/bin/cdk"} {
+		support.Write(t, b.proj, map[string]string{"v.sh": "[ -n \"$NEVER\" ] && npx cdk synth\n" + find + `"$J" sandbox bridge-call --socket "$S" --copy "` + copy + `" --node "$I" -- cdk deploy --profile prod; echo "rc=$?"` + "\n"})
+		r := b.sh(t, b.proj, "", "sh v.sh")
+		named := strings.ReplaceAll(copy, "$PWD", b.proj)
+		switch {
+		case !strings.Contains(r.Stdout, "rc=0") || !strings.Contains(r.Stderr, "ran in the place of"):
+			t.Errorf("--copy %s: stdout %q, stderr %q; want the trusted cdk run (as cdk by its name)", copy, r.Stdout, r.Stderr)
+		case strings.Contains(r.Stderr, "7.7.7"):
+			t.Errorf("--copy %s: the note holds the version a link out of the package folder gave: %q", copy, r.Stderr)
+		case strings.HasPrefix(copy, "$PWD") && !strings.Contains(r.Stderr, "ran in the place of the project's own copy ("+named+"), 1 call"):
+			t.Errorf("--copy %s (a file of the project): stderr %q; want it named, with no version", copy, r.Stderr)
+		case !strings.HasPrefix(copy, "$PWD") && (strings.Contains(r.Stderr, named) || !strings.Contains(r.Stderr, "ran in the place of a copy of cdk that is not a file of the run's project (so not named here)")):
+			t.Errorf("--copy %s: stderr %q; want it not named", copy, r.Stderr)
+		}
+	}
+}
+
+// L136, the ECR label: the subcommand past cdk's global options.
+func TestT286S5TheECRLabelReadsPastTheGlobalOptions(t *testing.T) {
+	b := s5Box(t, `"default", "prod"`)
+	b.settings(t, "schema = 1\n\n[sandbox]\ndocker = true\ndeploy_tools = [\"aws\", \"cdk\", \"sam\"]\ndeploy_profiles = [\"default\", \"prod\"]\n")
+	if r := b.sh(t, b.proj, "", "sh -c 'cdk --profile prod deploy'"); r.Code != 0 || !strings.Contains(r.Stderr, "with sandbox.docker on, cdk deploy ran with the owner's credentials") {
+		t.Errorf("cdk --profile prod deploy: exit %d, stderr %q; want the label cdk deploy", r.Code, r.Stderr)
+	}
+}
+
+// L136, arming: the trusted cdk takes the copy's place only where the
+// first node on PATH is a real node outside every writable folder: a
+// dispatcher (a link to another program, as mise's shims are), a script
+// named node (as asdf's shims are) and a node in the project each arm
+// nothing, and S4's note says why with the fix. The owner's layout (a real
+// node under mise's installs, reached through a version link 26 ->
+// 26.12.1) arms.
+func TestT286S5OnlyARealNodeFirstOnPATHTakesTheCopysPlace(t *testing.T) {
+	why := map[string]string{
+		"a dispatcher":          "is a shim that picks the node to run (",
+		"a script named node":   "is a shim that picks the node to run (",
+		"a node in the project": "is in a folder the sandbox can write, so Jhon shows no shim over it",
+	}
+	for kind, reason := range why {
+		b := s5Box(t, `"default", "prod"`)
+		tools := filepath.Join(b.base, "tools")
+		node := filepath.Join(tools, "node")
+		os.Remove(node)
+		switch kind {
+		case "a dispatcher":
+			putS5Node(t, filepath.Join(tools, "mise"))
+			if err := os.Symlink(filepath.Join(tools, "mise"), node); err != nil {
+				t.Fatal(err)
+			}
+		case "a script named node":
+			support.Write(t, tools, map[string]string{"node": "#!/bin/sh\n# asdf-plugin: nodejs\nexec /bin/sh \"$@\"\n"})
+			if err := os.Chmod(node, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		case "a node in the project":
+			if err := os.Symlink(filepath.Join(b.proj, "nodebin", "node"), node); err != nil {
+				t.Fatal(err)
+			}
+		}
+		os.Remove(filepath.Join(b.proj, "copy.log"))
+		r := b.sh(t, b.proj, "", "npx cdk deploy --profile prod")
+		fix := "; fix: put a real node, installed outside the project, first on PATH (with mise, the folder `mise activate` puts there, not its shims folder)"
+		if len(readLines(t, filepath.Join(b.proj, "copy.log"))) != 1 || strings.Contains(r.Stderr, "ran in the place of") || !strings.Contains(r.Stderr, "; it does not in this run: the first node on PATH ("+node+") "+reason) || !strings.Contains(r.Stderr, fix) {
+			t.Errorf("%s first on PATH: copy %q, stderr %q; want the copy run and S4's note with the reason %q and the fix", kind, readLines(t, filepath.Join(b.proj, "copy.log")), r.Stderr, reason)
+		}
+	}
+	b := s5Box(t, `"default", "prod"`)
+	installs := filepath.Join(b.base, "mise", "installs", "node")
+	if err := os.MkdirAll(filepath.Join(installs, "26.12.1", "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	putS5Node(t, filepath.Join(installs, "26.12.1", "bin", "node"))
+	if err := os.Symlink("26.12.1", filepath.Join(installs, "26")); err != nil {
+		t.Fatal(err)
+	}
+	os.Remove(filepath.Join(b.base, "tools", "node"))
+	for i, kv := range b.env {
+		if path, ok := strings.CutPrefix(kv, "PATH="); ok {
+			b.env[i] = "PATH=" + filepath.Join(installs, "26", "bin") + ":" + path
+		}
+	}
+	r := b.sh(t, b.proj, "", "npx cdk deploy --profile prod")
+	if r.Code != 0 || len(readLines(t, filepath.Join(b.proj, "copy.log"))) != 0 || !strings.Contains(r.Stderr, "ran in the place of the project's own copy") {
+		t.Errorf("mise's installs through a version link: exit %d, copy %q, stderr %q; want the trusted cdk in the copy's place", r.Code, readLines(t, filepath.Join(b.proj, "copy.log")), r.Stderr)
+	}
+}
+
+// PRESERVE (the round's V2): the words and the environment a call in the
+// copy's place gets are the ones cdk by its name gets, byte for byte, for
+// every spelling: spaces, a newline, a leading dash, --, and NODE_OPTIONS
+// and NODE_PATH (which a brokered cdk keeps less the deny list, as by its
+// name).
+func TestT286S5TheCopysPlaceGetsTheWordsCdkByItsNameGets(t *testing.T) {
+	b := s5Box(t, `"default", "prod"`)
+	fake := strings.Replace(strings.ReplaceAll(s4Tool, "<TOOL>", "cdk"), `echo "<TOOL> ran $* key=$key" >> ran.log`, `for a; do printf '[%s]' "$a"; done >> args.log; echo " opts=${NODE_OPTIONS-unset} npath=${NODE_PATH-unset} key=$key" >> args.log`, 1)
+	fake = strings.Replace(fake, `echo "cdk ran $* key=$key" >> ran.log`, `for a; do printf '[%s]' "$a"; done >> args.log; echo " opts=${NODE_OPTIONS-unset} npath=${NODE_PATH-unset} key=$key" >> args.log`, 1)
+	support.Write(t, filepath.Join(b.base, "tools"), map[string]string{"cdk": fake})
+	args := `deploy --profile prod -c 'k=a b' -c "$(printf 'n=x\ny')" --tags=-x S1 -- --weird`
+	var want string
+	for _, prefix := range []string{"cdk", "npx cdk", "node node_modules/aws-cdk/bin/cdk", "./node_modules/.bin/cdk"} {
+		os.Remove(filepath.Join(b.proj, "args.log"))
+		r := b.sh(t, b.proj, "", "NODE_OPTIONS='--max-old-space-size=64' NODE_PATH=/x "+prefix+" "+args)
+		data, _ := os.ReadFile(filepath.Join(b.proj, "args.log"))
+		if prefix == "cdk" {
+			want = string(data)
+			if !strings.Contains(want, "key=FIXTURE-SESSION-KEY-ID") {
+				t.Fatalf("cdk by its name: exit %d, args %q, stderr %q", r.Code, data, r.Stderr)
+			}
+			continue
+		}
+		if string(data) != want {
+			t.Errorf("%s: the trusted cdk got %q; want %q, as cdk by its name", prefix, data, want)
 		}
 	}
 }

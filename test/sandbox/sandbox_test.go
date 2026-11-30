@@ -25,7 +25,9 @@ import (
 // TestMain points the binary at this checkout (test/ldd/helpers_test.go).
 func TestMain(m *testing.M) {
 	os.Setenv("JHON_ROOT", support.Root())
-	os.Exit(m.Run())
+	code := m.Run()
+	removeS5Node()
+	os.Exit(code)
 }
 
 // secret is what every fake credential file holds.
