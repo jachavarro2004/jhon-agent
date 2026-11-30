@@ -148,7 +148,7 @@ func FinishBuild(data string, code *int, w *Watch) (kept bool, refused string) {
 // the record holds then; a kept record clears FirstRunCut.
 func CutBuild(data string, w *Watch) (kept Counts, ok bool, refused string) {
 	defer endBuild(data)
-	return keepCut(BuildFile(data), data, w)
+	return keepCut(BuildFile(data), data, "", w)
 }
 
 // BuildLock is the lock this process holds on data's first-run file

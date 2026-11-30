@@ -275,8 +275,32 @@ func let(lock *os.File, file string) {
 	lock.Close()
 }
 
+// regular is whether path is a regular file of its own, not a link (Lstat).
+func regular(path string) bool {
+	st, err := os.Lstat(path)
+	return err == nil && st.Mode().IsRegular()
+}
+
+// regularRun is whether a run's file and what sits beside it under its name
+// (sqlite's -wal, -shm and -journal, the lock) are regular files or absent:
+// what a run of Jhon's makes. One that is a link, or anything else, a run
+// never made: it is left alone, never swept, kept or published (T299 B4;
+// the records' folder is under the cache, which a sandboxed command can
+// write).
+func regularRun(file string) bool {
+	for _, suffix := range []string{"", "-wal", "-shm", "-journal", ".lock"} {
+		if st, err := os.Lstat(file + suffix); err == nil && !st.Mode().IsRegular() {
+			return false
+		}
+	}
+	return true
+}
+
 // copyWAL copies the write-ahead log beside src, when it holds any, beside dst.
 func copyWAL(src, dst string) error {
+	if !regular(src + "-wal") {
+		return nil
+	}
 	b, err := os.ReadFile(src + "-wal")
 	if err != nil || len(b) == 0 {
 		return nil
@@ -294,7 +318,7 @@ c.close()`
 // any, into the file, so the file is the whole record on its own; with no
 // python3 the log stays, and publish moves it with the file.
 func merge(file string) {
-	if st, err := os.Stat(file + "-wal"); err != nil || st.Size() == 0 {
+	if st, err := os.Lstat(file + "-wal"); err != nil || !st.Mode().IsRegular() || st.Size() == 0 || !regular(file) {
 		return
 	}
 	_ = exec.Command("python3", "-I", "-c", mergeWAL, file).Run()
@@ -307,12 +331,19 @@ func merge(file string) {
 const sharedMode = 0o644
 
 // shareable gives a record file, and the write-ahead log beside it, the
-// record's mode: a private copy is made 0600 (os.CreateTemp).
+// record's mode: a private copy is made 0600 (os.CreateTemp). The mode is
+// set on the file opened with no link followed (O_NOFOLLOW, fchmod): never
+// on a file a link leads to.
 func shareable(file string) {
 	for _, f := range []string{file, file + "-wal"} {
-		if project.Exists(f) {
-			_ = os.Chmod(f, sharedMode)
+		h, err := os.OpenFile(f, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+		if err != nil {
+			continue
 		}
+		if st, err := h.Stat(); err == nil && st.Mode().IsRegular() {
+			_ = h.Chmod(sharedMode)
+		}
+		h.Close()
 	}
 }
 
@@ -320,6 +351,9 @@ func shareable(file string) {
 // opens the old record or the new one, never a part of either. The record is
 // 0644 whatever tmp was (T256).
 func publish(tmp, data string) bool {
+	if !regularRun(tmp) {
+		return false
+	}
 	merge(tmp)
 	shareable(tmp)
 	// A write-ahead log belongs to the file it is beside: the old record's
@@ -330,7 +364,7 @@ func publish(tmp, data string) bool {
 	if os.Rename(tmp, data) != nil {
 		return false
 	}
-	if st, err := os.Stat(tmp + "-wal"); err == nil && st.Size() > 0 {
+	if st, err := os.Lstat(tmp + "-wal"); err == nil && st.Mode().IsRegular() && st.Size() > 0 {
 		_ = os.Rename(tmp+"-wal", data+"-wal")
 	}
 	return true
@@ -364,8 +398,10 @@ var (
 )
 
 // adopted is what sweep made records of, by record: the counts of each run
-// file a killed jhon left that it kept (Adopt).
-var adopted sync.Map
+// file a killed jhon left that it kept (Adopt); planted is, by record, the
+// names of run files beside it that are links, or are not regular files,
+// which sweep leaves alone (Planted).
+var adopted, planted sync.Map
 
 // sweep removes from dir, the records' folder, the files a jhon killed while
 // it ran (SIGKILL, a closed terminal) left beside a record (T256, L1728): a
@@ -398,12 +434,23 @@ func sweep(dir string) {
 	}
 	names := slices.Sorted(maps.Keys(files))
 	for _, file := range names {
+		if !regularRun(file) {
+			if m := cutRun.FindStringSubmatch(filepath.Base(file)); m != nil {
+				data := filepath.Join(dir, m[1])
+				was, _ := planted.Load(data)
+				list, _ := was.([]string)
+				if !slices.Contains(list, filepath.Base(file)) {
+					planted.Store(data, append(list, filepath.Base(file)))
+				}
+			}
+			continue
+		}
 		switch lock, held := takeOver(file); {
 		case held:
 		case lock != nil:
 			if m := cutRun.FindStringSubmatch(filepath.Base(file)); m != nil {
 				data := filepath.Join(dir, m[1])
-				if c, ok, _ := keepCut(file, data, nil); ok {
+				if c, ok, _ := keepCut(file, data, "", nil); ok {
 					adopted.Store(data, c)
 				}
 			}
@@ -420,7 +467,7 @@ func sweep(dir string) {
 // is removed. held is whether a live run holds it; with neither, the file
 // has no lock.
 func takeOver(file string) (lock *os.File, held bool) {
-	f, err := os.OpenFile(lockFile(file), os.O_RDWR, 0)
+	f, err := os.OpenFile(lockFile(file), os.O_RDWR|syscall.O_NOFOLLOW, 0)
 	if err != nil {
 		return nil, false
 	}
@@ -502,23 +549,33 @@ func TestmonCounts(data string) (Counts, bool) {
 
 // keepCut makes file, a run file pytest-testmon wrote in a run that did not
 // end (its deadline, a stop, a crash), the record at data when it is worth
-// more (T299): a sound pytest-testmon record with tests a run finished, more
+// more (a regular file, never a link, regularRun) (T299): a sound pytest-testmon record with tests a run finished, more
 // of them than the record holds (none when there is none), whose failures
 // are not the test environment's (w's Refusal; w is nil for a run nobody
 // watched to its end). A test it holds as not run yet is selected by the
 // next run, so a kept file never lets a test that did not run count as
 // run. kept is what the record holds then; file is left in place when not
 // kept, for its caller to drop.
-func keepCut(file, data string, w *Watch) (kept Counts, ok bool, refused string) {
+func keepCut(file, data, root string, w *Watch) (kept Counts, ok bool, refused string) {
 	if refused = w.Refusal(); refused != "" {
 		return Counts{}, false, refused
+	}
+	if !regularRun(file) {
+		return Counts{}, false, ""
 	}
 	c, sound := TestmonCounts(file)
 	if !sound || c.Ran == 0 {
 		return Counts{}, false, ""
 	}
-	if had, ok := TestmonCounts(data); ok && had.Ran >= c.Ran {
+	had, ok := TestmonCounts(data)
+	if ok && had.Ran >= c.Ran {
 		return Counts{}, false, ""
+	}
+	if ok && had.Pending > 0 {
+		keepNotRun(data, file, root)
+		if now, sound := TestmonCounts(file); sound {
+			c = now
+		}
 	}
 	if !publish(file, data) {
 		return Counts{}, false, ""
@@ -530,7 +587,8 @@ func keepCut(file, data string, w *Watch) (kept Counts, ok bool, refused string)
 // Adopt keeps, as the record at data, what a jhon killed while it ran left
 // beside it worth keeping (sweep, keepCut), and is what the record then
 // holds; ok is false when nothing was kept. A run calls it before reading
-// the record, which writes: a dry run never does.
+// the record, which writes: a dry run never does. What sweep left alone
+// beside it, not being a run's own file, is Planted.
 func Adopt(data string) (Counts, bool) {
 	if err := os.MkdirAll(filepath.Dir(data), 0o777); err != nil {
 		return Counts{}, false
@@ -545,11 +603,68 @@ func Adopt(data string) (Counts, bool) {
 	return Counts{}, false
 }
 
+// Planted is the names of the run files beside the record at data that are
+// links or not regular files, which no run made and the sweep left alone
+// (T299 B4), once: a later call says none until a sweep finds them again.
+func Planted(data string) []string {
+	if v, ok := planted.LoadAndDelete(data); ok {
+		return v.([]string)
+	}
+	return nil
+}
+
+// keepNotRun puts back into the run file copy, which goes on from the
+// partial record at shared, the tests shared holds as not run yet that copy
+// lost (pytest-testmon forgets a test of a module it did not collect when
+// that module holds no test that ran), as they were: not run. A row goes
+// from not run to run, never away while its test still exists: when root
+// (the record's rootdir) is given, a test whose module or function is gone
+// from it is let go (T299 B2).
+func keepNotRun(shared, copy, root string) {
+	_ = exec.Command("python3", "-I", "-c", testmonKeepNotRun, shared, copy, root).Run()
+}
+
+// testmonKeepNotRun copies the not-run rows of a record (argv 1) that a run
+// file (argv 2) lost into it, in the run file's environment; argv 3 is the
+// rootdir whose files say a test still exists, or "".
+const testmonKeepNotRun = `import os, re, sqlite3, sys
+shared, copy, root = sys.argv[1], sys.argv[2], sys.argv[3]
+s = sqlite3.connect("file:" + shared + "?mode=ro", uri=True)
+c = sqlite3.connect(copy)
+names = {r[0] for r in c.execute("select test_name from test_execution")}
+env = c.execute("select environment_id from test_execution order by id desc limit 1").fetchone()
+if env is None:
+    env = s.execute("select environment_id from test_execution order by id desc limit 1").fetchone()
+def exists(name):
+    if not root:
+        return True
+    module, _, rest = name.partition("::")
+    try:
+        text = open(os.path.join(root, module), encoding="utf-8", errors="replace").read()
+    except OSError:
+        return False
+    func = re.sub(r"\[.*$", "", rest.split("::")[-1])
+    return re.search(r"def\s+" + re.escape(func) + r"\s*\(", text) is not None
+with c:
+    for tid, name in s.execute("select id, test_name from test_execution where duration is null").fetchall():
+        if name in names or env is None or not exists(name):
+            continue
+        new = c.execute("insert into test_execution (environment_id, test_name, duration, failed, forced) values (?, ?, null, 0, null)", (env[0], name)).lastrowid
+        for filename, checksums, fsha, mtime in s.execute("select f.filename, f.method_checksums, f.fsha, f.mtime from test_execution_file_fp x join file_fp f on f.id = x.fingerprint_id where x.test_execution_id = ?", (tid,)).fetchall():
+            row = c.execute("select id from file_fp where filename = ? and fsha is ? and method_checksums = ?", (filename, fsha, checksums)).fetchone()
+            fp = row[0] if row else c.execute("insert into file_fp (filename, method_checksums, mtime, fsha) values (?, ?, ?, ?)", (filename, checksums, mtime, fsha)).lastrowid
+            c.execute("insert or ignore into test_execution_file_fp values (?, ?)", (new, fp))
+c.close()`
+
 // Private is a run's own copy of the shared record (T255): the run never
 // writes the shared record in place, so two runs at once (two worktrees)
 // never write one file, and a run cut short leaves it as it was.
 type Private struct {
 	data, file string
+	// root is the record's rootdir, the repository's top level, whose files
+	// say whether a test the record holds still exists (keepNotRun); "" when
+	// not known.
+	root string
 	// lock is the lock this process holds on file (hold).
 	lock *os.File
 	// had is whether the copy started from a record, of size and mtime.
@@ -561,7 +676,12 @@ type Private struct {
 // CheckOut copies the shared record at data to a private file beside it,
 // for one run; with no record, the run starts from none. What a killed run
 // left beside the records goes first (sweep).
-func CheckOut(data string) (*Private, error) {
+func CheckOut(data string) (*Private, error) { return CheckOutIn(data, "") }
+
+// CheckOutIn is CheckOut of the record of a project of the repository whose
+// top level is root: a run that ends, or is cut, on a partial record keeps
+// the tests of root's files the record holds as not run (keepNotRun).
+func CheckOutIn(data, root string) (*Private, error) {
 	if err := os.MkdirAll(filepath.Dir(data), 0o777); err != nil {
 		return nil, err
 	}
@@ -570,7 +690,7 @@ func CheckOut(data string) (*Private, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &Private{data: data, file: file, lock: lock}
+	p := &Private{data: data, file: file, lock: lock, root: root}
 	if st, err := os.Stat(file); err == nil {
 		p.had, p.size, p.mod = true, st.Size(), st.ModTime()
 	}
@@ -597,7 +717,7 @@ func (p *Private) Cut(w *Watch) (kept Counts, ok bool, refused string) {
 	if had, sound := TestmonCounts(p.data); !sound || !had.Partial() || !p.changed() {
 		return Counts{}, false, ""
 	}
-	return keepCut(p.file, p.data, w)
+	return keepCut(p.file, p.data, p.root, w)
 }
 
 // Command is a command that names the shared record (Precise) told to write
@@ -621,7 +741,8 @@ func (p *Private) changed() bool {
 
 // Finish ends the run that exited with code (nil when it was cut) and whose
 // output w watched (nil when none was): the copy replaces the shared record,
-// atomically, when pytest ran to its end and wrote it, unless its failures
+// atomically, when pytest ran to its end and wrote it (over a partial record,
+// with every test it held as not run that still exists, keepNotRun), unless its failures
 // are the environment's (refused, Watch.Refusal); it is dropped otherwise,
 // and the shared record left as it was. The last run to finish wins: a
 // record of other code only makes pytest-testmon select more, never less.
@@ -636,6 +757,11 @@ func (p *Private) Finish(code *int, w *Watch) (published bool, refused string) {
 	}
 	if !p.changed() {
 		return false, ""
+	}
+	// Over a partial record, the copy keeps what the record holds as not
+	// run that pytest-testmon forgot in this run (T299 B2).
+	if had, sound := TestmonCounts(p.data); sound && had.Pending > 0 {
+		keepNotRun(p.data, p.file, p.root)
 	}
 	return publish(p.file, p.data), ""
 }

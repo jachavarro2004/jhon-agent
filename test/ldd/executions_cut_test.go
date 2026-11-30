@@ -128,19 +128,18 @@ func TestExecutionsACutFirstRunKeepsWhatItRan(t *testing.T) {
 	equal(t, recordCounts(t, p.data), "2 6", "the tests it finished, and the rest as not run yet")
 	equal(t, besideRecord(t, p), []string(nil), "nothing half-written is left beside it")
 
-	// Most tests never ran and the run names no deadline: only the touched
-	// modules run here, narrowed by the record, and prime is named.
-	command, tests, notes := p.plan(t, "--affected", "base")
-	equal(t, command, p.narrowed()+" 'tests/test_util.py'")
-	equal(t, tests, "own")
-	match(t, notes, "(?m)^lib: its pytest-testmon record is partial: a cut run kept the record of 2 of 8 tests, and pytest-testmon runs the 6 it never ran whatever changed, which no recorded duration estimates \\(`jhon executions prime --timeout <minutes>` goes on from there; or the same run with `--timeout <minutes>`\\); only the 1 test module\\(s\\) the change touched run here; pytest-testmon narrows 1 of them")
-	noMatch(t, notes, `has no record`)
-	// With a deadline, pytest-testmon runs the rest.
-	command, tests, notes = p.plan(t, "--affected", "base", "--timeout", "30")
-	equal(t, command, p.narrowed())
-	equal(t, tests, "testmon")
-	match(t, notes, "(?m)^lib: its pytest-testmon record is partial \\(a cut run kept the record of 2 of 8 tests\\): pytest-testmon also runs the 6 it never ran, whatever changed; a run that ends, or is cut again, keeps what it ran$")
-	match(t, notes, `(?m)^lib: pytest-testmon would run about 6 of its 8 tests, `, "the estimate counts the tests never run")
+	// The next affected run, with or without a deadline of its own, runs
+	// under pytest-testmon every test the record holds as not run, those it
+	// marks failed and those the change reaches, and says so: running more
+	// is the safe side (T291; L131 B1). It is never a wide one.
+	for _, args := range [][]string{nil, {"--timeout", "30"}} {
+		command, tests, notes := p.plan(t, append([]string{"--affected", "base"}, args...)...)
+		equal(t, command, p.narrowed(), args)
+		equal(t, tests, "testmon", args)
+		match(t, notes, "(?m)^lib: its pytest-testmon record is partial \\(a cut run kept the record of 2 of 8 tests\\): pytest-testmon also runs the 6 it never ran, whatever changed; a run that ends, or is cut again, keeps what it ran$", args)
+		match(t, notes, `(?m)^lib: pytest-testmon would run about 6 of its 8 tests, `, "the estimate counts the tests never run")
+		noMatch(t, notes, `has no record|left to the PR's CI`, args)
+	}
 
 	// prime goes on from the cut: pytest-testmon on a private copy, not
 	// every test again; cut again, it keeps what it ran.
@@ -165,7 +164,7 @@ func TestExecutionsACutFirstRunKeepsWhatItRan(t *testing.T) {
 	equal(t, recordCounts(t, p.data), "8 0")
 	r = p.jhon(t, nil, "executions", "prime")
 	equal(t, r.Stdout, "jhon executions prime: every pytest project has its pytest-testmon record; nothing to build\n")
-	command, _, notes = p.plan(t, "--affected", "base")
+	command, _, notes := p.plan(t, "--affected", "base")
 	equal(t, command, p.narrowed(), "a whole record narrows as before")
 	noMatch(t, notes, `partial`)
 }

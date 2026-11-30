@@ -109,10 +109,13 @@ run here, and the PR's CI runs the rest. The run says so before it starts,
 with the commands that complete the record; a configuration Jhon cannot
 read counts no module, and the run is narrowed by pytest-testmon as before
 (`jhon executions --help`). A record a cut run kept (its deadline, a stop,
-a SIGKILL of jhon) holds the tests it finished and the rest as not run yet,
-which pytest-testmon runs whatever changed: when they are most of its tests
-the run is a wide one the same way, and `jhon executions prime` goes on
-from the cut (T299, docs/status-json.md). While a project's command runs,
+a SIGKILL of jhon) holds every test it finished and the rest as not run
+yet. The next affected run, with or without `--timeout`, is never a wide
+one: pytest-testmon runs every test the record holds as not run, those it
+marks failed and those the change reaches, under the run's deadline, and the
+run says so before it starts; a cut of that run keeps what it ran too, and
+`jhon executions prime` goes on from the cut the same way (T299,
+docs/status-json.md). While a project's command runs,
 the run writes a progress line to stderr, the first after 30 s, then one
 every 60 s.
 With no change named, `jhon executions run` runs the change `jhon status`

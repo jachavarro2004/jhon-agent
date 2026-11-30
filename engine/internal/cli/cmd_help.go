@@ -560,11 +560,12 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            more),
                            and one with no record runs whole once to build it,
                            named with its tests' count; a first run cut by
-                           its deadline, a stop or a kill keeps the tests it
-                           finished, the rest held as not run yet, and says
-                           what it kept and what is left (jhon executions
-                           prime goes on from there; one cut before it
-                           finished a test is left to prime); a
+                           its deadline, a stop or a kill of jhon keeps every
+                           test it finished, the rest held as not run yet,
+                           and says what it kept and what is left (jhon
+                           executions prime goes on from there; one cut
+                           before it finished a test is left to prime; a
+                           SIGKILL of pytest itself keeps nothing of it); a
                            first run, and one that runs again the tests the
                            record marks failed, get 180 min unless --timeout
                            is given; a cut run says how far pytest got; a
@@ -579,10 +580,16 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            project's, which pytest-testmon would run whole:
                            only the touched modules run here and the PR's CI
                            runs the rest (said before it starts, with the
-                           commands that complete the record); so does,
-                           unless --timeout is given, one whose record a cut
-                           run kept with most of its tests (at least 5) never
-                           run;
+                           commands that complete the record); one whose
+                           record a cut run kept is never a wide one:
+                           pytest-testmon runs every test it holds as not run,
+                           those it marks failed and those the change
+                           reaches, under the run's deadline;
+                           a first interrupt (Ctrl-C) gives pytest up to 30 s
+                           to end its session and write what it ran (Jhon's
+                           plugin replaces a conftest's own SIGTERM and SIGINT
+                           handlers for the run), a second ends the run at
+                           once;
                            while a command runs, a progress line goes to
                            stderr after 30 s, then every 60 s: elapsed, and
                            for pytest the tests finished of those collected,
@@ -612,7 +619,8 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            environment's; and go on from a record a cut run
                            kept: pytest-testmon runs the tests it never ran;
                            a run cut again keeps what it ran and says so;
-                           progress lines as for run; writes no execution
+                           progress lines and interrupts as for run; writes no
+                           execution
                            record; exit 0 when none is missing or partial
                            any more, 1 otherwise
   jhon executions forget <project> [--root <project>]

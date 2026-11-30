@@ -233,10 +233,11 @@ func TestExecutionsHelpNamesTheInnerLoop(t *testing.T) {
 		"a wide one runs only the test modules the change touched, those its record holds narrowed by it;",
 		"so does, unless --timeout is given, one whose record holds no test of test modules pytest collects (by the project's testpaths, norecursedirs and addopts --ignore) that define at least 5 test functions and at least half the project's, which pytest-testmon would run whole: only the touched modules run here and the PR's CI runs the rest (said before it starts, with the commands that complete the record);",
 		// T299: a cut run keeps what it ran, prime goes on from it, and a long run says where it is.
-		"a first run cut by its deadline, a stop or a kill keeps the tests it finished, the rest held as not run yet, and says what it kept and what is left (jhon executions prime goes on from there; one cut before it finished a test is left to prime);",
-		"so does, unless --timeout is given, one whose record a cut run kept with most of its tests (at least 5) never run;",
+		"a first run cut by its deadline, a stop or a kill of jhon keeps every test it finished, the rest held as not run yet, and says what it kept and what is left (jhon executions prime goes on from there; one cut before it finished a test is left to prime; a SIGKILL of pytest itself keeps nothing of it);",
+		"one whose record a cut run kept is never a wide one: pytest-testmon runs every test it holds as not run, those it marks failed and those the change reaches, under the run's deadline;",
+		"a first interrupt (Ctrl-C) gives pytest up to 30 s to end its session and write what it ran (Jhon's plugin replaces a conftest's own SIGTERM and SIGINT handlers for the run), a second ends the run at once;",
 		"while a command runs, a progress line goes to stderr after 30 s, then every 60 s: elapsed, and for pytest the tests finished of those collected, the module and an estimate (by the durations an earlier run recorded, else this run's pace; once every test finished, that pytest is ending its session), else the last output line;",
-		"and go on from a record a cut run kept: pytest-testmon runs the tests it never ran; a run cut again keeps what it ran and says so; progress lines as for run;",
+		"and go on from a record a cut run kept: pytest-testmon runs the tests it never ran; a run cut again keeps what it ran and says so; progress lines and interrupts as for run;",
 	} {
 		if !strings.Contains(flat, want) {
 			t.Errorf("jhon executions --help lacks %q", want)

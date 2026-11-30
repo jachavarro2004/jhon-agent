@@ -507,11 +507,12 @@ func runExecutions(argv []string) (int, error) {
 	// project runs those modules whole (unheldSaid).
 	unheld := map[string]execution.Unheld{}
 	// cutRec is a project whose usable record a cut run kept (T299,
-	// execution.Counts.Partial): pytest-testmon runs every test it holds as
-	// not run yet, whatever changed; cutWide is one whose such tests are most
-	// of them (partialWide) and the run names no deadline: it runs as a wide
-	// one, as partial does, and `jhon executions prime` goes on from the cut.
-	cutRec, cutWide := map[string]execution.Counts{}, map[string]execution.Counts{}
+	// execution.Counts.Partial): its run is never a wide one, under the run's
+	// deadline: pytest-testmon runs every test the record holds as not run
+	// yet, the ones it marks failed and those the change reaches, said before
+	// it starts. Running more is the safe side (T291, L131 B1); a cut of this
+	// run keeps what it ran too.
+	cutRec := map[string]execution.Counts{}
 	// firstRuns are the first runs' notes and their test counts.
 	firstRuns := map[string]firstRunJSON{}
 	firstNotes := map[string]string{}
@@ -534,8 +535,11 @@ func runExecutions(argv []string) (int, error) {
 		if untracked != "" {
 			return untracked + " changed, and pytest-testmon tracks Python files only", false
 		}
-		if c, ok := cutWide[p]; ok {
-			return partialWhy(p, c), true
+		if _, ok := cutRec[p]; ok {
+			if r, ok := reaches[p]; ok && r.Total > 0 {
+				estimates[p] = r
+			}
+			return "", false
 		}
 		if u, ok := partial[p]; ok {
 			return unheldWhy(p, u), true
@@ -619,6 +623,9 @@ func runExecutions(argv []string) (int, error) {
 					steps[p][i].notes = append(steps[p][i].notes, n)
 					scopeReasons = append(scopeReasons, n)
 				}
+				if names := execution.Planted(data); len(names) > 0 {
+					scopeReasons = append(scopeReasons, plantedNote(p, names))
+				}
 			}
 			reads[p] = read
 			states[p] = execution.TestmonRecord(read)
@@ -626,9 +633,6 @@ func runExecutions(argv []string) (int, error) {
 			if states[p] == execution.RecordUsable {
 				if c, ok := execution.TestmonCounts(read); ok && c.Partial() {
 					cutRec[p] = c
-					if partialWide(c) && !explicit {
-						cutWide[p] = c
-					}
 				}
 				if r, ok := execution.TestmonReach(read, changedPy); ok {
 					reaches[p] = r
@@ -704,6 +708,21 @@ func runExecutions(argv []string) (int, error) {
 				own = append(own, kept...)
 				whole := slices.DeleteFunc(slices.Clone(own), func(m string) bool { return slices.Contains(held, m) })
 				steps[p][i].command = execution.OwnTestsCommand(s.command, whole, cov)
+				// A cut run's record (a file pytest-testmon does not track
+				// changed): the touched modules run whole, and pytest-testmon
+				// runs every test the record holds as not run yet besides.
+				if _, isCut := cutRec[p]; isCut {
+					steps[p][i].command = c
+					if len(own) > 0 {
+						steps[p][i].command = execution.BothCommand(execution.OwnTestsCommand(s.command, own, cov), c)
+					}
+					narrowed[p], modules[p] = "testmon", len(own)
+					precise = append(precise, p)
+					failedOnly(p, i)
+					unheldSaid(p, i)
+					scopeReasons = append(scopeReasons, fmt.Sprintf("%s: %s; the %d test module(s) the change touched run whole, and pytest-testmon runs the rest of what the record calls for", p, why, len(own)))
+					continue
+				}
 				// Both parts run, the narrowed one even when the whole one
 				// fails, so the failures of both are reported in one pass
 				// (T145c H1).
@@ -725,8 +744,7 @@ func runExecutions(argv []string) (int, error) {
 					// Not with a record that holds most of its tests none: that
 					// run is the whole suite again (partial).
 					_, half := partial[p]
-					_, halfCut := cutWide[p]
-					if !unit && states[p] == execution.RecordUsable && !half && !halfCut {
+					if !unit && states[p] == execution.RecordUsable && !half {
 						steps[p][i].command = c
 						ran = "no test module of it changed, so pytest-testmon runs what its record holds stale"
 						narrowed[p], modules[p] = "testmon", 0
@@ -918,12 +936,16 @@ func runExecutions(argv []string) (int, error) {
 	// next wait; one after the last project is ignored.
 	sigs := make(chan os.Signal, 2)
 	signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM)
-	// The first signal stops every running project and starts no other.
-	stop := make(chan struct{})
+	// The first signal stops every running project and starts no other; each
+	// running project's group has its grace to end (pytest under Jhon's
+	// plugin ends its session, up to 30 s). A second one ends them at once.
+	stop, again := make(chan struct{}), make(chan struct{})
 	var stopSig os.Signal
 	go func() {
 		stopSig = <-sigs
 		close(stop)
+		<-sigs
+		close(again)
 	}()
 	stopped := func() bool {
 		select {
@@ -1026,11 +1048,17 @@ func runExecutions(argv []string) (int, error) {
 			show(fmt.Sprintf("==> %s: %s", label(p, s), s.command))
 			started := time.Now()
 			stepMinutes := deadlineOf(s.long)
-			sig := make(chan os.Signal, 1)
+			sig := make(chan os.Signal, 2)
 			finished := make(chan struct{})
 			go func() {
 				select {
 				case <-stop:
+					sig <- stopSig
+				case <-finished:
+					return
+				}
+				select {
+				case <-again:
 					sig <- stopSig
 				case <-finished:
 				}
@@ -1050,7 +1078,7 @@ func runExecutions(argv []string) (int, error) {
 			command := s.command
 			var private *execution.Private
 			if s.data != "" && strings.Contains(command, "TESTMON_DATAFILE=") {
-				if c, err := execution.CheckOut(s.data); err == nil {
+				if c, err := execution.CheckOutIn(s.data, top); err == nil {
 					private, command = c, c.Command(command)
 					hold = append(hold, c.Lock())
 				}

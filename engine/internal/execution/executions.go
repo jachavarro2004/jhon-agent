@@ -568,16 +568,23 @@ func groupAlive(pgid int) bool { return syscall.Kill(-pgid, 0) == nil }
 // for every member to go, then SIGKILL whatever ignored it. It returns once
 // the group is gone or killed, so an interrupted executor never exits with a
 // project still running.
-func stopGroup(pgid int, grace time.Duration) {
+// A second signal on again (a second Ctrl-C) ends the wait at once.
+func stopGroup(pgid int, grace time.Duration, again <-chan os.Signal) {
 	signalGroup(pgid, syscall.SIGTERM)
-	awaitGroup(pgid, time.Now().Add(grace))
+	awaitGroup(pgid, time.Now().Add(grace), again)
 }
 
-// awaitGroup waits for every member of group pgid to go until end, then
-// sends SIGKILL to whatever is left.
-func awaitGroup(pgid int, end time.Time) {
+// awaitGroup waits for every member of group pgid to go until end, or until
+// a signal comes on again, then sends SIGKILL to whatever is left.
+func awaitGroup(pgid int, end time.Time, again <-chan os.Signal) {
+	tick := time.NewTicker(50 * time.Millisecond)
+	defer tick.Stop()
 	for groupAlive(pgid) && time.Now().Before(end) {
-		time.Sleep(50 * time.Millisecond)
+		select {
+		case <-again:
+			end = time.Now()
+		case <-tick.C:
+		}
 	}
 	if groupAlive(pgid) {
 		signalGroup(pgid, syscall.SIGKILL)
@@ -637,7 +644,8 @@ func exitCode(st *os.ProcessState) int {
 // longer one for a pytest that loaded Jhon's plugin, which ends its session
 // on the TERM), and whatever the command left in its group is killed once
 // that grace is over. A signal on r.Signals stops the group the same way
-// and returns. The command gets SIGTERM if this process dies first (a
+// and returns; a second one on it (a second Ctrl-C, or one during the
+// deadline's grace) kills the group at once. The command gets SIGTERM if this process dies first (a
 // SIGKILL, a job's stop), so a pytest under it ends as a stopped one does.
 func RunOne(command, cwd string, r Run) Outcome {
 	cmd := exec.Command("sh", "-c", command)
@@ -656,7 +664,7 @@ func RunOne(command, cwd string, r Run) Outcome {
 			capture = io.MultiWriter(r.Capture, r.Progress)
 		}
 		dir := ""
-		if RunsPytest(command) {
+		if pluginWanted(command, cmd.Env) {
 			dir = pytestPluginDir()
 		}
 		if dir != "" {
@@ -726,7 +734,7 @@ func RunOne(command, cwd string, r Run) Outcome {
 			if timedOut {
 				// The shell may go before the pytest it started: the group
 				// has the rest of the grace to end its session.
-				awaitGroup(pgid, killAt)
+				awaitGroup(pgid, killAt, r.Signals)
 				return Outcome{}
 			}
 			code := exitCode(st)
@@ -739,7 +747,15 @@ func RunOne(command, cwd string, r Run) Outcome {
 		case <-killer:
 			signalGroup(pgid, syscall.SIGKILL)
 		case sig := <-r.Signals:
-			stopGroup(pgid, cutGrace())
+			// An interrupt while the deadline's grace runs is a second one:
+			// the group goes at once. Else the group has its grace, which a
+			// second interrupt ends.
+			if timedOut {
+				signalGroup(pgid, syscall.SIGKILL)
+				awaitGroup(pgid, time.Now().Add(grace), nil)
+				return Outcome{Interrupted: sig}
+			}
+			stopGroup(pgid, cutGrace(), r.Signals)
 			return Outcome{Interrupted: sig}
 		}
 	}

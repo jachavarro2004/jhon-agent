@@ -65,6 +65,9 @@ func TestProgressLineOfAnyOtherCommand(t *testing.T) {
 		{"colours and a title", "\x1b]0;title\x07\x1b[1;32mPASS\x1b[0m src/a.test.ts\x01\x7f\n", "running 1 h 01 min; last output: PASS src/a.test.ts", false},
 		{"a bar that redraws", "building  10%\rbuilding  20%\rbuilding  30%", "running 1 h 01 min; last output: building  30%", true},
 		{"tabs", "a\tb\n", "running 1 h 01 min; last output: a b", false},
+		// Bidi overrides and zero widths would reorder or hide what the
+		// owner reads: gone (L131).
+		{"bidi and format characters", "evil\u202egnp.exe\u200b\u2066x\u2069\n", "running 1 h 01 min; last output: evilgnp.exex", false},
 		{"long", strings.Repeat("é", 150) + "\n", "running 1 h 01 min; last output: " + strings.Repeat("é", 99) + "…", false},
 	} {
 		p := &Progress{started: at.Add(-3700 * time.Second)}
@@ -103,6 +106,36 @@ func TestProgressNumbers(t *testing.T) {
 	}
 }
 
+// A module name in a progress line is cleaned as an output line is.
+func TestProgressLineCleansTheModule(t *testing.T) {
+	at := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	p := &Progress{started: at}
+	p.read(strings.NewReader(`{"collected":3,"done":1,"module":"t/test_\u202ex\u001b[31m.py","recorded_left":0,"unrecorded_left":2,"spent":1}` + "\n"))
+	if got := p.Line(at); got != "running 0 s; 1 of 3 tests finished (33%), now in t/test_x.py; no estimate yet" {
+		t.Errorf("%q", got)
+	}
+}
+
+// With pytest's plugin autoload off nothing of Jhon's would be loaded:
+// nothing of it reaches the command (no folder on PYTHONPATH, no variable).
+func TestNoPluginWithAutoloadOff(t *testing.T) {
+	for _, c := range []struct {
+		command string
+		env     []string
+		want    bool
+	}{
+		{"uv run pytest", nil, true},
+		{"uv run pytest", []string{"PYTEST_DISABLE_PLUGIN_AUTOLOAD=1"}, false},
+		{"uv run pytest", []string{"PYTEST_DISABLE_PLUGIN_AUTOLOAD="}, true},
+		{"PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 uv run pytest", nil, false},
+		{"npm test", nil, false},
+	} {
+		if got := pluginWanted(c.command, c.env); got != c.want {
+			t.Errorf("%q %v: %v", c.command, c.env, got)
+		}
+	}
+}
+
 func TestRunsPytest(t *testing.T) {
 	for command, want := range map[string]bool{
 		"uv run --extra dev pytest":         true,
@@ -131,7 +164,7 @@ func TestRunOneGivesAPytestCommandJhonsPlugin(t *testing.T) {
 	// A stand-in pytest: says its environment, then speaks the plugin's protocol on fd 3.
 	write(t, filepath.Join(bin, "pytest"), `#!/bin/sh
 printf '%s|%s|%s\n' "$PYTHONPATH" "$JHON_PYTEST_FD" "$JHON_PYTEST_PYTHONPATH" > env.out
-ls "${PYTHONPATH%%:*}" "${PYTHONPATH%%:*}"/jhon_pytest-0.0.0.dist-info >> env.out
+ls "${PYTHONPATH%%:*}" "${PYTHONPATH%%:*}"/_jhon_progress_plugin-0.0.0.dist-info >> env.out
 printf '{"collected":5,"done":2,"module":"t/test_a.py","recorded_left":0,"unrecorded_left":3,"spent":1}\n' >&3
 `)
 	os.Chmod(filepath.Join(bin, "pytest"), 0o755)
@@ -146,7 +179,7 @@ printf '{"collected":5,"done":2,"module":"t/test_a.py","recorded_left":0,"unreco
 	if !strings.HasPrefix(lines[0], plugin+"/") || !strings.HasSuffix(lines[0], ":/owners/src|3|/owners/src") {
 		t.Errorf("the plugin's environment: %q", lines[0])
 	}
-	if !strings.Contains(string(b), "jhon_pytest.py") || !strings.Contains(string(b), "entry_points.txt") || !strings.Contains(string(b), "METADATA") {
+	if !strings.Contains(string(b), "_jhon_progress_plugin.py") || !strings.Contains(string(b), "entry_points.txt") || !strings.Contains(string(b), "METADATA") {
 		t.Errorf("the plugin's folder:\n%s", b)
 	}
 	if got := p.Line(time.Now()); !strings.Contains(got, "; 2 of 5 tests finished (40%), now in t/test_a.py; no estimate yet") {
