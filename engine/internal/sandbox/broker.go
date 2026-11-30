@@ -21,7 +21,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -864,8 +863,10 @@ func OwnerAWSConfig(in Input) (config, credentials string) {
 		}
 		return p
 	}
-	data, err := os.ReadFile(read("AWS_CONFIG_FILE", ".aws/config"))
-	if err == nil && len(data) <= 1<<20 {
+	// Read without blocking and within configLimit (readBounded, L117
+	// blocker 3): a relative AWS_CONFIG_FILE names a file of the run's
+	// folder, which a sandboxed line may have made a FIFO.
+	if data, _, _, _ := readBounded(read("AWS_CONFIG_FILE", ".aws/config"), configLimit); data != nil {
 		config = string(data)
 	}
 	return config, credentialHeaders(read("AWS_SHARED_CREDENTIALS_FILE", ".aws/credentials"))
@@ -874,15 +875,16 @@ func OwnerAWSConfig(in Input) (config, credentials string) {
 // credentialHeaders are the section headers of the shared credentials file
 // at p, each on its line, read line by line: every other line, a key's
 // value among them, is dropped as it is read (L89 residual 6). "" for a
-// file that cannot be read.
+// file that cannot be read, or that is no regular file of at most
+// configLimit (openBounded: opened without blocking, read within it).
 func credentialHeaders(p string) string {
-	f, err := os.Open(p)
-	if err != nil {
+	f, _, _ := openBounded(p, configLimit)
+	if f == nil {
 		return ""
 	}
 	defer f.Close()
 	var b strings.Builder
-	sc := bufio.NewScanner(f)
+	sc := bufio.NewScanner(io.LimitReader(f, configLimit))
 	sc.Buffer(make([]byte, 64<<10), 64<<10)
 	for sc.Scan() {
 		if l := strings.TrimSpace(sc.Text()); strings.HasPrefix(l, "[") && strings.HasSuffix(l, "]") {

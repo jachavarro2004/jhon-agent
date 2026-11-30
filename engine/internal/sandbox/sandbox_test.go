@@ -578,6 +578,14 @@ func host(goos string, d disk, files map[string]string, plain ...string) Host {
 			}
 			return nil, os.ErrNotExist
 		},
+		ReadBounded: func(p string, limit int64) ([]byte, string, bool) {
+			v, ok := files[p]
+			if !ok || int64(len(v)) > limit {
+				return nil, "", false
+			}
+			real, _, _ := d.stat(p)
+			return []byte(v), real, true
+		},
 		Stat: func(p string) (os.FileInfo, error) {
 			if _, _, ok := d.stat(p); !ok {
 				return nil, os.ErrNotExist

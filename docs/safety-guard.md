@@ -462,7 +462,7 @@ credentials. The script's own process never gets them in its environment,
 its home or its sandbox. The tool the bridge starts gets them, and so does
 any program that tool runs: for `aws` those come from a trusted PATH with a
 private home; for `cdk` and `sam` they include the project's own code
-(cdk.json's `app`, `sam build`), which can write a value into the project or
+(cdk.json's `app`, the build `sam sync` runs), which can write a value into the project or
 send it over the network, which the sandbox leaves open (the worst case
 below). Every bridged call's bubblewrap starts outside the sandbox with a
 fixed environment of the run's own; the call's variables are given only
@@ -645,9 +645,9 @@ inside its sandbox, so no variable of the script's reaches a process outside
   file: the calls run without credentials, as before. When the owner's CLI
   gives none for a profile (not signed in), the tool's credential_process
   gets the fix (`aws sso login --profile <p>`) and the note says so.
-- **The worst case (L49):** cdk and sam build and synthesize the project's
-  own code inside the tool's sandbox, beside the brokered credentials: that
-  code can ask the call's socket as the tool does. It is contained by the
+- **The worst case (L49):** cdk synthesizes, and `sam sync` builds, the
+  project's own code inside the tool's sandbox, beside the brokered
+  credentials: that code can ask the call's socket as the tool does. It is contained by the
   session's one hour (or the owner's own session's life), the audit (every
   handing counted per call, never a value) and the mode's deploy asks; it is
   narrower than a cdk line of its own, which runs that code outside with
@@ -665,23 +665,38 @@ see above) is judged for its own options and configuration. The accepted
 worst case is the project's own configuration: what its files name runs
 beside the credentials by design. What the call's own line names, a file
 that changed while the run ran, and a home that is not the run's are the
-script's choice, and refuse the call. Each refusal names its fix.
+script's choice, and refuse the call. So is a configuration file the call
+depends on that is no regular file of at most 1 MiB (a FIFO, a device, a
+directory, a socket, a larger file): the bridge does not read it, and says
+what it is. Each refusal names its fix.
 
-- **How the calls are read:** cdk's options are the installed cdk's own
-  (aws-cdk 2.1149.0: `lib/cli/cli-type-registry.json` and
-  `parse-command-line-arguments.js`, read as text, the CLI never run), as
-  its yargs reads them: no abbreviation, `--opt value` and `--opt=value`,
-  `--no-<opt>`, camelCase and kebab-case names alike (`--role-arn`,
-  `--roleArn`), one-letter aliases, grouped and with a value attached
-  (`-a=x`, `-va`), `--name.key`, and a subcommand's option written before
-  it (`cdk --trust 1 bootstrap`). An option before the subcommand that is
-  none of cdk's global options, or a `--` there, refuses the call: the
-  bridge cannot tell which subcommand it is (fix: write the subcommand
-  first). sam's options are SAM CLI's as Jhon knows them (not checked
-  against an installed sam: none is installed here), as click reads them;
-  before the subcommand, and between `sam local`, `pipeline`, `list` or
-  `remote` and its subcommand, only `--debug`, `--info`, `--version` and
-  `--help` may stand.
+- **How the calls are read:** cdk's options and commands are the installed
+  cdk's own (aws-cdk 2.1149.0: `lib/cli/cli-type-registry.json` and
+  `parse-command-line-arguments.js`, read as text, the CLI never run), and
+  its words are read by a transcription of the yargs-parser bundled there
+  (`lib/index.js` 325899-326020): no abbreviation, `--opt value` and
+  `--opt=value`, `--no-<opt>`, camelCase and kebab-case names alike
+  (`--role-arn`, `--roleArn`), one-letter aliases, grouped and with a value
+  attached (`-a=x`, `-va`), `--name.key`; a string or array option takes
+  the next word unless it begins with `-` and is no negative number
+  (`-5`, `-1.5`, `-.5`; `-1.2.3` is an option word), and a boolean or a
+  count takes a following `true` or `false` (`cdk -v true bootstrap` is
+  bootstrap). A test pins, for each of the 32 global options in each form
+  a value can take, that the reader and yargs read the same subcommand or
+  the reader refuses. An option before the subcommand that is none of
+  cdk's global options (a subcommand's own option written there, `cdk
+  --trust 1 bootstrap`, included), a `--` there, and a first word that is
+  none of cdk's 28 commands or their aliases (`ls`, `synthesize`, `ack`,
+  `doc`) refuse the call: the bridge cannot tell which call it is (fix:
+  write the command right after cdk). sam's options are SAM CLI v1.174.1's
+  (its source read as text, never run): before the subcommand only sam's
+  own flags may stand, `--debug`, `--beta-features`, `--no-beta-features`,
+  `--version`, `--info`, `-h` and `--help` (`samcli/cli/main.py`,
+  `cli/options.py:24`, `commands/_utils/experimental.py:192`,
+  `cli/command.py:88`), and none between `sam local`, `pipeline`, `list` or
+  `remote` and its subcommand. That click takes no abbreviated option is
+  click's own behaviour, not in that text (sam sets no
+  `token_normalize_func`): UNVERIFIED here.
 - **cdk, refused:** `--app` (`-a`) and `--build`, which name a command line
   cdk runs, and `--plugin` (`-p`), which loads a module into cdk, unless
   they name, written plainly, what the call folder's `cdk.json` names (its
@@ -690,13 +705,24 @@ script's choice, and refuse the call. Each refusal names its fix.
   assembly synthesized before, is refused unless cdk.json names it);
   `--proxy` and `--ca-bundle-path`, which move where the signed requests go
   and whom cdk trusts; `cdk docs --browser`, which names a program to
-  start.
-- **cdk, passes:** `--role-arn` (`-r`: a role CloudFormation takes on
-  inside AWS, which the profile's own `iam:PassRole` bounds; nothing comes
-  back to the tool), `--context` (`-c`: data the project's app reads;
-  cdk refuses `aws:` keys itself), `--output` (`-o`), `--require-approval`
+  start; `cdk refactor --role-arn` (`-r`), as cdk refactor assumes that role
+  itself with the owner's credentials (`lib/index.js:315489`, its
+  `RefactoringContext`, and `:313226`; fix: leave it out, so refactor takes
+  the bootstrap's own role).
+- **cdk, passes:** `--role-arn` (`-r`) on every other subcommand: cdk
+  gives it to CloudFormation as the stack operation's `RoleARN`
+  (`lib/index.js:114223` for create, update and change sets, `:113735` for
+  delete), which takes it on inside AWS, bounded by the profile's own
+  `iam:PassRole`; nothing of that role comes back to the tool (`cdk gc`
+  ignores it). `--context` (`-c`: data the project's app reads; cdk
+  refuses `aws:` keys itself), `--output` (`-o`), `--require-approval`
   (whether to ask before a deploy; the mode's deploy asks still judge the
-  call), `--region`, `--ec2creds`, `--telemetry-file`.
+  call), `--region`, `--ec2creds`, `--telemetry-file`. Of `cdk bootstrap`'s
+  own options, `--cloudformation-execution-policies` (the policies the
+  deploy role is given, the profile's to grant), `--bootstrap-kms-key-id`,
+  `--public-access-block-configuration false` and `--deny-external-id
+  false` pass: they shape the bootstrap stack in the profile's own account
+  and give no other account trust, as `--trust` does.
 - **Configuration files:** a `cdk.json` in the call's folder, a
   `.cdk.json` in its home (cdk's user defaults, which can name an app,
   plugins or a proxy), a `samconfig.toml`, `.yaml` or `.yml` in the call's
@@ -709,22 +735,57 @@ script's choice, and refuse the call. Each refusal names its fix.
   file an earlier line of the agent's wrote (before this run), a file in a
   folder an earlier line made, nor any file the app's code reads; and it
   refuses a file the owner's editor or a `git checkout` in the script
-  changed while the run ran. `cdk.context.json` (cached lookups, which cdk
-  itself writes during `synth`) and the `context` of `cdk.json` are data
-  and pass. A cdk call whose `HOME` is not the run's and holds a
-  `.cdk.json` is refused (fix: call cdk with the run's HOME).
-- **sam, without credentials:** `sam local invoke`, `start-api`,
-  `start-lambda` and every other `sam local` subcommand but
-  `generate-event`, which run the project's functions in containers the
-  docker daemon starts outside every sandbox and hand them the call's
-  credentials as variables, and `sam build` or `sam sync` with
-  `--use-container` (`-u`, or `use_container` in samconfig.toml's
-  `[<env>.build.parameters]`, `sync` or `global`), which build in such a
-  container: these run without the owner's credentials, as before the
-  broker, and the note says why and the fix (run that sam line alone, or
-  give the script credentials of its own for a local endpoint). With
-  `sandbox.docker` off (the default) the tool's sandbox hides the docker
-  socket, so they cannot start a container there anyway.
+  changed while the run ran. A command that rewrites its own configuration
+  in a script, `cdk flags --set` (cdk.json) or `sam deploy --save-params`
+  and `--guided` (samconfig), makes every later brokered call of that tool
+  in the same run refused: run it on a line of its own first, then the
+  script. On a filesystem that keeps file times to the second (FAT, exFAT,
+  HFS+, some network ones) a file changed in the run's first second can
+  look older than the run and pass. `cdk.context.json` (cached lookups,
+  which cdk itself writes during `synth`) and the `context` of `cdk.json`
+  are data and pass. The home is the one node gives cdk: `HOME` as written
+  when absolute, a `HOME` that is not (empty included) taken from the
+  call's folder, as node does (`HOME=h` reads `./h/.cdk.json`, `HOME=`
+  `./.cdk.json`), the run's when unset. A cdk call whose home is not the
+  run's, compared where their links lead, and holds a `.cdk.json` is
+  refused (fix: call cdk with the run's HOME). cdk's other folder of its
+  own, `~/.cdk` (`CDK_HOME`, which a brokered cdk runs without), holds only
+  caches, and cdk finds it through the user's account, not `HOME`. sam's
+  samconfig is looked up in the call's folder, or in the folder of the
+  template `-t`, `--template` or `--template-file` names when that is on
+  the line (`commands/_utils/options.py:95`, `cli/cli_config_file.py:222`;
+  the bridge judges both), as `samconfig.toml`, `.yaml` or `.yml`
+  (`lib/config/file_manager.py:336`; JSON is disabled there), and a
+  relative `--config-file` from that folder; `--config-env` names its table
+  (`[<env>.<command>.parameters]` over `[<env>.global.parameters]`). sam
+  itself would read a FIFO there (`cli_config_file.py:228`); the bridge
+  refuses the call instead.
+- **sam, without credentials** (from SAM CLI v1.174.1's source): the
+  subcommands it marks `requires_credentials=False` run without the
+  owner's credentials, as before the broker, and the note says why and the
+  fix (run that sam line alone, or give the script credentials of its own
+  for a local endpoint): every `sam local` one (`commands/local/*/cli.py`),
+  whose `invoke`, `start-api` and `start-lambda` take the session's
+  credentials and give them to the function's container
+  (`commands/local/lib/local_lambda.py:405-416, 438-479`; that they become
+  the container's `AWS_ACCESS_KEY_ID` and kin is in
+  `samcli/local/lambdafn/env_vars.py`, not in the text read: UNVERIFIED);
+  `sam build` (`commands/build/command.py:78`), which with
+  `--use-container`, an image function or `--hook-name` (a Terraform
+  prepare hook) runs containers or a hook (whether its build containers get
+  credentials is decided in `samcli/lib/build/app_builder.py`, not in the
+  text read: UNVERIFIED; `local/docker/lambda_build_container.py:57-134`
+  gives them only the variables its caller passes); `sam pipeline init`
+  (`commands/pipeline/init/cli.py:29`), which with `--bootstrap`, on its
+  line or in its samconfig, and a yes on its input runs `sam pipeline
+  bootstrap` (`init/interactive_init_flow.py:169-187`); and `sam init`,
+  which needs none (its source was not in the text read; its `--location`
+  can bring a template of anyone's). `sam sync` with `--use-container`
+  (`-u`, `commands/_utils/options.py:872-880`) or `use_container` in the
+  samconfig it reads (TOML or YAML) also runs without them; it then fails
+  where it deploys. With `sandbox.docker` off (the default) the tool's
+  sandbox hides the docker socket, so none of them can start a container
+  there anyway.
 - **sam, passes:** `--profile` (the call's profile), `--region`,
   `--config-env` (a section of the project's own samconfig), `--role-arn`,
   `--s3-bucket` and `--resolve-s3` (where artifacts are uploaded: the
@@ -732,6 +793,25 @@ script's choice, and refuse the call. Each refusal names its fix.
   over the network already), `--parameter-overrides`, `--signing-profiles`;
   `--container-env-var`, `--docker-network` and the other container
   options matter only where a container runs, which gets no credentials.
+  sam has no click `auto_envvar_prefix`; the options it reads from a
+  variable are named one by one (`SAM_DEBUG`, `SAM_TEMPLATE_FILE`,
+  `SAM_SKIP_PULL_IMAGE`, `SAM_DOCKER_NETWORK`, `SAM_DEBUG_PORT`,
+  `SAM_DOCKER_VOLUME_BASEDIR`, `SAM_LAYER_CACHE_BASEDIR`,
+  `SAM_FORCE_IMAGE_BUILD`, and `DEBUGGER_ARGS` for sam local): a brokered
+  sam runs without every `SAM_` one but `SAM_CLI_TELEMETRY`, and
+  `DEBUGGER_ARGS` reaches only sam local, which gets no credentials. `sam
+  publish` (it publishes the application to the Serverless Application
+  Repository) and `sam delete` are judged by the guards as a deploy (`ask`,
+  `deploy: sam publish`, `deploy: sam delete`), as `aws cloudformation
+  delete-stack` is: through the bridge they run only where the mode or a
+  grant covers a deploy.
+- **Container images, with `sandbox.docker` on:** a `cdk deploy` of a
+  docker image asset, and a `sam deploy` or `sync` of an image function,
+  log docker in to ECR with a token made from the brokered credentials
+  (good for 12 hours, for that registry) and push through the docker
+  daemon, which keeps the token in docker's own store. This is not
+  refused; it is the owner's to decide (with `sandbox.docker` off the
+  daemon cannot be reached from the tool's sandbox).
 - **The project's own cdk** (the owner's choice D6, L50: "Nota primero,
   sustitución después"): a cdk the project installs (`node_modules/.bin/cdk`)
   is the project's code, in a folder the sandbox can write, not the
@@ -746,8 +826,10 @@ script's choice, and refuse the call. Each refusal names its fix.
   through the bridge; or wait for the release in which Jhon runs the
   trusted cdk in the copy's place`. Nothing runs in the copy's place. The
   reader reads the line's text, the `package.json` scripts it runs and the
-  shell scripts it runs, three levels deep and eight files at most, outside
-  the sandbox (never a credentials file). It sees: a path to a cdk that is
+  shell scripts it runs, three levels deep, eight files and 1 MiB in all
+  (256 KiB a file) at most, outside the sandbox, each opened without
+  blocking and read only when it is a regular file within what is left
+  (never a credentials file, judged on the file it opened). It sees: a path to a cdk that is
   not the trusted file (`node_modules/.bin/cdk`,
   `./node_modules/aws-cdk/bin/cdk`, `node <such a path>`); `npx`, `npm
   exec` (`npm x`), `pnpm exec`, `yarn exec`, `bunx` and `bun x` of `cdk` or

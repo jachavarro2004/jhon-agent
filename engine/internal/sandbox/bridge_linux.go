@@ -59,7 +59,7 @@ type Bridge struct {
 	userSite bool
 	// files is when the run started and its home, for judging the cdk and
 	// sam calls' configuration files (T286 S4); unbrokered the calls that
-	// ran without credentials as they start containers (ContainerCall).
+	// ran without credentials (UnbrokeredCall).
 	files      ToolFiles
 	unbrokered []string
 	removed    int
@@ -332,10 +332,11 @@ func (b *Bridge) call(conn *net.UnixConn) {
 			if why == "" {
 				why = ToolOptionProblem(call, b.files)
 			}
-			// A call that starts containers outside every sandbox runs
-			// without the owner's credentials, said in the note.
+			// A sam call that needs no credentials, or starts containers
+			// outside every sandbox, runs without the owner's credentials,
+			// said in the note (UnbrokeredCall).
 			if why == "" {
-				if container = ContainerCall(call); container != "" {
+				if container = UnbrokeredCall(call); container != "" {
 					listed = false
 					b.mu.Lock()
 					if c := BridgeCallLabel(call) + " (" + container + ")"; !slices.Contains(b.unbrokered, c) {

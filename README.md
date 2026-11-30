@@ -274,7 +274,7 @@ credentials outside with your own `aws configure export-credentials` (SSO,
 roles and caches stay yours), keeps them in memory for the run and hands
 them to that call's tool, and so to what the tool runs: for `aws` that is
 taken from a trusted PATH with a private home; for `cdk` and `sam` it
-includes your project's own code (cdk.json's app, `sam build`), which could
+includes your project's own code (cdk.json's app, the build `sam sync` runs), which could
 write a credential into the project or send it over the network, which the
 sandbox leaves open. A permanent key is exchanged first for a one-hour
 session (`aws sts get-session-token`), so direct IAM calls fail without MFA
@@ -295,12 +295,16 @@ the credentials on stdout and stderr is replaced in its exact forms before
 the script reads it, and a brokered `aws` keeps only an allowlist of the
 script's variables. A brokered `cdk` or `sam` call (T286 S4) is refused with
 an `--app`, `--build` or `--plugin` other than the one your project's
-cdk.json names, with `--proxy` or `--ca-bundle-path`, with an option before
-the subcommand that is none of the tool's own, and when its cdk.json,
-~/.cdk.json or samconfig file changed while the run ran (the bridge reads
-the file's change time; it cannot tell a file an earlier line wrote, nor the
-app's code); `sam local` and `--use-container` run without your credentials,
-as their containers run outside every sandbox. A line that runs your
+cdk.json names, with `--proxy` or `--ca-bundle-path`, with `cdk refactor
+--role-arn` (a role the CLI assumes itself), with an option before the
+subcommand that is none of its global options or a first word that is none
+of cdk's commands, and when its cdk.json, ~/.cdk.json or samconfig file
+changed while the run ran or is no regular file of at most 1 MiB (the bridge
+reads the file's change time and opens it without blocking; it cannot tell
+a file an earlier line wrote, nor the app's code). From SAM CLI v1.174.1's
+source, `sam build`, `sam local`, `sam pipeline init`, `sam init` and `sam
+sync --use-container` run without your credentials (they need none, or
+their containers run outside every sandbox). A line that runs your
 project's own cdk (`npx cdk`, `npm run deploy` whose script runs cdk,
 `node_modules/.bin/cdk`) gets no credentials, as before, and one note: call
 `cdk` by its name so the cdk on your PATH runs through the bridge, or wait
