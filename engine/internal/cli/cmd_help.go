@@ -352,6 +352,10 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
   jhon settings set <key> <value>
                            write one key, keeping the file's comments; a value
                            the schema refuses exits 2 with what it accepts;
+                           the owner's own act: an agent's set or migrate of
+                           the owner's file is refused in every mode (T293),
+                           while one whose JHON_SETTINGS names a scratch file
+                           (in the project, $TMPDIR, /tmp, /var/tmp) works;
                            integrations.engram and codegraph stay true (required);
                            telemetry is opt-in (off by default);
                            integrations.context7 (on by default) mounts

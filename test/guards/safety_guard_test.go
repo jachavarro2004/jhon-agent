@@ -909,7 +909,7 @@ func TestSafetyGuardAsksAnAgentsSync(t *testing.T) {
 			label := mode + ": " + c
 			sub := s.bash(t, c, sgOpts{})
 			code(t, sub, 2, "sub-agent "+label)
-			matches(t, sub.Stderr, "settings: jhon sync: from a terminal it approves, for the owner, the hooks, extensions and MCP servers of every folder he never started a session in; it is refused outside a prompt the owner can answer", "sub-agent "+label)
+			matches(t, sub.Stderr, "settings: jhon sync: from a terminal it approves, for the owner, the hooks, extensions and MCP servers of every folder he never started a session in, and it builds and installs Jhon from .*; it is refused outside a prompt the owner can answer", "sub-agent "+label)
 			tp := s.bash(t, c, top())
 			code(t, tp, 0, "top-level "+label)
 			matches(t, askedWhy(t, tp.Stdout, "top-level "+label), `(^|; )settings: jhon sync: `, "top-level "+label)

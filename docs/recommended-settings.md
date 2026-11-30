@@ -76,6 +76,13 @@ into the hook command written in `~/.claude/agents/jhon-orchestrator.md`, with
   ran outside and turned the sandbox off. A file that already lists one is
   read without it, and `jhon settings`, `jhon sandbox status` and `jhon
   doctor` name it with the fix.
+- **Asking an agent to change a setting.** You change them: an agent's
+  `jhon settings set` of your settings file is refused in every mode (T293),
+  with the command for you to run (`!` in Claude Code, your own terminal in
+  pi). An agent may still try a value on a scratch file
+  (`JHON_SETTINGS=$TMPDIR/s.toml jhon settings set …`). `jhon update`,
+  `jhon update --rollback`, `jhon release install` and `jhon setup` are yours
+  too; `jhon sync` asks you, naming the tree it builds from.
 - **Keeping the settings file or the state folder inside a writable folder**
   (`JHON_SETTINGS` under `/tmp` or a project). `jhon sandbox run` then runs
   nothing (exit 126).

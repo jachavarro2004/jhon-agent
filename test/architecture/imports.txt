@@ -87,6 +87,7 @@ internal/guard -> internal/lazyre
 internal/guard -> internal/ldd/layout
 internal/guard -> internal/lddswitch
 internal/guard -> internal/project
+internal/guard -> internal/session
 internal/guard -> internal/sh
 internal/guard -> internal/workspace
 internal/hook -> internal/discover

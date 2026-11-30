@@ -692,18 +692,13 @@ func judgeOne(p sh.Program, redirects []*sh.Redirect, ctx *Ctx, vars map[string]
 		return out
 	}
 	// The jhon CLI, by any spelling: grant is the owner's; publish is outward.
-	var jhonArgs []string
-	isJhon := false
-	if name == "jhon" {
-		jhonArgs, isJhon = args, true
-	} else if sh.Shells[name] {
-		if s := slices.IndexFunc(args, func(a string) bool { return !strings.HasPrefix(a, "-") }); s >= 0 && sh.Base(args[s]) == "jhon" {
-			jhonArgs, isJhon = args[s+1:], true
-		}
-	}
+	// By its name or path, a shell's `jhon …`, or `go run …/cmd/jhon` (T293).
+	jhonArgs, isJhon := jhonCLI(name, args)
 	jsub := ""
 	if isJhon {
 		jsub = at(jhonArgs, 0)
+		// What jhon's own commands write (T293 U1, U7).
+		out = append(out, jhonOwnFindings(jhonArgs, env, ctx, vars, st)...)
 	}
 	grantHelp := jsub == "grant" && len(jhonArgs) == 2 && (jhonArgs[1] == "--help" || jhonArgs[1] == "-h")
 	// Listing the grants changes none: an agent reads what the owner gave.
