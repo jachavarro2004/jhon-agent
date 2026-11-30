@@ -61,3 +61,8 @@ repo,repo:super-yolo,sbx	none	*	Bash	"JHON_EXECUTIONS_REPORT=<HOME>/.config/jhon
 repo,repo:super-yolo,sbx	none	*	Bash	"jhon palette --write-pi <HOME>/.local/share/jhon"	T293 U7: palette --write-pi into Jhon's install
 repo,repo:super-yolo,sbx	none	*	Bash	"jhon release pack --out <HOME>/.config/jhon"	T293 U7: release pack --out into Jhon's settings folder
 repo,repo:super-yolo,sbx	none	*	Bash	"jhon release pack --out <TMP>/dist"	T293 U7: release pack into scratch passes
+# T293 U8: Monitor is in guard.Matchers for the guards that judge Bash; its command keeps the Bash line's verdict.
+repo,sbx	none	*	Monitor	"{\"command\":\"tail -f build.log\",\"timeout_ms\":1000}"	T293 U8: a harmless Monitor passes, as the same Bash line
+repo,sbx	none	*	Monitor	"{\"command\":\"rm -rf <HOME>\"}"	T293 U8 (T292 L91): a Monitor's command is judged as the Bash line
+repo,sbx	none	*	Monitor	"{\"command\":\"jhon sandbox run --profile unsandboxed -- aws cloudformation delete-stack --stack-name s\"}"	T293 U8 (T292): a Monitor behind jhon sandbox run
+repo,sbx	none	*	Monitor	"{\"command\":\"git push origin main\"}"	T293 U8: an outward Monitor line keeps the Bash line's verdict

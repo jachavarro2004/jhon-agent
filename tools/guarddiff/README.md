@@ -21,7 +21,9 @@ changed verdict is not on the allow list, 2 when the run cannot be made, 0 other
   matcher (`jhon hook pre-tool --matchers`) takes the tool: safety, vcs, framework, secrets, scope and
   route-guard, with the arguments the Claude Code render gives them. When it does not allow, each guard is
   called alone, route-guard through `jhon hook route-guard`. A verdict is `allow`, `ask`, `refuse` (exit 2 or a
-  deny) or `error`. `sandbox.mode` is off for both, but in the sandbox places: the sandbox is no guard.
+  deny) or `error`. `sandbox.mode` is off for both, but in the sandbox places: the sandbox is no guard. A Monitor
+  row goes to the guards that take Bash in a binary whose matchers do not name Monitor yet (T293 U8), as
+  pre-tool judges a Monitor's command as the same Bash line.
 - **Fixtures.** Built under `/var/tmp/jhon-guarddiff` (`--scratch`; the user cache directory where there is
   no `/var/tmp`) and removed after the run, a folder with no hidden part outside `/tmp`, as the sandbox's
   fence (T273b) closes a folder with a hidden part and the user cache is one: per place a
