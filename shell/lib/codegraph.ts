@@ -1,7 +1,6 @@
 import { existsSync } from "node:fs";
-import { spawnSync } from "node:child_process";
 import { basename, dirname, join, resolve } from "node:path";
-import { gitReadEnv } from "./git-read.ts";
+import { gitSync } from "./git-read.ts";
 
 /** codegraph's tool as pi's mcp.json mounts it. */
 export const CODEGRAPH_TOOL = "mcp__codegraph__codegraph_explore";
@@ -16,7 +15,7 @@ function dataDirs(env: NodeJS.ProcessEnv): string[] {
 
 /** The root CodeGraph indexes for cwd, which its paths are relative to: the git top level, else cwd. */
 export function codegraphRoot(cwd: string): string {
-	const r = spawnSync("git", ["-C", cwd, "rev-parse", "--show-toplevel"], { encoding: "utf8", env: gitReadEnv() });
+	const r = gitSync(["-C", cwd, "rev-parse", "--show-toplevel"]);
 	return r.status === 0 && r.stdout.trim() ? r.stdout.trim() : resolve(cwd);
 }
 
@@ -36,7 +35,7 @@ export function codegraphIndexed(cwd: string, env: NodeJS.ProcessEnv = process.e
 export function codegraphIndexRoot(cwd: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
 	const root = codegraphRoot(cwd);
 	if (hasIndex(root, env)) return root;
-	const r = spawnSync("git", ["-C", cwd, "rev-parse", "--path-format=absolute", "--git-common-dir", "--git-dir"], { encoding: "utf8", env: gitReadEnv() });
+	const r = gitSync(["-C", cwd, "rev-parse", "--path-format=absolute", "--git-common-dir", "--git-dir"]);
 	if (r.status !== 0) return undefined;
 	const [common, own] = r.stdout.trim().split("\n");
 	// A linked worktree's git dir is <common>/worktrees/<name>; the main

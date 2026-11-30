@@ -872,6 +872,18 @@ owner then answers. The runtimes' own runs are never judged: the guards see
 the agent's line, and Claude Code's wrap and pi's shell build the run after
 (the same verdict either way: pi's run of a line adds nothing to it).
 
+## Jhon's own commands and pi's views as ways around the guards (T293)
+
+- **pi's own git reads are neutral (U3).** pi runs on the host, and a
+  sandboxed command can write the project's `.git/config`. Every git the
+  shell runs (the changes view, the side column, the memory and codegraph
+  roots, the worktree registry, a sub-agent's `worktree add`) goes through
+  `shell/lib/git-read.ts`, with the keys Jhon's Go git takes
+  (`project.ReadGitCmd`): no fsmonitor, hook, pager, editor, ssh command,
+  askpass, external diff, textconv or filter driver the repository names
+  runs, and no replace ref is honoured. The owner's system and global
+  configuration still apply.
+
 ## Read-only by construction: inspect-guard (T271)
 
 An inspecting agent (the Prism facets, pi's `inspect` tool) runs any line
