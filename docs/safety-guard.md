@@ -543,28 +543,95 @@ inside its sandbox, so no variable of the script's reaches a process outside
   proxies, the CA variables and what would put the script's code into the
   tool's process (`LD_*`, `PYTHON*`, `NODE_*`, `PERL5*`, `RUBY*`,
   `JAVA_TOOL_OPTIONS`, `BASH_ENV`, `ENV`, `PAGER`, `EDITOR`, `VISUAL`),
-  each named in the note; `--endpoint-url`, `--ca-bundle` and
-  `--no-verify-ssl` are refused, and so is any word that is a prefix of one
-  of them (the CLI takes an unambiguous prefix as the option: `--endpoint`,
-  `--no-verify`, `--ca-b`), an abbreviated `--profile` (fix: write --profile
-  in full) and `--profile` given twice (the CLI would take the last); so is
-  every call that prints or mints credentials, tokens, passwords, key
-  material or signed URLs: a deny list as of the installed CLI's botocore
-  data on the day it was read (2026-11-29; an operation AWS adds later is not
-  on it until the list is read again), 113 operations (`sts assume-role*`, `get-session-token`, `sso
-  get-role-credentials`, `ecr get-authorization-token`, `kms
-  generate-data-key`, `cognito-idp initiate-auth`, the presigned URLs, `ec2 create-key-pair`, `lightsail create-key-pair`,
-  `iot create-keys-and-certificate`, `acm export-certificate`, `apigateway
-  create-api-key` and `get-api-key(s) --include-value(s)`, `appsync
-  create-api-key`, `wafv2 get-decrypted-api-key`, …)
-  and its own commands (`configure export-credentials`, `configure
-  mfa-login`, `login`, `sso login`, `ecr get-login-password`, `eks get-token`,
-  `rds generate-db-auth-token`, `dsql generate-db-connect-*-auth-token`,
-  `codeartifact login`, `s3 presign`, `iam create-virtual-mfa-device`), after
-  any global option; `cdk bootstrap --trust` and `--trust-for-lookup`; `sam
-  pipeline bootstrap`. The account's stored values (Secrets Manager, SSM
-  parameters, D5) pass as on a line of their own. A script that sets AWS credentials of its own (a local
-  endpoint's test key) gets none of the owner's, and its call runs as before.
+  each named in the note (the ones a brokered `aws` only does not get by
+  its allowlist, such as `PWD` or `TMPDIR`, are named as not passed);
+  `--endpoint-url`, `--ca-bundle` and `--no-verify-ssl` are refused, and
+  so is any word that is a prefix of one of them (the CLI takes an
+  unambiguous prefix as the option: `--endpoint`, `--no-verify`, `--ca-b`).
+  Abbreviated global options are refused for a brokered call (L104): the
+  CLI's main parser reads a word that is a proper prefix of one of its
+  global options as that option wherever it stands (`aws sts --out json
+  assume-role` is `sts assume-role`), so such a word, before the service,
+  between the service and the operation or after the operation, is refused
+  with the fix to write the option in full (`write --output in full`; one
+  that abbreviates several, which the CLI refuses as ambiguous, names
+  them). The global options are the installed CLI's own (aws-cli 2.37.9,
+  `awscli/data/cli.json` and `--version`); its data has no operation
+  parameter that is a proper prefix of one (the CLI renames such a
+  parameter, as `sns subscribe`'s `--notification-endpoint`), so the rule
+  refuses no operation's own option. An option before the operation that is
+  none of the global options, or a `--` there, is refused too: the bridge
+  cannot tell which call it is (fix: write it after the operation; `aws ecs
+  --cluster=c describe-tasks`, which the CLI takes, is among them). An
+  abbreviated `--profile` (fix: write --profile in full) and `--profile`
+  given twice (the CLI would take the last) are refused. Calls that print or
+  mint credentials, tokens, passwords, key material or signed URLs are
+  refused by a deny list built from the installed CLI's data by name and by
+  output shape on the day it was read (aws-cli 2.37.9, 2026-11-29): it can
+  miss a call, and a call AWS adds later is not on it until the list is read
+  again. It holds 220 entries: botocore operations (`sts assume-role*`,
+  `assume-root`, `get-session-token`, `sso get-role-credentials`, `s3api
+  create-session`, `s3control get-data-access`, `deadline
+  assume-*-role-for-*`, `ecr get-authorization-token`, `kms
+  generate-data-key*`, `cognito-idp initiate-auth`, `sso-oidc
+  register-client` and `create-token*`, the pre-signed URLs, `ec2
+  create-key-pair`, `iot create-keys-and-certificate` and
+  `create-provisioning-claim`, `location create-key`, `acm
+  export-certificate`, `apigateway create-api-key` and `get-api-key(s)
+  --include-value(s)`, …) and the CLI's own commands (`configure
+  export-credentials`, `configure mfa-login`, `login`, `sso login`, `ecr
+  get-login-password`, `eks get-token`, `rds generate-db-auth-token`, `dsql
+  generate-db-connect-*-auth-token`, `codeartifact login`, `codecommit
+  credential-helper`, `deploy register`, `s3 presign`, `iam
+  create-virtual-mfa-device`), after any global option; `cdk bootstrap
+  --trust` and `--trust-for-lookup`; `sam pipeline bootstrap`. KMS's data
+  keys made without their plaintext are on it too, as one `kms decrypt`
+  turns them into what `generate-data-key` prints; `kms decrypt` itself
+  passes, a read of the account's stored values. The account's stored values
+  (Secrets Manager, SSM parameters, D5) pass as on a line of their own. A
+  script that sets AWS credentials of its own (a local endpoint's test key)
+  gets none of the owner's, and its call runs as before.
+- **How the deny list was read** (L104; repeat it when the CLI changes):
+  for each service of the installed CLI's
+  `awscli/botocore/data/<service>/<newest>/service-2.json`, walk every
+  operation's output shape (structures, lists and maps) and flag a member
+  whose own name is credential material: `SecretAccessKey`, `SessionToken`;
+  `PrivateKey`, `KeyMaterial`; client and shared secrets; participant,
+  join, auth, access, refresh and id tokens; pre-signed and signed URLs; and,
+  where the data marks the member sensitive, a name ending in `Password` or
+  `Token`, an API or stream key and a bare `Key` or `Value`; a setting's
+  name (`…Enabled`, `…Status`, `…Arn`, `…Id`, `…Type`, …) is none. Each
+  operation is named as the CLI names it, from its completion index
+  (`awscli/data/ac.index`, opened read-only), and each one found is judged.
+  On 2026-11-29: 474 operations found by shape, 86 of them on the list
+  already, 91 added (with the CLI's own `signin create-oauth2-token*` names,
+  where the list had a spelling the CLI does not take), 297 judged data: a
+  configuration's echo whose secret AWS does not return or that is the
+  caller's own setting (`rds`, `redshift` and `fsx` master passwords, `dms`
+  endpoints, OIDC and TLS settings, webhooks' configured secrets); tags,
+  attributes and generic key/value members the data marks sensitive;
+  pagination and block tokens; the account's stored values (`ssm
+  get-parameter*`, `cloudfront-keyvaluestore`, `kms decrypt`); random bytes
+  or strings that authenticate nothing (`kms generate-random`,
+  `secretsmanager get-random-password`); dashboards' text. The CLI's own
+  commands (`awscli/customizations`) were read for the ones that print or
+  make credentials: `codecommit credential-helper` and `deploy register`
+  added, `configure export-credentials`, `ecr get-login-password`, `eks
+  get-token`, `codeartifact login`, `rds generate-db-auth-token` and `sso
+  login` already on it (`sso get-role-credentials` and `codeartifact
+  get-authorization-token` are botocore's, on it too); `configure get` and
+  `history show` read only the call's generated config, its empty
+  credentials file and its private home, `emr ssh`, `socks`, `get` and
+  `put` and `cloudfront sign` use a key file the script gives, `eks
+  update-kubeconfig` writes a config that calls `eks get-token`, and
+  `gamelift upload-build` keeps its upload credentials in the tool: none is
+  on it.
+- **A brokered aws runs with a private home and no user site**: install the
+  AWS CLI system-wide or with its bundled installer (one installed with
+  `pip install --user` cannot load there, and the run's note says so when
+  the tool writes `ModuleNotFoundError`). A call whose variable or argument
+  is over the kernel's 128 KiB for one, or whose whole is over what a program
+  may start with, is refused with the size and what to shorten.
 - **No broker** where the owner's AWS CLI is not installed outside every
   writable folder, or the owner has no AWS config and no shared credentials
   file: the calls run without credentials, as before. When the owner's CLI

@@ -1101,14 +1101,23 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            call is refused with --endpoint-url, --ca-bundle
                            or --no-verify-ssl or any prefix of them (the
                            CLI takes abbreviated options), with --profile
-                           abbreviated or given twice, and for a call that
-                           prints or mints credentials, tokens, key
-                           material or signed URLs (a deny list built from
-                           the installed CLI's data: aws sts assume-role,
-                           aws ecr get-login-password, aws s3 presign, aws
-                           ec2 create-key-pair, …; cdk bootstrap --trust;
-                           sam pipeline bootstrap: an operation AWS adds
-                           later is not on it); one whose script sets AWS
+                           abbreviated or given twice, with any other
+                           abbreviated global option of aws's (fix: write
+                           it in full, as --output), with an option before
+                           the operation that is none of aws's global
+                           options, and for a call that prints or mints
+                           credentials, tokens, key material or signed URLs
+                           (a deny list built from the installed CLI's data
+                           by name and by output shape on the day it was
+                           read, aws-cli 2.37.9: aws sts assume-role, aws
+                           s3api create-session, aws ecr
+                           get-login-password, aws s3 presign, aws ec2
+                           create-key-pair, …; cdk bootstrap --trust; sam
+                           pipeline bootstrap; it can miss a call, and a
+                           call AWS adds later is not on it). A brokered
+                           aws runs with a private home and no user site:
+                           install the AWS CLI system-wide or with its
+                           bundled installer; one whose script sets AWS
                            credentials of its own gets none of the owner's. Such a run ends with one
                            note, the deploy note's words: <tool> ran in the
                            sandbox, not outside it (through Jhon's bridge:

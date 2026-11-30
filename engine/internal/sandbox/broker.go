@@ -217,8 +217,7 @@ var (
 func BrokerEnv(env []string) (kept, dropped []string) {
 	for _, kv := range env {
 		name, _, _ := strings.Cut(kv, "=")
-		tool := strings.HasPrefix(name, "AWS_") || strings.HasPrefix(name, "CDK_") || strings.HasPrefix(name, "SAM_")
-		if tool && !slices.Contains(brokerKept, name) || slices.Contains(brokerDropped, name) || slices.ContainsFunc(brokerPrefixes, func(p string) bool { return strings.HasPrefix(name, p) }) {
+		if brokerDenied(name) {
 			if name != "AWS_CONFIG_FILE" && name != "AWS_SHARED_CREDENTIALS_FILE" && !slices.Contains(dropped, name) {
 				dropped = append(dropped, name)
 			}
@@ -236,16 +235,23 @@ func BrokerSet() []string { return []string{"AWS_PAGER=", "AWS_CLI_AUTO_PROMPT=o
 
 // mintingCalls are the aws calls that print credentials, tokens, passwords
 // or signed URLs, or mint new ones (L49 D3): through the bridge they would
-// hand the script what the broker keeps from it. From the AWS CLI's own
-// command list: botocore's operations whose answer carries one (read from
-// the installed CLI's data, 2026-11-29) and the CLI's own commands that do
-// (its customizations). The account's stored values (D5) pass, as on a
-// line of their own.
+// hand the script what the broker keeps from it. A deny list, read from
+// the installed AWS CLI's own data (aws-cli 2.37.9, 2026-11-29) by name and
+// by output shape: botocore's operations whose answer carries credential
+// material (temporary AWS keys, private keys, passwords, API or stream key
+// values, client secrets, session or join tokens, pre-signed URLs), and the
+// CLI's own commands that print or make them (its customizations). It can
+// miss a call, and a call AWS adds later is not on it (docs/safety-guard.md
+// says how the list was read, so it can be read again). The account's
+// stored values (D5) pass, as on a line of their own.
 var mintingCalls = []string{
 	// The CLI's own commands.
 	"configure export-credentials", "configure mfa-login", "configure sso", "login", "sso login", "ecr get-login-password", "ecr-public get-login-password",
 	"eks get-token", "rds generate-db-auth-token", "dsql generate-db-connect-auth-token", "dsql generate-db-connect-admin-auth-token", "codeartifact login",
 	"s3 presign", "iam create-virtual-mfa-device",
+	// codecommit credential-helper get prints a signed password for git;
+	// deploy register makes an IAM user's access key and prints it (L104).
+	"codecommit credential-helper", "deploy register",
 	// botocore's operations.
 	"acm get-acme-external-account-binding-credentials",
 	"amplifybackend create-token",
@@ -332,7 +338,8 @@ var mintingCalls = []string{
 	"sagemaker create-presigned-mlflow-tracking-server-url",
 	"sagemaker create-presigned-notebook-instance-url",
 	"signin create-o-auth2-token",
-	"signin create-o-auth2-token-with-iam",
+	"signin create-oauth2-token",
+	"signin create-oauth2-token-with-iam",
 	"ssm get-access-token",
 	"sso get-role-credentials",
 	"sso-oidc create-token",
@@ -363,6 +370,107 @@ var mintingCalls = []string{
 	"payment-cryptography export-key",
 	"wafv2 create-api-key",
 	"wafv2 get-decrypted-api-key",
+	// A third read, by output shape (L104 blocker 2): the operations whose
+	// answer's members are credential material by name and by the data's
+	// own sensitive mark, judged one by one (docs/safety-guard.md).
+	// Temporary AWS keys.
+	"codepipeline get-job-details",
+	"codepipeline get-third-party-job-details",
+	"codepipeline poll-for-jobs",
+	"datazone get-connection",
+	"deadline assume-fleet-role-for-read",
+	"deadline assume-fleet-role-for-worker",
+	"deadline assume-queue-role-for-read",
+	"deadline assume-queue-role-for-user",
+	"deadline assume-queue-role-for-worker",
+	"finspace-data get-external-data-view-access-details",
+	"gamelift create-build",
+	"gamelift get-compute-access",
+	"lakeformation assume-decorated-role-with-saml",
+	"lightsail get-bucket-access-keys",
+	"s3api create-session",
+	"s3control get-data-access",
+	"sts assume-root",
+	// Private keys; and KMS's data keys without their plaintext, which one
+	// kms decrypt turns into what generate-data-key(-pair) prints.
+	"gamelift get-instance-access",
+	"iot create-provisioning-claim",
+	"kms generate-data-key-pair-without-plaintext",
+	"kms generate-data-key-without-plaintext",
+	"lightsail get-instance-access-details",
+	// Passwords and session endpoints' tokens.
+	"athena get-session-endpoint",
+	"emr get-session-endpoint",
+	"emr-serverless get-session-endpoint",
+	"finspace-data reset-user-password",
+	"glue get-session-endpoint",
+	"mediapackage configure-logs",
+	"mediapackage create-channel",
+	"mediapackage describe-channel",
+	"mediapackage list-channels",
+	"mediapackage rotate-channel-credentials",
+	"mediapackage rotate-ingest-endpoint-credentials",
+	"mediapackage update-channel",
+	"pca-connector-scep create-challenge",
+	"route53domains transfer-domain-to-another-aws-account",
+	// API and stream key values.
+	"ivs create-channel",
+	"ivs-realtime create-ingest-configuration",
+	"ivs-realtime get-ingest-configuration",
+	"ivs-realtime update-ingest-configuration",
+	"location create-key",
+	"location describe-key",
+	// Client and shared secrets.
+	"codebuild create-webhook",
+	"codebuild update-webhook",
+	"cognito-idp create-user-pool-client",
+	"cognito-idp describe-user-pool-client",
+	"cognito-idp update-user-pool-client",
+	"pcs register-compute-node-group-instance",
+	"sso-oidc register-client",
+	// Participant, join and bot tokens.
+	"chime create-bot",
+	"chime get-bot",
+	"chime list-bots",
+	"chime update-bot",
+	"chime-sdk-meetings batch-create-attendee",
+	"chime-sdk-meetings create-attendee",
+	"chime-sdk-meetings create-meeting-with-attendees",
+	"chime-sdk-meetings get-attendee",
+	"chime-sdk-meetings list-attendees",
+	"chime-sdk-meetings update-attendee-capabilities",
+	"connect create-participant",
+	"connect start-assistant-contact",
+	"connect start-chat-contact",
+	"connect start-web-rtc-contact",
+	"connectparticipant create-participant-connection",
+	"gamelift get-player-connection-details",
+	"ivs-realtime create-stage",
+	// Pre-signed URLs.
+	"artifact export-compliance-inquiry",
+	"artifact get-report",
+	"artifact get-term-for-report",
+	"bedrock-agent-runtime get-document-content",
+	"cognito-idp create-user-import-job",
+	"cognito-idp describe-user-import-job",
+	"cognito-idp list-user-import-jobs",
+	"cognito-idp start-user-import-job",
+	"cognito-idp stop-user-import-job",
+	"connect get-prompt-file",
+	"dataexchange create-job",
+	"dataexchange get-job",
+	"dataexchange list-jobs",
+	"gamelift describe-fleet-events",
+	"gamelift get-game-session-log-url",
+	"greengrassv2 get-component-version-artifact",
+	"groundstation get-agent-task-response-url",
+	"mailmanager create-address-list-import-job",
+	"mailmanager get-address-list-import-job",
+	"mailmanager list-address-list-import-jobs",
+	"qbusiness get-document-content",
+	"security-ir get-case-attachment-download-url",
+	"security-ir get-case-attachment-upload-url",
+	"taxsettings get-tax-registration-document",
 }
 
 // MintingProblem is why call, one that would get the owner's credentials,
@@ -377,12 +485,18 @@ func MintingProblem(call BridgeCall) string {
 	case "aws":
 		// Its words after any global option (aws --region x sts …): its
 		// first (aws login), and every two that follow each other, so that
-		// an option Jhon does not know hides none (the strict side).
-		words := awsWords(call.Args)
-		// API Gateway's keys print their value only when asked to.
+		// an option Jhon does not know hides none (the strict side). A call
+		// whose service and operation cannot be read is refused (L104).
+		words, problem := awsWords(call.Args)
+		if problem != "" {
+			return problem
+		}
+		// API Gateway's keys print their value only when asked to: by
+		// --include-value(s) or any prefix of it, which the operation's
+		// parser takes as that option.
 		if len(words) >= 2 && words[0] == "apigateway" && (words[1] == "get-api-key" || words[1] == "get-api-keys") && slices.ContainsFunc(call.Args, func(a string) bool {
 			name, _, _ := strings.Cut(a, "=")
-			return name == "--include-value" || name == "--include-values"
+			return len(name) >= 3 && strings.HasPrefix("--include-values", name)
 		}) {
 			return "aws apigateway " + words[1] + " with its value prints credentials or makes new ones, which the bridge never hands to a script (S10)" + fix
 		}
@@ -408,27 +522,105 @@ func MintingProblem(call BridgeCall) string {
 	return ""
 }
 
-// awsValueOptions are the aws CLI's global options that take a value.
-var awsValueOptions = []string{"--region", "--profile", "--output", "--endpoint-url", "--query", "--color", "--cli-read-timeout", "--cli-connect-timeout", "--ca-bundle", "--cli-binary-format"}
+// awsGlobalOptions are the AWS CLI's global options, each with whether it
+// takes a value, as the installed CLI names them: aws-cli 2.37.9,
+// awscli/data/cli.json's "options" and the --version its main parser adds
+// (awscli/argparser.py), read 2026-11-29. Its main parser reads them
+// anywhere in a call, each by any prefix of its name that no other one has
+// (argparse's allow_abbrev, which awscli keeps).
+var awsGlobalOptions = []struct {
+	name  string
+	value bool
+}{
+	{"--ca-bundle", true}, {"--cli-auto-prompt", false}, {"--cli-binary-format", true}, {"--cli-connect-timeout", true}, {"--cli-error-format", true},
+	{"--cli-read-timeout", true}, {"--color", true}, {"--debug", false}, {"--endpoint-url", true}, {"--no-cli-auto-prompt", false}, {"--no-cli-pager", false},
+	{"--no-paginate", false}, {"--no-sign-request", false}, {"--no-verify-ssl", false}, {"--output", true}, {"--profile", true}, {"--query", true},
+	{"--region", true}, {"--version", false},
+}
+
+// awsGlobal is the global option an option word's name (its part before
+// any =) is: the option in full, or the one it is a prefix of; with every
+// global option it is a proper prefix of, in name order (more than one: the
+// CLI refuses it as ambiguous). "" and none for a name of no global option.
+// A prefix is at least one letter after the --.
+func awsGlobal(name string) (option string, abbreviates []string) {
+	if len(name) < 3 || !strings.HasPrefix(name, "--") {
+		return "", nil
+	}
+	for _, o := range awsGlobalOptions {
+		if o.name == name {
+			return name, nil
+		}
+		if strings.HasPrefix(o.name, name) {
+			abbreviates = append(abbreviates, o.name)
+		}
+	}
+	if len(abbreviates) == 1 {
+		return abbreviates[0], abbreviates
+	}
+	return "", abbreviates
+}
+
+// awsTakesValue is whether the global option o takes a value.
+func awsTakesValue(o string) bool {
+	return slices.ContainsFunc(awsGlobalOptions, func(g struct {
+		name  string
+		value bool
+	}) bool {
+		return g.name == o && g.value
+	})
+}
 
 // awsWords are the words of an aws call's args that are no option and no
-// global option's value, before `--`.
-func awsWords(args []string) []string {
-	var out []string
+// global option's value, before `--`; a global option written by one
+// prefix is placed as that option. Before the operation (its second
+// word) the reader fails closed (L104): an option there that is none of
+// the CLI's global options, one prefix of several, or a `--`, leaves the
+// call's service and operation unread, and problem says why, with the fix.
+// After the operation every other option is the operation's, passed over.
+func awsWords(args []string) (words []string, problem string) {
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		if a == "--" {
+			if len(words) < 2 {
+				return words, "it has a -- before the operation, so the bridge cannot tell which call it is, and it hands no credentials to a call it cannot read; fix: write the service and the operation first, as in aws <service> <operation> [options]"
+			}
 			break
 		}
-		if strings.HasPrefix(a, "-") {
-			if slices.Contains(awsValueOptions, a) {
+		if !strings.HasPrefix(a, "-") || a == "-" {
+			words = append(words, a)
+			continue
+		}
+		name, _, eq := strings.Cut(a, "=")
+		o, abbreviates := awsGlobal(name)
+		if o != "" {
+			if awsTakesValue(o) && !eq {
 				i++
 			}
 			continue
 		}
-		out = append(out, a)
+		if len(words) < 2 && len(abbreviates) > 1 {
+			return words, ambiguousProblem(name, abbreviates)
+		}
+		if len(words) < 2 {
+			return words, "its option " + name + " comes before the operation and is none of the AWS CLI's global options, so the bridge cannot tell which call it is, and it hands no credentials to a call it cannot read; fix: write " + name + " after the operation, as in aws <service> <operation> " + name + " …, or a global option in full"
+		}
 	}
-	return out
+	return words, ""
+}
+
+// ambiguousProblem is why an option word that abbreviates several of the
+// AWS CLI's global options is refused, with the fix.
+func ambiguousProblem(name string, abbreviates []string) string {
+	return "its option " + name + " abbreviates more than one of the AWS CLI's global options (" + joinAnd(abbreviates) + "), which the CLI refuses as ambiguous; fix: write the one meant in full"
+}
+
+// brokerDenied is whether BrokerEnv drops name, a variable of the script's
+// environment: one that moves where a call's requests or credentials go,
+// or runs code of the script's beside them (its deny list).
+func brokerDenied(name string) bool {
+	tool := strings.HasPrefix(name, "AWS_") || strings.HasPrefix(name, "CDK_") || strings.HasPrefix(name, "SAM_")
+	return tool && !slices.Contains(brokerKept, name) || slices.Contains(brokerDropped, name) || slices.ContainsFunc(brokerPrefixes, func(p string) bool { return strings.HasPrefix(name, p) })
 }
 
 // BrokerProfiles are the owner's profiles (AWSProfiles) the owner listed
@@ -464,10 +656,16 @@ const UnlistedNote = "no AWS profile is listed in sandbox.deploy_profiles, so th
 //
 // The AWS CLI takes an option by any unambiguous prefix of its name
 // (argparse's allow_abbrev, which its parsers keep), so a word before any
-// = that is a prefix of one of those options is that option (L100 B4): an
-// ambiguous prefix the CLI refuses itself. An abbreviated --profile would
-// choose a profile CallProfile does not read, and a repeated one keeps the
-// last: both are refused, with the fix.
+// = that is a prefix of one of those options is that option (L100 B4). An
+// aws call's word that is a proper prefix of any of its global options
+// (awsGlobalOptions) is refused with the fix to write it in full (L104):
+// the CLI's main parser reads it as that option wherever it stands, before
+// the service, after the operation or between them, so it can be no
+// operation's own parameter (the installed CLI has none that is a proper
+// prefix of a global option); one that abbreviates several, which the CLI
+// refuses as ambiguous, names them. An abbreviated --profile would choose
+// a profile CallProfile does not read, and a repeated one keeps the last:
+// both are refused, with the fix.
 func BrokerOptionProblem(call BridgeCall) string {
 	profiles := 0
 	for _, a := range call.Args {
@@ -478,8 +676,12 @@ func BrokerOptionProblem(call BridgeCall) string {
 		if len(name) < 3 || !strings.HasPrefix(name, "--") {
 			continue
 		}
+		option, abbreviates := name, []string(nil)
+		if call.Tool == "aws" {
+			option, abbreviates = awsGlobal(name)
+		}
 		for _, o := range []string{"--endpoint-url", "--ca-bundle", "--no-verify-ssl"} {
-			if strings.HasPrefix(o, name) {
+			if option == o || call.Tool != "aws" && strings.HasPrefix(o, name) {
 				as := name
 				if name != o {
 					as += " (the CLI reads it as " + o + ")"
@@ -490,8 +692,12 @@ func BrokerOptionProblem(call BridgeCall) string {
 		switch {
 		case name == "--profile":
 			profiles++
-		case strings.HasPrefix("--profile", name):
+		case strings.HasPrefix("--profile", name) && (call.Tool != "aws" || option == "--profile"):
 			return "its option " + name + " is --profile abbreviated, which the bridge does not read as a profile's choice; fix: write --profile in full"
+		case len(abbreviates) == 1 && name != option:
+			return "its option " + name + " is " + option + " abbreviated, which the AWS CLI reads as that global option wherever it stands, and the bridge reads only in full; fix: write " + option + " in full"
+		case len(abbreviates) > 1:
+			return ambiguousProblem(name, abbreviates)
 		}
 	}
 	if profiles > 1 {

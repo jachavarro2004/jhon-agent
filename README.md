@@ -278,9 +278,14 @@ includes your project's own code (cdk.json's app, `sam build`), which could
 write a credential into the project or send it over the network, which the
 sandbox leaves open. A permanent key is exchanged first for a one-hour
 session (`aws sts get-session-token`), so direct IAM calls fail without MFA
-there. Calls that print or mint credentials or keys (a deny list read from
-your installed CLI), and `--endpoint-url` or any abbreviation of it, are
-refused; a script's own local-endpoint keys are used as they are. A call is
+there. Calls that print or mint credentials or keys are refused by a deny
+list built from your installed CLI's data by name and by output shape on the
+day it was read (aws-cli 2.37.9): it can miss a call, and a call AWS adds
+later is not on it. `--endpoint-url` or any abbreviation of it is refused,
+and abbreviated global options are refused for a brokered call (write
+`--output` in full); a script's own local-endpoint keys are used as they are.
+A brokered `aws` runs with a private home and no user site: install the AWS
+CLI system-wide or with its bundled installer. A call is
 judged with your project's mode, wherever the script made it. The run's one note says what was handed, for which
 profile, to which calls (`the bridge handed credentials for profile prod to
 aws s3 sync (2 times)`). Only the profiles you list in

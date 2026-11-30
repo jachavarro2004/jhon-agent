@@ -28,6 +28,10 @@ type Scanner struct {
 	longest int
 	held    []byte
 	removed int
+	// watch is a word to note (Watch), seen the end of what passed that
+	// could start it, saw whether it passed.
+	watch, seen []byte
+	saw         bool
 }
 
 // NewScanner is a scanner that writes to w.
@@ -70,6 +74,7 @@ func (s *Scanner) Removed() int {
 func (s *Scanner) Write(p []byte) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.see(p)
 	if len(s.forms) == 0 && len(s.held) == 0 {
 		_, err := s.w.Write(p)
 		return len(p), err
@@ -157,4 +162,32 @@ func (s *Scanner) heldFrom(data []byte) int {
 		}
 	}
 	return len(data)
+}
+
+// Watch has s note whether word passes through it, split across writes
+// too (Saw); it changes no byte for it.
+func (s *Scanner) Watch(word string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.watch = []byte(word)
+}
+
+// Saw is whether the word s watches (Watch) passed through it.
+func (s *Scanner) Saw() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.saw
+}
+
+// see notes whether the watched word is in what s saw last and p.
+func (s *Scanner) see(p []byte) {
+	if len(s.watch) == 0 || s.saw {
+		return
+	}
+	seen := append(s.seen, p...)
+	if bytes.Contains(seen, s.watch) {
+		s.saw, s.seen = true, nil
+		return
+	}
+	s.seen = append(s.seen[:0:0], seen[max(0, len(seen)-len(s.watch)+1):]...)
 }

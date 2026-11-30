@@ -80,7 +80,29 @@ func newBox(t *testing.T, extra ...string) box {
 	}
 	b.env = append(b.env, "HOME="+b.home, "TMPDIR="+b.tmp, "XDG_RUNTIME_DIR="+scratchRuntime(t, base), "JHON_TELEMETRY=off", "JHON_ROOT="+support.Root())
 	b.env = append(b.env, extra...)
+	standIns(t, &b)
 	return b
+}
+
+// standIns puts stand-ins for aws, cdk and sam first on b's PATH, in a
+// folder outside every folder a sandboxed command may write (T286, L104
+// advisory d): no test reaches the machine's own deploy tools, whose calls
+// would use the owner's real credentials. Each says it is a stand-in and
+// exits 127; a test that needs a tool puts a fake of its own before them.
+func standIns(t *testing.T, b *box) {
+	t.Helper()
+	dir := filepath.Join(b.base, "stand-ins")
+	for _, tool := range []string{"aws", "cdk", "sam"} {
+		support.Write(t, dir, map[string]string{tool: "#!/bin/sh\necho \"" + tool + " here is the test's stand-in: no test runs the machine's own; give the test a fake " + tool + " of its own\" >&2\nexit 127\n"})
+		if err := os.Chmod(filepath.Join(dir, tool), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, kv := range b.env {
+		if path, ok := strings.CutPrefix(kv, "PATH="); ok {
+			b.env[i] = "PATH=" + dir + ":" + path
+		}
+	}
 }
 
 // scratchRuntime is a runtime dir of the test's own under base, 0700, for

@@ -56,6 +56,7 @@ type Bridge struct {
 	handed   []handedTo
 	dropped  []string
 	unlisted bool
+	userSite bool
 	removed  int
 	closed   bool
 	calls    sync.WaitGroup
@@ -71,14 +72,14 @@ const bridgeSlots = 16
 func bridgeRoot(in Input) string { return filepath.Join(bridgeRuntimeDir(in), "jhon-bridge") }
 
 // bridgeRuntimeDir is the runtime dir the bridge keeps its folders in: the
-// one $XDG_RUNTIME_DIR names when it is an absolute folder of this user's,
-// mode 0700 (both are a private tmpfs in every sandbox), else
-// in.RuntimeDir.
+// one $XDG_RUNTIME_DIR names, resolved (a bind refuses a path through a
+// link, L104 blocker 3), when it is an absolute folder of this user's,
+// mode 0700 (privateRuntimeDir; both are a private tmpfs in every
+// sandbox), else in.RuntimeDir.
 func bridgeRuntimeDir(in Input) string {
 	if v := in.Env["XDG_RUNTIME_DIR"]; filepath.IsAbs(v) {
-		var st syscall.Stat_t
-		if syscall.Stat(v, &st) == nil && st.Mode&syscall.S_IFMT == syscall.S_IFDIR && int(st.Uid) == os.Getuid() && st.Mode&0o777 == 0o700 {
-			return v
+		if real := privateRuntimeDir(v, os.Getuid()); real != "" {
+			return real
 		}
 	}
 	return in.RuntimeDir
@@ -169,7 +170,7 @@ func (b *Bridge) Note() string { return b.EndNote("") }
 func (b *Bridge) EndNote(deployNote string) string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return BridgeNote(BridgeEnd{Ran: b.ran, Counts: b.counts, Refused: b.refused, Covered: b.covered, Noted: b.noted, Handed: handedSaid(b.handed), Dropped: b.dropped, Unlisted: b.unlisted, Removed: b.removed}, deployNote)
+	return BridgeNote(BridgeEnd{Ran: b.ran, Counts: b.counts, Refused: b.refused, Covered: b.covered, Noted: b.noted, Handed: handedSaid(b.handed), Dropped: b.dropped, Unlisted: b.unlisted, Removed: b.removed, UserSite: b.userSite}, deployNote)
 }
 
 // Audit gives b what records each call once it ended or was refused
@@ -370,6 +371,11 @@ func (b *Bridge) call(conn *net.UnixConn) {
 	if cl != nil {
 		cl.mu.Lock()
 		cl.out, cl.err = NewScanner(stdio[1]), NewScanner(stdio[2])
+		// A brokered aws that cannot load its own Python modules (an AWS
+		// CLI in the user site, which it runs without) is said in the note.
+		if call.Tool == "aws" {
+			cl.err.Watch("ModuleNotFoundError")
+		}
 		cmd.Stdout, cmd.Stderr = cl.out, cl.err
 		cl.mu.Unlock()
 		cmd.WaitDelay = 5 * time.Second
@@ -386,9 +392,22 @@ func (b *Bridge) call(conn *net.UnixConn) {
 		b.refuse(conn, stdio[2], call, "the run that holds the bridge is ending; fix: run the command again")
 		return
 	}
+	// A variable or argument over the kernel's limit for one never starts
+	// (L104 advisory b): the call is told what to shorten.
+	if why := oversizeProblem(call, int(^uint(0)>>1)); why != "" {
+		b.mu.Unlock()
+		b.refuse(conn, stdio[2], call, why)
+		return
+	}
 	if err := cmd.Start(); err != nil {
 		b.mu.Unlock()
-		b.refuse(conn, stdio[2], call, "it cannot start ("+err.Error()+"); fix: run the command again; if it fails the same way, run that "+call.Tool+" line alone")
+		why := "it cannot start (" + err.Error() + "); fix: run the command again; if it fails the same way, run that " + call.Tool + " line alone"
+		if errors.Is(err, syscall.E2BIG) {
+			if why = oversizeProblem(call, argLimit()); why == "" {
+				why = "its variables and arguments are more than the kernel lets a program start with; fix: shorten the largest, or put them in files the tool reads, then call it again"
+			}
+		}
+		b.refuse(conn, stdio[2], call, why)
 		return
 	}
 	b.live[cmd] = struct{}{}
@@ -434,6 +453,11 @@ func (b *Bridge) call(conn *net.UnixConn) {
 	if cl != nil {
 		cl.out.Close()
 		cl.err.Close()
+		if cl.err.Saw() {
+			b.mu.Lock()
+			b.userSite = true
+			b.mu.Unlock()
+		}
 	}
 	writeMessage(conn, end)
 	ended := BridgeEnded{Call: call, Exit: end.Exit, Duration: time.Since(began)}
@@ -737,4 +761,30 @@ func standardFds() ([]int, func()) {
 		}
 		opened = nil
 	}
+}
+
+// privateRuntimeDir is p resolved (every link followed), when that is an
+// absolute folder uid owns with mode 0700; "" otherwise.
+func privateRuntimeDir(p string, uid int) string {
+	real, err := filepath.EvalSymlinks(p)
+	if err != nil || !filepath.IsAbs(real) {
+		return ""
+	}
+	var st syscall.Stat_t
+	if syscall.Lstat(real, &st) != nil || st.Mode&syscall.S_IFMT != syscall.S_IFDIR || int(st.Uid) != uid || st.Mode&0o777 != 0o700 {
+		return ""
+	}
+	return real
+}
+
+// argLimit is the most a program's arguments and environment may hold
+// together when it starts: a quarter of the stack's limit, at most 6 MiB
+// and at least argStringLimit, as the kernel reckons it.
+func argLimit() int {
+	limit := 6 << 20
+	var r syscall.Rlimit
+	if syscall.Getrlimit(syscall.RLIMIT_STACK, &r) == nil && r.Cur/4 < uint64(limit) {
+		limit = int(r.Cur / 4)
+	}
+	return max(limit, argStringLimit)
 }
