@@ -78,6 +78,12 @@ func Run(args []string) (int, error) {
 	if len(args) > 1 && args[0] == "executions" && args[1] == "watch" {
 		return execution.WatchMain(args[2:]), nil
 	}
+	// A hook that gates a call is refused, and its process ended, past
+	// hook.GateDeadline (T301): armed before anything it reads, the Engram
+	// flush below included.
+	if len(args) > 1 && args[0] == "hook" {
+		hook.Watch(args[1], os.Stderr, hookRecorder)
+	}
 	// Outside Jhon's sandbox, first the state records queued inside it
 	// (T222 S1b): the hooks' calls too, so the next tool call saves them.
 	// A hook that reads a payload flushes its cwd's queue once it has read
@@ -93,7 +99,9 @@ func Run(args []string) (int, error) {
 			return 2, errors.New("usage: jhon hook <name> [args]")
 		}
 		if h, ok := hook.Handlers[args[1]]; ok {
-			return hook.Recorded(args[1], args[2:], h, hook.IO{In: os.Stdin, Out: os.Stdout, Err: os.Stderr}, hookRecorder()), nil
+			code := hook.Recorded(args[1], args[2:], h, hook.IO{In: os.Stdin, Out: os.Stdout, Err: os.Stderr}, hookRecorder())
+			hook.Disarm()
+			return code, nil
 		}
 		return 2, errors.New("unknown hook: " + args[1])
 	}

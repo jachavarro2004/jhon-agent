@@ -110,6 +110,7 @@ func PreTool(args []string, io IO) int {
 			continue
 		}
 		var out, errs bytes.Buffer
+		judgeNow(g.name)
 		code := g.handler(append([]string{"--agent", name}, gargs...), IO{bytes.NewReader(payload), &out, &errs})
 		if code != 0 {
 			io.Out.Write(out.Bytes())
@@ -135,6 +136,7 @@ func PreTool(args []string, io IO) int {
 	}
 	// The guards judged the command as the model wrote it; with sandbox.mode
 	// on, Claude Code runs it wrapped, under the decision they reached.
+	judgeNow("the sandbox wrap")
 	updated, profile, refusal := sandboxWrapProfile(name, payload)
 	if updated != nil {
 		answer, ok := sandboxedJSON(ask, notes, updated, plan, profile)

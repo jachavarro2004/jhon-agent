@@ -344,6 +344,11 @@ func AgentHooks(args []string, io IO) int {
 		return 0
 	}
 	event, agent := p.Str("hook_event_name"), strings.TrimSpace(p.Str("agent_type"))
+	// Only PreToolUse gates a call: the other events are not refused on
+	// time (Watch, T301).
+	if event != "PreToolUse" {
+		Disarm()
+	}
 	lost := agent == ""
 	if lost {
 		agent = strings.TrimSpace(args[0])
@@ -449,6 +454,7 @@ func AgentHooks(args []string, io IO) int {
 			fmt.Fprintf(io.Err, "agent-hooks: %s's %s hook is not a jhon hook: %s; the render is broken\n", agent, event, h.command)
 			return 2
 		}
+		judgeNow(words[2])
 		if code := Handlers[words[2]](words[3:], IO{bytes.NewReader(payload), io.Out, io.Err}); code != 0 {
 			return code
 		}

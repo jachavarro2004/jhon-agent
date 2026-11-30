@@ -11,6 +11,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -138,7 +139,30 @@ func (d doctor) versions() {
 		default:
 			o.Warn(fmt.Sprintf("%s %s is installed; Jhon pins %s", t.Command, got, t.Version))
 		}
+		if t.Command == "claude" && got != "" && versionBefore(got, render.ClaudeOnFailureVersion) {
+			o.Warn(fmt.Sprintf("claude %s is older than %s, the first Claude Code that honours a hook's onFailure \"block\": there a guard hook that fails or times out lets its call through, and only Jhon's own %v deadline refuses it — run 'jhon setup', which installs Claude Code %s", got, render.ClaudeOnFailureVersion, hook.GateDeadline, render.ClaudeCodeVersion))
+		}
 	}
+}
+
+// versionBefore is whether version a (x.y.z, a pre-release after it) comes
+// before b (x.y.z): a lower number, or the same with a pre-release.
+func versionBefore(a, b string) bool {
+	num := func(v string) (out [3]int, pre bool) {
+		v, rest, _ := strings.Cut(v, "-")
+		for i, p := range strings.SplitN(v, ".", 3) {
+			out[i], _ = strconv.Atoi(p)
+		}
+		return out, rest != ""
+	}
+	x, pre := num(a)
+	y, _ := num(b)
+	for i := range x {
+		if x[i] != y[i] {
+			return x[i] < y[i]
+		}
+	}
+	return pre
 }
 
 // bridgeWindows warns, in the versions section and never as a failure, of
