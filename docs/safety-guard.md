@@ -908,6 +908,23 @@ the agent's line, and Claude Code's wrap and pi's shell build the run after
   here (…)`). Cost, measured with gofmt and the owner's explicit
   `sandbox.mode on`: 11 ms per hook call before, 37 ms after (medians of
   10).
+- **A container's mounts (U5).** A docker, podman or nerdctl line runs
+  outside the sandbox, so its container reads and writes what it mounts.
+  Read by T287's mount reader (`-v` spaced, glued or after `=`, `--volume`,
+  `--mount type=bind,source=|src=`, read-only by `:ro`, `readonly` or
+  `ro=true`): a mount of Jhon's own or the runtimes' folders (the settings,
+  the state with the grants and modes, the install with its releases,
+  `~/.local/bin/jhon`, `~/.claude`, `~/.pi`, where `XDG_*`, `JHON_SETTINGS`,
+  `CLAUDE_CONFIG_DIR` and `PI_CODING_AGENT_DIR` move them, a folder inside
+  one, or one between the home and one, such as `~/.config`) is refused in
+  every mode for every caller, read-only too, with the fix "mount the project
+  folder or a folder under it instead". A read-write mount of the home or a
+  folder above it (`/`, `/home`) is an outside write: asked where the owner
+  can answer, refused with `jhon grant outside-write` where nobody can,
+  passed with the mode's note by yolo or super-yolo and by the owner's
+  outside-write grant; the fix names the read-only form. Read-only, the home
+  or `/` passes, as do the project, a folder under it, a named volume and a
+  source the guard cannot resolve (`$(pwd)`).
 
 ## Read-only by construction: inspect-guard (T271)
 

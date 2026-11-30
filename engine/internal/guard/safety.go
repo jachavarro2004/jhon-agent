@@ -662,6 +662,9 @@ func judgeOne(p sh.Program, redirects []*sh.Redirect, ctx *Ctx, vars map[string]
 		out = append(out, *f)
 	}
 	out = append(out, creds...)
+	// A container's mounts of Jhon's folders, the runtimes', the home or /
+	// (T293 U5): docker runs outside the sandbox.
+	out = append(out, containerMounts(name, args, ctx, vars, st)...)
 	// What ssh runs on this machine (ProxyCommand, LocalCommand,
 	// KnownHostsCommand) and the remote shell rsync runs (-e, --rsh) are
 	// command lines of their own, judged as sh -c's string is (T287 A1);
