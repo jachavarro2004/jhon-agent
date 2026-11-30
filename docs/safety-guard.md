@@ -13,6 +13,49 @@ caches are writable, everything else is read-only, whatever the guard let
 through. In super-yolo, the owner's own mode, a line the guard cannot read
 runs with a note, so there the sandbox is the only containment.
 
+## A guard that does not answer (T301)
+
+A guard that never answers does not let its call through. Under Claude
+Code a PreToolUse hook that times out or fails lets the call go on to the
+normal permission flow unless the hook sets `onFailure: "block"`, and a
+command hook's default timeout is 600 s: a sandboxed command that planted
+a FIFO where a guard reads a file of the project made every later call
+from that folder wait 600 s and then run unjudged. Three layers refuse it
+now:
+
+- Jhon's own deadline, on every runtime and every Claude Code version.
+  A run of a hook that gates a call (`jhon hook pre-tool`, each guard
+  run alone, and Claude Code's `jhon hook agent-hooks` on PreToolUse) that
+  has not answered in 9 s prints "jhon: <guard> (jhon hook pre-tool) did
+  not answer in 9s; the call is refused, as every call no guard judged is.
+  Do not run the same call again: it would wait the same way. The owner
+  runs `jhon doctor` to find what is slow or blocked …" on stderr and
+  exits 2, the refusal of both runtimes. The process ends, a read blocked
+  on a FIFO with it, and the processes it started (a git) are killed. The
+  gating hooks answer in 67-103 ms (median) and 183-315 ms (p99) on a
+  loaded machine; the longest legitimate wait inside one is route-guard's
+  check of a PR's workspace members, 7 s, so 9 s leaves it room and stays
+  under pi's 10 s. The hooks that gate nothing are not refused on time:
+  SessionStart, PostToolUse (format-edit), Stop (context-notice,
+  announce-stop), SubagentStop (return-shape), and git's merge gate, which
+  git waits for with no timeout (a hang there stops the ref update; it
+  never lets it through).
+- Claude Code's own: the plugin's PreToolUse entry and each agent's
+  guards entry carry `timeout: 15` and `onFailure: "block"`, so a guard
+  hook that times out, cannot start, exits with a code other than 0 or 2,
+  or prints JSON Claude Code cannot read blocks its call. A missing jhon
+  binary therefore blocks every tool call, as it already did in pi: `jhon
+  sync` puts it back. Claude Code older than 2.1.295 ignores the field
+  (2.1.273 loads the hooks and drops it), so there Jhon's deadline is the
+  only layer; `jhon doctor` warns of it, with the fix (`jhon setup`). In a
+  Code Mode session a PreToolUse hook that times out is refused with or
+  without the field. `onFailure` does nothing on Stop and SubagentStop, and
+  a failed SessionStart or PostToolUse hook has no call to hold, so those
+  entries keep Claude Code's defaults.
+- pi's own: a guard that does not answer in 10 s, that cannot start, or
+  that exits with a code other than 0 or 2 refuses its call
+  (shell/lib/guards.ts), as before.
+
 ## The working set is the project (T281)
 
 What the guards call "the project" is the session's working set: the

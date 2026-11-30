@@ -24,6 +24,12 @@ const (
 	PiPrettyVersion       = "0.6.27"  // npm @heyhuynhgiabuu/pi-pretty
 )
 
+// ClaudeOnFailureVersion is the first Claude Code that honours a hook's
+// onFailure "block" (T301): an older one ignores the field (2.1.273 loads
+// the hooks and drops it), so a guard hook that fails or times out lets its
+// call through there; jhon doctor warns of it.
+const ClaudeOnFailureVersion = "2.1.295"
+
 // A Tool is a command on PATH whose version doctor compares with its pin:
 // `<Command> --version` prints it. Setting is the setting of an optional
 // integration's binary, which doctor compares only while it is on; "" for
