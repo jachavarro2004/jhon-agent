@@ -700,16 +700,28 @@ func claudeSettingsFiles(top string) []string {
 	return []string{filepath.Join(user, "settings.json"), filepath.Join(top, ".claude", "settings.json"), filepath.Join(top, ".claude", "settings.local.json")}
 }
 
+// claudeSettingsLimit is the most a Claude Code settings file may hold for
+// the status to read it.
+const claudeSettingsLimit = 1 << 20
+
 // claudeBashRulesIn counts the rules of files whose tool is Bash (`Bash` or
 // `Bash(...)`) under permissions.deny and permissions.ask. A file that is
 // not there holds none; one that is there and is not a settings object, or
-// whose permissions are not lists, is unreadable.
+// whose permissions are not lists, is unreadable. The project's files are
+// the project's to change, and a sandboxed command can make one a FIFO, a
+// device or a huge file: each is read without blocking and within
+// claudeSettingsLimit (sandbox.ReadBounded, T286 S5), and one that is no
+// regular file of at most that size is unreadable, not read.
 func claudeBashRulesIn(files []string) *claudeBashRules {
 	rules := &claudeBashRules{Unreadable: []string{}}
 	for _, file := range files {
-		data, err := os.ReadFile(file)
-		if errors.Is(err, os.ErrNotExist) {
+		data, present, problem := sandbox.ReadBounded(file, claudeSettingsLimit)
+		if !present {
 			continue
+		}
+		var err error
+		if problem != "" {
+			err = errors.New(problem)
 		}
 		var doc struct {
 			Permissions struct {
