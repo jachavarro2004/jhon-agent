@@ -345,12 +345,13 @@ var SetupKeys = func() []string {
 // among them, whatever its when_off (its manifest's, T58b).
 var Elsewhere = func() map[string]string {
 	e := map[string]string{
-		"pi.profile":             "jhon profile use, or /jhon:profile in the shell",
-		"agents.act_on_announce": "jhon settings set agents.act_on_announce true|false",
-		"sandbox.mode":           "jhon settings set sandbox.mode on|off (on by default where the sandbox can run)",
-		"sandbox.allow_write":    "jhon settings set sandbox.allow_write <folder>,<folder>",
-		"sandbox.deploy_tools":   "jhon settings set sandbox.deploy_tools <program>,<program>",
-		"sandbox.docker":         "jhon settings set sandbox.docker true|false (false by default: the docker socket hidden inside the sandbox)",
+		"pi.profile":              "jhon profile use, or /jhon:profile in the shell",
+		"agents.act_on_announce":  "jhon settings set agents.act_on_announce true|false",
+		"sandbox.mode":            "jhon settings set sandbox.mode on|off (on by default where the sandbox can run)",
+		"sandbox.allow_write":     "jhon settings set sandbox.allow_write <folder>,<folder>",
+		"sandbox.deploy_tools":    "jhon settings set sandbox.deploy_tools <program>,<program>",
+		"sandbox.deploy_profiles": "jhon settings set sandbox.deploy_profiles <profile>,<profile> (empty by default: no AWS profile's credentials are handed to a deploy tool)",
+		"sandbox.docker":          "jhon settings set sandbox.docker true|false (false by default: the docker socket hidden inside the sandbox)",
 	}
 	for _, m := range manifests.Optional() {
 		if m.Setup.Summary == "" {
