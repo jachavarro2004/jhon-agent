@@ -290,7 +290,7 @@ func validateChecks(t *testing.T) {
 		}
 		v := string(b)
 		match(t, v, `(?m)^concurrency:\n  group: validate-\$\{\{ github\.ref \}\}\n  cancel-in-progress: true$`)
-		match(t, v, `(?m)^    timeout-minutes: 30$`)
+		match(t, v, `(?m)^    timeout-minutes: 60$`)
 		steps := regexp.MustCompile(`(?m)^      - `).FindAllStringIndex(v, -1)
 		for i, s := range steps {
 			end := len(v)

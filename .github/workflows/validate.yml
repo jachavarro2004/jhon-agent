@@ -29,9 +29,11 @@ jobs:
     # A fixed image: ubuntu-latest moves to a new release (and its coreutils)
     # on GitHub's schedule, not ours (L1142).
     runs-on: ubuntu-24.04
-    # The whole suite takes about 3 minutes locally. Without a cap, a hung test
-    # held every run to GitHub's 6-hour limit from 2026-11-03 on (L159).
-    timeout-minutes: 30
+    # The whole job takes 12 to 14 minutes on a usual runner and has passed 20
+    # on a slow one (2026-11-30: every package about 1.6 times slower, and the
+    # tests' step was cut at its 20 minutes). Without a cap, a hung test held
+    # every run to GitHub's 6-hour limit from 2026-11-03 on (L159).
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: 5
@@ -57,7 +59,7 @@ jobs:
         run: ./build/jhon validate
 
       - name: Go tests, the conformance suite, and every rule in every layer it covers
-        timeout-minutes: 20
+        timeout-minutes: 40
         run: ./build/jhon test
 
       - name: Rendering is reproducible
