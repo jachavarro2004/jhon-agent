@@ -11,6 +11,7 @@ bytes changed: say so and return no results. Read only the frozen tree:
 ```bash
 git diff "$BASE" "$CANDIDATE" -- "<path>"
 git show "$CANDIDATE:<path>"
+git show "$CANDIDATE:<path>" | sed -n '<from>,<to>p'
 codegraph callers <symbol>
 ```
 

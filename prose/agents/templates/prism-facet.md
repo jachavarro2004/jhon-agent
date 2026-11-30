@@ -13,6 +13,7 @@ subject. Read only the frozen tree:
 git diff --name-status "$BASE" "$CANDIDATE"
 git diff "$BASE" "$CANDIDATE" -- "<path>"
 git show "$CANDIDATE:<path>"
+git show "$CANDIDATE:<path>" | sed -n '<from>,<to>p'
 codegraph callers <symbol>
 codegraph impact <symbol>
 ```
