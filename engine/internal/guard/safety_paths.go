@@ -416,8 +416,14 @@ func deleteFinding(what, why, abs string, ctx *Ctx) Finding {
 	if u, ok := workspace.UnlistedAt(p); ok && outside {
 		why += "; " + u.Note()
 	}
-	if outside && project.Within(p, ctx.Home) && p != ctx.Home && protectedWhy(abs, ctx) == "" {
+	protected := protectedWhy(abs, ctx)
+	if outside && project.Within(p, ctx.Home) && p != ctx.Home && protected == "" {
 		return destroy(what, why)
+	}
+	if outside && strings.Contains(protected, "a runtime's projection of Jhon") {
+		// A runtime's projection is said as what it is (T293 A5), not only
+		// as where it lies.
+		why = protected
 	}
 	return deny(what, why)
 }

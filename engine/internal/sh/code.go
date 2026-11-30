@@ -59,6 +59,25 @@ func CodeWrites(code string, isTarget func(string) bool) bool {
 // CodeStrings is the string literals of inline code, in order, unescaped as far as a command line needs.
 func CodeStrings(code string) []string {
 	var out []string
+	for _, l := range CodeLiterals(code) {
+		out = append(out, l.Text)
+	}
+	return out
+}
+
+// A CodeLiteral is one string literal of inline code: its text, unescaped
+// as far as a command line needs; up to 48 bytes of the code just before it;
+// and whether backticks delimit it (a command in perl, ruby and the shell, a
+// template in JavaScript).
+type CodeLiteral struct {
+	Text, Before string
+	Tick         bool
+}
+
+// CodeLiterals is CodeStrings with each literal's place (T293 B6).
+func CodeLiterals(code string) []CodeLiteral {
+	var out []CodeLiteral
+	before := func(at int) string { return code[max(0, at-48):at] }
 	for pos := 0; pos < len(code); {
 		m := codeString.FindStringSubmatchIndex(code[pos:])
 		if m == nil {
@@ -90,13 +109,15 @@ func CodeStrings(code string) []string {
 				}
 				body = append(body, ch)
 			}
-			out = append(out, strings.Fields(string(body))...)
+			for _, f := range strings.Fields(string(body)) {
+				out = append(out, CodeLiteral{Text: f, Before: before(pos + m[0])})
+			}
 			pos = j + 1
 			continue
 		}
 		for g := 1; g <= 3; g++ {
 			if m[2*g] >= 0 {
-				out = append(out, escapedChar.ReplaceAllString(code[pos+m[2*g]:pos+m[2*g+1]], "$1"))
+				out = append(out, CodeLiteral{Text: escapedChar.ReplaceAllString(code[pos+m[2*g]:pos+m[2*g+1]], "$1"), Before: before(pos + m[0]), Tick: g == 3})
 				break
 			}
 		}

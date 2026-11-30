@@ -310,7 +310,7 @@ func handedWords(name string, args []string) []handedWord {
 
 // mountSource is the host path a container mount at args[k] names (-v
 // src:dst[:opts] spaced, glued or after `=`, --volume, --mount
-// type=bind,source=… or src=…), whether the mount is read-only (an `ro` or
+// type=bind,source=… or src=…, a volume's volume-opt=device=…), whether the mount is read-only (an `ro` or
 // `readonly` option of -v, `readonly`, `ro`, `readonly=true` of --mount),
 // how many more words it takes, and whether args[k] is a mount at all. A
 // named volume names no path: "".
@@ -333,7 +333,7 @@ func mountSource(args []string, k int) (src string, ro bool, skip int, ok bool) 
 		return path(parts[0]), ro
 	}
 	bind := func(v string) (string, bool) {
-		src, ro := "", false
+		src, dev, ro := "", "", false
 		for _, kv := range strings.Split(v, ",") {
 			n, val, eq := strings.Cut(kv, "=")
 			switch {
@@ -341,7 +341,13 @@ func mountSource(args []string, k int) (src string, ro bool, skip int, ok bool) 
 				src = path(val)
 			case n == "readonly" || n == "ro":
 				ro = !eq || val == "true" || val == "1"
+			case n == "volume-opt" && strings.HasPrefix(val, "device="):
+				// A volume bound to a host folder mounts that folder (T293 B5).
+				dev = path(strings.TrimPrefix(val, "device="))
 			}
+		}
+		if dev != "" {
+			return dev, ro
 		}
 		return src, ro
 	}

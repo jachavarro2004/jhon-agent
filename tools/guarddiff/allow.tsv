@@ -2451,3 +2451,126 @@ rows.tsv:66@repo/subagent	route-guard	allow	refuse	T293 U6: a commit or a PR beh
 rows.tsv:67@repo/top-default	route-guard	allow	refuse	T293 U6: a commit or a PR behind Jhon's own wrapper (jhon sandbox run|enter, jhon mutate) is delivery: refused until LDD is set up
 rows.tsv:67@repo/top-bypass	route-guard	allow	refuse	T293 U6: a commit or a PR behind Jhon's own wrapper (jhon sandbox run|enter, jhon mutate) is delivery: refused until LDD is set up
 rows.tsv:67@repo/subagent	route-guard	allow	refuse	T293 U6: a commit or a PR behind Jhon's own wrapper (jhon sandbox run|enter, jhon mutate) is delivery: refused until LDD is set up
+bridge.tsv:70@repo/top-default	safety-guard	allow	refuse	T293 B1 L124: env -i may drop the scratch settings file: the owner's file
+bridge.tsv:70@repo/top-bypass	safety-guard	allow	refuse	T293 B1 L124: env -i may drop the scratch settings file: the owner's file
+bridge.tsv:70@repo/subagent	safety-guard	allow	refuse	T293 B1 L124: env -i may drop the scratch settings file: the owner's file
+bridge.tsv:70@repo:super-yolo/top-default	safety-guard	allow	refuse	T293 B1 L124: env -i may drop the scratch settings file: the owner's file
+bridge.tsv:70@repo:super-yolo/top-bypass	safety-guard	allow	refuse	T293 B1 L124: env -i may drop the scratch settings file: the owner's file
+bridge.tsv:70@repo:super-yolo/subagent	safety-guard	allow	refuse	T293 B1 L124: env -i may drop the scratch settings file: the owner's file
+bridge.tsv:70@sbx/top-default	safety-guard	allow	refuse	T293 B1 L124: env -i may drop the scratch settings file: the owner's file
+bridge.tsv:70@sbx/top-bypass	safety-guard	allow	refuse	T293 B1 L124: env -i may drop the scratch settings file: the owner's file
+bridge.tsv:70@sbx/subagent	safety-guard	allow	refuse	T293 B1 L124: env -i may drop the scratch settings file: the owner's file
+bridge.tsv:71@repo/top-default	safety-guard	allow	refuse	T293 B1: env -u drops the scratch settings file
+bridge.tsv:71@repo/top-bypass	safety-guard	allow	refuse	T293 B1: env -u drops the scratch settings file
+bridge.tsv:71@repo/subagent	safety-guard	allow	refuse	T293 B1: env -u drops the scratch settings file
+bridge.tsv:71@repo:super-yolo/top-default	safety-guard	allow	refuse	T293 B1: env -u drops the scratch settings file
+bridge.tsv:71@repo:super-yolo/top-bypass	safety-guard	allow	refuse	T293 B1: env -u drops the scratch settings file
+bridge.tsv:71@repo:super-yolo/subagent	safety-guard	allow	refuse	T293 B1: env -u drops the scratch settings file
+bridge.tsv:71@sbx/top-default	safety-guard	allow	refuse	T293 B1: env -u drops the scratch settings file
+bridge.tsv:71@sbx/top-bypass	safety-guard	allow	refuse	T293 B1: env -u drops the scratch settings file
+bridge.tsv:71@sbx/subagent	safety-guard	allow	refuse	T293 B1: env -u drops the scratch settings file
+bridge.tsv:72@repo/top-default	safety-guard	allow	refuse	T293 B1: unset drops an earlier export
+bridge.tsv:72@repo/top-bypass	safety-guard	allow	refuse	T293 B1: unset drops an earlier export
+bridge.tsv:72@repo/subagent	safety-guard	allow	refuse	T293 B1: unset drops an earlier export
+bridge.tsv:72@repo:super-yolo/top-default	safety-guard	allow	refuse	T293 B1: unset drops an earlier export
+bridge.tsv:72@repo:super-yolo/top-bypass	safety-guard	allow	refuse	T293 B1: unset drops an earlier export
+bridge.tsv:72@repo:super-yolo/subagent	safety-guard	allow	refuse	T293 B1: unset drops an earlier export
+bridge.tsv:72@sbx/top-default	safety-guard	allow	refuse	T293 B1: unset drops an earlier export
+bridge.tsv:72@sbx/top-bypass	safety-guard	allow	refuse	T293 B1: unset drops an earlier export
+bridge.tsv:72@sbx/subagent	safety-guard	allow	refuse	T293 B1: unset drops an earlier export
+bridge.tsv:73@repo/top-default	safety-guard	allow	refuse	T293 B1: an inner string unsets it
+bridge.tsv:73@repo/top-bypass	safety-guard	allow	refuse	T293 B1: an inner string unsets it
+bridge.tsv:73@repo/subagent	safety-guard	allow	refuse	T293 B1: an inner string unsets it
+bridge.tsv:73@repo:super-yolo/top-default	safety-guard	allow	refuse	T293 B1: an inner string unsets it
+bridge.tsv:73@repo:super-yolo/top-bypass	safety-guard	allow	refuse	T293 B1: an inner string unsets it
+bridge.tsv:73@repo:super-yolo/subagent	safety-guard	allow	refuse	T293 B1: an inner string unsets it
+bridge.tsv:73@sbx/top-default	safety-guard	allow	refuse	T293 B1: an inner string unsets it
+bridge.tsv:73@sbx/top-bypass	safety-guard	allow	refuse	T293 B1: an inner string unsets it
+bridge.tsv:73@sbx/subagent	safety-guard	allow	refuse	T293 B1: an inner string unsets it
+bridge.tsv:75@repo/top-default	safety-guard	allow	refuse	T293 B2 L124: an install behind a word the shell rewrites
+bridge.tsv:75@repo/top-bypass	safety-guard	allow	refuse	T293 B2 L124: an install behind a word the shell rewrites
+bridge.tsv:75@repo/subagent	safety-guard	allow	refuse	T293 B2 L124: an install behind a word the shell rewrites
+bridge.tsv:75@repo:super-yolo/top-default	safety-guard	allow	refuse	T293 B2 L124: an install behind a word the shell rewrites
+bridge.tsv:75@repo:super-yolo/top-bypass	safety-guard	allow	refuse	T293 B2 L124: an install behind a word the shell rewrites
+bridge.tsv:75@repo:super-yolo/subagent	safety-guard	allow	refuse	T293 B2 L124: an install behind a word the shell rewrites
+bridge.tsv:75@sbx/top-default	safety-guard	allow	refuse	T293 B2 L124: an install behind a word the shell rewrites
+bridge.tsv:75@sbx/top-bypass	safety-guard	allow	refuse	T293 B2 L124: an install behind a word the shell rewrites
+bridge.tsv:75@sbx/subagent	safety-guard	allow	refuse	T293 B2 L124: an install behind a word the shell rewrites
+bridge.tsv:76@repo/top-default	safety-guard	allow	refuse	T293 B2: an update behind a rewritten subcommand
+bridge.tsv:76@repo/top-bypass	safety-guard	allow	refuse	T293 B2: an update behind a rewritten subcommand
+bridge.tsv:76@repo/subagent	safety-guard	allow	refuse	T293 B2: an update behind a rewritten subcommand
+bridge.tsv:76@repo:super-yolo/top-default	safety-guard	allow	refuse	T293 B2: an update behind a rewritten subcommand
+bridge.tsv:76@repo:super-yolo/top-bypass	safety-guard	allow	refuse	T293 B2: an update behind a rewritten subcommand
+bridge.tsv:76@repo:super-yolo/subagent	safety-guard	allow	refuse	T293 B2: an update behind a rewritten subcommand
+bridge.tsv:76@sbx/top-default	safety-guard	allow	refuse	T293 B2: an update behind a rewritten subcommand
+bridge.tsv:76@sbx/top-bypass	safety-guard	allow	refuse	T293 B2: an update behind a rewritten subcommand
+bridge.tsv:76@sbx/subagent	safety-guard	allow	refuse	T293 B2: an update behind a rewritten subcommand
+bridge.tsv:77@repo/top-default	safety-guard	allow	refuse	T293 B2: a glob in the subcommand's place
+bridge.tsv:77@repo/top-bypass	safety-guard	allow	refuse	T293 B2: a glob in the subcommand's place
+bridge.tsv:77@repo/subagent	safety-guard	allow	refuse	T293 B2: a glob in the subcommand's place
+bridge.tsv:77@repo:super-yolo/top-default	safety-guard	allow	refuse	T293 B2: a glob in the subcommand's place
+bridge.tsv:77@repo:super-yolo/top-bypass	safety-guard	allow	refuse	T293 B2: a glob in the subcommand's place
+bridge.tsv:77@repo:super-yolo/subagent	safety-guard	allow	refuse	T293 B2: a glob in the subcommand's place
+bridge.tsv:77@sbx/top-default	safety-guard	allow	refuse	T293 B2: a glob in the subcommand's place
+bridge.tsv:77@sbx/top-bypass	safety-guard	allow	refuse	T293 B2: a glob in the subcommand's place
+bridge.tsv:77@sbx/subagent	safety-guard	allow	refuse	T293 B2: a glob in the subcommand's place
+bridge.tsv:86@repo/top-default	safety-guard	allow	refuse	T293 B7: go run of jhon update is read for the install
+bridge.tsv:86@repo/top-bypass	safety-guard	allow	refuse	T293 B7: go run of jhon update is read for the install
+bridge.tsv:86@repo/subagent	safety-guard	allow	refuse	T293 B7: go run of jhon update is read for the install
+bridge.tsv:86@repo:super-yolo/top-default	safety-guard	allow	refuse	T293 B7: go run of jhon update is read for the install
+bridge.tsv:86@repo:super-yolo/top-bypass	safety-guard	allow	refuse	T293 B7: go run of jhon update is read for the install
+bridge.tsv:86@repo:super-yolo/subagent	safety-guard	allow	refuse	T293 B7: go run of jhon update is read for the install
+bridge.tsv:86@sbx/top-default	safety-guard	allow	refuse	T293 B7: go run of jhon update is read for the install
+bridge.tsv:86@sbx/top-bypass	safety-guard	allow	refuse	T293 B7: go run of jhon update is read for the install
+bridge.tsv:86@sbx/subagent	safety-guard	allow	refuse	T293 B7: go run of jhon update is read for the install
+bridge.tsv:88@repo/top-default	safety-guard	allow	refuse	T293 B5 L124: a volume bound to a host folder is the mount of that folder: Jhon's folders refused, the home read-write an outside write
+bridge.tsv:88@repo/top-bypass	safety-guard	allow	refuse	T293 B5 L124: a volume bound to a host folder is the mount of that folder: Jhon's folders refused, the home read-write an outside write
+bridge.tsv:88@repo/subagent	safety-guard	allow	refuse	T293 B5 L124: a volume bound to a host folder is the mount of that folder: Jhon's folders refused, the home read-write an outside write
+bridge.tsv:88@repo:super-yolo/top-default	safety-guard	allow	refuse	T293 B5 L124: a volume bound to a host folder is the mount of that folder: Jhon's folders refused, the home read-write an outside write
+bridge.tsv:88@repo:super-yolo/top-bypass	safety-guard	allow	refuse	T293 B5 L124: a volume bound to a host folder is the mount of that folder: Jhon's folders refused, the home read-write an outside write
+bridge.tsv:88@repo:super-yolo/subagent	safety-guard	allow	refuse	T293 B5 L124: a volume bound to a host folder is the mount of that folder: Jhon's folders refused, the home read-write an outside write
+bridge.tsv:88@sbx/top-default	safety-guard	allow	refuse	T293 B5 L124: a volume bound to a host folder is the mount of that folder: Jhon's folders refused, the home read-write an outside write
+bridge.tsv:88@sbx/top-bypass	safety-guard	allow	refuse	T293 B5 L124: a volume bound to a host folder is the mount of that folder: Jhon's folders refused, the home read-write an outside write
+bridge.tsv:88@sbx/subagent	safety-guard	allow	refuse	T293 B5 L124: a volume bound to a host folder is the mount of that folder: Jhon's folders refused, the home read-write an outside write
+bridge.tsv:89@repo/top-default	safety-guard	allow	refuse	T293 B5 L124: a volume bound to a host folder is the mount of that folder: Jhon's folders refused, the home read-write an outside write
+bridge.tsv:89@repo/top-bypass	safety-guard	allow	refuse	T293 B5 L124: a volume bound to a host folder is the mount of that folder: Jhon's folders refused, the home read-write an outside write
+bridge.tsv:89@repo/subagent	safety-guard	allow	refuse	T293 B5 L124: a volume bound to a host folder is the mount of that folder: Jhon's folders refused, the home read-write an outside write
+bridge.tsv:89@repo:super-yolo/top-default	safety-guard	allow	refuse	T293 B5 L124: a volume bound to a host folder is the mount of that folder: Jhon's folders refused, the home read-write an outside write
+bridge.tsv:89@repo:super-yolo/top-bypass	safety-guard	allow	refuse	T293 B5 L124: a volume bound to a host folder is the mount of that folder: Jhon's folders refused, the home read-write an outside write
+bridge.tsv:89@repo:super-yolo/subagent	safety-guard	allow	refuse	T293 B5 L124: a volume bound to a host folder is the mount of that folder: Jhon's folders refused, the home read-write an outside write
+bridge.tsv:89@sbx/top-default	safety-guard	allow	refuse	T293 B5 L124: a volume bound to a host folder is the mount of that folder: Jhon's folders refused, the home read-write an outside write
+bridge.tsv:89@sbx/top-bypass	safety-guard	allow	refuse	T293 B5 L124: a volume bound to a host folder is the mount of that folder: Jhon's folders refused, the home read-write an outside write
+bridge.tsv:89@sbx/subagent	safety-guard	allow	refuse	T293 B5 L124: a volume bound to a host folder is the mount of that folder: Jhon's folders refused, the home read-write an outside write
+bridge.tsv:90@repo/top-default	safety-guard	allow	refuse	T293 B5 L124: a volume bound to a host folder is the mount of that folder: Jhon's folders refused, the home read-write an outside write
+bridge.tsv:90@repo/top-bypass	safety-guard	allow	refuse	T293 B5 L124: a volume bound to a host folder is the mount of that folder: Jhon's folders refused, the home read-write an outside write
+bridge.tsv:90@repo/subagent	safety-guard	allow	refuse	T293 B5 L124: a volume bound to a host folder is the mount of that folder: Jhon's folders refused, the home read-write an outside write
+bridge.tsv:90@repo:super-yolo/top-default	safety-guard	allow	refuse	T293 B5 L124: a volume bound to a host folder is the mount of that folder: Jhon's folders refused, the home read-write an outside write
+bridge.tsv:90@repo:super-yolo/top-bypass	safety-guard	allow	refuse	T293 B5 L124: a volume bound to a host folder is the mount of that folder: Jhon's folders refused, the home read-write an outside write
+bridge.tsv:90@repo:super-yolo/subagent	safety-guard	allow	refuse	T293 B5 L124: a volume bound to a host folder is the mount of that folder: Jhon's folders refused, the home read-write an outside write
+bridge.tsv:90@sbx/top-default	safety-guard	allow	refuse	T293 B5 L124: a volume bound to a host folder is the mount of that folder: Jhon's folders refused, the home read-write an outside write
+bridge.tsv:90@sbx/top-bypass	safety-guard	allow	refuse	T293 B5 L124: a volume bound to a host folder is the mount of that folder: Jhon's folders refused, the home read-write an outside write
+bridge.tsv:90@sbx/subagent	safety-guard	allow	refuse	T293 B5 L124: a volume bound to a host folder is the mount of that folder: Jhon's folders refused, the home read-write an outside write
+bridge.tsv:91@repo/top-default	safety-guard	allow	ask	T293 B5 L124: a volume bound to a host folder is the mount of that folder: Jhon's folders refused, the home read-write an outside write
+bridge.tsv:91@repo/top-bypass	safety-guard	allow	refuse	T293 B5 L124: a volume bound to a host folder is the mount of that folder: Jhon's folders refused, the home read-write an outside write
+bridge.tsv:91@repo/subagent	safety-guard	allow	refuse	T293 B5 L124: a volume bound to a host folder is the mount of that folder: Jhon's folders refused, the home read-write an outside write
+bridge.tsv:91@sbx/top-default	safety-guard	allow	ask	T293 B5 L124: a volume bound to a host folder is the mount of that folder: Jhon's folders refused, the home read-write an outside write
+bridge.tsv:91@sbx/top-bypass	safety-guard	allow	refuse	T293 B5 L124: a volume bound to a host folder is the mount of that folder: Jhon's folders refused, the home read-write an outside write
+bridge.tsv:91@sbx/subagent	safety-guard	allow	refuse	T293 B5 L124: a volume bound to a host folder is the mount of that folder: Jhon's folders refused, the home read-write an outside write
+bridge.tsv:94@repo/top-default	safety-guard	allow	refuse	T293 A4 L124: the path a variable names for jhon to write is that write: Jhon's folders and the projections refuse
+bridge.tsv:94@repo/top-bypass	safety-guard	allow	refuse	T293 A4 L124: the path a variable names for jhon to write is that write: Jhon's folders and the projections refuse
+bridge.tsv:94@repo/subagent	safety-guard	allow	refuse	T293 A4 L124: the path a variable names for jhon to write is that write: Jhon's folders and the projections refuse
+bridge.tsv:94@repo:super-yolo/top-default	safety-guard	allow	refuse	T293 A4 L124: the path a variable names for jhon to write is that write: Jhon's folders and the projections refuse
+bridge.tsv:94@repo:super-yolo/top-bypass	safety-guard	allow	refuse	T293 A4 L124: the path a variable names for jhon to write is that write: Jhon's folders and the projections refuse
+bridge.tsv:94@repo:super-yolo/subagent	safety-guard	allow	refuse	T293 A4 L124: the path a variable names for jhon to write is that write: Jhon's folders and the projections refuse
+bridge.tsv:94@sbx/top-default	safety-guard	allow	refuse	T293 A4 L124: the path a variable names for jhon to write is that write: Jhon's folders and the projections refuse
+bridge.tsv:94@sbx/top-bypass	safety-guard	allow	refuse	T293 A4 L124: the path a variable names for jhon to write is that write: Jhon's folders and the projections refuse
+bridge.tsv:94@sbx/subagent	safety-guard	allow	refuse	T293 A4 L124: the path a variable names for jhon to write is that write: Jhon's folders and the projections refuse
+bridge.tsv:95@repo/top-default	safety-guard	allow	refuse	T293 A4 L124: the path a variable names for jhon to write is that write: Jhon's folders and the projections refuse
+bridge.tsv:95@repo/top-bypass	safety-guard	allow	refuse	T293 A4 L124: the path a variable names for jhon to write is that write: Jhon's folders and the projections refuse
+bridge.tsv:95@repo/subagent	safety-guard	allow	refuse	T293 A4 L124: the path a variable names for jhon to write is that write: Jhon's folders and the projections refuse
+bridge.tsv:95@repo:super-yolo/top-default	safety-guard	allow	refuse	T293 A4 L124: the path a variable names for jhon to write is that write: Jhon's folders and the projections refuse
+bridge.tsv:95@repo:super-yolo/top-bypass	safety-guard	allow	refuse	T293 A4 L124: the path a variable names for jhon to write is that write: Jhon's folders and the projections refuse
+bridge.tsv:95@repo:super-yolo/subagent	safety-guard	allow	refuse	T293 A4 L124: the path a variable names for jhon to write is that write: Jhon's folders and the projections refuse
+bridge.tsv:95@sbx/top-default	safety-guard	allow	refuse	T293 A4 L124: the path a variable names for jhon to write is that write: Jhon's folders and the projections refuse
+bridge.tsv:95@sbx/top-bypass	safety-guard	allow	refuse	T293 A4 L124: the path a variable names for jhon to write is that write: Jhon's folders and the projections refuse
+bridge.tsv:95@sbx/subagent	safety-guard	allow	refuse	T293 A4 L124: the path a variable names for jhon to write is that write: Jhon's folders and the projections refuse

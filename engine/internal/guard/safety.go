@@ -693,12 +693,18 @@ func judgeOne(p sh.Program, redirects []*sh.Redirect, ctx *Ctx, vars map[string]
 	}
 	// The jhon CLI, by any spelling: grant is the owner's; publish is outward.
 	// By its name or path, a shell's `jhon …`, or `go run …/cmd/jhon` (T293).
-	jhonArgs, isJhon := jhonCLI(name, args)
+	jhonArgs, isJhon, goRun := jhonCLI(name, args)
+	if isJhon {
+		// What jhon's own commands write (T293 U1, U7).
+		out = append(out, jhonOwnFindings(p, jhonArgs, goRun, env, ctx, vars, st)...)
+	}
+	if goRun {
+		// The other jhon rules read jhon by its name, as on main (B7).
+		jhonArgs, isJhon = nil, false
+	}
 	jsub := ""
 	if isJhon {
 		jsub = at(jhonArgs, 0)
-		// What jhon's own commands write (T293 U1, U7).
-		out = append(out, jhonOwnFindings(jhonArgs, env, ctx, vars, st)...)
 	}
 	grantHelp := jsub == "grant" && len(jhonArgs) == 2 && (jhonArgs[1] == "--help" || jhonArgs[1] == "-h")
 	// Listing the grants changes none: an agent reads what the owner gave.
@@ -1484,10 +1490,20 @@ func judgeCode(p sh.Program, interp string, ctx *Ctx, vars map[string]string, di
 			}
 		}
 	}
-	if depth < 2 && sh.CodeExec.MatchString(code) {
-		strs := sh.CodeStrings(code)
+	if depth < 2 && codeExec(interp).MatchString(code) {
+		strs := codeCommands(sh.CodeLiterals(code))
 		if len(strs) > 40 {
 			strs = strs[:40]
+		}
+		// What the line hands the program for certain reaches what it runs
+		// (B6): a scratch JHON_SETTINGS or HOME given to `python3 up.py`
+		// reaches the jhon the code runs (lineReach; the code's own env= is
+		// the accepted residual of an interpreter that writes the files).
+		prefix := ""
+		for _, n := range reachNames {
+			if v, ok := lineReach(p, ctx, vars).vals[n]; ok {
+				prefix += n + "='" + strings.ReplaceAll(v, "'", `'\''`) + "' "
+			}
 		}
 		seen := map[string]bool{}
 		inner := *ctx
@@ -1498,19 +1514,62 @@ func judgeCode(p sh.Program, interp string, ctx *Ctx, vars map[string]string, di
 					continue
 				}
 				seen[candidate] = true
-				for _, f := range classify(candidate, &inner, depth+1, &State{Dir: dir, Lost: lost, Links: &Links{}}) {
+				for _, f := range classify(prefix+candidate, &inner, depth+1, &State{Dir: dir, Lost: lost, Links: &Links{}}) {
 					if f.Level == "ask" && (f.Cls == unreadable || f.Write) {
 						continue // a literal that is not a command
 					}
 					if f.Level == "deny" {
 						g := deny(p.Name+" code running "+f.What, f.Why)
-						g.Cls = f.Cls
+						g.Cls, g.Alt = f.Cls, f.Alt
+						if strings.HasPrefix(f.What, "jhon ") {
+							g.Alt = strings.TrimPrefix(g.Alt+"; for code that runs it, give the program itself the scratch place on the line (`JHON_SETTINGS=$TMPDIR/s.toml "+p.Name+" …`, `HOME=$TMPDIR/h "+p.Name+" …`), which the code must not reset", "; ")
+						}
 						f = g
 					}
 					out = append(out, f)
 				}
 			}
 		}
+	}
+	return out
+}
+
+// codeExec is CodeExec for the interpreter name: in python, JavaScript and
+// PHP a backtick runs nothing (JavaScript's is a template), so it alone does
+// not make the code one that runs a program (B6).
+func codeExec(name string) *regexp.Regexp {
+	if sh.CodeInterpreter.MatchString(name) && !strings.HasPrefix(name, "perl") && !strings.HasPrefix(name, "ruby") {
+		return codeExecNoTick
+	}
+	return sh.CodeExec.Regexp()
+}
+
+var codeExecNoTick = regexp.MustCompile(`exec|spawn|system|popen|subprocess|\bfork\b|Command\(`)
+
+// codeText is a literal's code before it that makes the literal text, not a
+// command: a print, a write, a log call, a replace's argument, or a
+// docstring's quotes.
+var codeText = regexp.MustCompile(`(?:\bprint|\.write(?:_text|lines)?|\bwrite|\blog(?:ging)?(?:\.\w+)?|\.(?:info|warning|warn|error|debug|exception)|\bconsole\.\w+|\.replace|\bputs|\bsay)\s*\(\s*(?:[\w.()\[\]'"]*\s*,\s*)?$|(?:""|'')$`)
+
+// tickSpan is a backtick span inside a quoted literal: documentation's
+// markup, which the shell would run only in a string it is handed as a line.
+var tickSpan = regexp.MustCompile("`[^`]*`")
+
+// codeCommands are the literals of inline code that may be command words
+// (B6): a literal that is a print's, a write's or a log's argument, or a
+// docstring, is text; in a quoted literal a backtick span is markup, never
+// a command; a backtick literal itself is a command (perl's, ruby's).
+func codeCommands(lits []sh.CodeLiteral) []string {
+	var out []string
+	for _, l := range lits {
+		if codeText.MatchString(l.Before) {
+			continue
+		}
+		t := l.Text
+		if !l.Tick {
+			t = tickSpan.ReplaceAllString(t, " ")
+		}
+		out = append(out, t)
 	}
 	return out
 }
