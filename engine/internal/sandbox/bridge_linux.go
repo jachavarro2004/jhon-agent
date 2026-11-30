@@ -68,15 +68,22 @@ type Bridge struct {
 	self   string
 	docker bool
 	// copyNote is the line's note for the project's own cdk (S4's) in a
-	// run that takes the copy's place (T286 S5, Substitute), which the end
-	// note drops once the trusted cdk took it and no call ran the copy
-	// itself (fellBack); copies are the copies whose place it took, in the
-	// order each was first taken; ecr the labels of the brokered calls that
-	// may have logged docker in to ECR (ECRCall).
+	// run that takes the copy's place (T286 S5, Substitute), and untaken
+	// the line's spellings the node shim cannot take (ProjectCDK). Once a
+	// call in the copy's place was taken (reached: run or refused), the end
+	// note says, in place of copyNote, which calls ran the copy: untaken,
+	// and fellBack, the calls the bridge did not take, each with why.
+	// copies are the copies whose place the trusted cdk took and ran, in
+	// the order each was first taken; ecr the labels of the brokered calls
+	// that may have logged docker in to ECR (ECRCall); roots the run's
+	// project roots, where a copy the note names must be (placeCopy).
 	copyNote string
-	fellBack bool
+	untaken  []CopyUntaken
+	reached  bool
+	fellBack []string
 	copies   []CopyRun
 	ecr      []string
+	roots    []string
 	closed   bool
 	calls    sync.WaitGroup
 	slots    chan struct{}
@@ -130,7 +137,7 @@ func NewBridge(in Input, tools []BridgeTool, jhon string, start Starter, judge J
 	}
 	b := &Bridge{view: BridgeView{Folder: folder, Tools: tools}, start: start, judge: judge, rootReady: make(chan struct{}),
 		parent: procParent, pidNamespace: pidNamespace, counts: map[string]int{}, live: map[*exec.Cmd]struct{}{}, slots: make(chan struct{}, bridgeSlots),
-		files: ToolFiles{Started: started, Home: in.Home}, self: jhon, docker: in.Docker}
+		files: ToolFiles{Started: started, Home: in.Home}, self: jhon, docker: in.Docker, roots: in.Roots}
 	fail := func(err error) (*Bridge, error) {
 		os.RemoveAll(folder)
 		return nil, err
@@ -188,47 +195,45 @@ func (b *Bridge) SetRoot(pid int) {
 // Substitute has b run the trusted cdk in the place of the project's own
 // copy for this run (T286 S5, cdkcopy.go), when it can: b carries cdk,
 // hands the owner's credentials (a broker with a profile listed in
-// sandbox.deploy_profiles), and the first node on in's PATH is a file no
-// sandboxed command may write (TrustedTool) whose real name is node (not a
-// program that dispatches on its name, as mise's or volta's shims do).
-// The view then shows the node shim (NodeShimScript) over that node's real
-// file and that node in b's folder. Whether it does; set before the run
+// sandbox.deploy_profiles), and the first node on in's PATH is one Jhon
+// may shadow (trustedNode: outside every writable area, really named
+// node, a program file, not a dispatcher shim). The view then shows the
+// node shim (NodeShimScript) over that node's real file and that node in
+// b's folder. Whether it does; why, with the fix, when only the first
+// node on PATH keeps it from it (for the line's note); set before the run
 // starts (View).
-func (b *Bridge) Substitute(h Host, in Input) bool {
+func (b *Bridge) Substitute(h Host, in Input) (bool, string) {
 	b.mu.Lock()
 	brokered := b.broker != nil && len(b.broker.Listed) > 0
 	b.mu.Unlock()
 	cdk := slices.IndexFunc(b.view.Tools, func(t BridgeTool) bool { return t.Name == "cdk" })
 	if !brokered || cdk < 0 || b.view.Node != nil || in.Stat == nil || slices.ContainsFunc(b.view.Tools, func(t BridgeTool) bool { return t.Name == "node" }) {
-		return false
+		return false, ""
 	}
-	node := TrustedTool(h, in, "node")
-	if node == "" {
-		return false
-	}
-	real, _, ok := in.Stat(node)
-	if !ok || filepath.Base(real) != "node" || !filepath.IsAbs(real) {
-		return false
+	real, why := trustedNode(h, in)
+	if real == "" {
+		return false, why
 	}
 	shim, inner := b.view.Shim("node"), filepath.Join(b.view.Folder, "bin", "node.real")
 	if os.WriteFile(shim, []byte(NodeShimScript(b.self, b.view.Socket(), inner, b.view.Tools[cdk].Real)), 0o500) != nil {
-		return false
+		return false, ""
 	}
 	if os.WriteFile(inner, nil, 0o400) != nil {
 		os.Remove(shim)
-		return false
+		return false, ""
 	}
 	b.view.Node = &NodeShim{Real: real, Inner: inner}
-	return true
+	return true, ""
 }
 
 // SetCopyNote gives b the line's note for the project's own cdk (S4's,
-// ProjectCDKNote) of a run that takes the copy's place (Substitute): the
-// end note leaves it out once the trusted cdk took the copy's place and no
-// call ran the copy itself.
-func (b *Bridge) SetCopyNote(note string) {
+// ProjectCDK) of a run that takes the copy's place (Substitute), and the
+// line's spellings the node shim cannot take: once a call in the copy's
+// place was taken, the end note says those, and the calls the bridge did
+// not take, in place of the note (EndNote).
+func (b *Bridge) SetCopyNote(note string, untaken []CopyUntaken) {
 	b.mu.Lock()
-	b.copyNote = note
+	b.copyNote, b.untaken = note, untaken
 	b.mu.Unlock()
 }
 
@@ -237,17 +242,29 @@ func (b *Bridge) Note() string { return b.EndNote("") }
 
 // EndNote is the one line the run ends with (BridgeNote): the bridge's
 // note and deployNote, the line's own deploy note ("" for none), as one.
-// The project's cdk note (SetCopyNote) leaves deployNote when the trusted
-// cdk took the copy's place and no call ran the copy (T286 S5): the
-// bridge's note says what ran instead.
+// Once a call in the copy's place was taken (run or refused: T286 S5),
+// the project's cdk note (SetCopyNote) leaves deployNote, whose "it runs
+// in the sandbox" no longer holds for the line as a whole, and the note
+// says in its place which calls ran the copy: each spelling the node shim
+// cannot take (CopyUntaken), and each call the bridge did not take, with
+// why (L136 B2); T285's "so which cdk runs is not known" leaves it too
+// once the trusted cdk ran in the copy's place.
 func (b *Bridge) EndNote(deployNote string) string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.copyNote != "" && len(b.copies) > 0 && !b.fellBack {
+	var left []string
+	if b.copyNote != "" && b.reached {
 		deployNote = strings.TrimSuffix(strings.Replace(deployNote, "; "+b.copyNote, "", 1), b.copyNote)
+		for _, u := range b.untaken {
+			left = append(left, u.said())
+		}
+		left = append(left, b.fellBack...)
+	}
+	if len(b.copies) > 0 {
+		deployNote = strings.ReplaceAll(deployNote, unknownCdkSaid, ", not by its name")
 	}
 	return BridgeNote(BridgeEnd{Ran: b.ran, Counts: b.counts, Refused: b.refused, Covered: b.covered, Noted: b.noted, Handed: handedSaid(b.handed), Dropped: b.dropped, Unlisted: b.unlisted, Removed: b.removed, UserSite: b.userSite, Unbrokered: b.unbrokered,
-		Substituted: b.copies, ECR: b.ecr}, deployNote)
+		Substituted: b.copies, CopyLeft: left, ECR: b.ecr}, deployNote)
 }
 
 // callProfile is the AWS profile call uses: its own (CallProfile), and for
@@ -263,22 +280,37 @@ func (b *Bridge) callProfile(call BridgeCall) string {
 	return profile
 }
 
-// brokers is whether the broker would hand call the owner's credentials
-// for its profile: a tool it brokers, no credentials of the script's own,
-// a profile sandbox.deploy_profiles lists and the owner's config names
-// (T286 S5: a call in a copy's place is taken only then).
-func (b *Bridge) brokers(call BridgeCall) bool {
-	if b.broker == nil || len(b.broker.Listed) == 0 || !slices.Contains(BrokeredTools, call.Tool) || OwnCredentials(call.Env) {
-		return false
+// noCredentials is why the broker would hand call none of the owner's
+// credentials, "" when it would: a tool it brokers, no credentials of the
+// script's own, a profile sandbox.deploy_profiles lists and the owner's
+// config names (T286 S5: a call in a copy's place is taken only then).
+func (b *Bridge) noCredentials(call BridgeCall) string {
+	switch {
+	case b.broker == nil || len(b.broker.Listed) == 0 || !slices.Contains(BrokeredTools, call.Tool):
+		return "the bridge hands no credentials in this run"
+	case OwnCredentials(call.Env):
+		return "it has AWS credentials of the script's own"
 	}
 	profile := b.callProfile(call)
-	return ListedProblem(profile, b.broker.Listed) == "" && ProfileProblem(profile, b.broker.Profiles) == ""
+	if ListedProblem(profile, b.broker.Listed) != "" {
+		return "its profile " + profile + " is not one sandbox.deploy_profiles lists"
+	}
+	if ProfileProblem(profile, b.broker.Profiles) != "" {
+		return "its profile " + profile + " is not in the owner's AWS config"
+	}
+	return ""
 }
 
 // copyRun is what the note says of call, one in a copy's place: the
-// trusted cdk's file and version, and the copy's.
+// trusted cdk's file and version, and the copy's, named only as a file of
+// the run's project (placeCopy) and its version read only from its own
+// package folder (cdkPackageVersion).
 func (b *Bridge) copyRun(call BridgeCall) CopyRun {
-	r := CopyRun{Trusted: call.File, Copy: call.Copy, CopyVersion: cdkPackageVersion(call.Copy)}
+	copy := placeCopy(call.Copy, b.roots)
+	r := CopyRun{Trusted: call.File, Copy: copy}
+	if copy != "" {
+		r.CopyVersion = cdkPackageVersion(copy)
+	}
 	for _, t := range b.view.Tools {
 		if t.Name == call.Tool {
 			r.TrustedVersion = cdkPackageVersion(t.Real)
@@ -414,13 +446,18 @@ func (b *Bridge) call(conn *net.UnixConn) {
 			b.ended(BridgeEnded{Call: call, Refused: "not a copy it takes the place of"})
 			return
 		}
-		if !b.brokers(call) {
+		if why := b.noCredentials(call); why != "" {
 			b.mu.Lock()
-			b.fellBack = true
+			if s := fellBackSaid(BridgeCallLabel(call), why); !slices.Contains(b.fellBack, s) {
+				b.fellBack = append(b.fellBack, s)
+			}
 			b.mu.Unlock()
 			writeMessage(conn, bridgeEnd{Fallback: true})
 			return
 		}
+		b.mu.Lock()
+		b.reached = true
+		b.mu.Unlock()
 		copyRun = b.copyRun(call)
 	}
 	var verdict Verdict
@@ -592,7 +629,7 @@ func (b *Bridge) call(conn *net.UnixConn) {
 	}
 	// With sandbox.docker on, a brokered deploy that publishes image
 	// assets may log docker in to ECR (L121): said, not refused.
-	if l := BridgeCallLabel(call); cl != nil && b.docker && ECRCall(call) && !slices.Contains(b.ecr, l) {
+	if l := ECRCall(call); cl != nil && b.docker && l != "" && !slices.Contains(b.ecr, l) {
 		b.ecr = append(b.ecr, l)
 	}
 	b.mu.Unlock()

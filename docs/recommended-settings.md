@@ -118,11 +118,14 @@ into the hook command written in `~/.claude/agents/jhon-orchestrator.md`, with
    cloud call was made. Since T286 S4 a line that runs your project's own cdk
    (`npx cdk`, `npm run deploy` whose script runs cdk, `node_modules/.bin/cdk`)
    never gets your credentials from the bridge. Since T286 S5, with cdk
-   installed outside the project (`npm install --global aws-cdk`), node on
-   PATH outside it too, and the call's profile listed in
-   `sandbox.deploy_profiles`, that cdk runs in the copy's place through the
-   bridge, and the line's note says so once (with both versions when they
-   differ); otherwise the copy runs as before and the note says why. With
+   installed outside the project (`npm install --global aws-cdk`), a real
+   node first on PATH outside it too (a program, not a dispatcher shim:
+   with mise, the folder `mise activate` puts on PATH, not mise's shims
+   folder, which disables the substitution), and the call's profile listed
+   in `sandbox.deploy_profiles`, that cdk runs in the copy's place through
+   the bridge, and the line's note says so once (with both versions when
+   they differ); otherwise the copy runs as it did before, with none of
+   your credentials, and the note says why. With
    `sandbox.docker` on, a brokered deploy's note also says docker may stay
    logged in to ECR for 12 hours and how to end it. With a profile listed, a script's `cdk --app` naming another app
    than cdk.json's, and a cdk.json the script writes during the run, are

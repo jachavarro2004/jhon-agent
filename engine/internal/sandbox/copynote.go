@@ -49,6 +49,13 @@ type copyReader struct {
 	// trusted is the real path of the cdk a line of its own runs, "" for
 	// none.
 	trusted string
+	// untaken are the spellings the node shim cannot take, or may not
+	// (T286 S5's round, L136 B2); pathSet whether the text read so far set
+	// PATH for what follows it.
+	untaken []CopyUntaken
+	pathSet bool
+	// seen is how many programs of the text read ran a copy.
+	seen int
 }
 
 // ProjectCDKNote is the note of a work run of argv in in whose line runs
@@ -74,8 +81,19 @@ type copyReader struct {
 //     cdk by its name when a node_modules/.bin/cdk is there: npm, pnpm and
 //     yarn put node_modules/.bin first on PATH for their scripts.
 func ProjectCDKNote(h Host, in Input, argv []string) string {
+	note, _ := ProjectCDK(h, in, argv)
+	return note
+}
+
+// ProjectCDK is ProjectCDKNote's note, and the spellings of the project's
+// own cdk the line runs that the node shim cannot take, or may not (T286
+// S5): node's own options before the file, a PATH the line sets for it, a
+// runner that may start its own node (yarn 2 and later) or runs it in
+// another runtime (bun --bun). Every line and every program is read, not
+// only the first spelling.
+func ProjectCDK(h Host, in Input, argv []string) (string, []CopyUntaken) {
 	if !slices.Contains(in.DeployTools, "cdk") || len(argv) < 3 || argv[1] != "-c" || !slices.Contains(shells, filepath.Base(argv[0])) || in.Stat == nil {
-		return ""
+		return "", nil
 	}
 	r := copyReader{h: h, in: in}
 	trustedFile := TrustedTool(h, in, "cdk")
@@ -95,18 +113,24 @@ func ProjectCDKNote(h Host, in Input, argv []string) string {
 		if folder, ok := leadingCd(line); ok {
 			dir = project.Resolve(in.Cwd, homeExpandedIn(folder, in.Home))
 		}
-		if spelling = r.line(line, dir, 0, false); spelling != "" {
-			break
+		if s := r.line(line, dir, 0, false); spelling == "" {
+			spelling = s
 		}
 	}
 	if spelling == "" {
-		return ""
+		return "", nil
 	}
 	fix := "fix: call cdk by its name, not through npx, npm, pnpm, yarn or a path (they run node_modules/.bin/cdk first), so that the cdk on PATH (" + trustedFile + ") runs, through the bridge"
 	if trustedFile == "" {
 		fix = "fix: install cdk outside the project, in a folder the sandbox cannot write (npm install --global aws-cdk), and call it by its name, not through npx, npm, pnpm or yarn, so that it runs through the bridge"
 	}
-	return "the line runs the project's own cdk (" + spelling + "), a copy in a folder the sandbox can write, not the trusted cdk: it runs in the sandbox, as the project's code, and the bridge hands it no AWS credentials; " + fix + "; " + CopyPlaceRule
+	// One program alone runs a copy: a call taken in the copy's place was
+	// that program's, so what it only may not have taken is not said.
+	untaken := r.untaken
+	if r.seen == 1 {
+		untaken = slices.DeleteFunc(untaken, func(u CopyUntaken) bool { return u.Maybe })
+	}
+	return "the line runs the project's own cdk (" + spelling + "), a copy in a folder the sandbox can write, not the trusted cdk: it runs in the sandbox, as the project's code, and the bridge hands it no AWS credentials; " + fix + "; " + CopyPlaceRule, untaken
 }
 
 // homeExpandedIn is p with a leading ~/ as home.
@@ -119,8 +143,12 @@ func homeExpandedIn(p, home string) string {
 
 // line is the first spelling of the project's own cdk text runs in dir,
 // "" for none; npm is whether text is a package manager's script, where
-// node_modules/.bin comes first on PATH.
+// node_modules/.bin comes first on PATH. It reads every program of text,
+// and notes each spelling the node shim cannot take (untakenWhy); a PATH
+// text sets holds for what follows it in text only.
 func (r *copyReader) line(text, dir string, depth int, npm bool) string {
+	saved := r.pathSet
+	defer func() { r.pathSet = saved }()
 	programs, err := sh.JudgeString(text, nil, nil, sh.Opts{})
 	if err != nil {
 		cmds, err := sh.Parse(text)
@@ -132,12 +160,55 @@ func (r *copyReader) line(text, dir string, depth int, npm bool) string {
 			programs = append(programs, sh.Program{Argv: c.Words})
 		}
 	}
+	first := ""
 	for _, p := range programs {
-		if s := r.program(p.Argv, dir, depth, npm); s != "" {
-			return s
+		s := r.program(p.Argv, dir, depth, npm)
+		if s == "" {
+			if setsPath(p) {
+				r.pathSet = true
+			}
+			continue
+		}
+		r.seen++
+		if first == "" {
+			first = s
+		}
+		if why, maybe := r.untakenWhy(p); why != "" && !slices.ContainsFunc(r.untaken, func(u CopyUntaken) bool { return u.Spelling == s && u.Why == why }) {
+			r.untaken = append(r.untaken, CopyUntaken{Spelling: s, Why: why, Maybe: maybe})
 		}
 	}
-	return ""
+	return first
+}
+
+// setsPath is whether p, which runs no copy of cdk, sets PATH for what
+// follows it: an assignment alone, or export, declare, typeset or readonly
+// of PATH.
+func setsPath(p sh.Program) bool {
+	if len(p.Argv) == 0 {
+		return slices.Contains(p.Env, "PATH")
+	}
+	switch filepath.Base(p.Argv[0]) {
+	case "export", "declare", "typeset", "readonly":
+		return slices.ContainsFunc(p.Argv[1:], func(a string) bool { return strings.HasPrefix(a, "PATH=") })
+	}
+	return false
+}
+
+// untakenWhy is why the node shim cannot take the copy p runs, or may not
+// (maybe), "" when it takes it.
+func (r *copyReader) untakenWhy(p sh.Program) (why string, maybe bool) {
+	name, args := filepath.Base(p.Argv[0]), p.Argv[1:]
+	switch {
+	case name == "node" && len(args) > 0 && strings.HasPrefix(args[0], "-"):
+		return "node's own options come before the file", false
+	case (name == "bun" || name == "bunx") && slices.Contains(args, "--bun"):
+		return "bun --bun runs it in bun, not in node", false
+	case r.pathSet || slices.Contains(p.Env, "PATH"):
+		return "the line sets PATH for it, so the node that starts it may be another", true
+	case name == "yarn":
+		return "yarn 2 and later start their own node binary", true
+	}
+	return "", false
 }
 
 // program is the spelling of the project's own cdk argv runs, "" for none.

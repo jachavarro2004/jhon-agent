@@ -1550,6 +1550,18 @@ var (
 	}
 )
 
+// RunnerTarget is the words of the program the package runner name (a base
+// name: npx, pnpx, pnpm, …) runs with args, as the guard judges them; nil
+// for a shell string or no program. The sandbox's bridge reads a runner's
+// call with it (T286 S5), so the two readings cannot drift.
+func RunnerTarget(name string, args []string) []string {
+	words, _, isScript, ok := runnerTarget(name, args)
+	if !ok || isScript {
+		return nil
+	}
+	return words
+}
+
 // runnerTarget is what a package runner runs: words, or a shell string; ok is false when it runs no program.
 func runnerTarget(name string, args []string) (words []string, script string, isScript, ok bool) {
 	r, known := runners[name]

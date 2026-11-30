@@ -1183,17 +1183,21 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            the trusted cdk (the one on PATH, outside the
                            project) in the copy's place, through the
                            bridge and with every rule above, as cdk by its
-                           name, when node (the first on PATH, outside the
-                           project) starts the copy and the bridge hands
-                           the call the owner's credentials (a profile
+                           name, when node starts the copy (the first node
+                           on PATH: a program installed outside the
+                           project, not a dispatcher shim such as mise's,
+                           volta's or asdf's, which disables this and the
+                           note says so) and the bridge hands the call the
+                           owner's credentials (a profile
                            sandbox.deploy_profiles lists, no AWS
                            credentials of the script's own); the note says
                            so once, with both versions when they differ,
                            and a trusted cdk too old for the project's
                            assembly gets one line after its own error.
-                           Otherwise the copy runs as before, with no
-                           credentials, and the line's note says why and
-                           the fix. With sandbox.docker on, a brokered cdk
+                           Otherwise the copy runs as it did before, with
+                           none of the owner's credentials (a script's own
+                           keys remain its own), and the line's note says
+                           which call ran it, why, and the fix. With sandbox.docker on, a brokered cdk
                            deploy, watch or publish-assets, or sam deploy,
                            package or sync, adds to the note that docker
                            may now be logged in to ECR for 12 hours and

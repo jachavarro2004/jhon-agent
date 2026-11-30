@@ -370,7 +370,7 @@ func sandboxRun(argv []string) (int, error) {
 		in.ProjectFrom = pinnedAs
 	}
 	// The note of the project's own cdk the line runs (T286 S4, L50 D6).
-	copyNote := sandbox.ProjectCDKNote(sandbox.ThisHost(), in, program)
+	copyNote, untaken := sandbox.ProjectCDK(sandbox.ThisHost(), in, program)
 	// The bridge of sandbox.deploy_tools (T286): a script's call of one
 	// runs it in a sandbox of its own; none on a terminal or with no tool.
 	// A line that runs the project's own cdk has the trusted cdk run in the
@@ -378,8 +378,15 @@ func sandboxRun(argv []string) (int, error) {
 	// S5): the bridge then says the copy's note only if no call took it.
 	if br := runBridge(in, bwrap, program); br != nil {
 		defer br.Close()
-		if copyNote != "" && br.Substitute(sandbox.ThisHost(), in) {
-			br.SetCopyNote(copyNote)
+		if copyNote != "" {
+			// When only the first node on PATH keeps the trusted cdk out of
+			// the copy's place (a dispatcher shim, a writable folder), the
+			// note says so, with the fix.
+			if armed, why := br.Substitute(sandbox.ThisHost(), in); armed {
+				br.SetCopyNote(copyNote, untaken)
+			} else if why != "" {
+				copyNote += "; it does not in this run: " + why
+			}
 		}
 		in.Bridge = br.View()
 		runStarted, runEndNote = br.SetRoot, br.EndNote

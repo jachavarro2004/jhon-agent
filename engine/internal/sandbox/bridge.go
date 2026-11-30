@@ -375,6 +375,9 @@ type BridgeEnd struct {
 	// (ECRCall, L121).
 	Substituted []CopyRun
 	ECR         []string
+	// CopyLeft are what the note says of the line's calls that ran the
+	// project's copy beside the ones the trusted cdk took (L136 B2).
+	CopyLeft []string
 }
 
 // UserSiteNote is what the run's note adds when a brokered aws wrote
@@ -540,6 +543,7 @@ func BridgeNote(e BridgeEnd, deployNote string) string {
 	for _, r := range e.Substituted {
 		parts = append(parts, r.said())
 	}
+	parts = append(parts, e.CopyLeft...)
 	if len(e.Handed) > 0 {
 		parts = append(parts, "the bridge handed "+strings.Join(e.Handed, "; "))
 	}

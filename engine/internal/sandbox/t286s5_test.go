@@ -192,14 +192,14 @@ func TestT286S5ECRCall(t *testing.T) {
 		call("cdk", "deploy"), call("cdk", "deploy", "--all", "--profile", "prod"), call("cdk", "--profile", "prod", "deploy"), call("cdk", "watch"),
 		call("cdk", "publish-assets"), call("sam", "deploy"), call("sam", "--debug", "package"), call("sam", "sync", "--watch"),
 	} {
-		if !ECRCall(c) {
-			t.Errorf("ECRCall(%s %q) = false; want true", c.Tool, c.Args)
+		if ECRCall(c) == "" {
+			t.Errorf("ECRCall(%s %q) = none; want a label", c.Tool, c.Args)
 		}
 	}
 	for _, c := range []BridgeCall{call("cdk", "synth"), call("cdk", "diff"), call("cdk", "bootstrap"), call("cdk", "destroy"), call("cdk"),
 		call("sam", "build"), call("sam", "local", "invoke"), call("aws", "ecr", "get-login-password"), call("aws", "cloudformation", "deploy"), call("cdk", "deploi")} {
-		if ECRCall(c) {
-			t.Errorf("ECRCall(%s %q) = true; want false", c.Tool, c.Args)
+		if l := ECRCall(c); l != "" {
+			t.Errorf("ECRCall(%s %q) = %q; want none", c.Tool, c.Args, l)
 		}
 	}
 }
@@ -251,5 +251,121 @@ func TestT286S5ProjectCDKNoteSaysWhenTheCopysPlaceIsTaken(t *testing.T) {
 	wrapped := []string{"/usr/bin/sh", "-c", `eval "$1"; pwd -P >| /tmp/jhon-cwd-0123456789abcdef0123456789abcdef`, "/usr/bin/sh", "npx cdk deploy --profile prod"}
 	if got := ProjectCDKNote(host("linux", d, nil), in, wrapped); !strings.HasPrefix(got, "the line runs the project's own cdk (npx cdk)") {
 		t.Errorf("the Claude Code wrap: %q; want the copy's note", got)
+	}
+}
+
+// L136: the ECR label is the subcommand past the tool's global options.
+func TestT286S5ECRLabelReadsPastGlobalOptions(t *testing.T) {
+	for args, want := range map[string]string{"cdk --profile prod deploy": "cdk deploy", "cdk -v watch": "cdk watch", "sam --debug package": "sam package", "cdk deploy --all": "cdk deploy"} {
+		w := strings.Fields(args)
+		if got := ECRCall(BridgeCall{Tool: w[0], Args: w[1:], Cwd: "/p"}); got != want {
+			t.Errorf("ECRCall(%s) = %q; want %q", args, got, want)
+		}
+	}
+}
+
+// L136, the note's truth: a copy is named only as a file of the run's
+// roots at its own real path (placeCopy); the version is read only from
+// the package folder's own package.json, never through a link out of it.
+func TestT286S5TheNoteNamesOnlyAPlacedCopy(t *testing.T) {
+	dir := t.TempDir()
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = real
+	}
+	proj, outside := filepath.Join(dir, "proj"), filepath.Join(dir, "outside")
+	for _, f := range []string{"proj/node_modules/aws-cdk/bin/cdk", "outside/node_modules/aws-cdk/bin/cdk", "proj/leak/node_modules/aws-cdk/bin/cdk"} {
+		if err := os.MkdirAll(filepath.Join(dir, filepath.Dir(f)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, f), []byte("x"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(outside, "cdkish.json"), []byte(`{"name": "aws-cdk", "version": "7.7.7"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(outside, "cdkish.json"), filepath.Join(proj, "leak", "node_modules", "aws-cdk", "package.json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(proj, "node_modules"), filepath.Join(proj, "linked")); err != nil {
+		t.Fatal(err)
+	}
+	roots := []string{proj}
+	copy := filepath.Join(proj, "node_modules", "aws-cdk", "bin", "cdk")
+	if got := placeCopy(copy, roots); got != copy {
+		t.Errorf("a copy of the project: %q", got)
+	}
+	for _, c := range []string{"/nonexistent/node_modules/aws-cdk/bin/cdk", filepath.Join(outside, "node_modules", "aws-cdk", "bin", "cdk"), filepath.Join(proj, "linked", "aws-cdk", "bin", "cdk"), filepath.Join(proj, "node_modules", "aws-cdk", "bin")} {
+		if got := placeCopy(c, roots); got != "" {
+			t.Errorf("placeCopy(%s) = %q; want none", c, got)
+		}
+	}
+	if got := cdkPackageVersion(filepath.Join(proj, "leak", "node_modules", "aws-cdk", "bin", "cdk")); got != "" {
+		t.Errorf("a package.json that links out of its package folder gave %q; want unknown", got)
+	}
+}
+
+// L136: the trusted node is a program file, never a script (an asdf-style
+// shim named node), nor a FIFO.
+func TestT286S5TheTrustedNodeIsAProgramFile(t *testing.T) {
+	dir := t.TempDir()
+	script := filepath.Join(dir, "node")
+	if err := os.WriteFile(script, []byte("#!/usr/bin/env bash\nexec asdf exec node \"$@\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fifo := filepath.Join(dir, "fifo")
+	if err := syscall.Mkfifo(fifo, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	program, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if programFile(script) || programFile(fifo) || !programFile(program) {
+		t.Errorf("programFile: script %v, FIFO %v, this test's program %v; want false, false, true", programFile(script), programFile(fifo), programFile(program))
+	}
+}
+
+// L136 B2: the reader names the spellings the node shim cannot take, or
+// may not, beside the first spelling; a line of spellings it takes names
+// none.
+func TestT286S5TheReaderNamesWhatTheShimCannotTake(t *testing.T) {
+	d := with(machine, disk{
+		"/usr/bin": "dir", "/usr/bin/sh": "file", "/usr/bin/cdk": "file",
+		"/home/u/project/node_modules": "dir", "/home/u/project/node_modules/.bin": "dir", "/home/u/project/node_modules/.bin/cdk": "file",
+		"/home/u/project/node_modules/aws-cdk": "dir", "/home/u/project/node_modules/aws-cdk/bin": "dir", "/home/u/project/node_modules/aws-cdk/bin/cdk": "file",
+	})
+	in := t285Input(d)
+	in.Path = []string{"/usr/bin"}
+	h := host("linux", d, nil)
+	for line, want := range map[string][]CopyUntaken{
+		"npx cdk synth && node --max-old-space-size=4096 node_modules/aws-cdk/bin/cdk deploy": {{Spelling: "node node_modules/aws-cdk/bin/cdk", Why: "node's own options come before the file"}},
+		"npx cdk synth; PATH=/x:$PATH npx cdk deploy":                                         {{Spelling: "npx cdk", Why: "the line sets PATH for it, so the node that starts it may be another", Maybe: true}},
+		"npx cdk ls; export PATH=/x:$PATH; npx cdk deploy":                                    {{Spelling: "npx cdk", Why: "the line sets PATH for it, so the node that starts it may be another", Maybe: true}},
+		"npx cdk synth; yarn cdk deploy":                                                      {{Spelling: "yarn cdk", Why: "yarn 2 and later start their own node binary", Maybe: true}},
+		"bunx --bun cdk deploy":                                                               {{Spelling: "bunx cdk", Why: "bun --bun runs it in bun, not in node"}},
+		"npx cdk deploy; ./node_modules/.bin/cdk synth":                                       nil,
+		"node node_modules/aws-cdk/bin/cdk deploy; npx cdk ls":                                nil,
+		"yarn cdk deploy":              nil,
+		"PATH=/x:$PATH npx cdk deploy": nil,
+	} {
+		note, got := ProjectCDK(h, in, []string{"/usr/bin/sh", "-c", line})
+		if note == "" || !slices.Equal(got, want) {
+			t.Errorf("ProjectCDK(%q) = %q, %+v; want the note and %+v", line, note, got, want)
+		}
+	}
+}
+
+// L136 B2: the run's note says, beside the trusted cdk's run, which calls
+// ran the copy (CopyLeft).
+func TestT286S5BridgeNoteSaysWhichCallsRanTheCopy(t *testing.T) {
+	left := CopyUntaken{Spelling: "node node_modules/aws-cdk/bin/cdk", Why: "node's own options come before the file"}.said()
+	e := BridgeEnd{Ran: []string{"cdk"}, Counts: map[string]int{"cdk": 1}, Substituted: []CopyRun{{Trusted: "/t/cdk", Copy: "/p/node_modules/aws-cdk/bin/cdk", Calls: 1}},
+		CopyLeft: []string{left, fellBackSaid("cdk deploy", "its profile staging is not one sandbox.deploy_profiles lists")}}
+	got := BridgeNote(e, "")
+	for _, want := range []string{"ran in the place of the project's own copy (/p/node_modules/aws-cdk/bin/cdk), 1 call", left, "the line runs the project's own cdk (cdk deploy) too, which the bridge did not take (its profile staging is not one sandbox.deploy_profiles lists): that call ran the copy, in the sandbox, as the project's code, with none of the owner's credentials"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("BridgeNote = %q; want %q", got, want)
+		}
 	}
 }
