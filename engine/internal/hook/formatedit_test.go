@@ -12,6 +12,9 @@ import (
 
 func formatEdit(t *testing.T, payload map[string]any) (int, string) {
 	t.Helper()
+	// The formatter runs on the host with the sandbox off; with it on it runs
+	// through `jhon sandbox run` (T293 U2), which test/sandbox covers.
+	sandboxOff(t)
 	in, _ := json.Marshal(payload)
 	var out, errs bytes.Buffer
 	code := FormatEdit([]string{"--agent", "worker"}, IO{bytes.NewReader(in), &out, &errs})
@@ -58,4 +61,15 @@ func TestFormatEditNeverFailsTheEdit(t *testing.T) {
 	if code := FormatEdit(nil, IO{strings.NewReader("not json"), &out, &out}); code != 0 {
 		t.Errorf("a payload that is not JSON: exit %d", code)
 	}
+}
+
+// sandboxOff points the run's settings at a file of its own with
+// sandbox.mode off, which the default turns on where bubblewrap runs.
+func sandboxOff(t *testing.T) {
+	t.Helper()
+	file := filepath.Join(t.TempDir(), "settings.toml")
+	if err := os.WriteFile(file, []byte("[sandbox]\nmode = \"off\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("JHON_SETTINGS", file)
 }

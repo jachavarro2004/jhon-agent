@@ -893,6 +893,21 @@ the agent's line, and Claude Code's wrap and pi's shell build the run after
   named once by `jhon settings`, `jhon sandbox status`, `jhon doctor` and
   `jhon start`. A line handed back unsandboxed says it runs outside Jhon's
   sandbox, never that it runs in it.
+- **The formatter runs in the sandbox (U2).** The format-edit hook that
+  follows every writer's Edit or Write (Claude Code's plugin and pi's
+  extension both run `jhon hook format-edit`) runs a formatter the project
+  names: `node_modules/.bin/prettier`, the venv's ruff through `uv run` or
+  `poetry run`, gofmt, rustfmt. A sandboxed command can plant one, so with
+  the sandbox on it runs as `jhon sandbox run [--project <pinned>] --profile
+  work -- <formatter>`, exactly as the agent's own line would: it writes the
+  project and nothing the sandbox keeps read-only, and the file is still
+  reformatted. With the sandbox off, or off by default where it cannot run,
+  it runs as before. Where the sandbox is on but cannot run, the formatter
+  never runs outside instead: the file stays as the agent wrote it, with one
+  note (`jhon: <tool> did not reformat <file>: the sandbox cannot run it
+  here (…)`). Cost, measured with gofmt and the owner's explicit
+  `sandbox.mode on`: 11 ms per hook call before, 37 ms after (medians of
+  10).
 
 ## Read-only by construction: inspect-guard (T271)
 
