@@ -2131,3 +2131,5 @@ bridge.tsv:22@repo/subagent	safety-guard	allow	refuse	T292 L93: an unread word a
 bridge.tsv:22@sbx/top-default	safety-guard	allow	ask	T292 L93: an unread word among a JHON_PI start's args: its program's line is judged without it and from it on
 bridge.tsv:22@sbx/top-bypass	safety-guard	allow	refuse	T292 L93: an unread word among a JHON_PI start's args: its program's line is judged without it and from it on
 bridge.tsv:22@sbx/subagent	safety-guard	allow	refuse	T292 L93: an unread word among a JHON_PI start's args: its program's line is judged without it and from it on
+bridge.tsv:24@repo/top-default	safety-guard	ask	refuse	T295 L102: a second unread word the shell may make `--`: what follows it is judged as the program, refused as written alone (was only a later rule's ask)
+bridge.tsv:24@sbx/top-default	safety-guard	ask	refuse	T295 L102: a second unread word the shell may make `--`: what follows it is judged as the program, refused as written alone (was only a later rule's ask)
