@@ -1535,3 +1535,6 @@ bridge.tsv:19@repo/top-default	safety-guard	allow	refuse	guard-bypass T292 (L95;
 bridge.tsv:20@repo/subagent	safety-guard	allow	refuse	guard-bypass T292 (L95; T294): an unread word among a JHON_PI start's args
 bridge.tsv:20@repo/top-bypass	safety-guard	allow	refuse	guard-bypass T292 (L95; T294): an unread word among a JHON_PI start's args
 bridge.tsv:20@repo/top-default	safety-guard	allow	ask	guard-bypass T292 (L95; T294): an unread word among a JHON_PI start's args
+bridge.tsv:22@repo/subagent	safety-guard	allow	refuse	guard-bypass T294 (L1818): an unread word, then one the shell makes -- before the run's program
+bridge.tsv:22@repo/top-bypass	safety-guard	allow	refuse	guard-bypass T294 (L1818): an unread word, then one the shell makes -- before the run's program
+bridge.tsv:22@repo/top-default	safety-guard	allow	refuse	guard-bypass T294 (L1818): an unread word, then one the shell makes -- before the run's program

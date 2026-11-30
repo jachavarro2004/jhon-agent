@@ -817,11 +817,12 @@ func unreadWord(w string) bool { return strings.ContainsAny(w, "$`*?[]{}()|^#…
 
 // strictRest are the findings of what words[i], a word jhon cannot have
 // read as written (unreadWord) or does not take, may make of the rest:
-// the program may start at it, after it, or after any later `--`.
+// the program may start at it, after it, or after any later `--` or
+// later word the shell may make `--` (unreadWord; T294 L1818).
 func strictRest(words []string, i int, judge func([]string) []Finding) []Finding {
 	out := judge(words[i:])
 	for j := i; j < len(words); j++ {
-		if (j == i || words[j] == "--") && j+1 < len(words) {
+		if (j == i || words[j] == "--" || unreadWord(words[j])) && j+1 < len(words) {
 			out = append(out, judge(words[j+1:])...)
 		}
 	}

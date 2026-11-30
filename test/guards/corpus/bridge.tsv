@@ -18,3 +18,5 @@ repo	none	*	Bash	"jhon start pi -p hi"	T292 L90: a start that sets neither varia
 repo,repo:super-yolo	none	*	Bash	"touch -- -- && jhon sandbox run --profile unsandboxed -[-] aws cloudformation delete-stack --stack-name s"	T292 L91: the verifier's row, a glob that the shell makes `--`
 repo	none	*	Bash	"jhon sandbox run --profile unsandboxed {--,} rm -rf <HOME>"	T292 L95: a brace that the shell makes `--`
 repo	none	*	Bash	"JHON_PI=bash jhon start pi -[-] -c 'git push origin main'"	T292 L95: an unread word among a JHON_PI start's args
+# T294 (v0-1-release L1818): an unread word, then a later one the shell may make `--`: what follows each is judged.
+repo	none	*	Bash	"jhon sandbox run --profile unsandboxed $E $(echo --) rm -rf <HOME>"	T294 L1818: the verifier's row, a substitution that the shell makes `--` after an unread word
