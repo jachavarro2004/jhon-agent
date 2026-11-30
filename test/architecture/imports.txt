@@ -159,6 +159,7 @@ internal/sandbox -> internal/guard
 internal/sandbox -> internal/project
 internal/sandbox -> internal/settings
 internal/sandbox -> internal/sh
+internal/sandbox -> internal/toml
 internal/sandbox -> internal/workspace
 internal/session -> internal/isodate
 internal/session -> internal/js

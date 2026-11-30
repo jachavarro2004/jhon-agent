@@ -348,6 +348,10 @@ type BridgeEnd struct {
 	Unlisted bool
 	Removed  int
 	UserSite bool
+	// Unbrokered are the calls that ran without the owner's credentials as
+	// they start containers outside every sandbox (ContainerCall, T286 S4),
+	// each "<label> (<why>)".
+	Unbrokered []string
 }
 
 // UserSiteNote is what the run's note adds when a brokered aws wrote
@@ -515,6 +519,9 @@ func BridgeNote(e BridgeEnd, deployNote string) string {
 	}
 	if e.Unlisted {
 		parts = append(parts, UnlistedNote)
+	}
+	if len(e.Unbrokered) > 0 {
+		parts = append(parts, "the bridge handed no credentials to "+strings.Join(e.Unbrokered, "; ")+": it ran without them, as before the broker, and what reaches those containers is the script's own; "+ContainerFix)
 	}
 	if e.Removed > 0 {
 		values := "values"

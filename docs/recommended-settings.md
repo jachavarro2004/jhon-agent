@@ -102,7 +102,15 @@ into the hook command written in `~/.claude/agents/jhon-orchestrator.md`, with
 5. **cdk through `npx` stays inside the sandbox**, where `~/.aws` is hidden
    (`jhon sandbox profile -- 'npx cdk deploy'` → `work`). `cdk` and `sam` were
    not on PATH on this machine, so a deploy through them was not measured. No
-   cloud call was made.
+   cloud call was made. Since T286 S4 a line that runs your project's own cdk
+   (`npx cdk`, `npm run deploy` whose script runs cdk, `node_modules/.bin/cdk`)
+   says so once at its end: that copy gets no credentials from the bridge;
+   call `cdk` by its name (installed outside the project, `npm install
+   --global aws-cdk`) so it runs through the bridge with the profiles you
+   list, or wait for the release that runs the trusted cdk in the copy's
+   place. With a profile listed, a script's `cdk --app` naming another app
+   than cdk.json's, and a cdk.json the script writes during the run, are
+   refused through the bridge.
 6. **No setting for execution deadlines.** You can only pass `--timeout` on
    each run.
 7. **Not measured:** sessions that start inside a member, pi's own wrapping,

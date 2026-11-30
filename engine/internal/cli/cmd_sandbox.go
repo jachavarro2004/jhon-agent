@@ -402,7 +402,16 @@ func sandboxRun(argv []string) (int, error) {
 		}
 		defer started.Close()
 	}
-	code, err := sandboxProgram(bwrap, append(append([]string{bwrap}, bound.Args...), bound.Command(program)...), env, profile, sandbox.DeliveryNoteAt(sandbox.ThisHost(), in, program, kept), sandbox.DeployNoteAt(sandbox.ThisHost(), in, program, kept), sandbox.DockerNote(in), refusal, bound, started)
+	// The line's deploy note (T285) and, once, the note of the project's own
+	// cdk the line runs, which the bridge never carries (T286 S4, L50 D6).
+	runNote := sandbox.DeployNoteAt(sandbox.ThisHost(), in, program, kept)
+	if n := sandbox.ProjectCDKNote(sandbox.ThisHost(), in, program); n != "" {
+		if runNote != "" {
+			runNote += "; "
+		}
+		runNote += n
+	}
+	code, err := sandboxProgram(bwrap, append(append([]string{bwrap}, bound.Args...), bound.Command(program)...), env, profile, sandbox.DeliveryNoteAt(sandbox.ThisHost(), in, program, kept), runNote, sandbox.DockerNote(in), refusal, bound, started)
 	bound.Close()
 	leave()
 	return code, err

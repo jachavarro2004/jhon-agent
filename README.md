@@ -293,7 +293,18 @@ aws s3 sync (2 times)`). Only the profiles you list in
 `jhon settings set sandbox.deploy_profiles prod`); what the tool prints of
 the credentials on stdout and stderr is replaced in its exact forms before
 the script reads it, and a brokered `aws` keeps only an allowlist of the
-script's variables. A run on a terminal has no bridge. A git or gh line whose leading `cd` names
+script's variables. A brokered `cdk` or `sam` call (T286 S4) is refused with
+an `--app`, `--build` or `--plugin` other than the one your project's
+cdk.json names, with `--proxy` or `--ca-bundle-path`, with an option before
+the subcommand that is none of the tool's own, and when its cdk.json,
+~/.cdk.json or samconfig file changed while the run ran (the bridge reads
+the file's change time; it cannot tell a file an earlier line wrote, nor the
+app's code); `sam local` and `--use-container` run without your credentials,
+as their containers run outside every sandbox. A line that runs your
+project's own cdk (`npx cdk`, `npm run deploy` whose script runs cdk,
+`node_modules/.bin/cdk`) gets no credentials, as before, and one note: call
+`cdk` by its name so the cdk on your PATH runs through the bridge, or wait
+for the release that runs it in the copy's place. A run on a terminal has no bridge. A git or gh line whose leading `cd` names
 its folder with a `..` part stays in the sandbox too, and its failure gives the
 line with the folder's absolute path, which runs outside (`cd ../repo && git
 fetch origin` is told `cd /home/you/repo && git fetch origin`). The agent's always-on text says the same
