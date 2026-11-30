@@ -17,8 +17,11 @@ import (
 // comparison or a redirection, a `/` a division or a regex). A pager runs
 // commands from its keys.
 
+// sedDelims are the delimiters of a regex or an s command the guard reads.
+const sedDelims = "/#|:,@%!^_=+~.;-"
+
 // pageFix is the fix of a sed, awk or pager line the list does not hold.
-const pageFix = "page with `sed -n 'N,Mp'`, head or tail, and filter with grep, cut or sort"
+const pageFix = "page with `sed -n '<from>,<to>p'`, head or tail, and filter with grep, cut or sort"
 
 // sedLong are GNU sed's long options (sed --help, 4.10): whether each is
 // read, and whether it takes a value. getopt takes any unambiguous prefix.
@@ -149,6 +152,16 @@ func sedWords(args []*syntax.Word, text func(syntax.Node) string) string {
 // command is `[address[,address]][!]` p, d, =, q, Q or s without the w or
 // e flag, separated by `;` or newlines.
 func sedScriptProblem(s string) string {
+	// sed reads a byte past ASCII by the locale's encoding, and joins a
+	// piece that ends in a backslash with the next -e (L154).
+	for k := 0; k < len(s); k++ {
+		if s[k] >= 0x80 {
+			return "a byte outside ASCII, which sed reads by the locale's encoding"
+		}
+	}
+	if strings.HasSuffix(s, "\\") {
+		return "a backslash at its end, which joins it with the next script"
+	}
 	i := 0
 	ws := func() {
 		for i < len(s) && (s[i] == ' ' || s[i] == '\t') {
@@ -172,6 +185,14 @@ func sedScriptProblem(s string) string {
 			case c == '\\':
 				if i+1 >= len(s) || s[i+1] == '\n' {
 					return "a backslash at the end of a field"
+				}
+				// GNU sed reads \c with the character after it, a backslash
+				// included, so `\c\` then the delimiter ends the field
+				// where the guard would read on (L154): a w flag hid there,
+				// and sed opens a w file while it parses. \d, \o and \x take
+				// as many characters as follow: none of them is read.
+				if strings.IndexByte("cdox", s[i+1]) >= 0 {
+					return "a \\" + string(s[i+1]) + " escape, whose length sed decides by what follows it"
 				}
 				i += 2
 			case c == d:
@@ -209,9 +230,11 @@ func sedScriptProblem(s string) string {
 		}
 		return "a regex or a replacement that does not end"
 	}
+	// delim allows a closed set of punctuation: no letter that may begin
+	// an escape (\c, \n, \x), no bracket, backslash or newline.
 	delim := func(d byte) string {
-		if d == '\\' || d == '\n' || d == '[' || d >= 0x80 {
-			return "a delimiter the guard does not read"
+		if strings.IndexByte(sedDelims, d) < 0 {
+			return "a delimiter the guard does not read (it reads " + sedDelims + ")"
 		}
 		return ""
 	}

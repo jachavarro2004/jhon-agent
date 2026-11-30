@@ -4,16 +4,19 @@ Review once, return one result, and stop. Never edit, delegate, or widen
 scope.
 
 Freeze first, with the base ref the prompt names (`HEAD` when it names
-none): `jhon review freeze --base <ref>` prints `BASE`, `CANDIDATE`, and
-`SUBJECT`, the same for every facet on the same bytes. On an empty diff it
-exits 2: run it from the change's worktree, and never review an empty
-subject. Read only the frozen tree:
+none): `jhon review freeze --base <ref>` prints `BASE=<hash>`,
+`CANDIDATE=<hash>`, and `SUBJECT=<hash>`, the same for every facet on the
+same bytes. On an empty diff it exits 2: run it from the change's
+worktree, and never review an empty subject. Read only the frozen tree,
+with `<base>` the hash after `BASE=` and `<candidate>` the hash after
+`CANDIDATE=`, each typed in full in every line (each line runs in a shell
+of its own, and a variable there is refused):
 
 ```bash
-git diff --name-status "$BASE" "$CANDIDATE"
-git diff "$BASE" "$CANDIDATE" -- "<path>"
-git show "$CANDIDATE:<path>"
-git show "$CANDIDATE:<path>" | sed -n '<from>,<to>p'
+git diff --name-status <base> <candidate>
+git diff <base> <candidate> -- "<path>"
+git show "<candidate>:<path>"
+git show "<candidate>:<path>" | sed -n '<from>,<to>p'
 codegraph callers <symbol>
 codegraph impact <symbol>
 ```

@@ -15,6 +15,7 @@ package guards
 
 import (
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -108,7 +109,7 @@ func TestT300AReviewerPagesThroughAFileAtACommit(t *testing.T) {
 }
 
 // pageFix is the safe form a refusal of a pager, an unread sed or awk names.
-const pageFix = "page with `sed -n 'N,Mp'`, head or tail"
+const pageFix = "page with `sed -n '<from>,<to>p'`, head or tail"
 
 func TestT300EveryWritingOrRunningFormStaysRefused(t *testing.T) {
 	t.Parallel()
@@ -131,6 +132,14 @@ func TestT300EveryWritingOrRunningFormStaysRefused(t *testing.T) {
 		{"git show " + at + " | sed 's/a/b/w out.txt'", pageFix},
 		{"git show " + at + " | sed 's/a/b/gw out.txt'", pageFix},
 		{"git show " + at + " | sed 's/[/]/x/w out.txt'", pageFix},
+		// GNU sed reads `\c\` as one escape, so the delimiter after it ends
+		// the regex and the tail is a w flag, opened (truncated) while sed
+		// parses (L154; allowed on d5e8747).
+		{"git show " + at + " | sed -n 'sd\\c\\dadw victim.md'", pageFix},
+		{"sed -n 'sd\\c\\dadw victim.md' svc/orders/handlers.py", pageFix},
+		{"git show " + at + " | sed -n 's#\\c\\#a#w out#'", pageFix},
+		{"git show " + at + " | sed -n 'sX\\c\\XaXw outX'", pageFix},
+		{"git show " + at + " | sed -n 's/\\x2f/b/'", pageFix},
 		{"git show " + at + " | sed -n 'W out.txt'", pageFix},
 		{"git show " + at + " | sed 's/.*/date/e'", pageFix},
 		{"git show " + at + " | sed '1e date'", pageFix},
@@ -197,5 +206,72 @@ func TestT300EveryWritingOrRunningFormStaysRefused(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// S11: every fix a T300 refusal names passes when it is typed, its
+// placeholders filled: the safe form of a pager, awk or an unread sed, and
+// the commit's hash for a revision the shell would build (`git show
+// "$c:<path>"`: `--` there is a path, and `git show -- "<rev>:<path>"`
+// prints nothing).
+func TestT300EveryFixARefusalNamesPassesWhenTyped(t *testing.T) {
+	t.Parallel()
+	dir, c := t300Repo(t)
+	at := c + ":svc/orders/handlers.py"
+	forms := regexp.MustCompile("`([^`]+)`")
+	fill := strings.NewReplacer("<from>", "100", "<to>", "400", "<hash>", c, "<path>", "svc/orders/handlers.py")
+	typed := map[string]bool{}
+	for _, refused := range []string{
+		"git show " + at + " | awk 'NR>=100 && NR<=400'",
+		"git show " + at + " | less",
+		"git show " + at + " | sed -n 'w out.txt'",
+		"git show " + at + " | sed -n 'sd\\c\\dadw victim.md'",
+		"x=1p; git show " + at + " | sed -n \"$x\"",
+		"rev=" + c + "; git show \"$rev:svc/orders/handlers.py\"",
+		"base=" + c + "; git diff \"$base\" " + c,
+		"p=svc/orders/handlers.py; git diff " + c + " $p",
+	} {
+		r := t300Pi(t, dir, refused)
+		if r.Code != 2 {
+			t.Errorf("%s: exit %d, want a refusal", refused, r.Code)
+			continue
+		}
+		_, fix, ok := strings.Cut(strings.Split(r.Stderr, "\n")[0], ". Instead: ")
+		if !ok {
+			t.Errorf("%s: the refusal names no fix: %s", refused, r.Stderr)
+			continue
+		}
+		if strings.Contains(refused, ":svc") && strings.Contains(refused, "$rev") && strings.Contains(fix, "after `--`") {
+			t.Errorf("%s: a revision:path's refusal says to write it after `--`, which makes it a path: %s", refused, fix)
+		}
+		named := forms.FindAllStringSubmatch(fix, -1)
+		if len(named) == 0 {
+			t.Errorf("%s: the fix names no form to type: %s", refused, fix)
+		}
+		for _, m := range named {
+			if strings.HasPrefix(m[1], "-") {
+				continue // `--` is where a path goes, not a line
+			}
+			form := fill.Replace(m[1])
+			if strings.HasPrefix(form, "sed ") {
+				form = "git show " + at + " | " + form
+			}
+			typed[form] = true
+		}
+	}
+	// The programs pageFix names by word.
+	for _, f := range []string{"head", "tail", "grep line", "cut -c1-5", "sort"} {
+		typed["git show "+at+" | "+f] = true
+	}
+	for form := range typed {
+		if strings.ContainsAny(form, "<>") {
+			t.Errorf("a fix leaves a placeholder this test does not fill: %s", form)
+			continue
+		}
+		code(t, t300PreTool(t, dir, form), 0, "pre-tool, the fix typed: "+form)
+		code(t, t300Pi(t, dir, form), 0, "pi inspect, the fix typed: "+form)
+	}
+	if len(typed) < 10 {
+		t.Errorf("only %d typed forms: %v", len(typed), typed)
 	}
 }

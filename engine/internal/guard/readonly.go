@@ -228,10 +228,47 @@ func injection(name string, args []*syntax.Word, text func(syntax.Node) string) 
 		}
 		if lead {
 			return refusal(name+" `"+text(w)+"`", "the shell decides its first character, and a file or a value starting with `-` would be one of "+name+"'s options, some of which write or run a program",
-				"write it after `--`, or start it with a literal such as ./ or a name")
+				injectionFix(name, w))
 		}
 	}
 	return ""
+}
+
+// injectionFix is the form that works for a word injection refuses (S11,
+// T300): after `--` a git word is a path, so a revision or a
+// `<revision>:<path>` is written as the commit's hash itself.
+func injectionFix(name string, w *syntax.Word) string {
+	if name != "git" {
+		return "write it after `--`, or start it with a literal such as ./ or a name"
+	}
+	if revPath(w) {
+		return "write the commit's hash itself in the line, as `git show <hash>:<path>` (in a review, the hash `jhon review freeze` printed, typed in full)"
+	}
+	return "write a revision as its hash in the line (`git diff <hash> <hash>`, `git log <hash>`), or a path after `--` (`git diff <hash> -- <path>`)"
+}
+
+// revPath is whether a word's literal text holds a `:`, as a
+// `<revision>:<path>` does; an expansion's own (`${x:-y}`) is not read.
+func revPath(w *syntax.Word) bool {
+	for _, p := range w.Parts {
+		switch x := p.(type) {
+		case *syntax.Lit:
+			if strings.Contains(x.Value, ":") {
+				return true
+			}
+		case *syntax.SglQuoted:
+			if strings.Contains(x.Value, ":") {
+				return true
+			}
+		case *syntax.DblQuoted:
+			for _, q := range x.Parts {
+				if l, ok := q.(*syntax.Lit); ok && strings.Contains(l.Value, ":") {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // roRedirect is the refusal of a redirection that writes a file.
