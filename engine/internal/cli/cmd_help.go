@@ -1091,8 +1091,9 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            retry settings), every other variable dropped
                            and named in the note. For cdk and sam they
                            include the project's own code (cdk.json's app,
-                           sam build), which can write a value into the
-                           project or send it over the network, which the
+                           the build sam sync runs), which can write a
+                           value into the project or send it over the
+                           network, which the
                            sandbox leaves open: they keep the script's
                            environment less the loader, interpreter, pager,
                            proxy and CA variables. What the tool prints of
@@ -1129,25 +1130,39 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            against an installed sam): a brokered cdk call
                            is refused with an --app, --build or --plugin
                            other than the one the call folder's cdk.json
-                           names, with --proxy or --ca-bundle-path, and
-                           with cdk docs --browser, in any form cdk reads
-                           (-a, --app=, camelCase, grouped letters); an
-                           option before the subcommand that is none of
-                           cdk's or sam's own, or a -- there, refuses a cdk
-                           or sam call (fix: write the subcommand first). A
-                           cdk.json or ~/.cdk.json, a samconfig.toml,
-                           .yaml or .yml, or the file sam's --config-file
-                           names, that changed while the run ran refuses
-                           the call: the bridge reads the file's change
-                           time, which a script cannot set back; it cannot
+                           names, with --proxy or --ca-bundle-path, with
+                           cdk docs --browser and with cdk refactor
+                           --role-arn (a role the CLI assumes itself), in
+                           any form cdk's yargs reads (-a, --app=,
+                           camelCase, grouped letters; a count or boolean
+                           takes a following true or false); an option
+                           before the subcommand that is none of its global
+                           options, a -- there, and a first word that is
+                           none of cdk's commands refuse a cdk or sam call
+                           (fix: write the command right after the tool).
+                           A cdk.json or ~/.cdk.json, a samconfig.toml,
+                           .yaml or .yml (in the call's folder or the
+                           template's), or the file sam's --config-file
+                           names, that changed while the run ran, or that
+                           is no regular file of at most 1 MiB (a FIFO, a
+                           device), refuses the call: the bridge reads the
+                           file's change time, which a script cannot set
+                           back, and opens it without blocking; it cannot
                            tell a file an earlier line wrote, nor the code
-                           the app runs. A HOME that is not the run's and
-                           holds a .cdk.json refuses a cdk call. sam local
-                           and sam build or sync with --use-container (or
-                           use_container in samconfig.toml) run without
-                           the owner's credentials, and the note says so:
-                           their containers run outside every sandbox.
-                           --role-arn, --context, --output,
+                           the app runs. A HOME that is not the run's (a
+                           relative one taken from the call's folder, as
+                           node does) and holds a .cdk.json refuses a cdk
+                           call. From SAM CLI v1.174.1's source, the sam
+                           subcommands that need no credentials (build,
+                           every sam local one, pipeline init) and sam
+                           init run without the owner's credentials, and
+                           so does sam sync with --use-container (or
+                           use_container in its samconfig); the note says
+                           so (that sam local's containers get the
+                           credentials as variables, and what sam build's
+                           containers get, come from files of sam's not
+                           read: UNVERIFIED). --role-arn elsewhere (it is
+                           CloudFormation's), --context, --output,
                            --require-approval, --region, --config-env,
                            --s3-bucket, --resolve-s3, --parameter-overrides
                            and --signing-profiles pass. A line that runs

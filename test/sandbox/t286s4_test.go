@@ -161,7 +161,7 @@ sam deploy --profile prod; echo "rc=$?"
 		t.Errorf("ran %q; want %q", ran, want)
 	}
 	for _, want := range []string{
-		"the bridge handed no credentials to sam local (sam local invoke runs the project's functions in containers the docker daemon starts outside every sandbox, and hands them the call's AWS credentials as variables); sam build (sam build --use-container builds in a container the docker daemon starts outside every sandbox): it ran without them, as before the broker, and what reaches those containers is the script's own; fix: run that sam line alone",
+		"the bridge handed no credentials to sam local (sam local invoke runs the project's functions in containers the docker daemon starts outside every sandbox, and hands them the call's AWS credentials as variables); sam build (sam build needs no credentials (SAM CLI marks it requires_credentials=False), and with --use-container, an image function or --hook-name it runs containers or a hook beside them): they ran without them, as before the broker; fix: run that sam line alone",
 		"jhon sandbox: the bridge refused sam: sam pipeline bootstrap makes an IAM user with an access key, which the bridge never hands to a script (S10); fix: ",
 		"jhon sandbox: the bridge refused sam deploy: its samconfig.toml (" + b.proj + "/samconfig.toml) changed while this run ran",
 	} {

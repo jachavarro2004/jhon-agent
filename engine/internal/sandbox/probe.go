@@ -43,11 +43,18 @@ type Host struct {
 	OS       string
 	ReadFile func(string) ([]byte, error)
 	Stat     func(string) (os.FileInfo, error)
+	// ReadBounded reads a file a script names or can replace, without
+	// blocking and within limit (readBounded): its text and the path of the
+	// file read; ok false for one it does not read.
+	ReadBounded func(p string, limit int64) (data []byte, real string, ok bool)
 }
 
 // ThisHost is this machine.
 func ThisHost() Host {
-	return Host{OS: runtime.GOOS, ReadFile: os.ReadFile, Stat: os.Stat}
+	return Host{OS: runtime.GOOS, ReadFile: os.ReadFile, Stat: os.Stat, ReadBounded: func(p string, limit int64) ([]byte, string, bool) {
+		data, real, _, problem := readBounded(p, limit)
+		return data, real, data != nil && problem == ""
+	}}
 }
 
 // userNamespaceSwitches are the kernel's switches for unprivileged user

@@ -14,8 +14,9 @@ package sandbox
 // in its place and nothing else is handed: the copy runs as before.
 //
 // The reader sees the line's text, the package.json scripts it runs and
-// the shell scripts it runs, three levels deep, eight files at most, each
-// read outside the sandbox (ProjectCDKNote says which spellings).
+// the shell scripts it runs, three levels deep, eight files and 1 MiB at
+// most, each read outside the sandbox without blocking (ProjectCDKNote says
+// which spellings).
 
 import (
 	"encoding/json"
@@ -28,12 +29,16 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/sh"
 )
 
-// copyDepth and copyFiles bound what the reader reads: how many levels of
-// scripts, and how many files in all; copyFileLimit how large one may be.
+// copyDepth, copyFiles and copyBudget bound what the reader reads: how
+// many levels of scripts, how many files and how many bytes in all;
+// copyFileLimit how large one file may be. Every file is read through
+// Host.ReadBounded (readBounded: without blocking, a regular file within
+// the limit, L117 blocker 3), never whole before its size is known.
 const (
 	copyDepth     = 3
 	copyFiles     = 8
 	copyFileLimit = 256 << 10
+	copyBudget    = 1 << 20
 )
 
 // copyReader finds a call of the project's own cdk in a line.
@@ -41,6 +46,7 @@ type copyReader struct {
 	h     Host
 	in    Input
 	files int
+	bytes int
 	// trusted is the real path of the cdk a line of its own runs, "" for
 	// none.
 	trusted string
@@ -282,20 +288,26 @@ func firstWordRest(args []string) (string, []string) {
 }
 
 // readFile is the text of the file at p, when the reader may still read
-// one, it is a regular file of at most copyFileLimit bytes and holds no NUL,
-// and neither it nor where its links lead is a credentials file (S10): a
-// line that runs one as a script is not read for this note.
+// one (copyFiles, copyBudget), it is a regular file of at most
+// copyFileLimit bytes (Host.ReadBounded: never blocking, never read past
+// the limit) that holds no NUL, and neither the path nor the file opened,
+// through every link, is a credentials file (S10): a line that runs one as
+// a script is not read for this note.
 func (r *copyReader) readFile(p string) (string, bool) {
-	if r.files >= copyFiles || r.h.ReadFile == nil {
+	if r.files >= copyFiles || r.bytes >= copyBudget || r.h.ReadBounded == nil {
 		return "", false
 	}
+	credentials := func(p string) bool {
+		return guard.CredentialFile(p) || guard.HomeCredentialPath(p, filepath.Dir(p), false) || hiddenCredential(p, false)
+	}
 	real, dir, ok := r.in.Stat(p)
-	if !ok || dir || guard.CredentialFile(p) || guard.CredentialFile(real) || guard.HomeCredentialPath(p, filepath.Dir(p), false) || hiddenCredential(p, false) {
+	if !ok || dir || credentials(p) || credentials(real) {
 		return "", false
 	}
 	r.files++
-	data, err := r.h.ReadFile(p)
-	if err != nil || len(data) > copyFileLimit || strings.ContainsRune(string(data), 0) {
+	data, opened, ok := r.h.ReadBounded(p, int64(min(copyFileLimit, copyBudget-r.bytes)))
+	r.bytes += len(data)
+	if !ok || credentials(opened) || strings.ContainsRune(string(data), 0) {
 		return "", false
 	}
 	return string(data), true

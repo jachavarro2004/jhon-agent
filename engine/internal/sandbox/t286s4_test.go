@@ -186,7 +186,9 @@ func TestT286S4CdkConfigProfile(t *testing.T) {
 
 // sam: a configuration file written in the run refuses the call; the
 // containers sam starts outside every sandbox get no credentials
-// (ContainerCall); the options that move no credential pass.
+// (UnbrokeredCall, since L117 from SAM CLI v1.174.1's source: build and
+// every sam local subcommand need none); the options that move no
+// credential pass.
 func TestT286S4Sam(t *testing.T) {
 	dir, f := s4Project(t, "")
 	call := func(args ...string) BridgeCall { return BridgeCall{Tool: "sam", Args: args, Cwd: dir} }
@@ -201,15 +203,15 @@ func TestT286S4Sam(t *testing.T) {
 		if got := ToolOptionProblem(call(args...), f); got != "" {
 			t.Errorf("ToolOptionProblem(sam %q) = %q; want it to pass", args, got)
 		}
-		if got := ContainerCall(call(args...)); got != "" {
-			t.Errorf("ContainerCall(sam %q) = %q; want none", args, got)
+		if got := UnbrokeredCall(call(args...)); got != "" {
+			t.Errorf("UnbrokeredCall(sam %q) = %q; want none", args, got)
 		}
 	}
 	f.Started = time.Now().Add(-time.Hour)
 	if got := ToolOptionProblem(call("deploy", "--config-file", "prod.toml"), f); !strings.HasPrefix(got, "its --config-file ("+filepath.Join(dir, "prod.toml")+") changed while this run ran") {
 		t.Errorf("a --config-file written in the run: %q", got)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "samconfig.toml"), []byte("version = 0.1\n[default.build.parameters]\nuse_container = true\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "samconfig.toml"), []byte("version = 0.1\n[default.sync.parameters]\nuse_container = true\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if got := ToolOptionProblem(call("deploy"), f); !strings.HasPrefix(got, "its samconfig.toml (") {
@@ -222,18 +224,21 @@ func TestT286S4Sam(t *testing.T) {
 		{[]string{"local", "invoke", "Fn"}, "sam local invoke runs the project's functions in containers the docker daemon starts outside every sandbox, and hands them the call's AWS credentials as variables"},
 		{[]string{"--debug", "local", "start-api"}, "sam local start-api runs"},
 		{[]string{"local", "start-lambda", "--container-env-var", "A=1", "--docker-network", "host"}, "sam local start-lambda runs"},
-		{[]string{"build", "--use-container"}, "sam build --use-container builds in a container the docker daemon starts outside every sandbox"},
-		{[]string{"build", "-u"}, "sam build --use-container builds"},
+		{[]string{"build", "--use-container"}, "sam build needs no credentials (SAM CLI marks it requires_credentials=False), and with --use-container, an image function or --hook-name it runs containers or a hook beside them"},
+		{[]string{"build", "-u"}, "sam build needs no credentials"},
+		{[]string{"build"}, "sam build needs no credentials"},
+		{[]string{"build", "--config-env", "ci"}, "sam build needs no credentials"},
+		{[]string{"local", "generate-event", "s3", "put"}, "sam local generate-event needs no credentials (SAM CLI marks it requires_credentials=False)"},
 		{[]string{"sync", "-pu", "--watch"}, "sam sync --use-container builds"},
-		{[]string{"build"}, "sam build with use_container in samconfig.toml builds in a container"},
+		{[]string{"sync"}, "sam sync with use_container in samconfig.toml builds in a container"},
 	} {
-		if got := ContainerCall(call(c.args...)); !strings.HasPrefix(got, c.want) {
-			t.Errorf("ContainerCall(sam %q) = %q; want it to begin %q", c.args, got, c.want)
+		if got := UnbrokeredCall(call(c.args...)); !strings.HasPrefix(got, c.want) {
+			t.Errorf("UnbrokeredCall(sam %q) = %q; want it to begin %q", c.args, got, c.want)
 		}
 	}
-	for _, args := range [][]string{{"local", "generate-event", "s3", "put"}, {"build", "--config-env", "ci"}, {"deploy"}, {"package", "--s3-bucket", "b"}} {
-		if got := ContainerCall(call(args...)); got != "" {
-			t.Errorf("ContainerCall(sam %q) = %q; want none", args, got)
+	for _, args := range [][]string{{"sync", "--config-env", "ci"}, {"deploy"}, {"package", "--s3-bucket", "b"}} {
+		if got := UnbrokeredCall(call(args...)); got != "" {
+			t.Errorf("UnbrokeredCall(sam %q) = %q; want none", args, got)
 		}
 	}
 }
