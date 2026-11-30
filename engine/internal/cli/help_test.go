@@ -232,6 +232,11 @@ func TestExecutionsHelpNamesTheInnerLoop(t *testing.T) {
 		"those whose tests name a changed file's whole path or import path, unless the name resolves in their own project (a test module is the deepest project's that holds it and has a test command of its own), or a changed document,",
 		"a wide one runs only the test modules the change touched, those its record holds narrowed by it;",
 		"so does, unless --timeout is given, one whose record holds no test of test modules pytest collects (by the project's testpaths, norecursedirs and addopts --ignore) that define at least 5 test functions and at least half the project's, which pytest-testmon would run whole: only the touched modules run here and the PR's CI runs the rest (said before it starts, with the commands that complete the record);",
+		// T299: a cut run keeps what it ran, prime goes on from it, and a long run says where it is.
+		"a first run cut by its deadline, a stop or a kill keeps the tests it finished, the rest held as not run yet, and says what it kept and what is left (jhon executions prime goes on from there; one cut before it finished a test is left to prime);",
+		"so does, unless --timeout is given, one whose record a cut run kept with most of its tests (at least 5) never run;",
+		"while a command runs, a progress line goes to stderr after 30 s, then every 60 s: elapsed, and for pytest the tests finished of those collected, the module and an estimate (by the durations an earlier run recorded, else this run's pace; once every test finished, that pytest is ending its session), else the last output line;",
+		"and go on from a record a cut run kept: pytest-testmon runs the tests it never ran; a run cut again keeps what it ran and says so; progress lines as for run;",
 	} {
 		if !strings.Contains(flat, want) {
 			t.Errorf("jhon executions --help lacks %q", want)

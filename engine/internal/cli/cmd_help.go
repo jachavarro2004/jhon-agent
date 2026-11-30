@@ -556,10 +556,15 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            test failing, a service refusing the connection in
                            the failures or with no test passing; a copy or
                            first-run file whose lock no live run holds is
-                           swept),
+                           swept, or kept when a killed run left it worth
+                           more),
                            and one with no record runs whole once to build it,
-                           named with its tests' count (a first run its
-                           deadline cut is left to jhon executions prime); a
+                           named with its tests' count; a first run cut by
+                           its deadline, a stop or a kill keeps the tests it
+                           finished, the rest held as not run yet, and says
+                           what it kept and what is left (jhon executions
+                           prime goes on from there; one cut before it
+                           finished a test is left to prime); a
                            first run, and one that runs again the tests the
                            record marks failed, get 180 min unless --timeout
                            is given; a cut run says how far pytest got; a
@@ -574,7 +579,17 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            project's, which pytest-testmon would run whole:
                            only the touched modules run here and the PR's CI
                            runs the rest (said before it starts, with the
-                           commands that complete the record);
+                           commands that complete the record); so does,
+                           unless --timeout is given, one whose record a cut
+                           run kept with most of its tests (at least 5) never
+                           run;
+                           while a command runs, a progress line goes to
+                           stderr after 30 s, then every 60 s: elapsed, and
+                           for pytest the tests finished of those collected,
+                           the module and an estimate (by the durations an
+                           earlier run recorded, else this run's pace; once
+                           every test finished, that pytest is ending its
+                           session), else the last output line;
                            projects run in parallel, --jobs at a time
                            (executions_jobs in openspec/config.yaml, else the
                            CPUs, at most 4); the projects of one
@@ -594,8 +609,12 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            command once, under the deadline (180 min unless
                            --timeout is given), kept when pytest ran to its
                            end and its failures are not the test
-                           environment's; writes no execution record; exit 0
-                           when none is missing any more, 1 otherwise
+                           environment's; and go on from a record a cut run
+                           kept: pytest-testmon runs the tests it never ran;
+                           a run cut again keeps what it ran and says so;
+                           progress lines as for run; writes no execution
+                           record; exit 0 when none is missing or partial
+                           any more, 1 otherwise
   jhon executions forget <project> [--root <project>]
                            drop a uv-run pytest project's pytest-testmon
                            record (one a run while the test services were down

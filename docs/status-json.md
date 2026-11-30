@@ -136,14 +136,65 @@ namespace, sees the lock as a host run does), and a file with no lock (a
 jhon's from before) only once it is over a day old. With no record (or one holding no fingerprints) an
 affected run runs the project's whole test command once with
 `--testmon-noselect`, into `<record>.<pid>-<n>.building`, renamed to the record
-only when pytest ran to its end; the dry run and the run name each such
+when pytest ran to its end; the dry run and the run name each such
 project with how many test functions its test modules define, and in
 `--json` its `projects[]` entry carries `first_run: {record, tests,
 modules, deadline_minutes}` (`deadline_minutes` absent when `--timeout`
-names the run's deadline). A first run its deadline cut keeps none and
-leaves `<record>.cut`: later runs run only the test modules the change
-touched and name `jhon executions prime --timeout <minutes>`, which builds
-every missing record and writes no execution record.
+names the run's deadline).
+
+A first run that is cut keeps what it ran (T299): its deadline, a stop
+(SIGINT or SIGTERM to jhon) or a SIGKILL of jhon (a job's stop). pytest-testmon
+records every test it collects at once, with no duration and a fingerprint
+that matches no code, so a later run selects it until it has run, and
+writes each finished test's record in batches of 250 and on a stop. Jhon's
+pytest plugin (below) makes a cut end as a stop does, so the last batch is
+written; the cut's TERM is followed by a KILL after 30 s, not 5, once the
+plugin is loaded, and jhon's command gets SIGTERM when jhon dies first. The
+file becomes the record when it is a sound pytest-testmon record with tests
+that ran, more of them than the record holds, and its failures are not the
+environment's; the run says `kept the record of 512 of 4,806 tests; jhon
+executions prime --timeout <minutes> goes on from there`. A test that did
+not run never counts as run: measured with pytest-testmon 2.4.1, the next
+selecting run ran exactly the tests the cut record held with no duration,
+after a cut at 30%, at 90% and inside a test. A file a killed jhon left is
+kept the same way by the next run that sweeps (its lock is held by jhon's
+command too, so it is never taken while that pytest lives), and the run
+says `its pytest-testmon record is now what a run that was killed left
+beside it`; one with no lock, or that is no sound record, is never kept.
+With such a partial record `jhon executions prime` goes on from the cut:
+pytest-testmon on a private copy, which runs the tests never run (and any a
+change since reaches) and, cut again, keeps what it ran. An affected run
+with no `--timeout`, when most of the record's tests (at least 5, at least
+half) never ran, runs only the test modules the change touched and names
+prime; otherwise, or with `--timeout`, pytest-testmon runs the rest, said
+before it starts, and the estimate counts them. A first run cut before
+pytest-testmon wrote any test keeps none and leaves `<record>.cut`: later
+runs run only the test modules the change touched and name `jhon
+executions prime --timeout <minutes>`, which builds every missing record
+and writes no execution record. A cut run on a whole record leaves it as it
+was.
+
+While a project's command runs, the run (and prime) writes a progress line
+to stderr, never into `--json`'s document: the first after 30 s, then one
+every 60 s (T299). For a pytest command, `... lib: running 12 min 30 s;
+1,234 of 4,806 tests finished (25%), now in tests/test_x.py; about 35 min
+left by the last recorded durations`: durations an earlier run recorded,
+read once when pytest has collected, never those this run is writing; for
+tests with none, by this run's pace after 10 tests (`about 8 min left at
+this run's pace`), `no estimate yet` before, so a first run never says
+"recorded". Once every collected test finished it says `30 of 30 tests
+finished (100%); pytest is ending its session`. The plugin sends a line
+when pytest has collected, then once a second when it changed, so a test
+that runs for an hour is reported as the one running. The numbers come from a
+plugin of Jhon's written into `~/.cache/jhon/pytest/`, which pytest loads by
+its plugin entry points when Jhon puts that folder first on the command's
+PYTHONPATH: nothing in the project, no dependency of it, not listed in
+pytest's header, and out of the packages pytest-testmon keys its record by.
+A pytest that does not load it (a command that sets its own PYTHONPATH,
+plugin autoload off) and any other command say `... app: running 2 min 0 s;
+last output: <its last line>`. With one project planned, its output
+streams as it comes; several run at once hold theirs until each ends, as
+before, and their progress lines are never held.
 
 A run whose failures are the test environment's keeps no record, the
 shared one or a first one, and says the test services may be down: its
@@ -161,11 +212,11 @@ the code it ran before failing, so trusting it as passing would select
 less. A first run, and a pytest-testmon run whose selected tests are all
 (or mostly) ones the record marks failed, have a deadline of 180 min
 unless the run names one with `--timeout` (`timeout_minutes` on its
-`plan[]` entry; `jhon executions prime` too): pytest-testmon writes its
-record only at a run's end, so a run cut every time never narrows the
-next. A run cut by its deadline says how far pytest got (`pytest got
-through about 138 of its 577 selected tests (24%)`), and a cut
-pytest-testmon run says the next run selects the same tests again.
+`plan[]` entry; `jhon executions prime` too): a run cut on a whole record
+leaves it as it was, so a run cut every time never narrows the next. A run
+cut by its deadline says how far pytest got (`pytest got through about 138
+of its 577 selected tests (24%)`), and a cut pytest-testmon run on a whole
+record says the next run selects the same tests again.
 
 With a usable record, a change that reaches half the project's test time or
 more, or that changes a file pytest-testmon does not track, also runs only

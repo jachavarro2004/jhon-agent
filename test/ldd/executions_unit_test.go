@@ -27,8 +27,10 @@ import (
 
 // fakeUvScript stands in for uv: one line per call in FAKE_UV_LOG (the record
 // it was told to write, then its arguments), a copy of FAKE_UV_RECORD at
-// TESTMON_DATAFILE, FAKE_UV_SAY's lines as its output, a wait of
-// FAKE_UV_SLEEP seconds, and pytest's exit code, FAKE_UV_EXIT, or
+// TESTMON_DATAFILE, FAKE_UV_SAY's lines as its output, the file
+// FAKE_UV_READY names made once those are written, a wait until the file
+// FAKE_UV_WAIT names exists (a test's own clock, never the wall's), a wait
+// of FAKE_UV_SLEEP seconds, and pytest's exit code, FAKE_UV_EXIT, or
 // FAKE_UV_EXIT_WHOLE when set for a call outside pytest-testmon. With
 // FAKE_UV_SAY_FAILED set, a call that fails names a failed test in each
 // module it was given, as pytest's summary does.
@@ -36,6 +38,8 @@ const fakeUvScript = `#!/bin/sh
 printf '%s|%s\n' "${TESTMON_DATAFILE-}" "$*" >> "$FAKE_UV_LOG"
 if [ -n "${TESTMON_DATAFILE-}" ]; then cp "$FAKE_UV_RECORD" "$TESTMON_DATAFILE"; fi
 if [ -n "${FAKE_UV_SAY-}" ]; then printf '%b\n' "$FAKE_UV_SAY"; fi
+if [ -n "${FAKE_UV_READY-}" ]; then : > "$FAKE_UV_READY"; fi
+if [ -n "${FAKE_UV_WAIT-}" ]; then while [ ! -e "$FAKE_UV_WAIT" ]; do sleep 0.05; done; fi
 if [ -n "${FAKE_UV_SLEEP-}" ]; then sleep "$FAKE_UV_SLEEP"; fi
 code="${FAKE_UV_EXIT:-0}"
 if [ -z "${TESTMON_DATAFILE-}" ] && [ -n "${FAKE_UV_EXIT_WHOLE-}" ]; then code="$FAKE_UV_EXIT_WHOLE"; fi
@@ -222,15 +226,18 @@ func notesOf(t *testing.T, stdout string) []string {
 	return out.Notes
 }
 
-// cut runs lib's first run under a deadline it cannot meet.
+// cut runs lib's first run under a deadline it cannot meet, cut before
+// pytest-testmon recorded any test it ran (a cut that kept some is
+// executions_cut_test.go's).
 func (p *pytestProject) cut(t *testing.T) support.Result {
 	t.Helper()
-	return p.jhon(t, []string{"FAKE_UV_SLEEP=30"}, "executions", "run", "c1", "--affected", "base", "--json", "--timeout", "0.01")
+	return p.jhon(t, []string{"FAKE_UV_SLEEP=30", "FAKE_UV_RECORD=" + p.partialRecord(t, 0)}, "executions", "run", "c1", "--affected", "base", "--json", "--timeout", "0.01")
 }
 
-// E2: a first run cut by its deadline keeps no record and is not tried again
-// on every run: later runs run the test modules the change touched and say
-// how to build the record with a longer deadline.
+// E2: a first run cut by its deadline before pytest-testmon recorded a test
+// it ran keeps no record and is not tried again on every run: later runs
+// run the test modules the change touched and say how to build the record
+// with a longer deadline.
 func TestExecutionsFirstRunCutByItsDeadlineIsNotTriedAgain(t *testing.T) {
 	t.Parallel()
 	p := newPytestProject(t)
@@ -280,7 +287,7 @@ func TestExecutionsPrimeBuildsTheMissingRecords(t *testing.T) {
 	q := newPytestProject(t)
 	q.cut(t)
 	before := support.Read(t, filepath.Join(q.root, record))
-	r = q.jhon(t, []string{"FAKE_UV_SLEEP=30"}, "executions", "prime", "--timeout", "0.01")
+	r = q.jhon(t, []string{"FAKE_UV_SLEEP=30", "FAKE_UV_RECORD=" + q.partialRecord(t, 0)}, "executions", "prime", "--timeout", "0.01")
 	equal(t, r.Code, 1, r.Out())
 	equal(t, private(r.Stdout), "jhon executions prime: each first run's deadline is 0.01 min (--timeout sets another)\n==> lib: "+q.collecting()+"\n<== lib: timeout after 0.01 min; its process group was killed and no record was kept\njhon executions prime: 0 of 1 record(s) built; run it again with a longer `--timeout <minutes>`\n")
 	equal(t, exists(q.data), false)
