@@ -60,9 +60,12 @@ func writable(path string) bool {
 // children are the entries of the folder at path, each stat'ed as os.Stat
 // does (links followed) but from the folder's descriptor, which spares the
 // kernel the whole path per entry: a folder of 20,000 files a sandboxed
-// command planted costs a start what their stats cost, no more.
+// command planted costs a start what their stats cost, no more. It is
+// opened as a folder only, without blocking (T286 S5): one a sandboxed
+// command swapped for a FIFO after its stat fails at once, as no folder,
+// and never waits for a writer.
 func children(path string) ([]os.FileInfo, error) {
-	f, err := os.Open(path)
+	f, err := os.OpenFile(path, os.O_RDONLY|unix.O_DIRECTORY|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return nil, err
 	}

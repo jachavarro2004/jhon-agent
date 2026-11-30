@@ -99,6 +99,16 @@ func readBounded(p string, limit int64) (data []byte, real string, present bool,
 	return data, f.Real, true, ""
 }
 
+// ReadBounded is readBounded for a reader outside this package (T286 S5):
+// the text of the file at p, read without blocking and within limit;
+// present is false when there is no file at p, and problem says what it is
+// when it is no regular file of at most limit bytes (a FIFO, a device, a
+// directory, a socket, a larger file).
+func ReadBounded(p string, limit int64) (data []byte, present bool, problem string) {
+	data, _, present, problem = readBounded(p, limit)
+	return data, present, problem
+}
+
 // realOf is the path of the file f opened, through /proc/self/fd where
 // there is one, else p with its links resolved, else p.
 func realOf(f *os.File, p string) string {
