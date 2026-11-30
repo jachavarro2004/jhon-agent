@@ -191,8 +191,12 @@ func OwnCredentials(env []string) bool {
 // environment a call that gets the owner's credentials keeps (T286 S3b):
 // the profile's choice, the region, the output, retries, and settings that
 // hold no credential, no endpoint and nothing that runs. Every other one is
-// dropped and named in the note. The CDK_ and SAM_ ones are the documented
-// ones Jhon knows (the tools' own sources could not be read here).
+// dropped and named in the note. The CDK_ ones are checked against the
+// installed cdk's source (T286 S4, cdkVersion): its yargs reads every
+// CDK_<OPTION> variable as that option (.env('CDK')), and none of the
+// three kept names one, so CDK_APP, CDK_PLUGIN, CDK_PROFILE, CDK_PROXY and
+// the rest are dropped. The SAM_ one is the documented one Jhon knows (sam
+// is not installed here).
 var brokerKept = []string{"AWS_PROFILE", "AWS_DEFAULT_PROFILE", "AWS_REGION", "AWS_DEFAULT_REGION", "AWS_DEFAULT_OUTPUT", "AWS_RETRY_MODE", "AWS_MAX_ATTEMPTS",
 	"AWS_EC2_METADATA_DISABLED", "AWS_STS_REGIONAL_ENDPOINTS", "AWS_SDK_LOAD_CONFIG", "AWS_NODEJS_CONNECTION_REUSE_ENABLED", "AWS_CLI_FILE_ENCODING",
 	"CDK_DEFAULT_ACCOUNT", "CDK_DEFAULT_REGION", "CDK_DISABLE_VERSION_CHECK", "SAM_CLI_TELEMETRY"}
@@ -476,11 +480,13 @@ var mintingCalls = []string{
 // MintingProblem is why call, one that would get the owner's credentials,
 // is refused for printing credentials or making new ones, or for granting
 // another account trust, "" when it does none of that: an aws call of
-// mintingCalls, `cdk bootstrap --trust` and `--trust-for-lookup`, and
-// `sam pipeline bootstrap` (which makes an IAM user with an access key).
+// mintingCalls, `cdk bootstrap --trust`, `--trust-for-lookup` and
+// `--template` (cdkMintingProblem), and `sam pipeline bootstrap` and
+// `pipeline init --bootstrap` (which make an IAM user with an access key,
+// samMintingProblem). The cdk and sam calls are read past their global
+// options, and fail closed as aws's do (T286 S4).
 func MintingProblem(call BridgeCall) string {
 	fix := "; fix: the owner runs it in their own terminal; a script uses the bridge's credentials through the AWS tools themselves"
-	sub := strings.Join(BridgeSubcommand(call.Tool, call.Args), " ")
 	switch call.Tool {
 	case "aws":
 		// Its words after any global option (aws --region x sts …): its
@@ -508,16 +514,9 @@ func MintingProblem(call BridgeCall) string {
 			}
 		}
 	case "cdk":
-		if sub == "bootstrap" && slices.ContainsFunc(call.Args, func(a string) bool {
-			name, _, _ := strings.Cut(a, "=")
-			return name == "--trust" || name == "--trust-for-lookup"
-		}) {
-			return "cdk bootstrap --trust gives another account's credentials the trust to deploy into this one, which the bridge never hands to a script (S10)" + fix
-		}
+		return cdkMintingProblem(call, fix)
 	case "sam":
-		if len(call.Args) >= 2 && call.Args[0] == "pipeline" && call.Args[1] == "bootstrap" {
-			return "sam pipeline bootstrap makes an IAM user with an access key, which the bridge never hands to a script (S10)" + fix
-		}
+		return samMintingProblem(call, fix)
 	}
 	return ""
 }

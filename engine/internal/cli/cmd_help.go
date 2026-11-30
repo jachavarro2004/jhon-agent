@@ -1066,8 +1066,10 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            credential_process = jhon sandbox credentials
                            --socket <the call's socket> <profile>, and an
                            empty credentials file; the profile is the
-                           call's --profile, else the script's AWS_PROFILE,
-                           else default; when the tool first asks, the run
+                           call's --profile, else (cdk) the one its
+                           cdk.json or ~/.cdk.json names, else the
+                           script's AWS_PROFILE, else default; when the
+                           tool first asks, the run
                            gets that profile's credentials outside with aws
                            configure export-credentials, in the owner's
                            environment, keeps them in memory for the run
@@ -1112,13 +1114,51 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            read, aws-cli 2.37.9: aws sts assume-role, aws
                            s3api create-session, aws ecr
                            get-login-password, aws s3 presign, aws ec2
-                           create-key-pair, …; cdk bootstrap --trust; sam
-                           pipeline bootstrap; it can miss a call, and a
-                           call AWS adds later is not on it). A brokered
+                           create-key-pair, …; cdk bootstrap --trust,
+                           --trust-for-lookup or --template; sam pipeline
+                           bootstrap and pipeline init --bootstrap; it can
+                           miss a call, and a call AWS adds later is not on
+                           it). A brokered
                            aws runs with a private home and no user site:
                            install the AWS CLI system-wide or with its
                            bundled installer; one whose script sets AWS
-                           credentials of its own gets none of the owner's. Such a run ends with one
+                           credentials of its own gets none of the owner's.
+                           cdk's and sam's own options (T286 S4; cdk's
+                           those of aws-cdk 2.1149.0, read from its
+                           source; sam's as Jhon knows them, not checked
+                           against an installed sam): a brokered cdk call
+                           is refused with an --app, --build or --plugin
+                           other than the one the call folder's cdk.json
+                           names, with --proxy or --ca-bundle-path, and
+                           with cdk docs --browser, in any form cdk reads
+                           (-a, --app=, camelCase, grouped letters); an
+                           option before the subcommand that is none of
+                           cdk's or sam's own, or a -- there, refuses a cdk
+                           or sam call (fix: write the subcommand first). A
+                           cdk.json or ~/.cdk.json, a samconfig.toml,
+                           .yaml or .yml, or the file sam's --config-file
+                           names, that changed while the run ran refuses
+                           the call: the bridge reads the file's change
+                           time, which a script cannot set back; it cannot
+                           tell a file an earlier line wrote, nor the code
+                           the app runs. A HOME that is not the run's and
+                           holds a .cdk.json refuses a cdk call. sam local
+                           and sam build or sync with --use-container (or
+                           use_container in samconfig.toml) run without
+                           the owner's credentials, and the note says so:
+                           their containers run outside every sandbox.
+                           --role-arn, --context, --output,
+                           --require-approval, --region, --config-env,
+                           --s3-bucket, --resolve-s3, --parameter-overrides
+                           and --signing-profiles pass. A line that runs
+                           the project's own cdk (npx cdk, npm run
+                           <script> whose script runs cdk, a script that
+                           runs node_modules/.bin/cdk, …) gets no
+                           credentials, as before, and one note at its
+                           end: call cdk by its name, so the cdk on PATH
+                           runs through the bridge, or wait for the release
+                           in which Jhon runs it in the copy's place.
+                           Such a run ends with one
                            note, the deploy note's words: <tool> ran in the
                            sandbox, not outside it (through Jhon's bridge:
                            N calls, each in a sandbox of its own): <why>;

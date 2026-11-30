@@ -57,10 +57,15 @@ type Bridge struct {
 	dropped  []string
 	unlisted bool
 	userSite bool
-	removed  int
-	closed   bool
-	calls    sync.WaitGroup
-	slots    chan struct{}
+	// files is when the run started and its home, for judging the cdk and
+	// sam calls' configuration files (T286 S4); unbrokered the calls that
+	// ran without credentials as they start containers (ContainerCall).
+	files      ToolFiles
+	unbrokered []string
+	removed    int
+	closed     bool
+	calls      sync.WaitGroup
+	slots      chan struct{}
 }
 
 // bridgeSlots is how many calls a bridge runs at once; one more waits.
@@ -97,6 +102,9 @@ func NewBridge(in Input, tools []BridgeTool, jhon string, start Starter, judge J
 	if fi, err := os.Stat(bridgeRuntimeDir(in)); err != nil || !fi.IsDir() {
 		return nil, nil
 	}
+	// A configuration file a cdk or sam call reads that changed from now on
+	// is not the project's own (T286 S4, ToolOptionProblem).
+	started := time.Now()
 	root := bridgeRoot(in)
 	if err := os.Mkdir(root, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
 		return nil, err
@@ -107,7 +115,8 @@ func NewBridge(in Input, tools []BridgeTool, jhon string, start Starter, judge J
 		return nil, err
 	}
 	b := &Bridge{view: BridgeView{Folder: folder, Tools: tools}, start: start, judge: judge, rootReady: make(chan struct{}),
-		parent: procParent, pidNamespace: pidNamespace, counts: map[string]int{}, live: map[*exec.Cmd]struct{}{}, slots: make(chan struct{}, bridgeSlots)}
+		parent: procParent, pidNamespace: pidNamespace, counts: map[string]int{}, live: map[*exec.Cmd]struct{}{}, slots: make(chan struct{}, bridgeSlots),
+		files: ToolFiles{Started: started, Home: in.Home}}
 	fail := func(err error) (*Bridge, error) {
 		os.RemoveAll(folder)
 		return nil, err
@@ -170,7 +179,7 @@ func (b *Bridge) Note() string { return b.EndNote("") }
 func (b *Bridge) EndNote(deployNote string) string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return BridgeNote(BridgeEnd{Ran: b.ran, Counts: b.counts, Refused: b.refused, Covered: b.covered, Noted: b.noted, Handed: handedSaid(b.handed), Dropped: b.dropped, Unlisted: b.unlisted, Removed: b.removed, UserSite: b.userSite}, deployNote)
+	return BridgeNote(BridgeEnd{Ran: b.ran, Counts: b.counts, Refused: b.refused, Covered: b.covered, Noted: b.noted, Handed: handedSaid(b.handed), Dropped: b.dropped, Unlisted: b.unlisted, Removed: b.removed, UserSite: b.userSite, Unbrokered: b.unbrokered}, deployNote)
 }
 
 // Audit gives b what records each call once it ended or was refused
@@ -303,15 +312,40 @@ func (b *Bridge) call(conn *net.UnixConn) {
 	var cl *callListener
 	if b.broker != nil && slices.Contains(BrokeredTools, call.Tool) && !OwnCredentials(call.Env) {
 		profile := CallProfile(call)
+		// cdk takes the profile its configuration names over AWS_PROFILE
+		// when its line names none (T286 S4).
+		if call.Tool == "cdk" && !ArgProfile(call) {
+			if p := CDKConfigProfile(call, b.files.Home); p != "" {
+				profile = p
+			}
+		}
 		// With no profile listed (S3b, L92) the broker hands nothing: the
 		// call runs as before it, and the note says how to list one.
 		listed := len(b.broker.Listed) > 0
-		why := ""
+		why, container := "", ""
 		if listed {
 			why = MintingProblem(call)
 			if why == "" {
 				why = BrokerOptionProblem(call)
 			}
+			// cdk's and sam's own options and configuration (T286 S4).
+			if why == "" {
+				why = ToolOptionProblem(call, b.files)
+			}
+			// A call that starts containers outside every sandbox runs
+			// without the owner's credentials, said in the note.
+			if why == "" {
+				if container = ContainerCall(call); container != "" {
+					listed = false
+					b.mu.Lock()
+					if c := BridgeCallLabel(call) + " (" + container + ")"; !slices.Contains(b.unbrokered, c) {
+						b.unbrokered = append(b.unbrokered, c)
+					}
+					b.mu.Unlock()
+				}
+			}
+		}
+		if listed {
 			if why == "" {
 				why = ListedProblem(profile, b.broker.Listed)
 			}
@@ -326,7 +360,7 @@ func (b *Bridge) call(conn *net.UnixConn) {
 					why = "its credentials cannot be set up (" + err.Error() + "); fix: run the command again"
 				}
 			}
-		} else {
+		} else if container == "" {
 			b.mu.Lock()
 			b.unlisted = true
 			b.mu.Unlock()

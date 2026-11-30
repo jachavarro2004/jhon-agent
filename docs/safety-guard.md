@@ -511,8 +511,10 @@ inside its sandbox, so no variable of the script's reaches a process outside
 - **Who gets them:** the call's socket answers only a process of that call's
   own sandbox (the same check as the bridge's caller: the user, its pidfd,
   descent from that call's bubblewrap, a PID namespace not the run's), only
-  for the profile the call was started with (its `--profile`, else the
-  script's `AWS_PROFILE`, else `default`); anything else gets none, and the
+  for the profile the call was started with (its `--profile`, else for
+  `cdk` the `profile` its folder's `cdk.json` or its home's `.cdk.json`
+  names, which cdk takes over `AWS_PROFILE`, else the script's
+  `AWS_PROFILE`, else `default`); anything else gets none, and the
   refusal is in the note and the audit. The script's sandbox never shows a
   call's folder or socket, and the run's own socket hands no credentials.
 - **A permanent key** (no session token) is exchanged outside for a one-hour
@@ -537,8 +539,12 @@ inside its sandbox, so no variable of the script's reaches a process outside
   `AWS_SDK_LOAD_CONFIG`, `AWS_NODEJS_CONNECTION_REUSE_ENABLED`,
   `AWS_CLI_FILE_ENCODING`, `CDK_DEFAULT_ACCOUNT`, `CDK_DEFAULT_REGION`,
   `CDK_DISABLE_VERSION_CHECK` and `SAM_CLI_TELEMETRY` are kept (an
-  allowlist; the CDK and SAM ones from their documentation, as their
-  installed sources could not be read here); `AWS_PAGER` is empty and
+  allowlist; the CDK ones checked against the installed cdk's source,
+  aws-cdk 2.1149.0, which reads every `CDK_<OPTION>` variable as that
+  option: none of the three kept names one of its options, so `CDK_APP`,
+  `CDK_PLUGIN`, `CDK_PROFILE`, `CDK_PROXY`, `CDK_CA_BUNDLE_PATH` and the
+  rest are dropped; the SAM one from its documentation, as sam is not
+  installed here); `AWS_PAGER` is empty and
   `AWS_CLI_AUTO_PROMPT` off; every other one is dropped, and so are the
   proxies, the CA variables and what would put the script's code into the
   tool's process (`LD_*`, `PYTHON*`, `NODE_*`, `PERL5*`, `RUBY*`,
@@ -584,7 +590,9 @@ inside its sandbox, so no variable of the script's reaches a process outside
   generate-db-connect-*-auth-token`, `codeartifact login`, `codecommit
   credential-helper`, `deploy register`, `s3 presign`, `iam
   create-virtual-mfa-device`), after any global option; `cdk bootstrap
-  --trust` and `--trust-for-lookup`; `sam pipeline bootstrap`. KMS's data
+  --trust`, `--trust-for-lookup` and `--template`; `sam pipeline bootstrap`
+  and `sam pipeline init --bootstrap`; the cdk and sam ones read past their
+  global options (below). KMS's data
   keys made without their plaintext are on it too, as one `kms decrypt`
   turns them into what `generate-data-key` prints; `kms decrypt` itself
   passes, a read of the account's stored values. The account's stored values
@@ -643,7 +651,120 @@ inside its sandbox, so no variable of the script's reaches a process outside
   session's one hour (or the owner's own session's life), the audit (every
   handing counted per call, never a value) and the mode's deploy asks; it is
   narrower than a cdk line of its own, which runs that code outside with
-  everything the owner has.
+  everything the owner has. The project's code is writable in the sandbox:
+  a script can change the app's own files (`bin/app.ts`, what it imports)
+  before it calls `cdk deploy`, and the bridge does not check them (S4
+  checks only the configuration files below). A brokered `cdk` or `sam`
+  also keeps the script's `PATH`, so a program the app's command line names
+  (`npx`, `node`, `python3`) is found where the script puts it.
+
+### cdk's and sam's own options, and the project's own cdk (T286 S4)
+
+A brokered `cdk` or `sam` call (one that would get the owner's credentials:
+see above) is judged for its own options and configuration. The accepted
+worst case is the project's own configuration: what its files name runs
+beside the credentials by design. What the call's own line names, a file
+that changed while the run ran, and a home that is not the run's are the
+script's choice, and refuse the call. Each refusal names its fix.
+
+- **How the calls are read:** cdk's options are the installed cdk's own
+  (aws-cdk 2.1149.0: `lib/cli/cli-type-registry.json` and
+  `parse-command-line-arguments.js`, read as text, the CLI never run), as
+  its yargs reads them: no abbreviation, `--opt value` and `--opt=value`,
+  `--no-<opt>`, camelCase and kebab-case names alike (`--role-arn`,
+  `--roleArn`), one-letter aliases, grouped and with a value attached
+  (`-a=x`, `-va`), `--name.key`, and a subcommand's option written before
+  it (`cdk --trust 1 bootstrap`). An option before the subcommand that is
+  none of cdk's global options, or a `--` there, refuses the call: the
+  bridge cannot tell which subcommand it is (fix: write the subcommand
+  first). sam's options are SAM CLI's as Jhon knows them (not checked
+  against an installed sam: none is installed here), as click reads them;
+  before the subcommand, and between `sam local`, `pipeline`, `list` or
+  `remote` and its subcommand, only `--debug`, `--info`, `--version` and
+  `--help` may stand.
+- **cdk, refused:** `--app` (`-a`) and `--build`, which name a command line
+  cdk runs, and `--plugin` (`-p`), which loads a module into cdk, unless
+  they name, written plainly, what the call folder's `cdk.json` names (its
+  `app`, its `build`, one of its `plugin` list: `cdk --app 'node
+  bin/app.js' deploy` passes when cdk.json says so; `--app cdk.out`, an
+  assembly synthesized before, is refused unless cdk.json names it);
+  `--proxy` and `--ca-bundle-path`, which move where the signed requests go
+  and whom cdk trusts; `cdk docs --browser`, which names a program to
+  start.
+- **cdk, passes:** `--role-arn` (`-r`: a role CloudFormation takes on
+  inside AWS, which the profile's own `iam:PassRole` bounds; nothing comes
+  back to the tool), `--context` (`-c`: data the project's app reads;
+  cdk refuses `aws:` keys itself), `--output` (`-o`), `--require-approval`
+  (whether to ask before a deploy; the mode's deploy asks still judge the
+  call), `--region`, `--ec2creds`, `--telemetry-file`.
+- **Configuration files:** a `cdk.json` in the call's folder, a
+  `.cdk.json` in its home (cdk's user defaults, which can name an app,
+  plugins or a proxy), a `samconfig.toml`, `.yaml` or `.yml` in the call's
+  folder and the file sam's `--config-file` names, that changed while the
+  run ran, refuse the call (fix: write it before the run, or run that line
+  alone). The bridge reads each file's change time (`ctime`), and the
+  link's as well as the file's where it is a link: a write, a rename onto
+  it, a new link and a mode change set it, and no process of the user's can
+  set it back, as `touch -d` sets a modification time. It cannot tell a
+  file an earlier line of the agent's wrote (before this run), a file in a
+  folder an earlier line made, nor any file the app's code reads; and it
+  refuses a file the owner's editor or a `git checkout` in the script
+  changed while the run ran. `cdk.context.json` (cached lookups, which cdk
+  itself writes during `synth`) and the `context` of `cdk.json` are data
+  and pass. A cdk call whose `HOME` is not the run's and holds a
+  `.cdk.json` is refused (fix: call cdk with the run's HOME).
+- **sam, without credentials:** `sam local invoke`, `start-api`,
+  `start-lambda` and every other `sam local` subcommand but
+  `generate-event`, which run the project's functions in containers the
+  docker daemon starts outside every sandbox and hand them the call's
+  credentials as variables, and `sam build` or `sam sync` with
+  `--use-container` (`-u`, or `use_container` in samconfig.toml's
+  `[<env>.build.parameters]`, `sync` or `global`), which build in such a
+  container: these run without the owner's credentials, as before the
+  broker, and the note says why and the fix (run that sam line alone, or
+  give the script credentials of its own for a local endpoint). With
+  `sandbox.docker` off (the default) the tool's sandbox hides the docker
+  socket, so they cannot start a container there anyway.
+- **sam, passes:** `--profile` (the call's profile), `--region`,
+  `--config-env` (a section of the project's own samconfig), `--role-arn`,
+  `--s3-bucket` and `--resolve-s3` (where artifacts are uploaded: the
+  project's own code and templates, which the script can send anywhere
+  over the network already), `--parameter-overrides`, `--signing-profiles`;
+  `--container-env-var`, `--docker-network` and the other container
+  options matter only where a container runs, which gets no credentials.
+- **The project's own cdk** (the owner's choice D6, L50: "Nota primero,
+  sustitución después"): a cdk the project installs (`node_modules/.bin/cdk`)
+  is the project's code, in a folder the sandbox can write, not the
+  trusted tool: the bridge never carries it, and it gets no credentials.
+  A line that runs it gets one note at its end, whatever its exit (a `cdk
+  synth` that needs no credentials runs and exits as before): `the line
+  runs the project's own cdk (<spelling>), a copy in a folder the sandbox
+  can write, not the trusted cdk: it runs in the sandbox, as the project's
+  code, and the bridge hands it no AWS credentials; fix: call cdk by its
+  name, not through npx, npm, pnpm, yarn or a path (they run
+  node_modules/.bin/cdk first), so that the cdk on PATH (<file>) runs,
+  through the bridge; or wait for the release in which Jhon runs the
+  trusted cdk in the copy's place`. Nothing runs in the copy's place. The
+  reader reads the line's text, the `package.json` scripts it runs and the
+  shell scripts it runs, three levels deep and eight files at most, outside
+  the sandbox (never a credentials file). It sees: a path to a cdk that is
+  not the trusted file (`node_modules/.bin/cdk`,
+  `./node_modules/aws-cdk/bin/cdk`, `node <such a path>`); `npx`, `npm
+  exec` (`npm x`), `pnpm exec`, `yarn exec`, `bunx` and `bun x` of `cdk` or
+  `aws-cdk` (past `--no-install`, `-y`, `-p <package>`, `--`), `pnpm cdk`
+  and `yarn cdk`, when a `node_modules/.bin/cdk` is in the line's folder or
+  one above it (with none, npx may run npm's global cdk, which can be the
+  trusted one, so nothing is said); `pnpm dlx` and `pnpx` of cdk, which
+  download a copy; `npm run <script>`, `pnpm run <script>` or `pnpm
+  <script>`, `yarn run <script>` or `yarn <script>`, `bun run <script>`
+  whose script (or its `pre`/`post` script) runs one of those, or `cdk` by
+  its name while a `node_modules/.bin/cdk` is there (the package managers
+  put it first on PATH for their scripts); and a shell script the line runs
+  (`sh deploy.sh`, `./deploy.sh`) that does. It does not see a spelling
+  behind a variable or a function, a script's own `cd` or `PATH`, `npm
+  --prefix`, `pnpm -C` or `--filter`, `yarn workspace`, nor one inside
+  `make`, `just`, nx, turbo or a node or Python program: for those the
+  copy runs as before, with no credentials and no note.
 
 The record of the calls is `bridge.jsonl` in Jhon's state folder
 (`~/.local/state/jhon/`): when each began and ended, its project, its folder,
