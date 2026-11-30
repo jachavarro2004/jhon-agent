@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/grant"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/lddswitch"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
@@ -1681,11 +1682,9 @@ func scriptText(w string, st *State, ctx *Ctx, vars map[string]string) (string, 
 	if a == "" {
 		return "", "", false
 	}
-	info, err := os.Stat(a)
-	if err != nil || !info.Mode().IsRegular() || info.Size() > scriptMaxBytes {
-		return "", "", false
-	}
-	b, err := os.ReadFile(a)
+	// One open judged by fstat (T301): a FIFO, a device or a folder, or a
+	// file swapped for one after a check, is never read.
+	b, err := boundedfile.Read(a, scriptMaxBytes)
 	return string(b), a, err == nil
 }
 

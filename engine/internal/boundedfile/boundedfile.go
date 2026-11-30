@@ -1,0 +1,165 @@
+// Package boundedfile reads a file a sandboxed command may have written or
+// replaced, outside the sandbox, without blocking and within a limit (T301,
+// odd/tasks/phase2-guards.md L133): the file is opened without blocking (a
+// FIFO opens at once and is never read), judged by fstat on what was opened
+// (only a regular file within the limit is read; a FIFO, a device, a
+// directory or a socket is not), and read through the limit, so a file
+// that grew after its fstat is refused too. NoFollow refuses a link as the
+// file itself, where following one is not needed.
+//
+// It is a leaf: guard, project, settings, workspace and ldd read through
+// it, and sandbox's own boundedread.go (T286 S4), which those packages
+// cannot import, is left as it is (unifying the two is a follow-up).
+package boundedfile
+
+import (
+	"errors"
+	"io"
+	"io/fs"
+	"os"
+	"strconv"
+	"syscall"
+)
+
+// Error is why a file was not read: what it is ("a FIFO", "a directory",
+// "a device", "a socket", "a symbolic link", "a file of more than 64 KiB",
+// "a file that cannot be read (…)"), naming the file.
+type Error struct {
+	Path, What string
+	Limit      int64
+}
+
+func (e *Error) Error() string {
+	if e.Limit < 0 {
+		return e.Path + " is " + e.What + ", which Jhon does not read: only a regular file"
+	}
+	return e.Path + " is " + e.What + ", which Jhon does not read: only a regular file of at most " + size(e.Limit)
+}
+
+// Is makes errors.Is(err, ErrNotRead) true for every Error.
+func (e *Error) Is(target error) bool { return target == ErrNotRead }
+
+// ErrNotRead is what every Error is.
+var ErrNotRead = errors.New("a file Jhon does not read")
+
+// FileLimit is ReadFile's limit: above any file of a project Jhon reads
+// whole (the largest of this repository's is a task record of 355 KB), so
+// only what is no regular file, or no real one, is refused.
+const FileLimit = 64 << 20
+
+// ReadFile is Read with FileLimit: os.ReadFile for a file of the project,
+// which a sandboxed command may have made a FIFO or a link to a device.
+func ReadFile(path string) ([]byte, error) { return Read(path, FileLimit) }
+
+// Options of Read.
+type Options int
+
+// NoFollow refuses a symbolic link as the file itself; the folders above
+// it may still be links.
+const NoFollow Options = 1
+
+// Read is the content of the regular file at path, of at most limit bytes.
+// A file that is not there gives the open's error (errors.Is
+// fs.ErrNotExist); any other that is not read an *Error naming path.
+func Read(path string, limit int64, opts ...Options) ([]byte, error) {
+	f, fi, err := open(path, limit, opts)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	if fi.Size() > limit {
+		return nil, &Error{path, "a file of more than " + size(limit), limit}
+	}
+	data, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil {
+		return nil, &Error{path, "a file that cannot be read (" + errText(err) + ")", limit}
+	}
+	if int64(len(data)) > limit {
+		return nil, &Error{path, "a file of more than " + size(limit), limit}
+	}
+	return data, nil
+}
+
+// Open opens the regular file at path for reading, of any size, as Read
+// does: for a file read as a stream (a session's transcript). The caller
+// closes it; the errors are Read's.
+func Open(path string, opts ...Options) (*os.File, error) {
+	f, _, err := open(path, -1, opts)
+	return f, err
+}
+
+// open opens path without blocking and judges what it opened: a regular
+// file, else an *Error; limit is only the message's (-1: none).
+func open(path string, limit int64, opts []Options) (*os.File, fs.FileInfo, error) {
+	flags := os.O_RDONLY | nonblock | cloexec
+	follow := true
+	for _, o := range opts {
+		if o == NoFollow {
+			flags |= nofollow
+			follow = false
+		}
+	}
+	f, err := os.OpenFile(path, flags, 0)
+	if err != nil {
+		switch {
+		case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR):
+			return nil, nil, err
+		case !follow && errors.Is(err, syscall.ELOOP):
+			return nil, nil, &Error{path, "a symbolic link", limit}
+		case errors.Is(err, syscall.ENXIO):
+			// A socket, or a FIFO with no writer where opening one fails.
+			return nil, nil, &Error{path, "a socket or a FIFO", limit}
+		}
+		return nil, nil, &Error{path, "a file that cannot be opened (" + errText(err) + ")", limit}
+	}
+	fi, err := f.Stat()
+	if err != nil {
+		f.Close()
+		return nil, nil, &Error{path, "a file whose kind cannot be read (" + errText(err) + ")", limit}
+	}
+	if what := kind(fi.Mode()); what != "" {
+		f.Close()
+		return nil, nil, &Error{path, what, limit}
+	}
+	return f, fi, nil
+}
+
+// kind is what a file of mode m is when it is not a regular file; "" for
+// one.
+func kind(m fs.FileMode) string {
+	switch {
+	case m.IsRegular():
+		return ""
+	case m&fs.ModeNamedPipe != 0:
+		return "a FIFO"
+	case m.IsDir():
+		return "a directory"
+	case m&fs.ModeSocket != 0:
+		return "a socket"
+	case m&fs.ModeDevice != 0:
+		return "a device"
+	case m&fs.ModeSymlink != 0:
+		return "a symbolic link"
+	}
+	return "no regular file"
+}
+
+// size is limit in the unit it is a whole number of.
+func size(limit int64) string {
+	switch {
+	case limit >= 1<<20 && limit%(1<<20) == 0:
+		return strconv.FormatInt(limit>>20, 10) + " MiB"
+	case limit >= 1<<10 && limit%(1<<10) == 0:
+		return strconv.FormatInt(limit>>10, 10) + " KiB"
+	}
+	return strconv.FormatInt(limit, 10) + " bytes"
+}
+
+// errText is err's text without the path the *PathError repeats.
+func errText(err error) string {
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		return pe.Err.Error()
+	}
+	return err.Error()
+}

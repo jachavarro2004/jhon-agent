@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/toml"
 )
 
@@ -44,7 +45,7 @@ func pytestConfig(top, dir string) (cfg map[string]pytestValue, at string, ok bo
 	for d := dir; ; d = filepath.Dir(d) {
 		for _, name := range pytestConfigNames {
 			file := filepath.Join(d, name)
-			b, err := os.ReadFile(file)
+			b, err := boundedfile.ReadFile(file)
 			if err != nil {
 				continue
 			}
@@ -547,7 +548,7 @@ func inVenv(p string) bool {
 // conftestCollects is whether the conftest.py at file names a hook or
 // variable that changes what pytest collects (pytestHooks).
 func conftestCollects(file string) bool {
-	b, err := os.ReadFile(file)
+	b, err := boundedfile.ReadFile(file)
 	if err != nil {
 		return false
 	}

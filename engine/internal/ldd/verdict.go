@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -132,7 +131,7 @@ func outsideRecordBy(treeDiff treeDiffer, root, change, a, b string) ([]string, 
 func SlicesLeft(root, change string) []string {
 	lay := layout.For(root)
 	var src *string
-	if b, err := os.ReadFile(filepath.Join(root, execution.ChangesOf(root), change, lay.Tasks())); err == nil {
+	if b, err := ReadTasks(filepath.Join(root, execution.ChangesOf(root), change, lay.Tasks())); err == nil {
 		text := string(b)
 		src = &text
 	}

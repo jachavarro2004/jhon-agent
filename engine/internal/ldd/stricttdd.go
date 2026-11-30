@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/lazyre"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd/layout"
-	"os"
 	"regexp"
 	"strings"
 	"sync"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/contract"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/discover"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/js"
@@ -333,7 +333,7 @@ func ResolveStrictTdd(config *string, tddMode bool, d *discover.Discovery) Stric
 func StrictTddFor(root string) (StrictTdd, error) {
 	var config *string
 	if file := project.LddConfigFile(root); project.Exists(file) {
-		b, err := os.ReadFile(file)
+		b, err := boundedfile.ReadFile(file)
 		if err != nil {
 			return StrictTdd{}, err
 		}

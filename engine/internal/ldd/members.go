@@ -3,7 +3,6 @@ package ldd
 import (
 	"context"
 	"fmt"
-	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -70,7 +69,7 @@ func ChangeMembers(root, change string, ws workspace.Info) []workspace.Listed {
 	}
 	named := map[string]bool{}
 	lay := layout.For(root)
-	if b, err := os.ReadFile(filepath.Join(root, execution.ChangesOf(root), change, lay.Tasks())); err == nil {
+	if b, err := ReadTasks(filepath.Join(root, execution.ChangesOf(root), change, lay.Tasks())); err == nil {
 		for _, line := range strings.Split(string(b), "\n") {
 			if m := lay.SliceRepo().FindStringSubmatch(line); m != nil {
 				named[m[1]] = true

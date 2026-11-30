@@ -4,8 +4,8 @@ package guards
 // time, under any runtime (hook.Watch). The hangs here are FIFOs where a
 // hook reads a file: the settings file (JHON_SETTINGS) and the agent's
 // definition, both the owner's, which no later change bounds, so the
-// watchdog alone answers; and the FIFO a sandboxed command can plant
-// behind a `.git` file (L133, project/repo.go target).
+// watchdog alone answers. The FIFOs a sandboxed command can plant in the
+// project are t301_bounded_test.go's.
 
 import (
 	"bytes"
@@ -145,25 +145,6 @@ func TestT301AgentHooksIsRefusedOnTimeOnPreToolUseOnly(t *testing.T) {
 	if !hung || strings.Contains(r.Stderr, "did not answer") {
 		t.Errorf("agent-hooks SessionStart: exit %d, stderr %q, stdout %q, hung %v; want no refusal on time (it gates nothing)", r.Code, r.Stderr, r.Stdout, hung)
 	}
-}
-
-// L133: a FIFO a sandboxed command plants as the gitdir file a `.git` file
-// names (project/repo.go target) held `jhon hook pre-tool` until the
-// runtime's own timeout; the watchdog refuses it in time, through pre-tool
-// and through Claude Code's agent-hooks.
-func TestT301APlantedGitdirFIFODoesNotHoldTheHookPastTheWatchdog(t *testing.T) {
-	t.Parallel()
-	home, proj := realTemp(t), realTemp(t)
-	support.Write(t, proj, map[string]string{".git": "gitdir: " + filepath.Join(proj, "wt", "worktrees", "x") + "\n"})
-	fifo(t, filepath.Join(proj, "wt", "worktrees", "x", "gitdir"))
-	command := "'" + support.Bin(t) + "' 'hook' 'pre-tool' '--agent' 'jhon-orchestrator' 'safety-guard' 'secrets-guard' 'route-guard'"
-	support.Write(t, home, map[string]string{".claude/agents/jhon-orchestrator.md": "---\nname: jhon-orchestrator\nhooks:\n  PreToolUse:\n" +
-		"    - matcher: \"Bash\"\n      hooks:\n        - type: command\n          command: " + js(t, command) + "\n---\nbody\n"})
-	env := t301Env(t, home)
-	r, took, hung := t301Run(t, env, bashPayload(t, proj, "ls", nil), "pre-tool", "--agent", "*", "safety-guard", "secrets-guard", "route-guard")
-	refusedOnTime(t, "pre-tool", r, took, hung, "jhon hook pre-tool")
-	r, took, hung = t301Run(t, env, bashPayload(t, proj, "ls", map[string]any{"agent_type": "jhon-orchestrator"}), "agent-hooks", "jhon-orchestrator")
-	refusedOnTime(t, "agent-hooks", r, took, hung, "jhon hook agent-hooks")
 }
 
 // The plugin's hooks (hooks.json): the PreToolUse entry, Claude Code's one

@@ -3,7 +3,6 @@ package hook
 import (
 	"context"
 	"fmt"
-	"os"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -11,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/lazyre"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd/layout"
@@ -109,6 +109,10 @@ func membersRefusal(top, cwd, command string, reads *ldd.Reads) (why, late strin
 	}
 	return "", ""
 }
+
+// bodyLimit is the most a PR body file is read for: GitHub takes a body of
+// 65,536 characters, at most 4 bytes each.
+const bodyLimit = 1 << 18
 
 // memberCheckTime is how long route-guard judges a PR's members for: well
 // under the 10 s the shell waits for a guard, so the guard answers itself
@@ -217,7 +221,10 @@ func prText(command, cwd string) string {
 			if !filepath.IsAbs(file) {
 				file = filepath.Join(cwd, file)
 			}
-			if b, err := os.ReadFile(file); err == nil {
+			// Never a FIFO, a device or a folder, nor past bodyLimit
+			// (boundedfile, T301): such a body is read as naming no pull
+			// request, so the PR waits for its members'.
+			if b, err := boundedfile.Read(file, bodyLimit); err == nil {
 				text += "\n" + string(b)
 			}
 		}

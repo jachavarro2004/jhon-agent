@@ -2,12 +2,12 @@ package execution
 
 import (
 	"encoding/json"
-	"os"
 	"path"
 	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd/layout"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/vcs"
 )
@@ -70,7 +70,7 @@ func testRunsOf(executions []Execution) []TestRun {
 // editing only their test, which a new run keeps; none when there is no
 // record or it cannot be read.
 func TurnedGreenOf(root, change string) []TurnedGreen {
-	b, err := os.ReadFile(RecordFile(root, change))
+	b, err := boundedfile.ReadFile(RecordFile(root, change))
 	var r struct {
 		TurnedGreen []TurnedGreen `json:"turned_green"`
 	}

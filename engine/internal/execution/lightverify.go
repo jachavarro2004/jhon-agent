@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 )
 
 // A change's light verify (T31.5, L311 (1)): when a slice of a code change
@@ -31,7 +33,7 @@ type VerifyNote struct {
 // LightVerifyOf is the change's light verify notes, the newest
 // HistoryLimit, as written; none when there is no record or it cannot be read.
 func LightVerifyOf(root, change string) []VerifyNote {
-	b, err := os.ReadFile(RecordFile(root, change))
+	b, err := boundedfile.ReadFile(RecordFile(root, change))
 	var r struct {
 		LightVerify []VerifyNote `json:"light_verify"`
 	}
@@ -58,7 +60,7 @@ var ErrNoRun = errors.New("no run on record")
 // everything else the record holds.
 func AddLightVerify(root, change string, n VerifyNote) error {
 	abs := RecordFile(root, change)
-	b, err := os.ReadFile(abs)
+	b, err := boundedfile.ReadFile(abs)
 	if errors.Is(err, os.ErrNotExist) {
 		return ErrNoRun
 	}
@@ -94,7 +96,7 @@ func LightVerified(root, change string) bool {
 // testedTree is the tree the record's last run tested: its working tree,
 // else its candidate tree.
 func testedTree(root, change string, last *LastRun) string {
-	b, _ := os.ReadFile(RecordFile(root, change))
+	b, _ := boundedfile.ReadFile(RecordFile(root, change))
 	var r struct {
 		WorkingTree string `json:"working_tree"`
 	}

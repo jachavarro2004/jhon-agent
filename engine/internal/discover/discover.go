@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/js"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/vcs"
@@ -96,7 +97,7 @@ func str(s string) *string { return &s }
 
 // read is a file's text; ok is false when it cannot be read.
 func read(p string) (string, bool) {
-	b, err := os.ReadFile(p)
+	b, err := boundedfile.ReadFile(p)
 	return string(b), err == nil
 }
 

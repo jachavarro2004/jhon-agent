@@ -93,7 +93,7 @@ type ChangeState struct {
 func StateOf(top, change, phase, delivery string, diff []string) ChangeState {
 	s := ChangeState{Change: change, Phase: phase, Delivery: delivery, LastRun: "none on record"}
 	lay := layout.For(top)
-	if b, err := os.ReadFile(filepath.Join(top, lay.Artifact(change, lay.Tasks()))); err == nil {
+	if b, err := ReadTasks(filepath.Join(top, lay.Artifact(change, lay.Tasks()))); err == nil {
 		src := string(b)
 		p := ProgressOf(lay, &src)
 		for _, x := range p.Slices {

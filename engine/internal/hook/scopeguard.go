@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/guard"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 )
@@ -37,7 +38,7 @@ func launchPrompt(p Payload) (string, bool) {
 	if file == "" {
 		return "", false
 	}
-	f, err := os.Open(file)
+	f, err := boundedfile.Open(file)
 	if err != nil {
 		return "", false
 	}

@@ -56,6 +56,49 @@ now:
   that exits with a code other than 0 or 2 refuses its call
   (shell/lib/guards.ts), as before.
 
+### The files Jhon reads of a project (T301)
+
+The sandbox lets a command write the project, its `.git` included, so a
+file the hooks or `jhon sandbox run` read there, outside the sandbox, can
+be one that command left: a FIFO, a folder, a link to a device, a file
+too large, a link to a file outside the project. Jhon opens each without
+waiting (a FIFO opens at once and is never read), judges what it opened
+(only a regular file is read) and reads at most a limit. A file that fails
+is read as one that cannot be read, which is never read more permissively
+than its content would be:
+
+- the `.git` file, a worktree's `gitdir` file and a `commondir` file (64
+  KiB; a link is followed, as git follows it): one that cannot be read
+  proves no repository folder, as a `.git` file nothing points back at;
+- the LDD config (1 MiB; this repository's is 557 bytes; a link is not
+  followed): absent, the defaults, what an agent could make it by editing
+  the file;
+- a change's tasks file (4 MiB; the largest task record of this
+  repository is 355 KB; a link is not followed): no record;
+- a PR's body file (`gh --body-file`, 256 KiB, GitHub's 65,536
+  characters): it names no pull request, so the PR still waits for its
+  members';
+- a script the line runs (512 KiB, as before): judged by the line's words,
+  as an unreadable script was; a link is followed, as the shell follows it,
+  and its content judged;
+- an untracked file the route counts (1 MiB): no line counted, as for one
+  over the limit;
+- every other file of a change, record, report, project manifest or
+  configuration the hooks read (64 MiB, links followed); the install
+  record and its old copy in the cache; the context notice's band file in
+  the cache, which it also writes without waiting on a FIFO; and the
+  transcripts scope-guard, the stale-session note and the context notice
+  read (a regular file of any size).
+
+git itself waits on a FIFO where it reads the repository's HEAD, config,
+index, refs or an included config file. Jhon's own quick git reads (`git
+rev-parse`, `git config`, …) are killed after 5 s and read as git
+failing ("no repository"); the guards' other git commands end with the
+hook at its deadline, which refuses the call. `jhon doctor` names each
+FIFO, socket or device where git and the guards read a file of the
+repository, with the command that removes it. A change's file with a
+million added lines no longer takes the route minutes to read.
+
 ## The working set is the project (T281)
 
 What the guards call "the project" is the session's working set: the

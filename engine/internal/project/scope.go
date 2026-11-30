@@ -71,13 +71,37 @@ func Home() string {
 	return h
 }
 
-// ReadGit runs read-only git in dir, without inherited GIT_* variables; ok is false on failure.
+// ReadGitTime bounds one ReadGit (T301): git waits forever on a FIFO a
+// sandboxed command planted as the repository's HEAD, config, commondir or
+// an included config file, which the sandbox lets it write. Past it git is
+// killed and the read fails, as git failing does ("no repository").
+var ReadGitTime = 5 * time.Second
+
+// ReadGit runs read-only git in dir, without inherited GIT_* variables; ok
+// is false on failure, and past ReadGitTime.
 func ReadGit(dir string, args ...string) (string, bool) {
-	out, err := ReadGitCmd(dir, args...).Output()
-	if err != nil {
+	cmd := ReadGitCmd(dir, args...)
+	var out strings.Builder
+	cmd.Stdout = &out
+	cmd.WaitDelay = time.Second
+	if cmd.Start() != nil {
 		return "", false
 	}
-	s := strings.TrimSpace(string(out))
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	timer := time.NewTimer(ReadGitTime)
+	defer timer.Stop()
+	select {
+	case err := <-done:
+		if err != nil {
+			return "", false
+		}
+	case <-timer.C:
+		_ = cmd.Process.Kill()
+		<-done
+		return "", false
+	}
+	s := strings.TrimSpace(out.String())
 	return s, s != ""
 }
 

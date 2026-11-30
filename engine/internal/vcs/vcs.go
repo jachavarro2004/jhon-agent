@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/lazyre"
+	"io"
 	"maps"
 	"os"
 	"os/exec"
@@ -26,6 +27,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/contract"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/js"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd/layout"
@@ -237,7 +239,14 @@ func copyIndex(top, index string) {
 		return
 	}
 	real := strings.TrimSpace(idx.out)
-	b, err := os.ReadFile(real)
+	// Never a FIFO or a device a sandboxed command left as the index
+	// (T301); a real index of any size is copied.
+	f, err := boundedfile.Open(real)
+	if err != nil {
+		return
+	}
+	b, err := io.ReadAll(f)
+	f.Close()
 	if err != nil {
 		return
 	}

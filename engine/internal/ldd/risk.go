@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/discover"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/js"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
@@ -440,7 +441,9 @@ func (g gitReads) changedFilesBudgeted(top, base string) (out []Changed, large *
 	if !ok1 || !ok2 || !ok3 {
 		return nil, nil, false
 	}
-	added := map[string]string{}
+	// One builder per file (T301): appending to a string made a file of
+	// a million added lines (a planted LDD config of 1 MiB) take minutes.
+	added := map[string]*strings.Builder{}
 	cur := ""
 	for _, line := range strings.Split(patch, "\n") {
 		if strings.HasPrefix(line, "+++ ") {
@@ -451,13 +454,21 @@ func (g gitReads) changedFilesBudgeted(top, base string) (out []Changed, large *
 			continue
 		}
 		if cur != "" && strings.HasPrefix(line, "+") {
-			added[cur] += line[1:] + "\n"
+			if added[cur] == nil {
+				added[cur] = &strings.Builder{}
+			}
+			added[cur].WriteString(line[1:])
+			added[cur].WriteByte('\n')
 		}
 	}
 	out = []Changed{}
 	for _, f := range nonEmpty(names) {
 		if !layout.ToolData(f) {
-			out = append(out, Changed{f, added[f]})
+			text := ""
+			if b := added[f]; b != nil {
+				text = b.String()
+			}
+			out = append(out, Changed{f, text})
 		}
 	}
 	others := slices.DeleteFunc(nonEmpty(untracked), layout.ToolData)
@@ -472,7 +483,7 @@ func (g gitReads) changedFilesBudgeted(top, base string) (out []Changed, large *
 		// one's diff adds no line either (T268: the content rules read the
 		// owner's untracked build output at about 1 MB/s).
 		if st, err := os.Stat(p); err == nil && st.Size() <= 1024*1024 {
-			if b, err := os.ReadFile(p); err == nil && bytes.IndexByte(b[:min(len(b), 8000)], 0) < 0 {
+			if b, err := boundedfile.ReadFile(p); err == nil && bytes.IndexByte(b[:min(len(b), 8000)], 0) < 0 {
 				text = string(b)
 			}
 		}
@@ -489,7 +500,7 @@ func readWhole(top, f string) ([]byte, bool) {
 	if err != nil || !st.Mode().IsRegular() || st.Size() > 1024*1024 {
 		return nil, false
 	}
-	b, err := os.ReadFile(p)
+	b, err := boundedfile.ReadFile(p)
 	return b, err == nil
 }
 

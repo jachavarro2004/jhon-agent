@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/contract"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/js"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
@@ -320,7 +321,7 @@ func LastTestRun(root, project string) (ms int64, ok bool) {
 		if err != nil || !st.ModTime().After(newest) {
 			continue
 		}
-		b, err := os.ReadFile(f)
+		b, err := boundedfile.ReadFile(f)
 		if err != nil {
 			continue
 		}
@@ -365,7 +366,7 @@ func ChangeRecordPaths(root, change string) map[string]bool {
 // None when workingTree is "" or the record cannot be read.
 func PassesOn(root, change, workingTree string) map[string]Execution {
 	out := map[string]Execution{}
-	b, err := os.ReadFile(RecordFile(root, change))
+	b, err := boundedfile.ReadFile(RecordFile(root, change))
 	var r Record
 	if workingTree == "" || err != nil || json.Unmarshal(b, &r) != nil || r.WorkingTree != workingTree || r.AfterWorkingTree != r.WorkingTree ||
 		!r.Complete || r.Dirty {
@@ -454,7 +455,7 @@ func readRunAt(abs string) (*LastRun, error) {
 	if _, err := os.Stat(abs); err != nil {
 		return nil, nil
 	}
-	b, err := os.ReadFile(abs)
+	b, err := boundedfile.ReadFile(abs)
 	if err != nil {
 		return nil, err
 	}

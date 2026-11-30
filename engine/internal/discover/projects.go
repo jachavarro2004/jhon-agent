@@ -24,12 +24,12 @@ import (
 	"fmt"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/lazyre"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd/layout"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/contract"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/js"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
@@ -214,7 +214,7 @@ func ConfigFor(root string) (string, error) {
 	if !project.Exists(file) {
 		return "", nil
 	}
-	b, err := os.ReadFile(file)
+	b, err := boundedfile.ReadFile(file)
 	return string(b), err
 }
 

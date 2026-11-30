@@ -3,6 +3,7 @@ package ldd
 import (
 	"cmp"
 	"fmt"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/lazyre"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd/layout"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
@@ -194,11 +195,13 @@ func (g gitReads) addedOutsideRecord(top, base string) (files []string, added ma
 	read := vcs.UntrackedOverBudget(top, others) == nil
 	for _, f := range others {
 		files = append(files, f)
-		p := filepath.Join(top, f)
-		if st, err := os.Stat(p); !read || err != nil || st.Size() > 1024*1024 {
+		// Never a FIFO, a device or a folder a sandboxed command left
+		// (boundedfile, T301): such a file counts no line, as one over
+		// the limit does.
+		if !read {
 			continue
 		}
-		if b, err := os.ReadFile(p); err == nil && len(b) <= 1024*1024 {
+		if b, err := boundedfile.Read(filepath.Join(top, f), 1024*1024); err == nil {
 			added[f] += strings.Count(string(b), "\n")
 		}
 	}
@@ -412,6 +415,18 @@ func (g gitReads) branchChanges(dir string) (active, archived []string) {
 	return active, archived
 }
 
+// TasksLimit is the most a change's tasks file is read for (T301): the
+// largest of this repository's own task records is 355 KB.
+const TasksLimit = 4 << 20
+
+// ReadTasks is the text of a tasks file, never a FIFO, a device, a folder
+// or a link a sandboxed command left there, nor one past TasksLimit
+// (boundedfile): such a file is a record that cannot be read, which no
+// reader counts as a record.
+func ReadTasks(file string) ([]byte, error) {
+	return boundedfile.Read(file, TasksLimit, boundedfile.NoFollow)
+}
+
 // Documented is whether a change directory holds its record for a change
 // at risk tier: tasks.md and a spec delta, or tasks.md stating why no spec
 // changes (a line starting `No spec change:`, for a change whose behaviour
@@ -419,7 +434,7 @@ func (g gitReads) branchChanges(dir string) (active, archived []string) {
 // an `## Intent` line and a `Delivers:` line is complete too: a spec delta
 // is due only when a scenario changes.
 func Documented(l layout.Layout, changeDir string, tier Level) bool {
-	b, err := os.ReadFile(filepath.Join(changeDir, l.Tasks()))
+	b, err := ReadTasks(filepath.Join(changeDir, l.Tasks()))
 	if err != nil {
 		return false
 	}
@@ -482,7 +497,7 @@ func (g gitReads) undocumentedProjects(top string) []string {
 	active, _ := g.branchChanges(top)
 	l := layout.For(top)
 	for _, c := range active {
-		if t, err := os.ReadFile(layout.At(top, l.Artifact(c, l.Tasks()))); err == nil && noDocsChange.Match(t) {
+		if t, err := ReadTasks(layout.At(top, l.Artifact(c, l.Tasks()))); err == nil && noDocsChange.Match(t) {
 			return nil
 		}
 	}

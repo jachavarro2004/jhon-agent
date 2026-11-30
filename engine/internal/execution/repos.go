@@ -5,6 +5,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 )
 
 // A workspace's member runs its tests for the primary's change (T57 slice
@@ -85,7 +87,7 @@ func (r RepoRun) Dirty() bool { return r.Complete && r.AfterWorkingTree != r.Wor
 // ReposOf is the members' runs root's record of change holds, as written;
 // nil when it holds none or cannot be read.
 func ReposOf(root, change string) map[string]RepoRun {
-	b, err := os.ReadFile(RecordFile(root, change))
+	b, err := boundedfile.ReadFile(RecordFile(root, change))
 	var r struct {
 		Repos map[string]RepoRun `json:"repos"`
 	}
@@ -109,7 +111,7 @@ func RepoRunOf(root, change, name string) (RepoRun, bool) {
 func WriteRepoRun(root, change, name string, run RepoRun) error {
 	abs := RecordFile(root, change)
 	r := Record{Schema: Schema()}
-	b, err := os.ReadFile(abs)
+	b, err := boundedfile.ReadFile(abs)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 		if err := os.MkdirAll(filepath.Dir(abs), 0o777); err != nil {

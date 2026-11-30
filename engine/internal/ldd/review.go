@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/contract"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/lazyre"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
@@ -95,10 +96,10 @@ var (
 func PrismDone(root, change string) string {
 	dir := layout.At(root, layout.For(root).ChangeDir(change))
 	file := ReviewFile
-	src, err := os.ReadFile(filepath.Join(dir, file))
+	src, err := boundedfile.ReadFile(filepath.Join(dir, file))
 	if errors.Is(err, os.ErrNotExist) {
 		file = legacyReviewFile
-		src, err = os.ReadFile(filepath.Join(dir, file))
+		src, err = boundedfile.ReadFile(filepath.Join(dir, file))
 	}
 	if err == nil && ReportVerdict(string(src)) == "pass" && subjectHolds(root, change, string(src)) {
 		if m := facetsLine.FindStringSubmatch(string(src)); m != nil {

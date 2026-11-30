@@ -16,6 +16,7 @@ import (
 	"sync"
 	"unicode/utf16"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/contract"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/discover"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/execution"
@@ -286,7 +287,7 @@ func specFiles(l layout.Layout, dir string) ([][2]string, error) {
 	slices.SortFunc(names, js.Compare)
 	out := make([][2]string, 0, len(names))
 	for _, f := range names {
-		b, err := os.ReadFile(filepath.Join(root, f))
+		b, err := boundedfile.ReadFile(filepath.Join(root, f))
 		if err != nil {
 			return nil, err
 		}
@@ -1060,7 +1061,7 @@ func (g gitReads) derive(root, change, branch string, tdd StrictTdd, resolved di
 		if readErr != nil || !project.Exists(p) {
 			return nil
 		}
-		b, err := os.ReadFile(p)
+		b, err := boundedfile.ReadFile(p)
 		if err != nil {
 			readErr = err
 			return nil
