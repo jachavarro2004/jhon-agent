@@ -369,10 +369,18 @@ func sandboxRun(argv []string) (int, error) {
 	if pinned != "" {
 		in.ProjectFrom = pinnedAs
 	}
+	// The note of the project's own cdk the line runs (T286 S4, L50 D6).
+	copyNote := sandbox.ProjectCDKNote(sandbox.ThisHost(), in, program)
 	// The bridge of sandbox.deploy_tools (T286): a script's call of one
 	// runs it in a sandbox of its own; none on a terminal or with no tool.
+	// A line that runs the project's own cdk has the trusted cdk run in the
+	// copy's place where the bridge hands the owner's credentials (T286
+	// S5): the bridge then says the copy's note only if no call took it.
 	if br := runBridge(in, bwrap, program); br != nil {
 		defer br.Close()
+		if copyNote != "" && br.Substitute(sandbox.ThisHost(), in) {
+			br.SetCopyNote(copyNote)
+		}
 		in.Bridge = br.View()
 		runStarted, runEndNote = br.SetRoot, br.EndNote
 	}
@@ -403,13 +411,14 @@ func sandboxRun(argv []string) (int, error) {
 		defer started.Close()
 	}
 	// The line's deploy note (T285) and, once, the note of the project's own
-	// cdk the line runs, which the bridge never carries (T286 S4, L50 D6).
+	// cdk the line runs (T286 S4, L50 D6), which the bridge leaves out when
+	// the trusted cdk took the copy's place (S5).
 	runNote := sandbox.DeployNoteAt(sandbox.ThisHost(), in, program, kept)
-	if n := sandbox.ProjectCDKNote(sandbox.ThisHost(), in, program); n != "" {
+	if copyNote != "" {
 		if runNote != "" {
 			runNote += "; "
 		}
-		runNote += n
+		runNote += copyNote
 	}
 	code, err := sandboxProgram(bwrap, append(append([]string{bwrap}, bound.Args...), bound.Command(program)...), env, profile, sandbox.DeliveryNoteAt(sandbox.ThisHost(), in, program, kept), runNote, sandbox.DockerNote(in), refusal, bound, started)
 	bound.Close()

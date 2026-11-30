@@ -27,6 +27,12 @@ func (b *Bridge) EndNote(bool) string { return "" }
 // Audit records nothing off Linux.
 func (b *Bridge) Audit(func(BridgeEnded)) {}
 
+// Substitute takes no copy's place off Linux (T286 S5).
+func (b *Bridge) Substitute(Host, Input) bool { return false }
+
+// SetCopyNote keeps nothing off Linux.
+func (b *Bridge) SetCopyNote(string) {}
+
 // SetBroker sets up nothing off Linux.
 func (b *Bridge) SetBroker(*Broker, Input, string) error { return nil }
 

@@ -63,9 +63,23 @@ type Bridge struct {
 	files      ToolFiles
 	unbrokered []string
 	removed    int
-	closed     bool
-	calls      sync.WaitGroup
-	slots      chan struct{}
+	// self is this program, which the shims run; docker is
+	// sandbox.docker, for the ECR sentence (L121).
+	self   string
+	docker bool
+	// copyNote is the line's note for the project's own cdk (S4's) in a
+	// run that takes the copy's place (T286 S5, Substitute), which the end
+	// note drops once the trusted cdk took it and no call ran the copy
+	// itself (fellBack); copies are the copies whose place it took, in the
+	// order each was first taken; ecr the labels of the brokered calls that
+	// may have logged docker in to ECR (ECRCall).
+	copyNote string
+	fellBack bool
+	copies   []CopyRun
+	ecr      []string
+	closed   bool
+	calls    sync.WaitGroup
+	slots    chan struct{}
 }
 
 // bridgeSlots is how many calls a bridge runs at once; one more waits.
@@ -116,7 +130,7 @@ func NewBridge(in Input, tools []BridgeTool, jhon string, start Starter, judge J
 	}
 	b := &Bridge{view: BridgeView{Folder: folder, Tools: tools}, start: start, judge: judge, rootReady: make(chan struct{}),
 		parent: procParent, pidNamespace: pidNamespace, counts: map[string]int{}, live: map[*exec.Cmd]struct{}{}, slots: make(chan struct{}, bridgeSlots),
-		files: ToolFiles{Started: started, Home: in.Home}}
+		files: ToolFiles{Started: started, Home: in.Home}, self: jhon, docker: in.Docker}
 	fail := func(err error) (*Bridge, error) {
 		os.RemoveAll(folder)
 		return nil, err
@@ -171,15 +185,106 @@ func (b *Bridge) SetRoot(pid int) {
 	})
 }
 
+// Substitute has b run the trusted cdk in the place of the project's own
+// copy for this run (T286 S5, cdkcopy.go), when it can: b carries cdk,
+// hands the owner's credentials (a broker with a profile listed in
+// sandbox.deploy_profiles), and the first node on in's PATH is a file no
+// sandboxed command may write (TrustedTool) whose real name is node (not a
+// program that dispatches on its name, as mise's or volta's shims do).
+// The view then shows the node shim (NodeShimScript) over that node's real
+// file and that node in b's folder. Whether it does; set before the run
+// starts (View).
+func (b *Bridge) Substitute(h Host, in Input) bool {
+	b.mu.Lock()
+	brokered := b.broker != nil && len(b.broker.Listed) > 0
+	b.mu.Unlock()
+	cdk := slices.IndexFunc(b.view.Tools, func(t BridgeTool) bool { return t.Name == "cdk" })
+	if !brokered || cdk < 0 || b.view.Node != nil || in.Stat == nil || slices.ContainsFunc(b.view.Tools, func(t BridgeTool) bool { return t.Name == "node" }) {
+		return false
+	}
+	node := TrustedTool(h, in, "node")
+	if node == "" {
+		return false
+	}
+	real, _, ok := in.Stat(node)
+	if !ok || filepath.Base(real) != "node" || !filepath.IsAbs(real) {
+		return false
+	}
+	shim, inner := b.view.Shim("node"), filepath.Join(b.view.Folder, "bin", "node.real")
+	if os.WriteFile(shim, []byte(NodeShimScript(b.self, b.view.Socket(), inner, b.view.Tools[cdk].Real)), 0o500) != nil {
+		return false
+	}
+	if os.WriteFile(inner, nil, 0o400) != nil {
+		os.Remove(shim)
+		return false
+	}
+	b.view.Node = &NodeShim{Real: real, Inner: inner}
+	return true
+}
+
+// SetCopyNote gives b the line's note for the project's own cdk (S4's,
+// ProjectCDKNote) of a run that takes the copy's place (Substitute): the
+// end note leaves it out once the trusted cdk took the copy's place and no
+// call ran the copy itself.
+func (b *Bridge) SetCopyNote(note string) {
+	b.mu.Lock()
+	b.copyNote = note
+	b.mu.Unlock()
+}
+
 // Note is what the bridge says at the run's end, alone (BridgeNote).
 func (b *Bridge) Note() string { return b.EndNote("") }
 
 // EndNote is the one line the run ends with (BridgeNote): the bridge's
 // note and deployNote, the line's own deploy note ("" for none), as one.
+// The project's cdk note (SetCopyNote) leaves deployNote when the trusted
+// cdk took the copy's place and no call ran the copy (T286 S5): the
+// bridge's note says what ran instead.
 func (b *Bridge) EndNote(deployNote string) string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return BridgeNote(BridgeEnd{Ran: b.ran, Counts: b.counts, Refused: b.refused, Covered: b.covered, Noted: b.noted, Handed: handedSaid(b.handed), Dropped: b.dropped, Unlisted: b.unlisted, Removed: b.removed, UserSite: b.userSite, Unbrokered: b.unbrokered}, deployNote)
+	if b.copyNote != "" && len(b.copies) > 0 && !b.fellBack {
+		deployNote = strings.TrimSuffix(strings.Replace(deployNote, "; "+b.copyNote, "", 1), b.copyNote)
+	}
+	return BridgeNote(BridgeEnd{Ran: b.ran, Counts: b.counts, Refused: b.refused, Covered: b.covered, Noted: b.noted, Handed: handedSaid(b.handed), Dropped: b.dropped, Unlisted: b.unlisted, Removed: b.removed, UserSite: b.userSite, Unbrokered: b.unbrokered,
+		Substituted: b.copies, ECR: b.ecr}, deployNote)
+}
+
+// callProfile is the AWS profile call uses: its own (CallProfile), and for
+// cdk the one its configuration names when its line names none, which cdk
+// takes over AWS_PROFILE (T286 S4).
+func (b *Bridge) callProfile(call BridgeCall) string {
+	profile := CallProfile(call)
+	if call.Tool == "cdk" && !ArgProfile(call) {
+		if p := CDKConfigProfile(call, b.files.Home); p != "" {
+			profile = p
+		}
+	}
+	return profile
+}
+
+// brokers is whether the broker would hand call the owner's credentials
+// for its profile: a tool it brokers, no credentials of the script's own,
+// a profile sandbox.deploy_profiles lists and the owner's config names
+// (T286 S5: a call in a copy's place is taken only then).
+func (b *Bridge) brokers(call BridgeCall) bool {
+	if b.broker == nil || len(b.broker.Listed) == 0 || !slices.Contains(BrokeredTools, call.Tool) || OwnCredentials(call.Env) {
+		return false
+	}
+	profile := b.callProfile(call)
+	return ListedProblem(profile, b.broker.Listed) == "" && ProfileProblem(profile, b.broker.Profiles) == ""
+}
+
+// copyRun is what the note says of call, one in a copy's place: the
+// trusted cdk's file and version, and the copy's.
+func (b *Bridge) copyRun(call BridgeCall) CopyRun {
+	r := CopyRun{Trusted: call.File, Copy: call.Copy, CopyVersion: cdkPackageVersion(call.Copy)}
+	for _, t := range b.view.Tools {
+		if t.Name == call.Tool {
+			r.TrustedVersion = cdkPackageVersion(t.Real)
+		}
+	}
+	return r
 }
 
 // Audit gives b what records each call once it ended or was refused
@@ -298,6 +403,26 @@ func (b *Bridge) call(conn *net.UnixConn) {
 			call.File = t.File
 		}
 	}
+	// A call in the place of the project's own copy of cdk (T286 S5): the
+	// trusted cdk runs, as for cdk by its name, only for a call the broker
+	// hands the owner's credentials; for any other the shim runs node on
+	// the copy itself, in the script's sandbox, as before.
+	var copyRun CopyRun
+	if call.Copy != "" {
+		if why := copyCallProblem(call, b.view.Node); why != "" {
+			b.refuse(conn, stdio[2], call, why)
+			b.ended(BridgeEnded{Call: call, Refused: "not a copy it takes the place of"})
+			return
+		}
+		if !b.brokers(call) {
+			b.mu.Lock()
+			b.fellBack = true
+			b.mu.Unlock()
+			writeMessage(conn, bridgeEnd{Fallback: true})
+			return
+		}
+		copyRun = b.copyRun(call)
+	}
 	var verdict Verdict
 	if b.judge != nil {
 		verdict = b.judge(call)
@@ -311,14 +436,7 @@ func (b *Bridge) call(conn *net.UnixConn) {
 	// a socket of its own (S3a), unless the script gave it its own.
 	var cl *callListener
 	if b.broker != nil && slices.Contains(BrokeredTools, call.Tool) && !OwnCredentials(call.Env) {
-		profile := CallProfile(call)
-		// cdk takes the profile its configuration names over AWS_PROFILE
-		// when its line names none (T286 S4).
-		if call.Tool == "cdk" && !ArgProfile(call) {
-			if p := CDKConfigProfile(call, b.files.Home); p != "" {
-				profile = p
-			}
-		}
+		profile := b.callProfile(call)
 		// With no profile listed (S3b, L92) the broker hands nothing: the
 		// call runs as before it, and the note says how to list one.
 		listed := len(b.broker.Listed) > 0
@@ -411,6 +529,11 @@ func (b *Bridge) call(conn *net.UnixConn) {
 		if call.Tool == "aws" {
 			cl.err.Watch("ModuleNotFoundError")
 		}
+		// A trusted cdk in a copy's place that cannot read the assembly
+		// the project's app made gets one line after its error (T286 S5).
+		if call.Copy != "" {
+			cl.err.Watch(cdkMismatch)
+		}
 		cmd.Stdout, cmd.Stderr = cl.out, cl.err
 		cl.mu.Unlock()
 		cmd.WaitDelay = 5 * time.Second
@@ -459,6 +582,19 @@ func (b *Bridge) call(conn *net.UnixConn) {
 	if c := BridgeCallLabel(call) + " (" + verdict.Covered + ")"; verdict.Covered != "" && !slices.Contains(b.covered, c) {
 		b.covered = append(b.covered, c)
 	}
+	if call.Copy != "" {
+		i := slices.IndexFunc(b.copies, func(r CopyRun) bool { return r.Copy == copyRun.Copy })
+		if i < 0 {
+			b.copies = append(b.copies, copyRun)
+			i = len(b.copies) - 1
+		}
+		b.copies[i].Calls++
+	}
+	// With sandbox.docker on, a brokered deploy that publishes image
+	// assets may log docker in to ECR (L121): said, not refused.
+	if l := BridgeCallLabel(call); cl != nil && b.docker && ECRCall(call) && !slices.Contains(b.ecr, l) {
+		b.ecr = append(b.ecr, l)
+	}
 	b.mu.Unlock()
 	began := time.Now()
 	// The caller's signals go to the tool; the caller gone ends it.
@@ -488,10 +624,13 @@ func (b *Bridge) call(conn *net.UnixConn) {
 	if cl != nil {
 		cl.out.Close()
 		cl.err.Close()
-		if cl.err.Saw() {
+		if cl.err.Saw() && call.Tool == "aws" {
 			b.mu.Lock()
 			b.userSite = true
 			b.mu.Unlock()
+		}
+		if cl.err.Saw() && call.Copy != "" {
+			fmt.Fprintln(stdio[2], mismatchLine(copyRun))
 		}
 	}
 	writeMessage(conn, end)
@@ -699,18 +838,38 @@ func ToolSandbox(bwrap string, in Input) Starter {
 // bridgeForwarded are the signals the shim hands to the tool.
 var bridgeForwarded = []os.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT}
 
-// BridgeCallMain is `jhon sandbox bridge-call --socket <socket> -- <tool>
-// [args...]`, the shim's (BridgeShim): it hands the call to the run's
-// bridge with this process's standard descriptors, and ends as the tool
-// ended, its exit code or its signal. Outside Jhon's sandbox it runs
-// nothing. 2 for arguments it does not take; 126 when the bridge cannot be
-// reached or refuses the call.
+// BridgeCallMain is `jhon sandbox bridge-call --socket <socket> [--copy
+// <bin> --node <node>] -- <tool> [args...]`, the shim's (BridgeShim, and
+// the node shim's, NodeShimScript, with the copy of cdk whose place the
+// call takes and the trusted node): it hands the call to the run's bridge
+// with this process's standard descriptors, and ends as the tool ended,
+// its exit code or its signal; a call in a copy's place the bridge does
+// not take (bridgeEnd.Fallback) becomes node running the copy, here, in
+// the script's sandbox, as before (T286 S5). Outside Jhon's sandbox it
+// runs nothing. 2 for arguments it does not take; 126 when the bridge
+// cannot be reached or refuses the call.
 func BridgeCallMain(args []string) int {
-	if len(args) < 4 || args[0] != "--socket" || args[2] != "--" {
-		os.Stderr.WriteString("usage: jhon sandbox bridge-call --socket <socket> -- <tool> [args...]\n")
+	usage := func() int {
+		os.Stderr.WriteString("usage: jhon sandbox bridge-call --socket <socket> [--copy <bin> --node <node>] -- <tool> [args...]\n")
 		return 2
 	}
-	socket, tool := args[1], args[3]
+	if len(args) < 4 || args[0] != "--socket" {
+		return usage()
+	}
+	socket, rest := args[1], args[2:]
+	copy, node := "", ""
+	for len(rest) >= 2 && (rest[0] == "--copy" || rest[0] == "--node") {
+		if rest[0] == "--copy" {
+			copy = rest[1]
+		} else {
+			node = rest[1]
+		}
+		rest = rest[2:]
+	}
+	if len(rest) < 2 || rest[0] != "--" || (copy == "") != (node == "") {
+		return usage()
+	}
+	tool, toolArgs := rest[1], rest[2:]
 	if !Inside() {
 		fmt.Fprintf(os.Stderr, "jhon sandbox: the bridge did not run %s: bridge-call runs only inside Jhon's sandbox, where it carries a deploy tool's call; fix: outside it, run %s itself\n", tool, tool)
 		return 126
@@ -728,7 +887,7 @@ func BridgeCallMain(args []string) int {
 		return fail("the bridge of this sandbox cannot be reached (" + err.Error() + ")")
 	}
 	defer conn.Close()
-	data, err := jsonCall(BridgeCall{Tool: tool, Args: args[4:], Cwd: cwd, Env: os.Environ()})
+	data, err := jsonCall(BridgeCall{Tool: tool, Args: toolArgs, Cwd: cwd, Env: os.Environ(), Copy: copy})
 	if err != nil {
 		return fail(err.Error())
 	}
@@ -744,7 +903,7 @@ func BridgeCallMain(args []string) int {
 		var end bridgeEnd
 		conn.SetReadDeadline(time.Now().Add(2 * time.Second))
 		if readMessage(conn, nil, &end) == nil && end.Why != "" {
-			fmt.Fprintf(os.Stderr, "jhon sandbox: the bridge refused %s: %s\n", BridgeCallLabel(BridgeCall{Tool: tool, Args: args[4:]}), end.Why)
+			fmt.Fprintf(os.Stderr, "jhon sandbox: the bridge refused %s: %s\n", BridgeCallLabel(BridgeCall{Tool: tool, Args: toolArgs}), end.Why)
 			return end.Exit
 		}
 		return fail("the call could not be sent (" + err.Error() + ")")
@@ -766,8 +925,13 @@ func BridgeCallMain(args []string) int {
 		}
 		return fail("the bridge's answer could not be read (" + err.Error() + ")")
 	}
+	if end.Fallback && copy != "" {
+		signal.Stop(signals)
+		err := syscall.Exec(node, append([]string{"node", copy}, toolArgs...), os.Environ())
+		return fail("node could not run the project's copy of cdk (" + err.Error() + ")")
+	}
 	if end.Why != "" {
-		fmt.Fprintf(os.Stderr, "jhon sandbox: the bridge refused %s: %s\n", BridgeCallLabel(BridgeCall{Tool: tool, Args: args[4:]}), end.Why)
+		fmt.Fprintf(os.Stderr, "jhon sandbox: the bridge refused %s: %s\n", BridgeCallLabel(BridgeCall{Tool: tool, Args: toolArgs}), end.Why)
 	}
 	if end.Killed > 0 && end.Killed < 65 {
 		signal.Reset(syscall.Signal(end.Killed))

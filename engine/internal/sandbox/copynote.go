@@ -7,11 +7,11 @@ package sandbox
 // measured deploy lines (L49). That copy lives in a folder the sandbox can
 // write: it is the project's code, not the trusted tool, so the bridge,
 // which carries only the cdk a line of its own runs (BridgeTools), never
-// carries it, and it gets no credentials. What changes here is that the
-// line now says so, once, with the two ways forward: call cdk by its name,
-// so the cdk on PATH runs through the bridge; or wait for the release in
-// which Jhon runs the trusted cdk in the copy's place (S5). Nothing runs
-// in its place and nothing else is handed: the copy runs as before.
+// carries it, and it gets no credentials. The line says so, once, with the
+// way forward: call cdk by its name, so the cdk on PATH runs through the
+// bridge; and when Jhon runs the trusted cdk in the copy's place itself
+// (S5, cdkcopy.go: CopyPlaceRule). A line whose copy's place the trusted
+// cdk takes gets the bridge's note of that instead (Bridge.Substitute).
 //
 // The reader sees the line's text, the package.json scripts it runs and
 // the shell scripts it runs, three levels deep, eight files and 1 MiB at
@@ -24,7 +24,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jachavarro2004/jhon-agent/engine/internal/guard"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/sh"
 )
@@ -83,11 +82,23 @@ func ProjectCDKNote(h Host, in Input, argv []string) string {
 	if trustedFile != "" {
 		r.trusted, _, _ = in.Stat(trustedFile)
 	}
-	dir := in.Cwd
-	if folder, ok := leadingCd(argv[2]); ok {
-		dir = project.Resolve(in.Cwd, homeExpandedIn(folder, in.Home))
+	// The line, and the words after its $0, where the Claude Code wrap
+	// passes the command (as linePrograms reads them; T286 S5: S4 read the
+	// first alone, and so said nothing of a line Claude Code ran).
+	lines := []string{argv[2]}
+	if len(argv) > 4 {
+		lines = append(lines, argv[4:]...)
 	}
-	spelling := r.line(argv[2], dir, 0, false)
+	spelling := ""
+	for _, line := range lines {
+		dir := in.Cwd
+		if folder, ok := leadingCd(line); ok {
+			dir = project.Resolve(in.Cwd, homeExpandedIn(folder, in.Home))
+		}
+		if spelling = r.line(line, dir, 0, false); spelling != "" {
+			break
+		}
+	}
 	if spelling == "" {
 		return ""
 	}
@@ -95,7 +106,7 @@ func ProjectCDKNote(h Host, in Input, argv []string) string {
 	if trustedFile == "" {
 		fix = "fix: install cdk outside the project, in a folder the sandbox cannot write (npm install --global aws-cdk), and call it by its name, not through npx, npm, pnpm or yarn, so that it runs through the bridge"
 	}
-	return "the line runs the project's own cdk (" + spelling + "), a copy in a folder the sandbox can write, not the trusted cdk: it runs in the sandbox, as the project's code, and the bridge hands it no AWS credentials; " + fix + "; or wait for the release in which Jhon runs the trusted cdk in the copy's place"
+	return "the line runs the project's own cdk (" + spelling + "), a copy in a folder the sandbox can write, not the trusted cdk: it runs in the sandbox, as the project's code, and the bridge hands it no AWS credentials; " + fix + "; " + CopyPlaceRule
 }
 
 // homeExpandedIn is p with a leading ~/ as home.
@@ -297,9 +308,7 @@ func (r *copyReader) readFile(p string) (string, bool) {
 	if r.files >= copyFiles || r.bytes >= copyBudget || r.h.ReadBounded == nil {
 		return "", false
 	}
-	credentials := func(p string) bool {
-		return guard.CredentialFile(p) || guard.HomeCredentialPath(p, filepath.Dir(p), false) || hiddenCredential(p, false)
-	}
+	credentials := credentialPath
 	real, dir, ok := r.in.Stat(p)
 	if !ok || dir || credentials(p) || credentials(real) {
 		return "", false

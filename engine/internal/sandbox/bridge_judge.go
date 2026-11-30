@@ -192,6 +192,14 @@ func BridgeAuditWords(tool string, args []string) []string {
 // (command, env, xargs), and one in a script the line runs are not the
 // line's: the hook did not judge their words (T286 S2). nil when line does
 // not parse.
+//
+// A tool run as a project's copy (T286 S5) is the line's too where the
+// safety guard judges it by the same words: through a package runner the
+// guard unwraps (npx, bunx, npm exec, pnpm exec or dlx, yarn exec or dlx,
+// bun x: runnerCommand) when the command it runs is the tool by its bare
+// name, and by a path to node_modules/.bin/<tool>, which the guard judges
+// by its base name. The call the trusted tool then makes in the copy's
+// place has those words.
 func WrittenCalls(line string, tools []string) [][]string {
 	if len(tools) == 0 {
 		return nil
@@ -215,7 +223,10 @@ func WrittenCalls(line string, tools []string) [][]string {
 			argv = append(argv, v)
 		}
 		name := filepath.Base(argv[0])
-		if slices.Contains(tools, name) && (argv[0] == name || filepath.IsAbs(argv[0])) {
+		if cmd := runnerCommand(argv); len(cmd) > 0 && slices.Contains(tools, cmd[0]) {
+			argv, name = slices.Clone(cmd), cmd[0]
+		}
+		if slices.Contains(tools, name) && (argv[0] == name || filepath.IsAbs(argv[0]) || strings.HasSuffix("/"+argv[0], "/node_modules/.bin/"+name)) {
 			argv[0] = name
 			if !slices.ContainsFunc(out, func(a []string) bool { return slices.Equal(a, argv) }) {
 				out = append(out, argv)
