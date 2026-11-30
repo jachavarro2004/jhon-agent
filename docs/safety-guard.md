@@ -411,10 +411,12 @@ configured test commands) and `jhon hook …` keep their verdicts. A word
 in jhon's own place that the shell rewrites before jhon reads it (a glob
 such as `-[-]`, a brace, a substitution, a variable), and any word before
 `--` that is no literal option of `sandbox run` or `enter` or a literal
-value of one, may become `--`, an option or nothing: what follows it is
-judged as the program on the strict side (the CLI itself runs nothing on
-a word it does not take), and so is such a word among the args of a
-`jhon start` whose program the line names.
+value of one, may become `--`, an option or nothing: what follows it,
+and what follows each later `--` and each later word the shell rewrites
+(`$E $(echo --)`, `$(echo unsandboxed) -[-]`, T295), is judged as the
+program on the strict side (the CLI itself runs nothing on a word it does
+not take), and so is such a word among the args of a `jhon start` whose
+program the line names.
 
 A Claude Code Monitor call's `command` is a shell line that Claude Code
 sends to the hooks that take Bash: every guard that judges a Bash line

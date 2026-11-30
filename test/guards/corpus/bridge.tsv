@@ -20,3 +20,5 @@ repo,sbx	none	*	Bash	"jhon start pi -p hi"	T292 L88: a start that sets neither v
 repo,repo:super-yolo,sbx	none	*	Bash	"touch -- -- && jhon sandbox run --profile unsandboxed -[-] aws cloudformation delete-stack --stack-name s"	T292 L91: the verifier's row, a glob that the shell makes `--`
 repo,sbx	none	*	Bash	"jhon sandbox run --profile unsandboxed {--,} rm -rf <HOME>"	T292 L93: a brace that the shell makes `--`
 repo,sbx	none	*	Bash	"JHON_PI=bash jhon start pi -[-] -c 'git push origin main'"	T292 L93: an unread word among a JHON_PI start's args
+# T295 (L102): a later word the shell rewrites may be `--` too: what follows each such word is judged as well.
+repo,sbx	none	*	Bash	"jhon sandbox run --profile unsandboxed $E $(echo --) rm -rf <HOME>"	T295 L102: a second unread word the shell makes `--`
