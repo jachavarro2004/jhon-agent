@@ -55,7 +55,9 @@ func FormatEdit(_ []string, io IO) int {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Dir = f.Dir
-	var stderr bytes.Buffer
+	// The last few KiB only (A1): a formatter that floods its output cannot
+	// hold the hook's memory.
+	var stderr tail
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
 		// `jhon sandbox run` refused or could not start the sandbox
@@ -63,7 +65,7 @@ func FormatEdit(_ []string, io IO) int {
 		// failure is the formatter's own (a syntax error the format check
 		// reports): silent, as before.
 		if len(argv) != len(f.Argv) && cmd.ProcessState != nil && cmd.ProcessState.ExitCode() == formatRefused {
-			formatNote(io, notRun(f, lastLine(stderr.String())))
+			formatNote(io, notRun(f, lastLine(string(stderr.b))))
 		}
 		return 0
 	}
@@ -131,4 +133,22 @@ func lastLine(text string) string {
 		return strings.TrimPrefix(l, "jhon: ")
 	}
 	return "it ran nothing"
+}
+
+// tailMax is how much of a formatter's error output the hook keeps.
+const tailMax = 4 << 10
+
+// tail is a writer that keeps the last tailMax bytes written to it.
+type tail struct{ b []byte }
+
+func (t *tail) Write(p []byte) (int, error) {
+	n := len(p)
+	if len(p) > tailMax {
+		p = p[len(p)-tailMax:]
+	}
+	t.b = append(t.b, p...)
+	if len(t.b) > tailMax {
+		t.b = append(t.b[:0], t.b[len(t.b)-tailMax:]...)
+	}
+	return n, nil
 }

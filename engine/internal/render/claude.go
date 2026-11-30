@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -201,17 +202,31 @@ func (e *engine) hooksBlock(a manifest.Agent) []string {
 func claudeModel(value, roleEffort string) []string {
 	t, ok := profiles.TierValue(value)
 	if !ok {
-		return []string{"model: " + value}
+		return []string{"model: " + yamlScalar(value)}
 	}
 	effort := roleEffort
 	if effort == "" {
 		effort = t.Effort
 	}
-	out := []string{"model: " + t.Model}
+	out := []string{"model: " + yamlScalar(t.Model)}
 	if effort != "" {
-		out = append(out, "effort: "+effort)
+		out = append(out, "effort: "+yamlScalar(effort))
 	}
 	return out
+}
+
+// plainScalar is a value YAML reads as itself on a frontmatter line.
+var plainScalar = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/@+\-\[\]]*$`)
+
+// yamlScalar is v as one frontmatter value: as written when YAML reads it
+// as plain text, else quoted (T293 A3), so a profile's model value (the
+// profiles file is the owner's, and an agent once wrote one with a newline)
+// can neither end the frontmatter nor add a key to it.
+func yamlScalar(v string) string {
+	if plainScalar.MatchString(v) {
+		return v
+	}
+	return jsonText(v)
 }
 
 // Files are each agent's definition under ~/.claude/agents. Each ends with

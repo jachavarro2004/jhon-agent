@@ -389,9 +389,9 @@ func (p pi) Files() []File {
 	for _, a := range p.roles() {
 		fm := []string{"---", "name: " + a.Name, "description: " + jsonText(a.Description)}
 		if m, ok := p.piModel(a); ok {
-			fm = append(fm, "model: "+m.Model)
+			fm = append(fm, "model: "+yamlScalar(m.Model))
 			if m.Effort != "" {
-				fm = append(fm, "thinking: "+m.Effort)
+				fm = append(fm, "thinking: "+yamlScalar(m.Effort))
 			}
 		}
 		if a.Bounded == "true" {
