@@ -117,11 +117,14 @@ into the hook command written in `~/.claude/agents/jhon-orchestrator.md`, with
    not on PATH on this machine, so a deploy through them was not measured. No
    cloud call was made. Since T286 S4 a line that runs your project's own cdk
    (`npx cdk`, `npm run deploy` whose script runs cdk, `node_modules/.bin/cdk`)
-   says so once at its end: that copy gets no credentials from the bridge;
-   call `cdk` by its name (installed outside the project, `npm install
-   --global aws-cdk`) so it runs through the bridge with the profiles you
-   list, or wait for the release that runs the trusted cdk in the copy's
-   place. With a profile listed, a script's `cdk --app` naming another app
+   never gets your credentials from the bridge. Since T286 S5, with cdk
+   installed outside the project (`npm install --global aws-cdk`), node on
+   PATH outside it too, and the call's profile listed in
+   `sandbox.deploy_profiles`, that cdk runs in the copy's place through the
+   bridge, and the line's note says so once (with both versions when they
+   differ); otherwise the copy runs as before and the note says why. With
+   `sandbox.docker` on, a brokered deploy's note also says docker may stay
+   logged in to ECR for 12 hours and how to end it. With a profile listed, a script's `cdk --app` naming another app
    than cdk.json's, and a cdk.json the script writes during the run, are
    refused through the bridge.
 6. **No setting for execution deadlines.** You can only pass `--timeout` on

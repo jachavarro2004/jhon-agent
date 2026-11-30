@@ -250,7 +250,7 @@ func TestT286S4TheProjectsOwnCdkGetsANote(t *testing.T) {
 	} {
 		os.Remove(filepath.Join(b.proj, "copy.log"))
 		r := b.sh(t, b.proj, "", c.line)
-		note := "the line runs the project's own cdk (" + c.spelling + why + filepath.Join(b.base, "tools", "cdk") + ") runs, through the bridge; or wait for the release in which Jhon runs the trusted cdk in the copy's place"
+		note := "the line runs the project's own cdk (" + c.spelling + why + filepath.Join(b.base, "tools", "cdk") + ") runs, through the bridge; " + copyPlaceRule
 		if r.Code != c.code || strings.Count(r.Stderr, "the line runs the project's own cdk (") != 1 || !strings.Contains(r.Stderr, note) {
 			t.Errorf("%s: exit %d, stderr %q; want exit %d and once the note %q", c.line, r.Code, r.Stderr, c.code, note)
 		}

@@ -1176,13 +1176,30 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            --require-approval, --region, --config-env,
                            --s3-bucket, --resolve-s3, --parameter-overrides
                            and --signing-profiles pass. A line that runs
-                           the project's own cdk (npx cdk, npm run
-                           <script> whose script runs cdk, a script that
-                           runs node_modules/.bin/cdk, …) gets no
-                           credentials, as before, and one note at its
-                           end: call cdk by its name, so the cdk on PATH
-                           runs through the bridge, or wait for the release
-                           in which Jhon runs it in the copy's place.
+                           the project's own cdk (npx cdk, npm exec, npm
+                           run <script> whose script runs cdk, pnpm,
+                           yarn, bunx, a script that runs
+                           node_modules/.bin/cdk, node <its bin>, …) runs
+                           the trusted cdk (the one on PATH, outside the
+                           project) in the copy's place, through the
+                           bridge and with every rule above, as cdk by its
+                           name, when node (the first on PATH, outside the
+                           project) starts the copy and the bridge hands
+                           the call the owner's credentials (a profile
+                           sandbox.deploy_profiles lists, no AWS
+                           credentials of the script's own); the note says
+                           so once, with both versions when they differ,
+                           and a trusted cdk too old for the project's
+                           assembly gets one line after its own error.
+                           Otherwise the copy runs as before, with no
+                           credentials, and the line's note says why and
+                           the fix. With sandbox.docker on, a brokered cdk
+                           deploy, watch or publish-assets, or sam deploy,
+                           package or sync, adds to the note that docker
+                           may now be logged in to ECR for 12 hours and
+                           that docker logout <account>.dkr.ecr.<region>
+                           .amazonaws.com ends it (the bridge cannot see
+                           whether the stack has image assets).
                            Such a run ends with one
                            note, the deploy note's words: <tool> ran in the
                            sandbox, not outside it (through Jhon's bridge:

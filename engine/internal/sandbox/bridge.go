@@ -129,6 +129,10 @@ func TrustedTool(h Host, in Input, name string) string {
 type BridgeView struct {
 	Folder string
 	Tools  []BridgeTool
+	// Node is the node shim of a run that runs the trusted cdk in the
+	// place of the project's own copy (T286 S5, Bridge.Substitute), nil
+	// for none.
+	Node *NodeShim
 }
 
 // mounts are v's binds, the folder first; none for a nil v.
@@ -139,6 +143,11 @@ func (v *BridgeView) mounts() []mount {
 	out := []mount{{path: v.Folder, kind: read, dir: true}}
 	for _, t := range v.Tools {
 		out = append(out, mount{path: t.Real, kind: read, source: v.Shim(t.Name)})
+	}
+	// The trusted node, shown in the folder for the shim to run, and the
+	// shim over its file (T286 S5).
+	if v.Node != nil {
+		out = append(out, mount{path: v.Node.Inner, kind: read, source: v.Node.Real}, mount{path: v.Node.Real, kind: read, source: v.Shim("node")})
 	}
 	return out
 }
@@ -172,6 +181,10 @@ type BridgeCall struct {
 	// the owner's credentials (S3a), set once the run took it; "" for one
 	// that gets none.
 	Broker string `json:"-"`
+	// Copy is the real path of the project's copy of cdk whose place the
+	// call takes (T286 S5), as the node shim sends it; "" for a call of
+	// the tool by its name.
+	Copy string `json:"copy,omitempty"`
 }
 
 // Starter is how the bridge starts the tool of a call it took: a command
@@ -240,6 +253,10 @@ type bridgeEnd struct {
 	Exit   int    `json:"exit"`
 	Killed int    `json:"killed,omitempty"`
 	Why    string `json:"why,omitempty"`
+	// Fallback answers a call in a copy's place (T286 S5) the bridge does
+	// not take, as it would hand it no credentials: the caller runs node on
+	// the copy itself, in its own sandbox, as before.
+	Fallback bool `json:"fallback,omitempty"`
 }
 
 // bridgeSignal is a signal the shim got, for the tool.
@@ -352,6 +369,12 @@ type BridgeEnd struct {
 	// they need none or start containers outside every sandbox (UnbrokeredCall, T286 S4),
 	// each "<label> (<why>)".
 	Unbrokered []string
+	// Substituted are the copies of the project's cdk whose place the
+	// trusted cdk took (T286 S5), each once; ECR the labels of brokered
+	// calls that may have logged docker in to ECR with sandbox.docker on
+	// (ECRCall, L121).
+	Substituted []CopyRun
+	ECR         []string
 }
 
 // UserSiteNote is what the run's note adds when a brokered aws wrote
@@ -514,8 +537,14 @@ func BridgeNote(e BridgeEnd, deployNote string) string {
 	} else if deployNote != "" {
 		parts = append(parts, deployNote)
 	}
+	for _, r := range e.Substituted {
+		parts = append(parts, r.said())
+	}
 	if len(e.Handed) > 0 {
 		parts = append(parts, "the bridge handed "+strings.Join(e.Handed, "; "))
+	}
+	if len(e.ECR) > 0 {
+		parts = append(parts, ECRNote(e.ECR...))
 	}
 	if e.Unlisted {
 		parts = append(parts, UnlistedNote)

@@ -308,9 +308,15 @@ source, `sam build`, `sam local`, `sam pipeline init`, `sam init` and `sam
 sync --use-container` run without your credentials (they need none, or
 their containers run outside every sandbox). A line that runs your
 project's own cdk (`npx cdk`, `npm run deploy` whose script runs cdk,
-`node_modules/.bin/cdk`) gets no credentials, as before, and one note: call
-`cdk` by its name so the cdk on your PATH runs through the bridge, or wait
-for the release that runs it in the copy's place. A run on a terminal has no bridge. A git or gh line whose leading `cd` names
+`node_modules/.bin/cdk`) runs the cdk on your PATH in the copy's place
+(T286 S5), through the bridge and with the same rules as `cdk` by its name,
+when node and that cdk are installed outside the project and the call's
+profile is listed in `sandbox.deploy_profiles`; the note says so once, with
+both versions when they differ. Otherwise the copy runs as before, with no
+credentials, and the note says why. With `sandbox.docker` on, a brokered
+`cdk deploy` or `sam deploy` adds that docker may now be logged in to ECR
+for 12 hours, and that `docker logout <account>.dkr.ecr.<region>.amazonaws.com`
+ends it. A run on a terminal has no bridge. A git or gh line whose leading `cd` names
 its folder with a `..` part stays in the sandbox too, and its failure gives the
 line with the folder's absolute path, which runs outside (`cd ../repo && git
 fetch origin` is told `cd /home/you/repo && git fetch origin`). The agent's always-on text says the same

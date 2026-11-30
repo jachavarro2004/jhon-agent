@@ -291,7 +291,7 @@ func TestT286S4ProjectCDKNote(t *testing.T) {
 		{"env CI=1 npx cdk deploy", "npx cdk"},
 	} {
 		got := note(c.line)
-		if !strings.HasPrefix(got, "the line runs the project's own cdk (") || !strings.Contains(got, "), a copy in a folder the sandbox can write, not the trusted cdk: it runs in the sandbox, as the project's code, and the bridge hands it no AWS credentials; fix: call cdk by its name, not through npx, npm, pnpm, yarn or a path (they run node_modules/.bin/cdk first), so that the cdk on PATH (/usr/bin/cdk) runs, through the bridge; or wait for the release in which Jhon runs the trusted cdk in the copy's place") {
+		if !strings.HasPrefix(got, "the line runs the project's own cdk (") || !strings.Contains(got, "), a copy in a folder the sandbox can write, not the trusted cdk: it runs in the sandbox, as the project's code, and the bridge hands it no AWS credentials; fix: call cdk by its name, not through npx, npm, pnpm, yarn or a path (they run node_modules/.bin/cdk first), so that the cdk on PATH (/usr/bin/cdk) runs, through the bridge; "+CopyPlaceRule) {
 			t.Errorf("note(%q) = %q; want the copy's note", c.line, got)
 			continue
 		}
@@ -325,7 +325,7 @@ func TestT286S4ProjectCDKNote(t *testing.T) {
 	}
 	// No trusted cdk on PATH: the fix says to install one.
 	in.DeployTools, in.Path = t285Tools, []string{"/home/u/project/node_modules/.bin"}
-	if got := note("npx cdk deploy"); !strings.Contains(got, "fix: install cdk outside the project, in a folder the sandbox cannot write (npm install --global aws-cdk), and call it by its name, not through npx, npm, pnpm or yarn, so that it runs through the bridge; or wait") {
+	if got := note("npx cdk deploy"); !strings.Contains(got, "fix: install cdk outside the project, in a folder the sandbox cannot write (npm install --global aws-cdk), and call it by its name, not through npx, npm, pnpm or yarn, so that it runs through the bridge; "+CopyPlaceRule) {
 		t.Errorf("no trusted cdk: %q", got)
 	}
 }

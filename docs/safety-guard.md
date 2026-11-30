@@ -810,22 +810,30 @@ what it is. Each refusal names its fix.
   log docker in to ECR with a token made from the brokered credentials
   (good for 12 hours, for that registry) and push through the docker
   daemon, which keeps the token in docker's own store. This is not
-  refused; it is the owner's to decide (with `sandbox.docker` off the
-  daemon cannot be reached from the tool's sandbox).
+  refused (the owner's choice, L121: "Dejarlo pasar y decirlo en la nota
+  de la llamada"); since T286 S5 the line's note says it (below). With
+  `sandbox.docker` off the daemon cannot be reached from the tool's
+  sandbox, and the note says nothing of it.
 - **The project's own cdk** (the owner's choice D6, L50: "Nota primero,
   sustitución después"): a cdk the project installs (`node_modules/.bin/cdk`)
   is the project's code, in a folder the sandbox can write, not the
-  trusted tool: the bridge never carries it, and it gets no credentials.
-  A line that runs it gets one note at its end, whatever its exit (a `cdk
-  synth` that needs no credentials runs and exits as before): `the line
-  runs the project's own cdk (<spelling>), a copy in a folder the sandbox
-  can write, not the trusted cdk: it runs in the sandbox, as the project's
+  trusted tool: the bridge never carries it, and it never gets the
+  owner's credentials. Since T286 S5 the trusted cdk runs in its place
+  where it can (the next section). Where it does not, a line that runs the
+  copy gets one note at its end, whatever its exit (a `cdk synth` that
+  needs no credentials runs and exits as before): `the line runs the
+  project's own cdk (<spelling>), a copy in a folder the sandbox can
+  write, not the trusted cdk: it runs in the sandbox, as the project's
   code, and the bridge hands it no AWS credentials; fix: call cdk by its
   name, not through npx, npm, pnpm, yarn or a path (they run
   node_modules/.bin/cdk first), so that the cdk on PATH (<file>) runs,
-  through the bridge; or wait for the release in which Jhon runs the
-  trusted cdk in the copy's place`. Nothing runs in the copy's place. The
-  reader reads the line's text, the `package.json` scripts it runs and the
+  through the bridge; Jhon runs it in the copy's place itself only for a
+  call that node, from a folder the sandbox cannot write, starts, and that
+  the bridge hands the owner's credentials (a profile
+  sandbox.deploy_profiles lists, and no AWS credentials of the script's
+  own)`. The reader reads the line and, in Claude Code's wrap, the command
+  it passes after the shell's `$0` (S4 read the first alone, and so said
+  nothing of a line Claude Code ran), and it reads the line's text, the `package.json` scripts it runs and the
   shell scripts it runs, three levels deep, eight files and 1 MiB in all
   (256 KiB a file) at most, outside the sandbox, each opened without
   blocking and read only when it is a regular file within what is left
@@ -847,6 +855,105 @@ what it is. Each refusal names its fix.
   --prefix`, `pnpm -C` or `--filter`, `yarn workspace`, nor one inside
   `make`, `just`, nx, turbo or a node or Python program: for those the
   copy runs as before, with no credentials and no note.
+
+### The trusted cdk in the copy's place (T286 S5)
+
+The owner's choice D6 (L50), its second step: a line that runs the
+project's own cdk runs the trusted cdk in the copy's place, through the
+bridge, with every rule above applied to that call exactly as if the
+script had written `cdk` by its name.
+
+- **Where.** Every spelling of the project's copy ends in node running the
+  package's bin file, `node_modules/aws-cdk/bin/cdk`: `npx cdk`, `npm exec
+  cdk` and a package.json script that runs `cdk` run
+  `node_modules/.bin/cdk`, whose `#!/usr/bin/env node` starts the first
+  node on PATH; pnpm's `.bin/cdk` is a shell wrapper that runs `node` on
+  the package's bin; `./node_modules/.bin/cdk` and `node
+  node_modules/aws-cdk/bin/cdk` do the same. So for a line in which the
+  note's reader (above) sees the copy, and whose bridge hands the owner's
+  credentials (a broker, a profile in `sandbox.deploy_profiles`, a trusted
+  cdk), the sandbox shows a shim over the trusted node: the first `node` on
+  PATH, in a folder the sandbox cannot write, whose real name is `node`
+  (a program that dispatches on its own name, as mise's or volta's shims
+  do, is never shadowed, and nothing takes the copy's place then). The shim
+  is a shell script: node asked to run, as its first argument, a file whose
+  real path is a cdk package's bin in a `node_modules` folder (not the
+  trusted cdk's own) hands the call to the bridge as `cdk <its arguments>`;
+  for anything else it runs the trusted node itself, shown read-only in the
+  bridge's folder (one `sh` more per node start, in such a line only).
+  Nothing of the project's is changed or shadowed: a shim over the copy
+  itself would be a mount point in `node_modules`, and an `npm ci` or an
+  install in the same line could no longer remove it (EBUSY).
+- **Which spellings.** Tested end to end with stand-ins that run
+  `node_modules/.bin` first on PATH, as the real ones do (no real npx,
+  npm, pnpm, yarn or bun ran): `npx cdk`, `npm exec -- cdk`, `npm run
+  <script>` whose script runs `cdk`, `pnpm cdk`, `pnpm exec cdk`, `yarn
+  cdk`, `bunx cdk`, `./node_modules/.bin/cdk`, `sh deploy.sh` that runs
+  it, `node node_modules/aws-cdk/bin/cdk`, and pnpm's layout (a `.bin`
+  wrapper and the package in `.pnpm`). npm's own: npm 11's `npx` and `npm
+  run` run the command through `sh -c` with `node_modules/.bin` first on
+  PATH and add no node folder of their own (`@npmcli/run-script`
+  set-path.js and libnpmexec run-script.js, read as text). Not taken: a
+  copy behind node's own options (`node --inspect …/cdk`), a copy a node
+  of the project's or of the script's choosing starts, one a runner starts
+  with its own node binary instead of `node` on PATH (yarn 2+ and `bun
+  --bun` do, by their documentation: UNVERIFIED), a spelling the reader
+  does not see (no shim is shown then), and `npx cdk` with no local copy,
+  which may download one (the reader says nothing of it). Each runs the
+  copy as before. `pnpm dlx cdk` and `pnpx cdk`, which download a copy,
+  are seen by the reader; with the shim shown the downloaded bin is taken
+  by the same rule (not tested).
+- **Which calls.** Only a call the bridge would hand the owner's
+  credentials: no AWS credentials of the script's own, and a profile
+  `sandbox.deploy_profiles` lists and the owner's config names (the
+  call's `--profile`, else cdk.json's, else `AWS_PROFILE`). For any other
+  the bridge answers so, and the shim runs node on the copy itself, in the
+  script's sandbox, exactly as before S5 (no judgement, no audit record,
+  no credentials), and the line's note is the one above. A call it takes
+  is judged and refused as cdk by its name is (the guards in the run's
+  mode, `--app`, `--plugin`, the reader's closed list, the change-time
+  rule, the minting list), runs the trusted file the run resolved, gets
+  the brokered credentials, and is audited as a cdk call.
+- **What stays the project's code.** The trusted cdk runs cdk.json's `app`
+  exactly as for cdk by its name (L49's accepted worst case, above);
+  the copy itself (`node_modules/aws-cdk`) is never run with the owner's
+  credentials, and the substitution runs nothing else of the project's.
+  The call keeps the script's environment less the deny list, as cdk by
+  its name does (its PATH included: under `npm run` it holds
+  `node_modules/.bin` first, which the script could already set).
+- **The note.** Once per line: `the trusted cdk (<file>, aws-cdk <v>) ran
+  in the place of the project's own copy (<copy's bin>, aws-cdk <v'>), N
+  calls, as cdk called by its name runs, through the bridge and its
+  rules`: the copy's version when it differs, `the same version` when it
+  does not, no version that is not known. The versions are read from the
+  two packages' `package.json` (outside the sandbox, without blocking,
+  256 KiB at most, named `aws-cdk`, never a credentials file). Nothing is
+  downloaded or installed. A trusted cdk older than the cloud assembly the
+  project's library makes refuses it with cdk's own error (`Cloud assembly
+  schema version mismatch`, aws-cdk 2.1149.0's text); the call's exit and
+  that error pass, and one line follows it: `jhon sandbox: the trusted cdk
+  (<file>, aws-cdk <v>) ran in the place of the project's own copy
+  (aws-cdk <v'>) and cannot read the cloud assembly the project's app made
+  (its error above): that takes a newer cdk; fix: the owner installs a
+  newer cdk outside the project (npm install --global aws-cdk), then runs
+  the line again`.
+- **One judgement.** The agent's own line `npx cdk deploy …` is judged by
+  safety-guard as `cdk deploy …` (it unwraps npx, bunx, `npm exec`, `pnpm
+  exec` or `dlx`, `yarn exec` or `dlx`, `bun x`, and judges a path to
+  `node_modules/.bin/cdk` by its name); the owner's answer to that line
+  covers the call in the copy's place with the same words, as for a call
+  the line writes. `pnpm cdk` and `yarn cdk`, which the guard does not
+  unwrap, are judged at the bridge as a script's call is.
+- **ECR, with `sandbox.docker` on.** A brokered `cdk deploy`, `cdk watch`
+  or `cdk publish-assets`, or `sam deploy`, `sam package` or `sam sync`,
+  that ran adds one sentence to the line's note: `docker may now be logged
+  in to ECR for 12 hours: with sandbox.docker on, <calls> ran with the
+  owner's credentials, and a deploy that publishes image assets logs
+  docker in to the account's ECR registry with a 12-hour token kept in
+  docker's own store (the bridge cannot see whether the stack has image
+  assets); docker logout <account>.dkr.ecr.<region>.amazonaws.com ends
+  it`. `cdk-assets` is no tool the bridge brokers, so its `publish` gets
+  none. With `sandbox.docker` off nothing is said.
 
 The record of the calls is `bridge.jsonl` in Jhon's state folder
 (`~/.local/state/jhon/`): when each began and ended, its project, its folder,
