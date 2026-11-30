@@ -11,6 +11,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -387,7 +388,18 @@ type judged struct {
 }
 
 func (d *diff) takes(guard, tool string) bool {
-	return slices.ContainsFunc(d.bins, func(b *binary) bool { return slices.Contains(b.matchers[guard], tool) })
+	return slices.ContainsFunc(d.bins, func(b *binary) bool { return b.takes(guard, tool) })
+}
+
+// takes is whether b's guard judges tool: a Monitor call, whose command
+// pre-tool judges as a Bash line (T292), goes to the guards that take Bash
+// in a binary whose matchers do not name Monitor yet (T293 U8).
+func (b *binary) takes(guard, tool string) bool {
+	if slices.Contains(b.matchers[guard], tool) {
+		return true
+	}
+	return tool == "Monitor" && !slices.ContainsFunc(slices.Collect(maps.Values(b.matchers)), func(ts []string) bool { return slices.Contains(ts, "Monitor") }) &&
+		slices.Contains(b.matchers[guard], "Bash")
 }
 
 // judge runs l through every guard that takes its tool, in both binaries:

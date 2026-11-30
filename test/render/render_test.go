@@ -840,7 +840,7 @@ func TestRenderAgentTools(t *testing.T) {
 		home := renderedHome(t)
 		fm := frontmatter(claudeAgent(t, home, "prism-safety"))
 		inspect := guardsOf(t, home, "prism-safety", guardWords(home, "inspect-guard"))
-		if len(inspect) != 1 || inspect[0].matcher != "Bash" {
+		if len(inspect) != 1 || inspect[0].matcher != "Bash|Monitor" {
 			t.Fatal(fm)
 		}
 		command := inspect[0].command
@@ -926,9 +926,9 @@ func TestRenderAgentTools(t *testing.T) {
 			}
 		}
 		equal(t, hookPairs(preToolUse(t, fm)), [][2]string{
-			{"Bash", "safety-guard"}, {"Edit|MultiEdit|Write|NotebookEdit", "vcs-guard"}, {"Edit|MultiEdit|Write|Bash", "framework-guard"},
+			{"Bash|Monitor", "safety-guard"}, {"Edit|MultiEdit|Write|NotebookEdit", "vcs-guard"}, {"Edit|MultiEdit|Write|Bash|Monitor", "framework-guard"},
 			{"Read|Grep|Glob|Edit|MultiEdit|Write|NotebookEdit", "secrets-guard"},
-			{"Edit|MultiEdit|Write|NotebookEdit|Bash|Agent", "route-guard"},
+			{"Edit|MultiEdit|Write|NotebookEdit|Bash|Monitor|Agent", "route-guard"},
 		})
 	})
 
@@ -985,7 +985,7 @@ func TestRenderAgentTools(t *testing.T) {
 			if len(h) != 1 {
 				t.Fatalf("%s: %d scope guards", name, len(h))
 			}
-			equal(t, h[0].matcher, "Edit|MultiEdit|Write|NotebookEdit|Bash", name)
+			equal(t, h[0].matcher, "Edit|MultiEdit|Write|NotebookEdit|Bash|Monitor", name)
 		}
 		for _, name := range []string{"jhon-orchestrator", "jhon-checker", "jhon-scout", "prism-safety"} {
 			noMatch(t, frontmatter(claudeAgent(t, home, name)), `scope-guard`, name)
@@ -1923,7 +1923,7 @@ func TestRenderGuards(t *testing.T) {
 				if len(gs) != 1 {
 					t.Fatalf("%s: %v", name, gs)
 				}
-				equal(t, gs[0].matcher, "Bash", name)
+				equal(t, gs[0].matcher, "Bash|Monitor", name)
 				equal(t, gs[0].command, quoted(append(append([]string{}, safety...), "--agent", name)), name)
 			} else {
 				equal(t, len(gs), 0, name+" has no Bash and must carry no safety guard")
@@ -1975,7 +1975,7 @@ func TestRenderGuards(t *testing.T) {
 			if len(gs) != 1 {
 				t.Fatalf("%s: %v", name, gs)
 			}
-			equal(t, gs[0].matcher, "Edit|MultiEdit|Write|Bash", name)
+			equal(t, gs[0].matcher, "Edit|MultiEdit|Write|Bash|Monitor", name)
 			words := append(append(append([]string{}, guard...), "--agent", name), expected...)
 			equal(t, gs[0].command, quoted(words), name)
 		}

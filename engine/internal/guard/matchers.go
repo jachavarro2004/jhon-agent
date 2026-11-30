@@ -12,17 +12,19 @@ type Matcher struct {
 // them, with the tools each judges: the one source the hook, the render, and
 // (through `jhon hook pre-tool --matchers`) the conformance suite read.
 var Matchers = []Matcher{
-	{"inspect-guard", []string{"Bash"}},
-	{"safety-guard", []string{"Bash"}},
+	{"inspect-guard", []string{"Bash", "Monitor"}},
+	{"safety-guard", []string{"Bash", "Monitor"}},
 	{"vcs-guard", []string{"Edit", "MultiEdit", "Write", "NotebookEdit"}},
-	{"framework-guard", []string{"Edit", "MultiEdit", "Write", "Bash"}},
+	{"framework-guard", []string{"Edit", "MultiEdit", "Write", "Bash", "Monitor"}},
 	{"secrets-guard", []string{"Read", "Grep", "Glob", "Edit", "MultiEdit", "Write", "NotebookEdit"}},
-	{"scope-guard", []string{"Edit", "MultiEdit", "Write", "NotebookEdit", "Bash"}},
-	{"route-guard", []string{"Edit", "MultiEdit", "Write", "NotebookEdit", "Bash", "Agent"}},
+	{"scope-guard", []string{"Edit", "MultiEdit", "Write", "NotebookEdit", "Bash", "Monitor"}},
+	{"route-guard", []string{"Edit", "MultiEdit", "Write", "NotebookEdit", "Bash", "Monitor", "Agent"}},
 }
 
 // ToolOrder is the order a combined Claude Code matcher names its tools in.
-var ToolOrder = []string{"Read", "Grep", "Glob", "Edit", "MultiEdit", "Write", "NotebookEdit", "Bash", "Agent", "SendMessage"}
+// Monitor runs a shell command as Bash does, and every guard that judges
+// Bash judges its command as a Bash line (T292, T293 U8).
+var ToolOrder = []string{"Read", "Grep", "Glob", "Edit", "MultiEdit", "Write", "NotebookEdit", "Bash", "Monitor", "Agent", "SendMessage"}
 
 // ToolsOf is the tools guard judges; none for an unknown guard.
 func ToolsOf(guard string) []string {

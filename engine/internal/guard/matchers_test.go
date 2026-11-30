@@ -10,10 +10,10 @@ import (
 // which it refuses only as the first code edit in a repository with no LDD
 // layout (S28, T89).
 func TestRouteGuardJudgesWritesBashAndAgent(t *testing.T) {
-	if got := ToolsOf("route-guard"); !slices.Equal(got, []string{"Edit", "MultiEdit", "Write", "NotebookEdit", "Bash", "Agent"}) {
+	if got := ToolsOf("route-guard"); !slices.Equal(got, []string{"Edit", "MultiEdit", "Write", "NotebookEdit", "Bash", "Monitor", "Agent"}) {
 		t.Errorf("route-guard tools: %q", got)
 	}
-	if got := MatcherOf("route-guard"); got != "Edit|MultiEdit|Write|NotebookEdit|Bash|Agent" {
+	if got := MatcherOf("route-guard"); got != "Edit|MultiEdit|Write|NotebookEdit|Bash|Monitor|Agent" {
 		t.Errorf("route-guard matcher: %q", got)
 	}
 }

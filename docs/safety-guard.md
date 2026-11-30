@@ -958,6 +958,13 @@ the agent's line, and Claude Code's wrap and pi's shell build the run after
   delivery, as one behind env or `sh -c` is: refused until LDD is set up in a
   repository without its layout, given the PR's delivery notes on an LDD
   branch. The merge gate already read `jhon sandbox run`.
+- **Monitor in the matchers (U8).** Every guard that judges Bash (inspect-,
+  safety-, framework-, scope- and route-guard) names Monitor in
+  `guard.Matchers`, so the rendered PreToolUse matcher of every agent that
+  holds Bash names it after Bash; pre-tool already judged a Monitor's
+  command as the same Bash line (T292), so no verdict changes. guarddiff
+  judges a Monitor row with Bash's guards for a binary whose matchers lack
+  it.
 
 ## Read-only by construction: inspect-guard (T271)
 
