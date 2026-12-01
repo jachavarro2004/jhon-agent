@@ -42,6 +42,21 @@ var vShells = []vShell{
 	{"sh", []string{"-c"}},
 }
 
+// vInstalled is vShells without the ones this machine does not have, each
+// said once: a missing shell is not typed in, and is no failure.
+func vInstalled(t *testing.T) []vShell {
+	t.Helper()
+	var out []vShell
+	for _, sh := range vShells {
+		if _, err := exec.LookPath(sh.name); err != nil {
+			t.Logf("SKIPPED SHELL: %s", sh.name)
+			continue
+		}
+		out = append(out, sh)
+	}
+	return out
+}
+
 // vRun runs bin args... (line as the last argument, or on stdin when
 // stdin is set) in a new empty folder; it returns the stub p's calls, the
 // folder's entries after the run, the error and stderr.
@@ -115,7 +130,7 @@ func vLiteral(t *testing.T, what string, values []string, locales [][]string) {
 		batches = append(batches, cur)
 	}
 	for _, env := range locales {
-		for _, sh := range vShells {
+		for _, sh := range vInstalled(t) {
 			for bi, b := range batches {
 				words := make([]string, len(b))
 				for i, v := range b {
@@ -209,7 +224,7 @@ func TestT308vWordAsARedirectTarget(t *testing.T) {
 	}
 	want := slices.Clone(keep)
 	sort.Strings(want)
-	for _, sh := range vShells {
+	for _, sh := range vInstalled(t) {
 		calls, entries, stderr, err := vRun(t, sh.name, sh.args, strings.Join(line, "; "), "", []string{"LC_ALL=C.UTF-8"})
 		sort.Strings(entries)
 		if err != nil || len(calls) != len(keep) || !slices.Equal(entries, want) {
@@ -236,6 +251,10 @@ func TestT308vWordAsARedirectTarget(t *testing.T) {
 func TestT308vInteractiveHistoryExpansion(t *testing.T) {
 	values := []string{"!!", "x!!", "!-1", "!$", "!#", "!p", "a'!!", "q'!-1", `bs\!!`, `\!!`, `!\`, "!'", "a'b'!!", "a\"!!\"", "!{p}", "^p^q", "x^p^q", "!?p?", "'!!'", `\'!!`}
 	for _, sh := range []vShell{{"bash", []string{"--norc", "--noprofile", "-i"}}, {"zsh", []string{"-f", "-i"}}} {
+		if _, lerr := exec.LookPath(sh.name); lerr != nil {
+			t.Logf("SKIPPED SHELL: %s", sh.name)
+			continue
+		}
 		for _, f := range []struct {
 			name string
 			q    func(string) string
@@ -275,6 +294,10 @@ func TestT308vInteractiveEveryWord(t *testing.T) {
 	}
 	values = append(values, shells.Hostile...)
 	for _, sh := range []vShell{{"bash", []string{"--norc", "--noprofile", "-i"}}, {"zsh", []string{"-f", "-i"}}} {
+		if _, lerr := exec.LookPath(sh.name); lerr != nil {
+			t.Logf("SKIPPED SHELL: %s", sh.name)
+			continue
+		}
 		in := "p first\np !!\n"
 		for _, v := range values {
 			in += "p " + typed.Word(v) + "\n"
