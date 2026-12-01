@@ -72,3 +72,31 @@ func writeOpenError(path string, err error) error {
 	}
 	return cannot(path, "a file that cannot be opened", err, -1)
 }
+
+// Append appends data to the file at path, creating it with perm when
+// there is none, as one write under O_APPEND: only when what was opened is
+// a regular file of this user's. A link as the file, a FIFO (with a reader
+// or none), a socket, a device, a folder or another user's file is an
+// *Error naming it, is left as it was, and is never waited on (T275: a
+// hook's telemetry record).
+func Append(path string, data []byte, perm fs.FileMode) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_APPEND|nofollow|nonblock|cloexec, perm)
+	if err != nil {
+		return writeOpenError(path, err)
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return cannot(path, "a file whose kind cannot be read", err, -1)
+	}
+	if what := kind(fi.Mode()); what != "" {
+		return &Error{Path: path, What: what, Limit: -1}
+	}
+	if !ownedByMe(fi) {
+		return &Error{Path: path, What: "a file of another user", Limit: -1}
+	}
+	if _, err := f.Write(data); err != nil {
+		return err
+	}
+	return f.Close()
+}

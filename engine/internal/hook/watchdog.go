@@ -68,7 +68,18 @@ type watchdog struct {
 	fired  bool
 	timer  *time.Timer
 	expire func()
+	// recording is open while Answer gives the run's telemetry record
+	// (beginRecord), closed by the disarm that follows it.
+	recording chan struct{}
 }
+
+// recordGrace is how long an expiry that comes while Answer gives the
+// run's record waits for that record and the disarm after it; a record
+// that takes longer (a hung file system) is refused as any run past its
+// deadline is, with no record (expire). A refused run ends by GateDeadline
+// plus this or plus expiryRecordTime, never both: a test holds that worst
+// case, with the process's start, half a second under pi's 10 s.
+const recordGrace = 200 * time.Millisecond
 
 // gitStalls is project.GitStalls; tests replace it.
 var gitStalls = project.GitStalls
@@ -105,10 +116,32 @@ func Watch(name string, errw io.Writer, rec func() Recorder) {
 		if w.disarmed || w.fired {
 			return
 		}
+		// held: the run's own record was being given when the deadline came.
+		held := false
+		if ch := w.recording; ch != nil {
+			w.mu.Unlock()
+			select {
+			case <-ch:
+			case <-time.After(recordGrace):
+			}
+			w.mu.Lock()
+			if w.disarmed || w.fired {
+				return
+			}
+			held = true
+		}
 		w.fired = true
 		why := refusalOnExpiry(name, deadline, runningGit())
 		fmt.Fprintln(errw, why)
-		recordExpiry(name, why, time.Since(start), rec)
+		// A record still being given past the grace holds the recorder (one
+		// lock in telemetry): a deny written now would land after it, an
+		// allow then a deny for a run the runtime got refused. So the
+		// watchdog adds none and exits at once; the held write, which cannot
+		// be cancelled, ends with the process, and the run has no record
+		// rather than a wrong one (T275).
+		if !held {
+			recordExpiry(name, why, time.Since(start), rec)
+		}
 		killDescendants()
 		// A read started while the first pass ran is ended too.
 		killDescendants()
@@ -135,6 +168,29 @@ func Disarm() bool {
 	}
 	w.disarmed = true
 	w.timer.Stop()
+	if w.recording != nil {
+		close(w.recording)
+		w.recording = nil
+	}
+	return true
+}
+
+// beginRecord says Answer is giving the run's record while the watch is
+// armed; false when the watchdog already refused the run, whose own deny
+// is then the run's only record.
+func beginRecord() bool {
+	w := current
+	if w == nil {
+		return true
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.fired {
+		return false
+	}
+	if !w.disarmed {
+		w.recording = make(chan struct{})
+	}
 	return true
 }
 
@@ -143,13 +199,38 @@ func Disarm() bool {
 // held until the watch is disarmed (T307): the runtime gets either the
 // complete answer with the hook's exit code, or a refusal (the watchdog's,
 // or a stalled git read's) with exit 2 and nothing on stdout, never both.
+// Its telemetry record is held with it and says what the runtime got
+// (T275, L193 A2): the answer's decision, or for a stalled git read the
+// refusal, a deny with exit 2 and jhon.hook.stalled.
+//
+// The order: the record is given while the watch is still armed, so a
+// record that cannot be written (a FIFO at the day's file, a hung file
+// system) is refused at the deadline as any run that does not answer;
+// only then the disarm, and stdout is written only after the disarm
+// succeeds. A watchdog that fires first refuses the run and records its
+// own deny, the run's only record: Answer then gives none. An expiry that
+// comes while the record is given waits recordGrace for it and the disarm;
+// past it the run is refused with no record at all, since the watchdog's
+// deny would land after the held one.
 func Answer(name string, args []string, h Handler, x IO, rec Recorder) int {
 	if !Gates(name) {
 		return Recorded(name, args, h, x, rec)
 	}
 	var out bytes.Buffer
-	code := Recorded(name, args, h, IO{In: x.In, Out: &out, Err: x.Err}, rec)
+	var held *heldRecord
+	var r Recorder
+	if rec != nil {
+		held = &heldRecord{}
+		r = held
+	}
+	code := Recorded(name, args, h, IO{In: x.In, Out: &out, Err: x.Err}, r)
 	stalled, refusal := gitStallRefusal(name)
+	if held != nil && held.set {
+		if !beginRecord() {
+			return 2
+		}
+		held.give(rec, refusal)
+	}
 	if !Disarm() {
 		return 2
 	}
@@ -161,24 +242,81 @@ func Answer(name string, args []string, h Handler, x IO, rec Recorder) int {
 	return code
 }
 
+// heldRecord is a run's telemetry record, held until its answer is given.
+type heldRecord struct {
+	name, severity string
+	attrs          map[string]any
+	set            bool
+}
+
+func (h *heldRecord) Record(name, severity string, attrs map[string]any) {
+	h.name, h.severity, h.attrs, h.set = name, severity, attrs, true
+}
+
+// give hands the held record to rec: as it was, or, with a stall's
+// refusal, as the refusal the runtime got.
+func (h *heldRecord) give(rec Recorder, refusal string) {
+	if h == nil || !h.set {
+		return
+	}
+	if refusal != "" {
+		h.severity = "WARN"
+		h.attrs["jhon.decision"] = "deny"
+		h.attrs["process.exit.code"] = 2
+		h.attrs["jhon.reason"] = clip(refusal, 300)
+		h.attrs["jhon.hook.stalled"] = true
+	}
+	rec.Record(h.name, h.severity, h.attrs)
+}
+
 // refusalOnExpiry is the refusal of a run of hook name that did not answer
 // within deadline: which guard, the git still running for it, that the
 // call is refused, not to run it again, and what the owner runs.
 func refusalOnExpiry(name string, deadline time.Duration, running []string) string {
-	who := "jhon hook " + name
-	if g, _ := judging.Load().(string); g != "" && g != name {
-		who = g + " (jhon hook " + name + ")"
+	g, _ := judging.Load().(string)
+	return ExpiryRefusal(Who(name, g), deadline, running)
+}
+
+// Who is how a refusal of a run of hook name names what did not answer:
+// "jhon hook <name>", or "<judging> (jhon hook <name>)" for the guard (or
+// the step, "the sandbox wrap") judging when it stopped.
+func Who(name, judging string) string {
+	if judging != "" && judging != name {
+		return judging + " (jhon hook " + name + ")"
 	}
+	return "jhon hook " + name
+}
+
+// The words of both refusals of a run that could not judge, which `jhon
+// audit` counts as hook timeouts (T275): JhonLead, then what did not answer
+// (Who), then NoAnswer and the deadline, or NoRepository, the git reads that
+// stalled and Stopped; then RefusedTail.
+const (
+	JhonLead     = "jhon: "
+	NoAnswer     = " did not answer in "
+	NoRepository = " could not read the repository: "
+	Stopped      = " and was stopped"
+)
+
+// ExpiryRefusal is the watchdog's refusal of a run that did not answer
+// within deadline, naming who and the git still running for it.
+func ExpiryRefusal(who string, deadline time.Duration, running []string) string {
 	waiting := ""
 	if len(running) > 0 {
 		waiting = " (" + strings.Join(running, "; ") + " was still running)"
 	}
-	return "jhon: " + who + " did not answer in " + deadline.String() + waiting + refusedTail
+	return JhonLead + who + NoAnswer + deadline.String() + waiting + RefusedTail
 }
 
-// refusedTail ends both refusals of a run that could not judge: the
+// StallRefusal is the refusal of a run whose git reads stalled, naming
+// who and up to three of them.
+func StallRefusal(who string, stalls []string) string {
+	return JhonLead + who + NoRepository + strings.Join(stalls[:min(len(stalls), 3)], "; ") + Stopped + RefusedTail
+}
+
+// RefusedTail ends both refusals of a run that could not judge: the
 // watchdog's and a stalled git read's.
-const refusedTail = "; the call is refused, as every call no guard judged is. " +
+const RefusedTail = "; the call is refused, as every call no guard judged is. " +
 	"Do not run the same call again: it would wait the same way. " +
 	"The owner runs `jhon doctor` (and `jhon deliver check <change>` for a PR) to find what is slow or blocked: " +
 	"its project section names a FIFO, a socket or a device where git or Jhon reads a file of the repository."
@@ -199,11 +337,8 @@ func gitStallRefusal(name string) (bool, string) {
 	if !armed || len(stalls) == 0 {
 		return false, ""
 	}
-	who := "jhon hook " + name
-	if g, _ := judging.Load().(string); g != "" && g != name {
-		who = g + " (jhon hook " + name + ")"
-	}
-	return true, "jhon: " + who + " could not read the repository: " + strings.Join(stalls[:min(len(stalls), 3)], "; ") + " and was stopped" + refusedTail
+	g, _ := judging.Load().(string)
+	return true, StallRefusal(Who(name, g), stalls)
 }
 
 // runningGit is the command line of each git this process started that is
@@ -259,7 +394,7 @@ func recordExpiry(name, why string, took time.Duration, rec func() Recorder) {
 	}
 }
 
-const expiryRecordTime = 300 * time.Millisecond
+const expiryRecordTime = 200 * time.Millisecond
 
 // killDescendants kills, deepest first, every process this one started
 // and theirs (a git blocked on the same FIFO), as /proc lists them; nothing

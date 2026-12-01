@@ -18,11 +18,15 @@ type Worked struct {
 
 // whatWorked reads what went right from what the audit already measured:
 // each change's ready delivery check, its passing execution record, its
-// verify verdicts, its agents, and its records; then the guards an agent
-// got past. The owner's authorizations have their own list (Result's).
-// Nothing here is a judgement the findings do not also rest on: each item
-// names its evidence.
-func whatWorked(ev evidence, o *Outcomes, ldd []ChangeLDD, guards []GuardRefusal) []Worked {
+// verify verdicts, its agents, and its records. The owner's authorizations
+// have their own list (Result's). A guard's stop is never one: it was
+// credited as "<guard> stopped N call(s) and the agent went on" when the
+// next call went through, which counted a stop that cost the agent a call
+// as a success (L1764); a stop is friction, counted with its class and what
+// it cost (Result.Friction, the guards' lost time in --all). Nothing here
+// is a judgement the findings do not also rest on: each item names its
+// evidence.
+func whatWorked(ev evidence, o *Outcomes, ldd []ChangeLDD) []Worked {
 	out := []Worked{}
 	if o != nil {
 		for _, c := range o.Changes {
@@ -30,28 +34,6 @@ func whatWorked(ev evidence, o *Outcomes, ldd []ChangeLDD, guards []GuardRefusal
 				out = append(out, changeWorked(ev, c, ldd)...)
 			}
 		}
-	}
-	type got struct {
-		n      int
-		lostMs float64
-	}
-	byGuard := map[string]*got{}
-	var names []string
-	for _, g := range guards {
-		if math.IsNaN(g.LostMs) {
-			continue
-		}
-		if byGuard[g.Guard] == nil {
-			byGuard[g.Guard] = &got{}
-			names = append(names, g.Guard)
-		}
-		byGuard[g.Guard].n++
-		byGuard[g.Guard].lostMs = max(byGuard[g.Guard].lostMs, g.LostMs)
-	}
-	for _, name := range names {
-		g := byGuard[name]
-		out = append(out, Worked{"guards", "", fmt.Sprintf("%s stopped %d call(s) and the agent went on", name, g.n),
-			"the next tool call succeeded within " + Duration(g.lostMs)})
 	}
 	return out
 }
