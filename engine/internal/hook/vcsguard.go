@@ -10,6 +10,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/grant"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/guard"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/workspace"
 )
 
@@ -34,7 +35,9 @@ func VCSGuard(args []string, io IO) int {
 	}
 	var p Payload
 	block := func(reason string) int {
-		fmt.Fprintf(io.Err, "vcs-guard: %s\n%s", reason, staleNote(p))
+		// One line of words: a path, a command or a name in it shows its
+		// controls and line ends escaped (typed.Shown, T317).
+		fmt.Fprintf(io.Err, "vcs-guard: %s\n%s", typed.Shown(reason), staleNote(p))
 		return 2
 	}
 	p, ok := read(io.In)
@@ -83,7 +86,7 @@ func VCSGuard(args []string, io IO) int {
 		}
 	}
 	if len(asks) > 0 {
-		fmt.Fprintln(io.Out, askJSON(strings.Join(asks, "; ")+alwaysFor(p, p.Cwd(), nil, folders)))
+		fmt.Fprintln(io.Out, askJSON(typed.Shown(strings.Join(asks, "; "))+alwaysFor(p, p.Cwd(), nil, folders)))
 		return 0
 	}
 	// The mode's note and the advisories are one answer, opened once by
@@ -117,6 +120,8 @@ func vcsJudge(p Payload, tool, raw string, names []string) (vcsVerdict, string, 
 	cwd := p.Cwd()
 	abs := project.Resolve(cwd, raw)
 	real := project.Realish(abs)
+	// From here on raw is only said: in words (T317).
+	raw = typed.Shown(raw)
 	// A git folder is judged by what the write changes there (T273); the
 	// other VCS directories are written by no one.
 	hit := func(path string) string {
@@ -167,7 +172,7 @@ func vcsJudge(p Payload, tool, raw string, names []string) (vcsVerdict, string, 
 	if shown == "" {
 		shown = "no project root: " + project.Realish(cwd) + " is not a git repository"
 	}
-	what := fmt.Sprintf("%s of %s lands outside the project (%s) and the scratch roots", tool, raw, shown)
+	what := fmt.Sprintf("%s of %s lands outside the project (%s) and the scratch roots", tool, raw, typed.Shown(shown))
 	// A sibling that joined a workspace whose primary does not list it is
 	// said, with the entry that lists it (T281).
 	if u, ok := workspace.UnlistedAt(real); ok {

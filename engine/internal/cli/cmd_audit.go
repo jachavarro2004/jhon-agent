@@ -34,7 +34,7 @@ func runAuditCommand(argv []string) (int, error) {
 		}
 	}
 	if len(rest) != 1 || strings.HasPrefix(rest[0], "-") {
-		fmt.Fprintln(os.Stderr, "usage: jhon audit <session-id|path/to/session.jsonl> [--json | --html | --view] [--context]\n       "+auditAllUsage[len("usage: "):])
+		fmt.Fprintln(wordsErr, "usage: jhon audit <session-id|path/to/session.jsonl> [--json | --html | --view] [--context]\n       "+auditAllUsage[len("usage: "):])
 		return 2, nil
 	}
 	home, _ := os.UserHomeDir()
@@ -44,7 +44,7 @@ func runAuditCommand(argv []string) (int, error) {
 		target = audit.ResolvePiTarget(rest[0], []string{filepath.Join(home, ".pi", "jhon", "sessions"), filepath.Join(home, ".pi", "agent", "sessions")})
 	}
 	if target == "" {
-		fmt.Fprintf(os.Stderr, "jhon audit: no session %s (a .jsonl path, or an id under ~/.claude/projects, ~/.pi/jhon/sessions, or ~/.pi/agent/sessions)\n", rest[0])
+		fmt.Fprintf(wordsErr, "jhon audit: no session %s (a .jsonl path, or an id under ~/.claude/projects, ~/.pi/jhon/sessions, or ~/.pi/agent/sessions)\n", rest[0])
 		return 2, nil
 	}
 	// --json and --view are kept per session (dashboard.AuditCache): a hit
@@ -112,7 +112,7 @@ func runAuditCommand(argv []string) (int, error) {
 		}
 		fmt.Println(page)
 	default:
-		fmt.Println(audit.Human(r, target, context))
+		fmt.Fprintln(wordsOut, audit.Human(r, target, context))
 	}
 	return code, nil
 }

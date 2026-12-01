@@ -90,14 +90,14 @@ func Run(args []string) (code int, err error) {
 		// with the process.
 		project.EndGitReads()
 		if !quiet {
-			reportGitStalls(os.Stderr)
+			reportGitStalls(wordsErr)
 		}
 	}()
 	// A hook that gates a call is refused, and its process ended, past
 	// hook.GateDeadline (T301): armed before anything it reads, the Engram
 	// flush below included.
 	if len(args) > 1 && args[0] == "hook" {
-		hook.Watch(args[1], os.Stderr, hookRecorder)
+		hook.Watch(args[1], wordsErr, hookRecorder)
 	}
 	// Outside Jhon's sandbox, first the state records queued inside it
 	// (T222 S1b): the hooks' calls too, so the next tool call saves them.
@@ -115,8 +115,9 @@ func Run(args []string) (code int, err error) {
 		}
 		if h, ok := hook.Handlers[args[1]]; ok {
 			// Its answer is given only once the watch is disarmed, and not
-			// with a refusal (hook.Answer, T307).
-			return hook.Answer(args[1], args[2:], h, hook.IO{In: os.Stdin, Out: os.Stdout, Err: os.Stderr}, hookRecorder()), nil
+			// with a refusal (hook.Answer, T307). Its refusal's words reach
+			// stderr escaped (wordsErr, T317); its JSON answer as encoded.
+			return hook.Answer(args[1], args[2:], h, hook.IO{In: os.Stdin, Out: os.Stdout, Err: wordsErr}, hookRecorder()), nil
 		}
 		return 2, errors.New("unknown hook: " + args[1])
 	}

@@ -3,7 +3,6 @@ package cli
 import (
 	"fmt"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd/layout"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -16,6 +15,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/telemetry"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/workspace"
 )
 
@@ -46,7 +46,7 @@ func runDeliver(argv []string) (int, error) {
 		return 1, err
 	}
 	usage := func(prefix string) (int, error) {
-		fmt.Fprintln(os.Stderr, prefix+deliverUsage)
+		fmt.Fprintln(wordsErr, prefix+deliverUsage)
 		return 2, nil
 	}
 	if len(argv) == 0 || argv[0] != "check" {
@@ -90,7 +90,7 @@ func runDeliver(argv []string) (int, error) {
 	}
 	member := ws.Role == workspace.Member && activeChange(ws.Primary, change)
 	if !activeChange(root, change) && !member {
-		fmt.Fprintf(os.Stderr, "jhon deliver: %s/ does not exist or is not an active change under %s\n", filepath.Join(execution.ChangesOf(root), change), root)
+		fmt.Fprint(wordsErr, shownf("jhon deliver: %s/ does not exist or is not an active change under %s\n", filepath.Join(execution.ChangesOf(root), change), root))
 		return 2, nil
 	}
 	action, ok := opt["action"]
@@ -105,20 +105,20 @@ func runDeliver(argv []string) (int, error) {
 		artifact = &a
 	}
 	if action != actions[0] && artifact == nil {
-		fmt.Fprintf(os.Stderr, "jhon deliver: %s ships an artifact; name it by its immutable digest with --artifact <name@sha256:...>, or for an infrastructure deploy by its full commit\n", action)
+		fmt.Fprintf(wordsErr, "jhon deliver: %s ships an artifact; name it by its immutable digest with --artifact <name@sha256:...>, or for an infrastructure deploy by its full commit\n", action)
 		return 2, nil
 	}
 	if artifact != nil && !ldd.Digest.MatchString(*artifact) {
 		if action == "release" && ldd.IsCommitArtifact(*artifact) {
-			fmt.Fprintln(os.Stderr, "jhon deliver: a release names its artifact by its content digest (<name@>sha256:<hex>); a commit names only an infrastructure deploy")
+			fmt.Fprintln(wordsErr, "jhon deliver: a release names its artifact by its content digest (<name@>sha256:<hex>); a commit names only an infrastructure deploy")
 			return 2, nil
 		}
 		if action == "merge" && ldd.IsCommitArtifact(*artifact) {
-			fmt.Fprintln(os.Stderr, "jhon deliver: a merge names no commit artifact; a commit names only an infrastructure deploy")
+			fmt.Fprintln(wordsErr, "jhon deliver: a merge names no commit artifact; a commit names only an infrastructure deploy")
 			return 2, nil
 		}
 		if !ldd.IsCommitArtifact(*artifact) {
-			fmt.Fprintf(os.Stderr, "jhon deliver: '%s' is not an immutable artifact identifier: give its content digest (<name@>sha256:<hex>), or for an infrastructure deploy the full commit it deploys from; never a tag or a short sha\n", *artifact)
+			fmt.Fprintf(wordsErr, "jhon deliver: '%s' is not an immutable artifact identifier: give its content digest (<name@>sha256:<hex>), or for an infrastructure deploy the full commit it deploys from; never a tag or a short sha\n", *artifact)
 			return 2, nil
 		}
 	}
@@ -190,7 +190,7 @@ func runDeliver(argv []string) (int, error) {
 			if !m.Ready {
 				ready = "not ready"
 			}
-			lines = append(lines, "member  "+m.Name+"  "+ready)
+			lines = append(lines, "member  "+typed.Shown(m.Name)+"  "+ready)
 			for _, r := range m.Reasons {
 				lines = append(lines, "    - "+r)
 			}
@@ -198,7 +198,9 @@ func runDeliver(argv []string) (int, error) {
 		for _, n := range c.Notes {
 			lines = append(lines, "note  "+n)
 		}
-		fmt.Println(strings.Join(lines, "\n"))
+		// A reason may span lines (a repair's commands): the writer escapes
+		// a control in it, and keeps its line ends.
+		fmt.Fprintln(wordsOut, strings.Join(lines, "\n"))
 	}
 	if c.Ready {
 		return 0, nil

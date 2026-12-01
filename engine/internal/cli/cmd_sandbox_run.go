@@ -36,7 +36,7 @@ func sandboxProgram(path string, argv, env []string, profile, failNote, runNote,
 	if !supervisedOutput() {
 		if bound != nil {
 			if err := bound.Inherit(); err != nil {
-				fmt.Fprintf(os.Stderr, "jhon: exec: %s: cannot pass the sandbox's folders: %v\n", argv[0], err)
+				fmt.Fprintf(wordsErr, "jhon: exec: %s: cannot pass the sandbox's folders: %v\n", argv[0], err)
 				return 126, nil
 			}
 		}
@@ -321,7 +321,7 @@ func sandboxSupervised(path string, argv, env []string, profile, failNote, runNo
 	defer runtime.UnlockOSThread()
 	start := time.Now()
 	if err := cmd.Start(); err != nil {
-		fmt.Fprintf(os.Stderr, "jhon: exec: %s: cannot execute: %v\n", argv[0], err)
+		fmt.Fprintf(wordsErr, "jhon: exec: %s: cannot execute: %v\n", argv[0], err)
 		if errors.Is(err, exec.ErrNotFound) || errors.Is(err, os.ErrNotExist) {
 			return 127, nil
 		}
@@ -392,7 +392,7 @@ func sandboxSupervised(path string, argv, env []string, profile, failNote, runNo
 		if b := errOut.last(); b != 0 && b != '\n' {
 			fmt.Fprintln(os.Stderr)
 		}
-		fmt.Fprintln(os.Stderr, strings.Join(notes, "\n"))
+		fmt.Fprintln(wordsErr, strings.Join(notes, "\n"))
 	}
 	if telemetryOn() {
 		attrs := map[string]any{"jhon.sandbox.profile": profile, "process.exit.code": code, "jhon.duration_ms": time.Since(start).Milliseconds()}

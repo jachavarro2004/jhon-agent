@@ -36,7 +36,7 @@ func runDashboard(argv []string) (int, error) {
 			port = js.NumberString(js.Number(argv[i]))
 			continue
 		}
-		fmt.Fprintln(os.Stderr, "usage: jhon dashboard [--port <n>]   (127.0.0.1 only; read-only)")
+		fmt.Fprintln(wordsErr, "usage: jhon dashboard [--port <n>]   (127.0.0.1 only; read-only)")
 		return 2, nil
 	}
 	if n, err := strconv.Atoi(port); err != nil || n > 65535 {
@@ -58,10 +58,10 @@ func runDashboard(argv []string) (int, error) {
 		f := dashboard.Inspect(port, dashboard.StateDir(), releases, own)
 		switch f.State {
 		case dashboard.Current:
-			fmt.Printf("jhon dashboard: http://127.0.0.1:%s/  (already running from this release)\n", port)
+			fmt.Fprintf(wordsOut, "jhon dashboard: http://127.0.0.1:%s/  (already running from this release)\n", port)
 			return 0, nil
 		case dashboard.Unproven:
-			fmt.Fprintln(os.Stderr, "jhon: "+f.Report())
+			fmt.Fprintln(wordsErr, "jhon: "+f.Report())
 			return 1, nil
 		case dashboard.Older:
 			if err := dashboard.Stop(f, releases, 5*time.Second); err != nil {
@@ -70,7 +70,7 @@ func runDashboard(argv []string) (int, error) {
 			if ln, err = net.Listen("tcp", "127.0.0.1:"+port); err != nil {
 				return 1, err
 			}
-			fmt.Printf("dashboard restarted on 127.0.0.1:%s (%s → %s)\n", port, dashboard.Short(f.Record.Release), dashboard.Short(own))
+			fmt.Fprintf(wordsOut, "dashboard restarted on 127.0.0.1:%s (%s → %s)\n", port, dashboard.Short(f.Record.Release), dashboard.Short(own))
 		default:
 			return 1, err
 		}
@@ -92,7 +92,7 @@ func runDashboard(argv []string) (int, error) {
 	// server is Jhon's and restart it with the same arguments.
 	rec := dashboard.Record{Pid: os.Getpid(), Port: port, Release: own, Binary: exe, Args: append([]string{"dashboard"}, argv...)}
 	if err := dashboard.Serve(ln, dashboard.Server(projects, runAudit, assets, summaries), dashboard.StateDir(), rec, func() {
-		fmt.Printf("jhon dashboard: http://127.0.0.1:%s/  (Ctrl-C stops it)\n", port)
+		fmt.Fprintf(wordsOut, "jhon dashboard: http://127.0.0.1:%s/  (Ctrl-C stops it)\n", port)
 	}); err != nil {
 		return 1, err
 	}

@@ -9,6 +9,7 @@ import (
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/grant"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/workspace"
 )
 
@@ -45,7 +46,9 @@ var modeUsage = `usage: jhon mode [normal|yolo|super-yolo] [--root <path>] [--js
 `
 
 func modeUsageError(msg string) (int, error) {
-	fmt.Fprintf(os.Stderr, "jhon mode: %s\n\n%s", msg, modeUsage)
+	// msg is one line that may echo an argument or name a folder: in words
+	// (T317), the usage after it Jhon's own.
+	fmt.Fprintf(wordsErr, "jhon mode: %s\n\n%s", typed.Shown(msg), modeUsage)
 	return 2, nil
 }
 
@@ -86,7 +89,7 @@ func runMode(argv []string) (int, error) {
 				v = argv[i]
 			}
 			if set(&opts, v); opts.help {
-				fmt.Print(modeUsage)
+				fmt.Fprint(wordsOut, modeUsage)
 				return 0, nil
 			}
 			continue
@@ -121,7 +124,7 @@ func runMode(argv []string) (int, error) {
 		if opts.json {
 			rec = taken
 		} else {
-			fmt.Printf("%s for %s, from %s since %s: a member of its workspace with no mode of its own takes the primary's (`jhon mode <mode>` here gives it one of its own)\n", taken.Mode, top, primary, taken.Since)
+			fmt.Fprint(wordsOut, shownf("%s for %s, from %s since %s: a member of its workspace with no mode of its own takes the primary's (`jhon mode <mode>` here gives it one of its own)\n", taken.Mode, top, primary, taken.Since))
 			return 0, nil
 		}
 	}
@@ -144,9 +147,9 @@ func runMode(argv []string) (int, error) {
 		return 0, enc.Encode(out)
 	}
 	if rec.Since == "" {
-		fmt.Printf("%s for %s\n", rec.Mode, rec.Root)
+		fmt.Fprint(wordsOut, shownf("%s for %s\n", rec.Mode, rec.Root))
 	} else {
-		fmt.Printf("%s for %s since %s\n", rec.Mode, rec.Root, rec.Since)
+		fmt.Fprint(wordsOut, shownf("%s for %s since %s\n", rec.Mode, rec.Root, rec.Since))
 	}
 	return 0, nil
 }

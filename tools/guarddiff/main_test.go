@@ -142,3 +142,49 @@ func TestCheckedInSet(t *testing.T) {
 		t.Error("test/guards/corpus/fuzz.tsv is not the generator's output: run go run ./tools/guarddiff gen-fuzz")
 	}
 }
+
+// T317: --texts also compares each answer's whole text (a refusal's stderr,
+// an ask's reason) where the verdicts agree, and fails on one that differs:
+// guarddiff's own count compares verdicts only.
+func TestTextsComparesTheWholeAnswer(t *testing.T) {
+	dir := t.TempDir()
+	lines := filepath.Join(dir, "lines")
+	for name, body := range map[string]string{
+		"lines/set.tsv":                        "# place\tfixture\tcaller\ttool\tinput\tsource\nfolder\tnone\ttop-default\tBash\t\"rm -rf build\"\tt\nfolder\tnone\ttop-default\tBash\t\"rm -rf out\"\tt\n",
+		"lines/trees.txt":                      "-- all proj/README --\nhi\n",
+		"root/prose/contracts/vocabulary.yaml": "vcs_dirs: [.git, .hg]\n",
+	} {
+		p := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fake := func(name, second string) string {
+		script := "#!/bin/sh\ncase \"$1 $2 $3\" in\n\"hook pre-tool --matchers\") printf 'safety-guard\\tBash\\n'; exit 0 ;;\n\"mode \"*) exit 0 ;;\nesac\n" +
+			"if grep -q build; then printf 'safety-guard: it deletes build\\nsecond line\\n' >&2; else printf 'safety-guard: it deletes\\n" + second + "\\n' >&2; fi; exit 2\n"
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	old, new := fake("old", "same"), fake("new", "other")
+	root := filepath.Join(dir, "root")
+	var out, errs bytes.Buffer
+	code := run([]string{"--old", old, "--new", new, "--old-root", root, "--new-root", root, "--lines", lines, "--scratch", dir, "--texts"}, &out, &errs)
+	if code != 1 {
+		t.Fatalf("exit %d, want 1: %s%s", code, out.String(), errs.String())
+	}
+	if want := "set.tsv:3@folder/top-default\tsafety-guard\trefuse\tTEXT CHANGED\t\"safety-guard: it deletes\\nsame\\n\" -> \"safety-guard: it deletes\\nother\\n\"\n"; !strings.Contains(out.String(), want) {
+		t.Errorf("no changed text line %q in:\n%s", want, out.String())
+	}
+	if strings.Contains(out.String(), "set.tsv:2@") {
+		t.Errorf("a text that did not change is listed:\n%s", out.String())
+	}
+	if !strings.Contains(out.String(), "guarddiff: 1 changed text of 2 answers with the same verdict\n") {
+		t.Errorf("no count in:\n%s", out.String())
+	}
+}

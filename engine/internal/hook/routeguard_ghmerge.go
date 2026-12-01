@@ -9,6 +9,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/sh"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/workspace"
 )
 
@@ -505,7 +506,7 @@ func (w *mergeWalk) ghRefusal(m ghMerge, form, root, why string) string {
 		}
 		where := "in the worktree of the branch at " + m.sha
 		if branch != "" {
-			where = "in the worktree of " + branch
+			where = "in the worktree of " + typed.Shown(branch)
 		}
 		return lead + "and " + why + " (the merge gate holds the commit it merges to a ready merge check)." + method + " Run, in order:\n1. " + deliverMergeLine(change) + " " + where + ", on its own line, and fix what it reports\n2. `" + merge(m.sha) + "`"
 	}
@@ -522,7 +523,7 @@ func (w *mergeWalk) ghRefusal(m ghMerge, form, root, why string) string {
 		if !byPR {
 			push = ": push it first if the host does not have it.)"
 		}
-		return lead + method + " Run, in order:\n1. " + deliverMergeLine(execution.ChangeOfBranch(branch)) + " on its own line, and fix what it reports\n2. `" + merge(head) + "`\n(" + head[:min(12, len(head))] + " is this worktree's HEAD on " + branch + push
+		return lead + method + " Run, in order:\n1. " + deliverMergeLine(execution.ChangeOfBranch(branch)) + " on its own line, and fix what it reports\n2. `" + merge(head) + "`\n(" + head[:min(12, len(head))] + " is this worktree's HEAD on " + typed.Shown(branch) + push
 	}
 	if !byPR {
 		return lead + method + " Run, in order:\n1. `jhon deliver check <change> --action merge` in the worktree of the branch it delivers (<change> is the branch's name, a slash a dash), on its own line, and fix what it reports\n2. `" + merge("<sha>") + "`, <sha> that branch's HEAD"

@@ -43,7 +43,7 @@ var settingsUsage = `usage: jhon settings [list] [--json]
 `
 
 func settingsUsageError(msg string) (int, error) {
-	fmt.Fprintf(os.Stderr, "jhon settings: %s\n\n%s", msg, settingsUsage)
+	fmt.Fprintf(wordsErr, "jhon settings: %s\n\n%s", msg, settingsUsage)
 	return 2, nil
 }
 
@@ -94,7 +94,8 @@ func runSettings(argv []string) (int, error) {
 		if asJSON {
 			return 0, encodeJSON(v)
 		}
-		fmt.Println(display(v.Value))
+		// The value as stored: a script reads it with $(…) (T317 B1).
+		fmt.Fprintln(valueOut, display(v.Value))
 		return 0, nil
 	case "set":
 		if len(args) != 2 {
@@ -107,10 +108,10 @@ func runSettings(argv []string) (int, error) {
 		if err != nil {
 			return settingsInvalid(err)
 		}
-		fmt.Printf("%s = %s in %s\n", v.Key, display(v.Value), release.Tilde(path))
+		fmt.Fprint(wordsOut, shownf("%s = %s in %s\n", v.Key, display(v.Value), release.Tilde(path)))
 		if vals, err := settings.Load(path, os.LookupEnv); err == nil {
 			if now, _ := settings.Find(vals, v.Key); now.Source == settings.SourceEnv {
-				fmt.Printf("note: %s is set and overrides it (%s)\n", now.Env, display(now.Value))
+				fmt.Fprintf(wordsOut, "note: %s is set and overrides it (%s)\n", now.Env, display(now.Value))
 			}
 		}
 		return 0, nil
@@ -150,27 +151,27 @@ func runSettings(argv []string) (int, error) {
 			}{rep, clean, renamed})
 		}
 		for _, w := range append(renamed.Profiles, renamed.Project...) {
-			fmt.Printf("rewritten: %s\n", w)
+			fmt.Fprintf(wordsOut, "rewritten: %s\n", w)
 		}
 		if !rep.Done && !clean.Done {
 			if len(renamed.Profiles)+len(renamed.Project) == 0 {
-				fmt.Printf("nothing to migrate (%s)\n", rep.Reason)
+				fmt.Fprintf(wordsOut, "nothing to migrate (%s)\n", rep.Reason)
 			}
 			return 0, nil
 		}
 		if rep.Done {
-			fmt.Printf("migrated %d value(s) into %s\nbackup: %s\n", len(rep.Mapped), release.Tilde(path), release.Tilde(rep.Backup))
+			fmt.Fprintf(wordsOut, "migrated %d value(s) into %s\nbackup: %s\n", len(rep.Mapped), release.Tilde(path), release.Tilde(rep.Backup))
 			for _, m := range rep.Mapped {
-				fmt.Printf("  %s = %s  <- %s\n", m.Key, display(m.Value), release.Tilde(m.From))
+				fmt.Fprintf(wordsOut, "  %s = %s  <- %s\n", m.Key, display(m.Value), release.Tilde(m.From))
 			}
 			for _, s := range rep.Skipped {
-				fmt.Printf("  skipped: %s\n", s)
+				fmt.Fprintf(wordsOut, "  skipped: %s\n", s)
 			}
 		}
 		if clean.Done {
-			fmt.Printf("dropped %d retired setting(s) from %s\nbackup: %s\n", len(clean.Notes), release.Tilde(path), release.Tilde(clean.Backup))
+			fmt.Fprintf(wordsOut, "dropped %d retired setting(s) from %s\nbackup: %s\n", len(clean.Notes), release.Tilde(path), release.Tilde(clean.Backup))
 			for _, n := range clean.Notes {
-				fmt.Printf("  %s\n", retiredLine(n))
+				fmt.Fprintf(wordsOut, "  %s\n", retiredLine(n))
 			}
 		}
 		return 0, nil
@@ -191,12 +192,12 @@ func settingsInvalid(err error) (int, error) {
 	if inv.Msg == "unknown key" {
 		msg += " (jhon settings list shows every key)"
 	}
-	fmt.Fprintf(os.Stderr, "jhon settings: %s\n", msg)
+	fmt.Fprintf(wordsErr, "jhon settings: %s\n", msg)
 	return 2, nil
 }
 
 func settingsFileError(err error) (int, error) {
-	fmt.Fprintf(os.Stderr, "jhon settings: %v\n", err)
+	fmt.Fprintf(wordsErr, "jhon settings: %v\n", err)
 	return 1, nil
 }
 
@@ -227,11 +228,11 @@ func warnRetired(path string, notes []settings.Note) {
 		if n.Silent {
 			continue
 		}
-		fmt.Fprintf(os.Stderr, "jhon settings: %s\n", retiredLine(n))
+		fmt.Fprintf(wordsErr, "jhon settings: %s\n", retiredLine(n))
 		said = true
 	}
 	if said {
-		fmt.Fprintf(os.Stderr, "jhon settings: `jhon settings migrate` drops them from %s (backed up first)\n", release.Tilde(path))
+		fmt.Fprintf(wordsErr, "jhon settings: `jhon settings migrate` drops them from %s (backed up first)\n", release.Tilde(path))
 	}
 }
 
@@ -250,7 +251,7 @@ func settingsList(path string, asJSON bool) (int, error) {
 	// A config there that Jhon does not read is said, as risk, status and
 	// deliver check say it (L149 A4).
 	if _, err := project.ReadLddConfig(root); root != "" && project.Exists(project.LddConfigFile(root)) && err != nil {
-		fmt.Fprintf(os.Stderr, "jhon settings: the project's LDD config is not read: %v\n", err)
+		fmt.Fprintf(wordsErr, "jhon settings: the project's LDD config is not read: %v\n", err)
 	}
 	if asJSON {
 		type projectRules struct {
@@ -274,12 +275,12 @@ func settingsList(path string, asJSON bool) (int, error) {
 	// A deploy tool the file lists that is no deploy tool (T293 U4): read
 	// as absent, said once.
 	for _, i := range settings.IgnoredDeployTools(path) {
-		fmt.Fprintf(os.Stderr, "jhon settings: %s\n", i.Line())
+		fmt.Fprintf(wordsErr, "jhon settings: %s\n", i.Line())
 	}
-	fmt.Printf("settings  %s\n", release.Tilde(path))
+	fmt.Fprint(wordsOut, shownf("settings  %s\n", release.Tilde(path)))
 	printRows(vals)
 	if proj != nil {
-		fmt.Printf("\nproject  %s (read-only)\n", release.Tilde(project.LddConfigFile(root)))
+		fmt.Fprint(wordsOut, shownf("\nproject  %s (read-only)\n", release.Tilde(project.LddConfigFile(root))))
 		printRows(proj)
 	}
 	return 0, nil
@@ -295,7 +296,7 @@ func printRows(vals []settings.Value) {
 		if v.Env != "" {
 			source += " (" + v.Env + ")"
 		}
-		fmt.Printf("  %-*s  %-*s  %s\n", kw, v.Key, vw, display(v.Value), source)
+		fmt.Fprint(wordsOut, shownf("  %-*s  %-*s  %s\n", kw, v.Key, vw, display(v.Value), source))
 	}
 }
 
@@ -344,9 +345,9 @@ func autoMigrate(path string) {
 	rep, err := migrate(path)
 	switch {
 	case err != nil:
-		fmt.Fprintf(os.Stderr, "jhon settings: the migration of the old settings failed: %v\n", err)
+		fmt.Fprintf(wordsErr, "jhon settings: the migration of the old settings failed: %v\n", err)
 	case rep.Done:
-		fmt.Fprintf(os.Stderr, "jhon settings: migrated %d value(s) from the old settings into %s (backup: %s); jhon settings migrate --json lists them\n",
+		fmt.Fprintf(wordsErr, "jhon settings: migrated %d value(s) from the old settings into %s (backup: %s); jhon settings migrate --json lists them\n",
 			len(rep.Mapped), release.Tilde(path), release.Tilde(rep.Backup))
 	}
 }

@@ -41,7 +41,7 @@ type repoSummary struct {
 func runRepoExecutions(root, change, name string, minutes float64, json bool) (int, error) {
 	info := workspace.Of(root)
 	if info.Role == workspace.None {
-		fmt.Fprintf(os.Stderr, "jhon executions: --repo needs a multi-repository workspace, and %s is in none (%s)\n", root, info.Reason)
+		fmt.Fprint(wordsErr, shownf("jhon executions: --repo needs a multi-repository workspace, and %s is in none (%s)\n", root, info.Reason))
 		return 2, nil
 	}
 	var member *workspace.Listed
@@ -54,15 +54,15 @@ func runRepoExecutions(root, change, name string, minutes float64, json bool) (i
 	}
 	switch {
 	case member == nil:
-		fmt.Fprintf(os.Stderr, "jhon executions: the workspace of %s lists no member %s (members: %s)\n", info.Primary, name, strings.Join(names, ", "))
+		fmt.Fprint(wordsErr, shownf("jhon executions: the workspace of %s lists no member %s (members: %s)\n", info.Primary, name, strings.Join(names, ", ")))
 		return 2, nil
 	case !member.Joined:
-		fmt.Fprintf(os.Stderr, "jhon executions: workspace member %s (%s) has not joined: the owner runs %s in it\n", name, member.Path, typed.Code("jhon workspace join "+typed.Word(info.Primary), info.Primary))
+		fmt.Fprint(wordsErr, shownf("jhon executions: workspace member %s (%s) has not joined: the owner runs %s in it\n", name, member.Path, typed.Code("jhon workspace join "+typed.Word(info.Primary), info.Primary)))
 		return 2, nil
 	}
 	primary := info.Primary
 	if !activeChange(primary, change) {
-		fmt.Fprintf(os.Stderr, "jhon executions: %s/ does not exist or is not an active change under %s\n", filepath.Join(execution.ChangesOf(primary), change), primary)
+		fmt.Fprint(wordsErr, shownf("jhon executions: %s/ does not exist or is not an active change under %s\n", filepath.Join(execution.ChangesOf(primary), change), primary))
 		return 2, nil
 	}
 	lib := member.Path
@@ -86,11 +86,12 @@ func runRepoExecutions(root, change, name string, minutes float64, json bool) (i
 		}
 		return s.project + " (" + s.kind + ")"
 	}
+	// Each is one line: a value in it shows escaped (typed.Shown, T317).
 	say := func(line string) {
 		if json {
-			fmt.Fprintln(os.Stderr, line)
+			fmt.Fprintln(wordsErr, typed.Shown(line))
 		} else {
-			fmt.Println(line)
+			fmt.Fprintln(wordsOut, typed.Shown(line))
 		}
 	}
 	stdout := os.Stdout
@@ -123,11 +124,11 @@ func runRepoExecutions(root, change, name string, minutes float64, json bool) (i
 		stopProgress()
 		if r.Interrupted != nil {
 			sig := r.Interrupted.(syscall.Signal)
-			fmt.Fprintf(os.Stderr, "jhon executions: interrupted by %s; the partial record %s (repos.%s) holds %d execution(s)\n", js.SignalName(sig), shown, name, len(run.Executions))
+			fmt.Fprint(wordsErr, shownf("jhon executions: interrupted by %s; the partial record %s (repos.%s) holds %d execution(s)\n", js.SignalName(sig), shown, name, len(run.Executions)))
 			return 128 + int(sig), nil
 		}
 		if r.StartError != "" {
-			fmt.Fprintf(os.Stderr, "jhon executions: could not start sh for %s: %s; the record holds the executions before it\n", label(s), r.StartError)
+			fmt.Fprint(wordsErr, shownf("jhon executions: could not start sh for %s: %s; the record holds the executions before it\n", label(s), r.StartError))
 			return 2, nil
 		}
 		status := execution.Timeout
@@ -184,7 +185,7 @@ func runRepoExecutions(root, change, name string, minutes float64, json bool) (i
 		if len(run.Executions) == 0 {
 			lines = append(lines, "note       no testable project in "+lib+"; the entry holds no execution")
 		}
-		fmt.Println(strings.Join(lines, "\n"))
+		fmt.Fprintln(wordsOut, shownLines(lines))
 	}
 	result, code := "pass", 0
 	if passed < len(run.Executions) {

@@ -42,13 +42,13 @@ func MergeGate(args []string, io IO) int {
 		root := project.Root(cwd)
 		switch {
 		case root == "" || !gatedRoot(root):
-			fmt.Fprintf(io.Err, "jhon hook merge-gate: %s is in no repository under LDD; nothing installed\n", cwd)
+			fmt.Fprintf(io.Err, "jhon hook merge-gate: %s is in no repository under LDD; nothing installed\n", typed.Shown(cwd))
 			return 1
 		case !InstallMergeGate(root):
-			fmt.Fprintf(io.Err, "jhon hook merge-gate: could not write %s's git configuration\n", root)
+			fmt.Fprintf(io.Err, "jhon hook merge-gate: could not write %s's git configuration\n", typed.Shown(root))
 			return 1
 		}
-		fmt.Fprintf(io.Out, "merge gate installed in %s (hook.%s)\n", root, MergeGateName)
+		fmt.Fprintf(io.Out, "merge gate installed in %s (hook.%s)\n", typed.Shown(root), MergeGateName)
 		return 0
 	}
 	// Only the agent's git is judged (S9): the owner's never carries the

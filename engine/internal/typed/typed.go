@@ -12,6 +12,7 @@
 package typed
 
 import (
+	"io"
 	"strconv"
 	"strings"
 	"unicode"
@@ -125,6 +126,98 @@ func Line(cmd string, values ...string) string {
 		return Untypable(v)
 	}
 	return cmd
+}
+
+// drawing is whether the character r, n bytes of a string, makes a
+// terminal act or hides what it shows when printed: an invalid byte, a
+// control (C0, DEL, C1), a format character (bidi controls, zero-width
+// characters, the byte order mark) or a line or paragraph separator,
+// Typable's set.
+func drawing(r rune, n int) bool {
+	return r == utf8.RuneError && n == 1 || unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == '\u2028' || r == '\u2029'
+}
+
+// escaped is s with each character drawing finds, but a line end and a tab
+// when lines is set, written as Go writes it in a quoted string (`\x1b`,
+// `\r`, `\n`, `\u202e`, `\xff` for an invalid byte); s itself when there
+// is none.
+func escaped(s string, lines bool) string {
+	var b strings.Builder
+	last := 0
+	for i := 0; i < len(s); {
+		r, n := utf8.DecodeRuneInString(s[i:])
+		if drawing(r, n) && !(lines && (r == '\n' || r == '\t')) && !joining(s, i, r, n) {
+			if b.Len() == 0 {
+				b.Grow(len(s) + 8)
+			}
+			b.WriteString(s[last:i])
+			q := strconv.Quote(s[i : i+n])
+			b.WriteString(q[1 : len(q)-1])
+			last = i + n
+		}
+		i += n
+	}
+	if last == 0 {
+		return s
+	}
+	b.WriteString(s[last:])
+	return b.String()
+}
+
+// joining is whether r, n bytes at s[i:], is a joiner inside a word
+// (T317 A9): a zero-width non-joiner (U+200C) or joiner (U+200D) between
+// two characters that are letters, marks or symbols (an emoji), neither of
+// them a joiner. A Persian or Hindi name and a family emoji hold them as
+// ordinary text, and a word shows them as it shows its letters. At a
+// value's start or end, beside a space, punctuation or another format
+// character, or repeated, a joiner hides or joins nothing a reader sees and
+// is escaped. Lines to type keep Typable's rule: no line holds one.
+func joining(s string, i int, r rune, n int) bool {
+	if r != '\u200c' && r != '\u200d' || i == 0 || i+n >= len(s) {
+		return false
+	}
+	before, _ := utf8.DecodeLastRuneInString(s[:i])
+	after, _ := utf8.DecodeRuneInString(s[i+n:])
+	return wordPart(before) && wordPart(after)
+}
+
+// wordPart is whether r may stand beside a joiner inside a word: a letter,
+// a mark (a virama, a variation selector, a combining accent) or a symbol
+// (an emoji), or an emoji's skin tone (U+1F3FB-U+1F3FF).
+func wordPart(r rune) bool {
+	return r != utf8.RuneError && (unicode.IsLetter(r) || unicode.IsMark(r) || unicode.Is(unicode.So, r) || r >= 0x1f3fb && r <= 0x1f3ff)
+}
+
+// Shown is a value a project or a sandboxed command chose (a change's
+// name, a path, a branch, a test command) as a message's words show it
+// (T317): each control and format character escaped as Go writes it, a
+// line end and a tab too, so a carriage return or an escape sequence
+// draws nothing over the message and a newline starts no line Jhon did
+// not write. Every other character is as it is, every letter of every
+// script, a joiner inside a word (joining) and a backslash too: an
+// ordinary value prints as it always did.
+func Shown(s string) string {
+	return escaped(s, false)
+}
+
+// Prose is a message Jhon wrote as the terminal gets it: Shown, but for
+// its line ends and tabs, which are the message's own.
+func Prose(s string) string {
+	return escaped(s, true)
+}
+
+// Words is w for a message's words: each write reaches w as Prose. A
+// write is escaped whole, so a writer that splits a character between two
+// writes (never fmt's) gets its bytes escaped.
+func Words(w io.Writer) io.Writer { return words{w} }
+
+type words struct{ w io.Writer }
+
+func (w words) Write(p []byte) (int, error) {
+	if _, err := io.WriteString(w.w, Prose(string(p))); err != nil {
+		return 0, err
+	}
+	return len(p), nil
 }
 
 // Code is Line framed in backquotes, as a message shows a command; the

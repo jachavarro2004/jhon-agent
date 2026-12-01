@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/js"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 )
 
 // The report: `--json` prints it with a two-space indent, built as
@@ -438,12 +439,13 @@ func Human(r *Result, target string, context bool) string {
 	}
 	out := []string{fmt.Sprintf("audit  %s  (%s %s)", strings.TrimSuffix(filepath.Base(target), ".jsonl"), runtime, version)}
 	if r.Session != nil {
-		line := "  session  sessionKind: " + r.Session.SessionKind
+		// What the transcript says, in words (typed.Shown, T317).
+		line := "  session  sessionKind: " + typed.Shown(r.Session.SessionKind)
 		if r.Session.AgentSetting != nil && *r.Session.AgentSetting != "" {
-			line += "  agentSetting: " + *r.Session.AgentSetting
+			line += "  agentSetting: " + typed.Shown(*r.Session.AgentSetting)
 		}
 		if r.Session.Delegation != "" {
-			line += "  delegation: " + r.Session.Delegation
+			line += "  delegation: " + typed.Shown(r.Session.Delegation)
 		}
 		out = append(out, line)
 	}

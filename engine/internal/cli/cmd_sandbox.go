@@ -19,6 +19,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/sandbox"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/settings"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/telemetry"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/workspace"
 )
 
@@ -83,7 +84,7 @@ const sandboxUsage = `usage: jhon sandbox run [--profile work] [--project <folde
 const sandboxProfileUsage = "usage: jhon sandbox profile [--project <folder>] -- <command>\n"
 
 func sandboxUsageError(msg string) (int, error) {
-	fmt.Fprintf(os.Stderr, "jhon sandbox: %s\n\n%s", msg, sandboxUsage)
+	fmt.Fprintf(wordsErr, "jhon sandbox: %s\n\n%s", msg, sandboxUsage)
 	return 2, nil
 }
 
@@ -103,13 +104,13 @@ func runSandbox(argv []string) (int, error) {
 		if len(rest) == 4 && rest[0] == "--project" {
 			var ok bool
 			if pinned, ok = sandbox.ProjectFolder(rest[1]); !ok {
-				fmt.Fprintf(os.Stderr, "jhon sandbox: %s%s\n\n%s", sandboxProjectRefused, rest[1], sandboxProfileUsage)
+				fmt.Fprintf(wordsErr, "jhon sandbox: %s%s\n\n%s", sandboxProjectRefused, rest[1], sandboxProfileUsage)
 				return 2, nil
 			}
 			rest = rest[2:]
 		}
 		if len(rest) != 2 || rest[0] != "--" {
-			fmt.Fprintf(os.Stderr, "jhon sandbox: profile takes one command line after --\n\n%s", sandboxProfileUsage)
+			fmt.Fprintf(wordsErr, "jhon sandbox: profile takes one command line after --\n\n%s", sandboxProfileUsage)
 			return 2, nil
 		}
 		in := sandboxInput(pinned)
@@ -205,7 +206,7 @@ func sandboxRun(argv []string) (int, error) {
 	// run would bind only what is already read-only there, and the kernel
 	// keeps an inherited read-only mount read-only.
 	if len(alsoWrite) > 0 && sandbox.Inside() {
-		fmt.Fprintf(os.Stderr, "jhon sandbox: --also-write is refused inside Jhon's sandbox (%s=1): a sandboxed command never opens more of it, so nothing was run; fix: write inside the folders this sandbox opens, or to scratch ($TMPDIR)\n", sandbox.InsideVariable)
+		fmt.Fprintf(wordsErr, "jhon sandbox: --also-write is refused inside Jhon's sandbox (%s=1): a sandboxed command never opens more of it, so nothing was run; fix: write inside the folders this sandbox opens, or to scratch ($TMPDIR)\n", sandbox.InsideVariable)
 		return sandboxRefused, nil
 	}
 	// input is the sandbox of the run: in the pinned project, or in none.
@@ -227,7 +228,7 @@ func sandboxRun(argv []string) (int, error) {
 		in := input()
 		for _, f := range alsoWrite {
 			if why := sandbox.AlsoWriteProblem(in, f); why != "" {
-				fmt.Fprintf(os.Stderr, "jhon sandbox: --also-write %s: %s, so nothing was run; fix: write inside the folders the sandbox opens, or to scratch ($TMPDIR)\n", f, why)
+				fmt.Fprintf(wordsErr, "jhon sandbox: --also-write %s: %s, so nothing was run; fix: write inside the folders the sandbox opens, or to scratch ($TMPDIR)\n", f, why)
 				return sandboxRefused, nil
 			}
 		}
@@ -273,7 +274,7 @@ func sandboxRun(argv []string) (int, error) {
 		if ok {
 			leave, refused := enterRegistry(sandbox.KindOutside, sandbox.OutsideAreas(in, program[2]))
 			if refused != "" {
-				fmt.Fprintln(os.Stderr, refused)
+				fmt.Fprintln(wordsErr, refused)
 				return sandboxRefused, nil
 			}
 			// From here on nothing reads a fact remembered before the
@@ -309,7 +310,7 @@ func sandboxRun(argv []string) (int, error) {
 			}
 			leave()
 			os.Setenv("PATH", path)
-			fmt.Fprintln(os.Stderr, "jhon sandbox: "+kept.Reason+"; the line runs in the sandbox instead")
+			fmt.Fprintln(wordsErr, "jhon sandbox: "+kept.Reason+"; the line runs in the sandbox instead")
 		}
 		profile = sandbox.Work
 	}
@@ -329,7 +330,7 @@ func sandboxRun(argv []string) (int, error) {
 		created, missing = sandbox.CreateAllowWrite(in)
 		made, fixed := sandbox.EnsureOwnStores(in)
 		for _, f := range fixed {
-			fmt.Fprintf(os.Stderr, "jhon sandbox: the sandbox's own store %s was a link to %s, which a sandboxed command may have put there, so installs inside would have failed on a read-only store; it is a folder of its own again\n", f[0], f[1])
+			fmt.Fprintf(wordsErr, "jhon sandbox: the sandbox's own store %s was a link to %s, which a sandboxed command may have put there, so installs inside would have failed on a read-only store; it is a folder of its own again\n", f[0], f[1])
 		}
 		if len(created) > 0 || len(made) > 0 || len(fixed) > 0 {
 			in = input()
@@ -337,14 +338,14 @@ func sandboxRun(argv []string) (int, error) {
 		}
 	}
 	if p != nil {
-		fmt.Fprintf(os.Stderr, "jhon sandbox: %s, so nothing was run; fix: %s\n", p.Reason, p.Fix)
+		fmt.Fprintf(wordsErr, "jhon sandbox: %s, so nothing was run; fix: %s\n", p.Reason, p.Fix)
 		return sandboxRefused, nil
 	}
 	// It runs only while no line that runs outside the sandbox and reads
 	// what it can write runs (sandbox.Registry, L34, L37).
 	leave, refused := enterRegistry(sandbox.KindSandboxed, sandbox.WritableAreas(in))
 	if refused != "" {
-		fmt.Fprintln(os.Stderr, refused)
+		fmt.Fprintln(wordsErr, refused)
 		return sandboxRefused, nil
 	}
 	if !registryThere {
@@ -363,7 +364,7 @@ func sandboxRun(argv []string) (int, error) {
 	// but the binds' (sandbox.CloseInherited, L4).
 	if err := sandbox.CloseInherited(); err != nil {
 		leave()
-		fmt.Fprintf(os.Stderr, "jhon sandbox: the descriptors this command inherited cannot be closed for the program (%v), so nothing was run; fix: run it again from a shell that leaves no descriptor open\n", err)
+		fmt.Fprintf(wordsErr, "jhon sandbox: the descriptors this command inherited cannot be closed for the program (%v), so nothing was run; fix: run it again from a shell that leaves no descriptor open\n", err)
 		return sandboxRefused, nil
 	}
 	// The project's top is checked against where it was taken from, the
@@ -402,7 +403,7 @@ func sandboxRun(argv []string) (int, error) {
 	bound, p := sandbox.Open(in)
 	if p != nil {
 		leave()
-		fmt.Fprintf(os.Stderr, "jhon sandbox: %s, so nothing was run; fix: %s\n", p.Reason, p.Fix)
+		fmt.Fprintf(wordsErr, "jhon sandbox: %s, so nothing was run; fix: %s\n", p.Reason, p.Fix)
 		return sandboxRefused, nil
 	}
 	// The program starts through jhon sandbox enter, which checks inside
@@ -415,7 +416,7 @@ func sandboxRun(argv []string) (int, error) {
 		if started, err = bound.Started(); err != nil {
 			bound.Close()
 			leave()
-			fmt.Fprintf(os.Stderr, "jhon sandbox: the sandbox's start cannot be watched (%v), so nothing was run; fix: run the command again\n", err)
+			fmt.Fprintf(wordsErr, "jhon sandbox: the sandbox's start cannot be watched (%v), so nothing was run; fix: run the command again\n", err)
 			return sandboxRefused, nil
 		}
 		defer started.Close()
@@ -909,7 +910,8 @@ func sandboxStatus(asJSON bool, pinned string) (int, error) {
 	for _, e := range s.AcceptedEscapes {
 		where += "; " + e
 	}
-	fmt.Println(s.line() + where)
+	// One line: a project's folder holding a line end shows it escaped (T317).
+	fmt.Fprintln(wordsOut, typed.Shown(s.line()+where))
 	return 0, nil
 }
 

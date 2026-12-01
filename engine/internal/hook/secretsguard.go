@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/guard"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 )
 
 // SecretsGuard refuses every agent's Read, Grep, Glob, Edit, MultiEdit, Write,
@@ -18,7 +19,9 @@ func SecretsGuard(args []string, io IO) int {
 	scoped, name, _ := owner(args)
 	var p Payload
 	block := func(reason string) int {
-		fmt.Fprintf(io.Err, "secrets-guard: %s\n%s", reason, staleNote(p))
+		// One line of words: a path, a command or a name in it shows its
+		// controls and line ends escaped (typed.Shown, T317).
+		fmt.Fprintf(io.Err, "secrets-guard: %s\n%s", typed.Shown(reason), staleNote(p))
 		return 2
 	}
 	p, ok := read(io.In)

@@ -9,6 +9,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/discover"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/js"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 )
 
 // `jhon init [dir] [--json]`: read-only project
@@ -26,7 +27,7 @@ func runInit(args []string) (code int, err error) {
 	json := slices.Contains(args, "--json")
 	rest := slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == "--json" })
 	if len(rest) > 1 || slices.ContainsFunc(rest, func(a string) bool { return strings.HasPrefix(a, "-") }) {
-		fmt.Fprintln(os.Stderr, "usage: jhon init [dir] [--json]   (read-only project discovery)")
+		fmt.Fprintln(wordsErr, "usage: jhon init [dir] [--json]   (read-only project discovery)")
 		return 2, nil
 	}
 	var root string
@@ -36,12 +37,12 @@ func runInit(args []string) (code int, err error) {
 		root = defaultRoot()
 	}
 	if st, err := os.Lstat(root); err != nil || !st.IsDir() {
-		fmt.Fprintf(os.Stderr, "jhon init: %s is not a directory\n", root)
+		fmt.Fprintf(wordsErr, "jhon init: %s is not a directory\n", root)
 		return 2, nil
 	}
 	d := discover.Discover(root)
 	if !json {
-		fmt.Println(human(d))
+		fmt.Fprintln(wordsOut, human(d))
 		return 0, nil
 	}
 	out, err := js.Stringify(d)
@@ -66,7 +67,14 @@ func defaultRoot() string {
 
 func human(d *discover.Discovery) string {
 	var out []string
-	add := func(lines ...string) { out = append(out, lines...) }
+	// Each line is one: a value in it (the root, a project's path, a test
+	// command) holding a control or format character, a line end too,
+	// shows it escaped (typed.Shown, T317).
+	add := func(lines ...string) {
+		for _, l := range lines {
+			out = append(out, typed.Shown(l))
+		}
+	}
 	add("workspace   " + d.Root)
 	if d.Membership == "declared" {
 		add(fmt.Sprintf("membership  declared (%s)", strings.Join(d.DeclaredBy, ", ")))
@@ -76,7 +84,7 @@ func human(d *discover.Discovery) string {
 	add("", fmt.Sprintf("projects    %d", len(d.Projects)))
 	w, s := 4, 5
 	for _, p := range d.Projects {
-		w = max(w, js.Len(p.Path))
+		w = max(w, js.Len(typed.Shown(p.Path)))
 		s = max(s, js.Len(strings.Join(p.Stacks, "+")))
 	}
 	for _, p := range d.Projects {
@@ -86,7 +94,7 @@ func human(d *discover.Discovery) string {
 		} else if p.TestCommandSource != nil {
 			cmd = "— no test command: " + *p.TestCommandSource
 		}
-		add(fmt.Sprintf("  %s  %s  %s", js.PadEnd(p.Path, w), js.PadEnd(strings.Join(p.Stacks, "+"), s), cmd))
+		add(fmt.Sprintf("  %s  %s  %s", js.PadEnd(typed.Shown(p.Path), w), js.PadEnd(strings.Join(p.Stacks, "+"), s), cmd))
 		add(fmt.Sprintf("  %s  testability %s  (%s)", js.PadEnd("", w), p.Testability, p.TestabilityReason))
 	}
 	command := ""

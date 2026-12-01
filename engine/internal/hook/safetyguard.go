@@ -11,6 +11,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/grant"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/guard"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 )
 
 // SafetyGuard is the one PreToolUse Bash guard for destructive and
@@ -23,7 +24,9 @@ func SafetyGuard(args []string, io IO) int {
 	scoped, name, _ := owner(args)
 	var p Payload
 	block := func(reason string) int {
-		fmt.Fprintf(io.Err, "safety-guard: %s\n%s", reason, staleNote(p))
+		// One line of words: a path, a command or a name in it shows its
+		// controls and line ends escaped (typed.Shown, T317).
+		fmt.Fprintf(io.Err, "safety-guard: %s\n%s", typed.Shown(reason), staleNote(p))
 		return 2
 	}
 	p, ok := read(io.In)
@@ -172,7 +175,7 @@ func SafetyGuard(args []string, io IO) int {
 		return 0
 	}
 	if len(open) == 0 && canAsk(p) {
-		fmt.Fprintln(io.Out, askJSON("outside-write: "+strings.Join(whats, "; ")+alwaysFor(p, cwd, nil, askFolders)))
+		fmt.Fprintln(io.Out, askJSON(typed.Shown("outside-write: "+strings.Join(whats, "; "))+alwaysFor(p, cwd, nil, askFolders)))
 		return 0
 	}
 	if len(open) == 0 {
@@ -206,7 +209,7 @@ func SafetyGuard(args []string, io IO) int {
 		for _, f := range open {
 			asks = append(asks, classAsk{f.Cls, f.Root})
 		}
-		fmt.Fprintln(io.Out, askJSON(strings.Join(parts, "; ")+alwaysFor(p, cwd, asks, askFolders)))
+		fmt.Fprintln(io.Out, askJSON(typed.Shown(strings.Join(parts, "; "))+alwaysFor(p, cwd, asks, askFolders)))
 		return 0
 	}
 	delete(sandboxOpened, openedKey(p.Str("cwd"), command))

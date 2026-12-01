@@ -7,6 +7,7 @@ import (
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/guard"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/sh"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 )
 
 // gateConfig is a configuration key (or `key=value`) that can turn the
@@ -108,7 +109,7 @@ func configWrite(rest []string) string {
 			return "it writes " + w
 		}
 		if unnamed.MatchString(w) {
-			return "it writes a key the guard cannot read (" + w + ")"
+			return "it writes a key the guard cannot read (" + typed.Shown(w) + ")"
 		}
 	}
 	return ""

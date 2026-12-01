@@ -16,7 +16,7 @@ import (
 // where the flush's lines go (a test's buffer).
 var (
 	lastFlush ldd.FlushReport
-	queueErr  io.Writer = os.Stderr
+	queueErr  io.Writer = wordsErr
 )
 
 // kernelFix is the fix for a kernel with no openat2 (ldd.ErrNoOpenat2);

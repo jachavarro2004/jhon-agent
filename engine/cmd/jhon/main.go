@@ -5,7 +5,6 @@
 package main
 
 import (
-	"fmt"
 	"os"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/cli"
@@ -14,7 +13,7 @@ import (
 func main() {
 	code, err := cli.Run(os.Args[1:])
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "jhon: %v\n", err)
+		cli.SayError(err)
 		if code == 0 {
 			code = 1
 		}

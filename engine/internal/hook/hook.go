@@ -15,6 +15,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/rename"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/session"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 )
 
 // IO is what a handler reads and writes.
@@ -185,8 +186,11 @@ func grantHint(cls string) string {
 
 // askJSON is what a PreToolUse hook prints to have the user asked.
 func askJSON(reason string) string {
+	// The owner reads it in the ask: its controls escaped (T317), its line
+	// ends kept (the always line, T274a, is a line of its own). The callers
+	// show the one-line part, the values it names, through typed.Shown.
 	return marshal(map[string]any{"hookSpecificOutput": map[string]any{
-		"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": reason,
+		"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": typed.Prose(reason),
 	}})
 }
 

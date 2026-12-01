@@ -2,7 +2,6 @@ package cli
 
 import (
 	"fmt"
-	"os"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/js"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/vcs"
@@ -45,7 +44,7 @@ func runReview(argv []string) (int, error) {
 
 func runReviewFreeze(argv []string) (int, error) {
 	if len(argv) == 0 || argv[0] != "freeze" {
-		fmt.Fprintln(os.Stderr, reviewUsage)
+		fmt.Fprintln(wordsErr, reviewUsage)
 		return 2, nil
 	}
 	base, json := "HEAD", false
@@ -57,13 +56,13 @@ func runReviewFreeze(argv []string) (int, error) {
 			i++
 			base = argv[i]
 		default:
-			fmt.Fprintln(os.Stderr, reviewUsage)
+			fmt.Fprintln(wordsErr, reviewUsage)
 			return 2, nil
 		}
 	}
 	f, err := vcs.Freeze(cwd(), base)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "jhon review freeze: %v\n", err)
+		fmt.Fprintf(wordsErr, "jhon review freeze: %v\n", err)
 		return 2, nil
 	}
 	if json {

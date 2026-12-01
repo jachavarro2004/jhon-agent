@@ -1532,19 +1532,24 @@ func testsLine(t *execution.LastRun) string {
 }
 
 // Human is the full report `jhon status` prints.
+//
+// Each value a line shows (the change's name, a path, a branch, a test
+// command, a task, a note) is typed.Shown: a control or format character
+// it holds, a line end too, is escaped, so it draws no line of its own
+// (T317).
 func Human(s Status) string {
 	var out []string
 	list := func(items []string) []string {
 		l := make([]string, len(items))
 		for i, x := range items {
-			l[i] = "  - " + x
+			l[i] = "  - " + typed.Shown(x)
 		}
 		return l
 	}
-	tdd := fmt.Sprintf("strict_tdd  %t  (source %s, evidence %s)  %s", s.StrictTdd.Value, s.StrictTdd.Source, s.StrictTdd.Evidence, s.StrictTdd.Reason)
+	tdd := fmt.Sprintf("strict_tdd  %t  (source %s, evidence %s)  %s", s.StrictTdd.Value, s.StrictTdd.Source, s.StrictTdd.Evidence, typed.Shown(s.StrictTdd.Reason))
 	w := 4
 	for _, p := range s.Projects {
-		w = max(w, js.Len(p.Path))
+		w = max(w, js.Len(typed.Shown(p.Path)))
 	}
 	projects := []string{"projects"}
 	for _, p := range s.Projects {
@@ -1554,12 +1559,12 @@ func Human(s Status) string {
 			if p.CommandSource != nil {
 				source = *p.CommandSource
 			}
-			command = *p.Command + "  (" + source + ")"
+			command = typed.Shown(*p.Command) + "  (" + source + ")"
 		}
-		line := "  " + js.PadEnd(p.Path, w) + "  " + js.PadEnd(p.Testability, 19) + " " + command
+		line := "  " + js.PadEnd(typed.Shown(p.Path), w) + "  " + js.PadEnd(p.Testability, 19) + " " + command
 		projects = append(projects, strings.TrimRightFunc(line, js.IsSpace))
 	}
-	vcsLine := fmt.Sprintf("vcs         %s  (%s)", s.Vcs.State, s.Vcs.Reason)
+	vcsLine := fmt.Sprintf("vcs         %s  (%s)", s.Vcs.State, typed.Shown(s.Vcs.Reason))
 	if s.Ldd != nil {
 		active := "inactive"
 		if s.Ldd.Active {
@@ -1581,45 +1586,47 @@ func Human(s Status) string {
 		} else if active := slices.DeleteFunc(slices.Clone(s.ActiveChanges), func(c string) bool { return slices.Contains(s.Umbrellas, c) }); len(active) > 0 {
 			out = append(append(out, "active"), list(active)...)
 		}
-		out = append(out, umbrellaLines(s.Umbrellas)...)
+		for _, u := range umbrellaLines(s.Umbrellas) {
+			out = append(out, typed.Shown(u))
+		}
 		out = append(out, nextLines(s)...)
 		if len(s.Notes) > 0 {
 			out = append(append(out, "", "notes"), list(s.Notes)...)
 		}
 		return strings.Join(out, "\n")
 	}
-	where := "no folder: branch " + s.Branch + " names it"
+	where := "no folder: branch " + typed.Shown(s.Branch) + " names it"
 	if s.Directory != nil {
-		where = *s.Directory
+		where = typed.Shown(*s.Directory)
 	}
-	out = append(out, fmt.Sprintf("change      %s  (%s)", *s.Change, where), vcsLine, "", "artifacts")
+	out = append(out, fmt.Sprintf("change      %s  (%s)", typed.Shown(*s.Change), where), vcsLine, "", "artifacts")
 	for _, a := range shownArtifacts(s) {
-		out = append(out, "  "+js.PadEnd(a.State, 8)+" "+js.PadEnd(a.Artifact, 18)+" "+a.Path)
+		out = append(out, "  "+js.PadEnd(a.State, 8)+" "+js.PadEnd(a.Artifact, 18)+" "+typed.Shown(a.Path))
 	}
 	out = append(out, "", fmt.Sprintf("tasks       %d/%d checked, %d unchecked", s.Tasks.Completed, s.Tasks.Total, s.Tasks.Pending))
 	if sl := slicesLine(s.Tasks); sl != "" {
 		out = append(out, sl)
 	}
 	for _, t := range s.Tasks.Unchecked {
-		out = append(out, "  - [ ] "+t)
+		out = append(out, "  - [ ] "+typed.Shown(t))
 	}
 	if s.Route != nil {
-		out = append(out, "route       "+s.Route.String())
+		out = append(out, "route       "+typed.Shown(s.Route.String()))
 		if sl := s.Route.Slice; sl != nil {
 			out = append(out, fmt.Sprintf("slice       slice %s adds %d lines of code (advisory %d)", sl.Slice, sl.Lines, sl.Advisory))
 		}
 		for _, v := range s.Route.Reviews {
-			out = append(out, "review      "+v.Line())
+			out = append(out, "review      "+typed.Shown(v.Line()))
 		}
 	}
-	out = append(out, "", "tests       "+testsLine(s.Tests))
+	out = append(out, "", "tests       "+typed.Shown(testsLine(s.Tests)))
 	if len(s.Members) > 0 {
-		out = append(out, MembersLine(*s.Change, s.Members))
+		out = append(out, typed.Shown(MembersLine(*s.Change, s.Members)))
 	}
 	out = append(out, "", tdd, "")
 	out = append(append(out, projects...), "", "next        "+s.Next+"  (suggestion)")
 	if s.Command != "" {
-		out = append(out, "command     "+s.Command)
+		out = append(out, "command     "+typed.Shown(s.Command))
 	}
 	if len(s.Notes) > 0 {
 		out = append(append(out, "", "notes"), list(s.Notes)...)
@@ -1634,13 +1641,13 @@ func workspaceLine(w *workspace.Info) string {
 	case w == nil:
 		return ""
 	case w.Role == workspace.Member:
-		return "workspace   member " + w.Name + "  (primary " + w.Primary + ")"
+		return "workspace   member " + typed.Shown(w.Name) + "  (primary " + typed.Shown(w.Primary) + ")"
 	}
 	parts := make([]string, len(w.Members))
 	for i, m := range w.Members {
-		parts[i] = m.Name + " not joined"
+		parts[i] = typed.Shown(m.Name) + " not joined"
 		if m.Joined {
-			parts[i] = m.Name + " joined"
+			parts[i] = typed.Shown(m.Name) + " joined"
 		}
 	}
 	return "workspace   primary  (" + strings.Join(parts, ", ") + ")"
@@ -1650,11 +1657,11 @@ func workspaceLine(w *workspace.Info) string {
 // command stands alone: start-change is no command (T146g G1).
 func nextLines(s Status) []string {
 	if s.Change == nil && s.Command != "" {
-		return []string{"command     " + s.Command}
+		return []string{"command     " + typed.Shown(s.Command)}
 	}
 	out := []string{"next        " + s.Next + "  (suggestion)"}
 	if s.Command != "" {
-		out = append(out, "command     "+s.Command)
+		out = append(out, "command     "+typed.Shown(s.Command))
 	}
 	return out
 }
@@ -1664,7 +1671,7 @@ func nextLines(s Status) []string {
 func Brief(s Status) string {
 	change := "none selected"
 	if s.Change != nil {
-		change = *s.Change
+		change = typed.Shown(*s.Change)
 	}
 	out := append([]string{"change      " + change}, nextLines(s)...)
 	out = append(out, fmt.Sprintf("tasks       %d/%d checked", s.Tasks.Completed, s.Tasks.Total))
@@ -1672,13 +1679,13 @@ func Brief(s Status) string {
 		out = append(out, sl)
 	}
 	if s.Route != nil {
-		out = append(out, "route       "+s.Route.String())
+		out = append(out, "route       "+typed.Shown(s.Route.String()))
 	}
 	tree := "none"
 	if s.Tests != nil && s.Tests.Tree != "" {
 		tree = s.Tests.Tree
 	}
-	out = append(out, "tests       "+testsLine(s.Tests), fmt.Sprintf("strict_tdd  %t", s.StrictTdd.Value), "tree        "+tree)
+	out = append(out, "tests       "+typed.Shown(testsLine(s.Tests)), fmt.Sprintf("strict_tdd  %t", s.StrictTdd.Value), "tree        "+tree)
 	return strings.Join(out, "\n")
 }
 

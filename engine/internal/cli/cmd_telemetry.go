@@ -2,7 +2,6 @@ package cli
 
 import (
 	"fmt"
-	"os"
 	"strconv"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/telemetry"
@@ -19,7 +18,7 @@ func init() { register("telemetry", runTelemetry) }
 func runTelemetry(argv []string) (int, error) {
 	asJSON, days := false, 7
 	usage := func(msg string) (int, error) {
-		fmt.Fprintf(os.Stderr, "jhon telemetry: %s\nusage: jhon telemetry [--days N] [--json]\n", msg)
+		fmt.Fprintf(wordsErr, "jhon telemetry: %s\nusage: jhon telemetry [--days N] [--json]\n", msg)
 		return 2, nil
 	}
 	for i := 0; i < len(argv); i++ {
@@ -43,7 +42,7 @@ func runTelemetry(argv []string) (int, error) {
 	if asJSON {
 		fmt.Println(s.JSON())
 	} else {
-		fmt.Println(s.Human())
+		fmt.Fprintln(wordsOut, s.Human())
 	}
 	return 0, nil
 }

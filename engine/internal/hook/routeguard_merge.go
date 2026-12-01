@@ -12,6 +12,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/sh"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 )
 
 // mergeGate is why command, run from cwd in a session rooted at top, may
@@ -1022,7 +1023,7 @@ func (w *mergeWalk) judgeRebase(root, form, branch, base string, rewrites bool) 
 }
 
 func (w *mergeWalk) refusal(form, branch, commit, change string) string {
-	return "`" + clipForm(form) + "` moves the default branch " + branch + " to " + commit[:min(12, len(commit))] +
+	return "`" + clipForm(form) + "` moves the default branch " + typed.Shown(branch) + " to " + commit[:min(12, len(commit))] +
 		", and no ready merge check of that commit is on record (a check on the same line never counts: the guard reads the line before it runs): run " +
 		deliverMergeLine(change) + " on its own line, fix what it reports, then merge."
 }
@@ -1050,12 +1051,13 @@ func (w *mergeWalk) unknown(root, form, branch, why, rev string) string {
 	if rev != "" && root != "" {
 		change = changeNamed(root, rev)
 	}
-	return "`" + clipForm(form) + "` may move the default branch " + branch + ", and the guard cannot read to which commit: " + why +
+	return "`" + clipForm(form) + "` may move the default branch " + typed.Shown(branch) + ", and the guard cannot read to which commit: " + why +
 		". Name the branch and the commit plainly: run " + deliverMergeLine(change) + " on its own line, fix what it reports, then merge."
 }
 
 func clipForm(s string) string {
-	s = strings.Join(strings.Fields(s), " ")
+	// In words: a control in the command shows escaped (T317).
+	s = typed.Shown(strings.Join(strings.Fields(s), " "))
 	if len(s) > 160 {
 		return s[:159] + "…"
 	}

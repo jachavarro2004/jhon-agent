@@ -3,7 +3,6 @@ package cli
 import (
 	"fmt"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd/layout"
-	"os"
 	"slices"
 	"strings"
 
@@ -46,7 +45,7 @@ func runStatus(argv []string) (int, error) {
 		}
 	}
 	if len(rest) > 1 || slices.ContainsFunc(rest, func(a string) bool { return strings.HasPrefix(a, "-") }) || (json && short) {
-		fmt.Fprintln(os.Stderr, "usage: jhon status [change] [--json | --brief] [--root <project>]")
+		fmt.Fprintln(wordsErr, "usage: jhon status [change] [--json | --brief] [--root <project>]")
 		return 2, nil
 	}
 	var name *string
@@ -92,9 +91,9 @@ func runStatus(argv []string) (int, error) {
 		}
 		fmt.Println(out)
 	case short:
-		fmt.Println(ldd.Brief(s))
+		fmt.Fprintln(wordsOut, ldd.Brief(s))
 	default:
-		fmt.Println(ldd.Human(s))
+		fmt.Fprintln(wordsOut, ldd.Human(s))
 	}
 	if !s.Ok {
 		return 1, nil

@@ -99,12 +99,12 @@ func runReviewClaude(argv []string) (int, error) {
 			i++
 			n, err := strconv.Atoi(argv[i])
 			if err != nil || n <= 0 {
-				fmt.Fprintln(os.Stderr, reviewUsage)
+				fmt.Fprintln(wordsErr, reviewUsage)
 				return 2, nil
 			}
 			timeout = time.Duration(n) * time.Second
 		default:
-			fmt.Fprintln(os.Stderr, reviewUsage)
+			fmt.Fprintln(wordsErr, reviewUsage)
 			return 2, nil
 		}
 	}
@@ -141,7 +141,7 @@ func runReviewClaude(argv []string) (int, error) {
 	stop := func(why error) {
 		cancel(why)
 		printed.Do(func() {
-			fmt.Fprintf(os.Stderr, "jhon review run: %s; nothing recorded. Fallback: launch the %s agents, then the prism-challenger and prism-arbiter agents, as the Prism contract's fallback says\n",
+			fmt.Fprintf(wordsErr, "jhon review run: %s; nothing recorded. Fallback: launch the %s agents, then the prism-challenger and prism-arbiter agents, as the Prism contract's fallback says\n",
 				oneLine(context.Cause(ctx).Error(), 400), andList(keys))
 		})
 	}
@@ -300,17 +300,17 @@ func runReviewClaude(argv []string) (int, error) {
 	get("information", &rec.Information)
 	get("refuted", &rec.Refuted)
 	get("unavailable", &rec.Unavailable)
-	fmt.Printf("Prism native review (claude -p): verdict %s · facets %s · record %s\n", rec.Verdict, strings.Join(rec.Facets, ", "), rec.Record)
-	fmt.Printf("correction set %d · for verify %d · follow-ups %d · information %d · refuted %d · unavailable %d\n",
+	fmt.Fprintf(wordsOut, "Prism native review (claude -p): verdict %s · facets %s · record %s\n", rec.Verdict, strings.Join(rec.Facets, ", "), rec.Record)
+	fmt.Fprintf(wordsOut, "correction set %d · for verify %d · follow-ups %d · information %d · refuted %d · unavailable %d\n",
 		len(rec.CorrectionSet), len(rec.ForVerify), len(rec.FollowUps), len(rec.Information), len(rec.Refuted), len(rec.Unavailable))
 	if len(rec.CorrectionSet) > 0 {
-		fmt.Printf("Correction set: %s (in %s)\n", strings.Join(rec.CorrectionSet, ", "), rec.Record)
+		fmt.Fprintf(wordsOut, "Correction set: %s (in %s)\n", strings.Join(rec.CorrectionSet, ", "), rec.Record)
 	}
 	if len(rec.ForVerify) > 0 {
-		fmt.Printf("For verify: %s\n", strings.Join(rec.ForVerify, ", "))
+		fmt.Fprintf(wordsOut, "For verify: %s\n", strings.Join(rec.ForVerify, ", "))
 	}
 	if len(rec.Unavailable) > 0 {
-		fmt.Printf("Unavailable: %s\n", oneLine(strings.Join(rec.Unavailable, "; "), 300))
+		fmt.Fprintf(wordsOut, "Unavailable: %s\n", oneLine(strings.Join(rec.Unavailable, "; "), 300))
 	}
 	return 0, nil
 }

@@ -264,7 +264,7 @@ func (d doctor) rendered() {
 	} else {
 		o.Bad("validation failed")
 		for _, l := range release.Lines(out) {
-			fmt.Fprintf(o.W, "        %s\n", l)
+			fmt.Fprintf(o.W, "        %s\n", typed.Shown(l))
 		}
 	}
 	o.Head("rendered artifacts")
@@ -276,7 +276,7 @@ func (d doctor) rendered() {
 	o.Bad("drift — run 'jhon sync'")
 	for _, l := range release.Lines(out) {
 		if strings.Contains(l, "DRIFT") {
-			fmt.Fprintf(o.W, "      %s\n", l)
+			fmt.Fprintf(o.W, "      %s\n", typed.Shown(l))
 		}
 	}
 }
@@ -487,9 +487,9 @@ func (d doctor) project() {
 		// ready merge check covers, through the merge gate.
 		if project.UsesLdd(top) {
 			if hook.MergeGateInstalled(top) {
-				d.o.OK("merge gate: git in " + top + " refuses a move of the default branch that no ready merge check covers")
+				d.o.OK("merge gate: git in " + typed.Shown(top) + " refuses a move of the default branch that no ready merge check covers")
 			} else {
-				d.o.Warn("merge gate: git in " + top + " does not refuse a move of the default branch that no ready merge check covers — run 'jhon hook merge-gate --install' there (route-guard installs it on the next guarded command)")
+				d.o.Warn("merge gate: git in " + typed.Shown(top) + " does not refuse a move of the default branch that no ready merge check covers — run 'jhon hook merge-gate --install' there (route-guard installs it on the next guarded command)")
 			}
 		}
 	}
@@ -612,9 +612,9 @@ func projectLine(from string) (level, msg string, ok bool) {
 	}
 	v := vcs.State(p)
 	if v.State == vcs.Ready() {
-		return "ok", fmt.Sprintf("project %s: vcs %s", p, v.State), true
+		return "ok", fmt.Sprintf("project %s: vcs %s", typed.Shown(p), v.State), true
 	}
-	return "warn", fmt.Sprintf("project %s: %s", p, vcs.Note(v)), true
+	return "warn", fmt.Sprintf("project %s: %s", typed.Shown(p), typed.Shown(vcs.Note(v))), true
 }
 
 // enclosingProject is the project enclosing from: its git work

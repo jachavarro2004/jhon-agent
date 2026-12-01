@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/release"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 )
 
 // out is the CLI's output for this process: coloured when stdout is a
@@ -17,7 +18,8 @@ func out() *release.Out { return release.NewOut(isTerminal(os.Stdout)) }
 // the usage, all on stderr; exit 2.
 func usageError(msg string) (int, error) {
 	o := out()
-	fmt.Fprintf(o.E, "%sjhon:%s %s\n\n", o.R, o.Z, msg)
+	// msg echoes what was typed: in words (T317), the colours Out's own.
+	fmt.Fprintf(o.E, "%sjhon:%s %s\n\n", o.R, o.Z, typed.Shown(msg))
 	help(o.E, o)
 	return 2, nil
 }
@@ -26,7 +28,7 @@ func usageError(msg string) (int, error) {
 // the usage on stderr, exit 1.
 func unknownCommand(name string) (int, error) {
 	o := out()
-	fmt.Fprintf(o.E, "%sjhon:%s unknown command: %s\n\n", o.R, o.Z, name)
+	fmt.Fprintf(o.E, "%sjhon:%s unknown command: %s\n\n", o.R, o.Z, typed.Shown(name))
 	help(o.E, o)
 	return 1, nil
 }

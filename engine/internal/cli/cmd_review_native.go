@@ -50,7 +50,8 @@ type reviewArgs struct {
 }
 
 func runReviewNative(sub string, argv []string) (int, error) {
-	return reviewNative(sub, argv, os.Stdin, os.Stdout, os.Stderr), nil
+	// stdout is a JSON document; stderr Jhon's words (T317).
+	return reviewNative(sub, argv, os.Stdin, os.Stdout, wordsErr), nil
 }
 
 // reviewNative is one native Prism review step over stdin, stdout and stderr, its
@@ -79,7 +80,8 @@ func reviewNative(sub string, argv []string, stdin io.Reader, stdout, stderr io.
 		return 2
 	}
 	fail := func(code int, format string, v ...any) int {
-		fmt.Fprintf(stderr, "jhon review "+sub+": "+format+"\n", v...)
+		// What it names (a subject, a folder, an error) in words (T317).
+		fmt.Fprint(stderr, shownf("jhon review "+sub+": "+format+"\n", v...))
 		return code
 	}
 	top := vcs.GitTopLevel(cwd())

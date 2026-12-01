@@ -74,7 +74,7 @@ func profileEdit(argv []string) (int, bool) {
 	file := profiles.Path()
 	pf, readErrs := render.ReadProfiles()
 	fail := func(msg string) (int, bool) {
-		fmt.Fprintf(os.Stderr, "jhon profile: %s\n", msg)
+		fmt.Fprintf(wordsErr, "jhon profile: %s\n", msg)
 		return 1, false
 	}
 	if len(readErrs) > 0 {
@@ -110,7 +110,7 @@ func profileEdit(argv []string) (int, bool) {
 			value = ""
 		}
 		if now, old := rename.Agent(agent); old {
-			fmt.Fprintln(os.Stderr, "jhon profile: "+rename.Warning("set", "agent", agent, now))
+			fmt.Fprintln(wordsErr, "jhon profile: "+rename.Warning("set", "agent", agent, now))
 			agent = now
 		}
 		apply = func(root *js.Object) error { return profiles.SetAgent(root, name, agent, runtime, value) }
@@ -119,7 +119,7 @@ func profileEdit(argv []string) (int, bool) {
 	case argv[0] == "mode" && len(argv) == 3:
 		name, mode := argv[1], argv[2]
 		if why := profiles.DelegationProblem(mode); why != "" {
-			fmt.Fprintf(os.Stderr, "jhon profile: %s\n%s\n", why, profileUsage)
+			fmt.Fprintf(wordsErr, "jhon profile: %s\n%s\n", why, profileUsage)
 			return 2, false
 		}
 		if name == profiles.Default {
@@ -145,7 +145,7 @@ func profileEdit(argv []string) (int, bool) {
 		apply = func(root *js.Object) error { profiles.Remove(root, name); return nil }
 		done = "profile " + name + " removed"
 	default:
-		fmt.Fprintln(os.Stderr, profileUsage)
+		fmt.Fprintln(wordsErr, profileUsage)
 		return 2, false
 	}
 	// The edit is judged on the whole file as it would be written.
@@ -166,10 +166,10 @@ func profileEdit(argv []string) (int, bool) {
 	if err != nil {
 		return fail(err.Error())
 	}
-	fmt.Println(done)
+	fmt.Fprintln(wordsOut, done)
 	for _, w := range pf.Renamed {
 		// profiles.Edit wrote each under its new name.
-		fmt.Println("rewritten: " + w)
+		fmt.Fprintln(wordsOut, "rewritten: "+w)
 	}
 	return 0, touched != "" && touched == active
 }
@@ -188,7 +188,7 @@ func profileCommand(argv []string) int {
 	}
 	if len(readErrs) > 0 {
 		for _, p := range readErrs {
-			fmt.Fprintf(os.Stderr, "jhon profile: %s\n", p)
+			fmt.Fprintf(wordsErr, "jhon profile: %s\n", p)
 		}
 		return 1
 	}
@@ -196,7 +196,7 @@ func profileCommand(argv []string) int {
 	active, _ := profiles.Active(pf)
 	if cmd != "json" {
 		for _, w := range pf.Renamed {
-			fmt.Fprintf(os.Stderr, "jhon profile: %s\n", w)
+			fmt.Fprintf(wordsErr, "jhon profile: %s\n", w)
 		}
 	}
 	switch {
@@ -229,13 +229,13 @@ func profileCommand(argv []string) int {
 			p := pf
 			p.Active, p.HasActive = n, true
 			_, profile := profiles.Active(p)
-			fmt.Printf("%s %s  pi: %s\n", mark, js.PadEnd(n, width), cmp.Or(render.PiProvider(m, profile), "(none)"))
+			fmt.Fprintf(wordsOut, "%s %s  pi: %s\n", mark, js.PadEnd(n, width), cmp.Or(render.PiProvider(m, profile), "(none)"))
 		}
 		absent := ""
 		if _, err := os.Stat(file); err != nil {
 			absent = " (absent: default)"
 		}
-		fmt.Printf("\n%s%s\n", strings.Replace(file, profiles.HomeDir(), "~", 1), absent)
+		fmt.Fprintf(wordsOut, "\n%s%s\n", strings.Replace(file, profiles.HomeDir(), "~", 1), absent)
 		return 0
 	case cmd == "show" && len(argv) <= 2, cmd == "use" && len(argv) == 2:
 		target := active
@@ -243,13 +243,13 @@ func profileCommand(argv []string) int {
 			target = name
 		}
 		if !slices.Contains(names, target) {
-			fmt.Fprintf(os.Stderr, "jhon profile: no profile '%s' in %s; profiles: %s\n", target, file, strings.Join(names, ", "))
+			fmt.Fprintf(wordsErr, "jhon profile: no profile '%s' in %s; profiles: %s\n", target, file, strings.Join(names, ", "))
 			return 1
 		}
 		pf.Active, pf.HasActive = target, true
 		if problems := profiles.Problems(pf, ctx); len(problems) > 0 {
 			for _, p := range problems {
-				fmt.Fprintf(os.Stderr, "jhon profile: %s\n", p)
+				fmt.Fprintf(wordsErr, "jhon profile: %s\n", p)
 			}
 			return 1
 		}
@@ -261,27 +261,27 @@ func profileCommand(argv []string) int {
 			path := settings.Path()
 			autoMigrate(path)
 			if _, err := settings.Set(path, "pi.profile", target); err != nil {
-				fmt.Fprintf(os.Stderr, "jhon profile: %s: %v\n", release.Tilde(path), err)
+				fmt.Fprintf(wordsErr, "jhon profile: %s: %v\n", release.Tilde(path), err)
 				return 1
 			}
 			if err := profiles.WriteActive(file, target); err != nil {
 				panic(err.Error())
 			}
-			fmt.Printf("profile %s active\n", target)
+			fmt.Fprintf(wordsOut, "profile %s active\n", target)
 			return 0
 		}
 		_, profile := profiles.Active(pf)
 		showProfile(m, target, profile)
 		return 0
 	}
-	fmt.Fprintln(os.Stderr, profileUsage)
+	fmt.Fprintln(wordsErr, profileUsage)
 	return 2
 }
 
 // showProfile prints each agent's model in each runtime under profile, and
 // where it comes from, in aligned columns.
 func showProfile(m manifest.Manifest, target string, profile any) {
-	fmt.Printf("profile %s\n", target)
+	fmt.Fprintf(wordsOut, "profile %s\n", target)
 	var rows [][4]string
 	for _, r := range profileRows(m, profile) {
 		rows = append(rows, [4]string{r["agent"], r["runtime"], r["model"], r["source"]})
@@ -293,7 +293,7 @@ func showProfile(m manifest.Manifest, target string, profile any) {
 		}
 	}
 	for _, r := range rows {
-		fmt.Printf("  %s  %s  %s  %s\n", js.PadEnd(r[0], w[0]), js.PadEnd(r[1], w[1]), js.PadEnd(r[2], w[2]), r[3])
+		fmt.Fprintf(wordsOut, "  %s  %s  %s  %s\n", js.PadEnd(r[0], w[0]), js.PadEnd(r[1], w[1]), js.PadEnd(r[2], w[2]), r[3])
 	}
 }
 

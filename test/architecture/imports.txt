@@ -17,6 +17,7 @@ internal/audit -> internal/ldd/layout
 internal/audit -> internal/project
 internal/audit -> internal/rename
 internal/audit -> internal/sh
+internal/audit -> internal/typed
 internal/cli -> internal/audit
 internal/cli -> internal/boundedfile
 internal/cli -> internal/compose
@@ -81,6 +82,7 @@ internal/execution -> internal/lazyre
 internal/execution -> internal/ldd/layout
 internal/execution -> internal/project
 internal/execution -> internal/toml
+internal/execution -> internal/typed
 internal/execution -> internal/vcs
 internal/grant -> internal/boundedfile
 internal/grant -> internal/isodate
