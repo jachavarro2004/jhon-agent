@@ -165,7 +165,9 @@ func runRepoExecutions(root, change, name string, minutes float64, json bool) (i
 	if err := write(); err != nil {
 		return 1, err
 	}
-	reportRecord(execution.RecordFile(primary, change))
+	// The report names the entry the run wrote, not the primary's own run,
+	// which a member's first run leaves absent (T278).
+	reportRecord(execution.RecordFile(primary, change) + "\trepos." + name)
 	if json {
 		if err := printJSON(repoSummary{shown, name, run}); err != nil {
 			return 1, err

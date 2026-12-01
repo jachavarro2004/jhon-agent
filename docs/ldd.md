@@ -152,7 +152,12 @@ evidence: no re-run on the clean tree. For a change with a folder, the files
 under it (tasks.md, the proposal, the design, the spec deltas) are its
 record, not project input: marking a task after the GREEN run and committing
 it needs no re-run either. An edit anywhere else, another change's folder
-included, does. A ready `jhon deliver check` records itself in
+included, does. The run a check's reason names to record that evidence is
+the one `jhon status` names: for a change with a folder on a branch with
+commits of its own, `jhon executions run <change> --affected <base>`, the
+tests the change reaches, never the whole suite; a small change's bare
+`jhon executions run`; a member's `--repo` run (T278). A last run that ran
+no project is still cleared by the full run. A ready `jhon deliver check` records itself in
 `$(git rev-parse --git-common-dir)/jhon/changes/<change>/delivery.json`,
 outside the work tree, where the merge gate and `jhon audit` read it: the
 tree stays clean, so a merge needs no commit that only records the check. A

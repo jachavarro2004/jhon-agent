@@ -248,10 +248,13 @@ unit's run, and a project with no usable record, run none there.
 A completed run's last line (stdout; stderr with `--json`) is its status,
 `jhon executions: <pass|fail>, exit <code> (<n> of <m> passed; record
 <path>)`, so `| tail` still shows it. When `JHON_EXECUTIONS_REPORT` names a
-file, the run appends the absolute path of each record it writes; the
-shell's background jobs set it for a command that runs `jhon executions
-run` and report the job failed when its record holds a failure, whatever
-the pipeline's exit code (T108).
+file, the run appends the absolute path of each record it writes; a
+workspace member's run (`--repo <name>`) appends the primary's record's
+path, a tab and `repos.<name>`, the entry it wrote, and a run that writes
+no record (a dry run, a unit's run that selects nothing) appends nothing
+(T278). The shell's background jobs set it for a command that runs `jhon
+executions run` and report the job failed when its record (a member's run:
+its entry) holds a failure, whatever the pipeline's exit code (T108).
 
 `jhon executions verify <change> --verdict pass|fail [--note <text>]
 [--json]` records a light verify (T31.5) at the end of the same record,

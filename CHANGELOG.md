@@ -6,6 +6,11 @@ All notable changes to Jhon are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A background job that runs a workspace member's tests (`jhon executions run <change> --repo <name>`) and exits 0 is no longer told "exited with code 0, but jhon executions recorded a failure (0 of 0 failed; record …)" (T278, odd/tasks/phase2-guards.md). The run reports, through `JHON_EXECUTIONS_REPORT`, the primary's record path, a tab and `repos.<name>`, the entry it wrote, and the shell reads that entry instead of the primary's own run, which a member's first run leaves absent; the notice names it as `<record> (repos.<name>)`. A unit's run that selects nothing writes no record and now reports none, so the last run's record is not read as its result. A run of the primary's own still reports the path alone.
+- `jhon deliver check`'s reasons, which route-guard's PR and merge checks give, name the affected run instead of the whole suite (T278). For a change with a folder on a branch with commits of its own, "order: a passing run (`jhon executions run`) …" and "no recorded test run: run jhon executions run <change> …" now name `jhon executions run <change> --affected <base>`, the run `jhon status` names and the check accepts; the bare run ran every project of the repository. A small change, a member and a branch with no commit of its own keep their words, and a last run that ran no project is still cleared by the full run.
+
 ## [0.5.0-rc.2] - 2026-11-30
 
 ### Changed

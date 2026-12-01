@@ -150,6 +150,26 @@ func orNull(s string) *string {
 // no run after the commit (T146g G2).
 const deliverOrder = "; order: a passing run (`jhon executions run`), commit the tree it tested, then `jhon deliver check`"
 
+// evidenceRun is the run a reason names to record the delivery's evidence
+// (T278): for a change with a folder on a branch with commits of its own,
+// the affected run from its base, as `jhon status` names it, since the bare
+// run is the whole suite; "" for a member, whose run is its --repo one, a
+// change with no folder (a small change's run is the bare one, T146h) and
+// a branch with no base of its own, whose reasons keep their words.
+func (t deliverTarget) evidenceRun() string {
+	if t.member {
+		return ""
+	}
+	if st, err := os.Stat(filepath.Join(t.home, execution.ChangesOf(t.home), t.change)); err != nil || !st.IsDir() {
+		return ""
+	}
+	_, label, ok := gitReads(nil).baseOf(t.root, nil)
+	if !ok || label == "HEAD" {
+		return ""
+	}
+	return "jhon executions run " + t.change + " --affected " + label
+}
+
 // CheckDelivery is whether the revision at HEAD in root is the change's last
 // tested revision, and why not. artifact is nil when none is named. The
 // error is a record or a risk config that cannot be read.
@@ -224,6 +244,21 @@ func checkDelivery(t deliverTarget, action string, artifact *string) (DeliverChe
 		now = vcs.CandidateOf(root, exempt)
 	}
 	reasons, notes := []string{}, []string{}
+	// The run a reason names, read once and only when one does (T278).
+	var evidence *string
+	evidenceRun := func() string {
+		if evidence == nil {
+			s := t.evidenceRun()
+			evidence = &s
+		}
+		return *evidence
+	}
+	order := func() string {
+		if r := evidenceRun(); r != "" {
+			return "; order: a passing run (`" + r + "`), commit the tree it tested, then `jhon deliver check`"
+		}
+		return deliverOrder
+	}
 	// The last run passed on the working tree as it is now, uncommitted, but
 	// for the change's record: its commit is what is left, with no re-run
 	// (T146g G2), as the commit that closes a slice judges it (TestedTree).
@@ -241,16 +276,20 @@ func checkDelivery(t deliverTarget, action string, artifact *string) (DeliverChe
 	if now.Tree == vcs.CandidateUnknown() {
 		reasons = append(reasons, "HEAD's tree cannot be read: delivery needs a git repository with a commit")
 	} else if large != nil {
-		reasons = append(reasons, "the working tree is not clean (commit or remove the uncommitted changes), and "+large.Error()+deliverOrder)
+		reasons = append(reasons, "the working tree is not clean (commit or remove the uncommitted changes), and "+large.Error()+order())
 	} else if testedHere {
 		reasons = append(reasons, fmt.Sprintf("the working tree is not clean, and the last test run passed on it as it is: commit it, then `jhon deliver check %s`, with no re-run", change))
 	} else if now.Clean != true && len(here.Paths) > 0 {
-		reasons = append(reasons, "the working tree is not clean (commit or remove the uncommitted changes), and "+here.Why+deliverOrder)
+		reasons = append(reasons, "the working tree is not clean (commit or remove the uncommitted changes), and "+here.Why+order())
 	} else if now.Clean != true {
-		reasons = append(reasons, "the working tree is not clean (commit or remove the uncommitted changes)"+deliverOrder)
+		reasons = append(reasons, "the working tree is not clean (commit or remove the uncommitted changes)"+order())
 	}
 	if run == nil {
-		reasons = append(reasons, fmt.Sprintf("no recorded test run: run %s (%s)", t.rerun, t.shown))
+		first := t.rerun
+		if r := evidenceRun(); r != "" {
+			first = r
+		}
+		reasons = append(reasons, fmt.Sprintf("no recorded test run: run %s (%s)", first, t.shown))
 	} else {
 		before := len(reasons)
 		if !run.Complete {
@@ -286,7 +325,7 @@ func checkDelivery(t deliverTarget, action string, artifact *string) (DeliverChe
 		// A member's run is of its working tree always: the tree comparison
 		// below says what differs.
 		if !run.Clean && !committed && !testedHere && !t.member {
-			reasons = append(reasons, "the last test run started on a working tree that was not clean"+deliverOrder)
+			reasons = append(reasons, "the last test run started on a working tree that was not clean"+order())
 		}
 		if committed || testedHere {
 		} else if isSha(run.Tree) && isSha(now.Tree) && run.Tree != now.Tree {
@@ -294,7 +333,7 @@ func checkDelivery(t deliverTarget, action string, artifact *string) (DeliverChe
 			if !ok {
 				reasons = append(reasons, fmt.Sprintf("the tested tree %s does not resolve in this repository", run.Tree))
 			} else if len(outside) > 0 {
-				reasons = append(reasons, fmt.Sprintf("HEAD's tree is not the tested tree: %d path(s) differ (%s); test this revision", len(outside), listed(outside))+deliverOrder)
+				reasons = append(reasons, fmt.Sprintf("HEAD's tree is not the tested tree: %d path(s) differ (%s); test this revision", len(outside), listed(outside))+order())
 			}
 		} else if !isSha(run.Tree) {
 			reasons = append(reasons, "the last test run recorded no tree: it ran outside a git repository")
