@@ -1,6 +1,6 @@
 /**
  * shell/lib/ui/changes-view.ts — the changes view, /jhon:changes (T288 T5,
- * S7, S5), the command the side column's CHANGES names.
+ * S7, S5), the command the side column's FILES names.
  *
  *    Changes  5 files · +5 −1                                    2 worktrees
  *   ────────────────────────────────────────────────────────────────────────

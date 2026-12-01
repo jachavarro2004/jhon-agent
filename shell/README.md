@@ -115,7 +115,7 @@ in `~/.pi/jhon/settings.json`, so pi loads it from that path.
 | `/jhon:customize [<category>]` | | The shell's settings by category, each setting one line with its values and a preview of the highlighted one. Appearance opens with the Theme row and ends with Reset (every `shell.appearance.*` key back to its default after a second `enter`). Behaviour holds the timings and budgets. Keys holds each shortcut: a key pi already uses in the editor, the app or the fullscreen transcript is refused, naming pi's action (`ctrl+shift+up is pi's key for "Jump to the previous marked message" (tui.altScreen.previousPrompt); pick another key.`), and nothing is written; Reload now reloads pi so a changed key applies. Permissions holds the project's mode (normal, yolo, super yolo): `←/→` hold a choice, `enter` sets it with `jhon mode <mode> --root <root>`, the only place the mode changes (L214), super yolo only after your Yes. `↑/↓` or `j/k` move, `→`, `Tab`, `Enter` or `Space` open a category, `←/→` change a setting and apply it at once, `Enter` edits a free value, `Esc` closes; a click picks a category, a setting or a value. A refused value is a notice (`Customize: <why>`). Runtimes and integrations are `jhon setup`'s; `pi.profile` is `/jhon:profile`'s. |
 | `/jhon:dashboard` | | This session's audit in the browser at `http://127.0.0.1:7480/#/s/<session id>`, starting `jhon dashboard` detached when it does not answer, or replacing one that runs an older build than this shell's `jhon` (no `/api/version`, or another binary; stopped only when it is proven Jhon's). One that is not replaced is opened all the same, and the notice says to run `jhon dashboard --port <p>` to see why. With no display it says the address instead. |
 | `/jhon:agents` | `alt+s` | The sub-agents in a card (T92, L657; design 09): this session's, or every session's this pi ran after `a`; Running (the longest running first, each with what it does under it) and Finished (the latest to end first), beside the chosen one's live thread (its model, tokens, cost, state and time, its task, a line per tool with its target and state, what it said, then its answer). `j/k` or `↑/↓` choose, `enter` or `f` follows the thread's end, `ctrl+j/k` or `PgUp/PgDn` scroll it, `x` (or `s`, `c`) stops the chosen agent, `o` opens its saved session in `$VISUAL`/`$EDITOR`, `F` shows the thread alone with each tool's output (`tab` or `enter` when narrow, where the list stands alone), `esc` goes back or closes, `q` closes; a click chooses a row, runs a key hint or presses `esc`, the pointer paints them, the wheel scrolls the thread. The work row opens it. |
-| `/jhon:changes` | | The changes view (T288, S7; `lib/ui/changes-view.ts`), registered when pi starts in a git repository, the command the side column's CHANGES names: on the left the changed files of the session's worktrees grouped by worktree, each with its state letter (`M`, `A`, `D`, `R`, `U`, `?` untracked), name, added and removed lines and folder; on the right the chosen file's diff against HEAD (an untracked file's lines all added; a binary file says it has none). `↑/↓` or `j/k` choose, `space` (or `←/→`) folds the chosen worktree, `PgUp/PgDn` (`ctrl+u/d`) scroll the diff, `enter` opens the chosen file in `$VISUAL`, else `$EDITOR`, at its first changed line (an untracked file at line 1; `+N` for vi, vim, nvim, nano and emacs, `--goto <file>:N` for code, `<file>:N` for helix; another editor gets the file alone), the view stepping aside while the editor runs and read again when it returns; with no editor set it says so and names the file's path, and a removed file has nothing to open; `r` reads again, `d` shows the diff alone, `esc` or `q` closes; one row names the keys. git runs when the view opens, on `r` and when the editor returns, whatever it exited with (one status, one numstat and one diff per worktree), never per frame. A path git quotes (a space, a double quote, a backslash, a newline) keeps its diff; a submodule or an untracked repository inside is a folder, with nothing to open; an untracked symlink shows the path it points to. An untracked file's text is read when it is chosen, off the event loop, its first 1 MiB (`+N…`, and its header says the count is of its first 1 MiB); past 500 untracked files the rest show no count until chosen. When a worktree's whole diff is over the read's 32 MiB, each file's diff is read when it is chosen, and one still over it says `diff too large to show`. |
+| `/jhon:changes` | | The changes view (T288, S7; `lib/ui/changes-view.ts`), registered when pi starts in a git repository, the command the side column's FILES names (the command keeps its name; FILES was CHANGES before T303): on the left the uncommitted files of the session's worktrees grouped by worktree, each with its state letter (`M`, `A`, `D`, `R`, `U`, `?` untracked), name, added and removed lines and folder; on the right the chosen file's diff against HEAD (an untracked file's lines all added; a binary file says it has none). `↑/↓` or `j/k` choose, `space` (or `←/→`) folds the chosen worktree, `PgUp/PgDn` (`ctrl+u/d`) scroll the diff, `enter` opens the chosen file in `$VISUAL`, else `$EDITOR`, at its first changed line (an untracked file at line 1; `+N` for vi, vim, nvim, nano and emacs, `--goto <file>:N` for code, `<file>:N` for helix; another editor gets the file alone), the view stepping aside while the editor runs and read again when it returns; with no editor set it says so and names the file's path, and a removed file has nothing to open; `r` reads again, `d` shows the diff alone, `esc` or `q` closes; one row names the keys. git runs when the view opens, on `r` and when the editor returns, whatever it exited with (one status, one numstat and one diff per worktree), never per frame. A path git quotes (a space, a double quote, a backslash, a newline) keeps its diff; a submodule or an untracked repository inside is a folder, with nothing to open; an untracked symlink shows the path it points to. An untracked file's text is read when it is chosen, off the event loop, its first 1 MiB (`+N…`, and its header says the count is of its first 1 MiB); past 500 untracked files the rest show no count until chosen. When a worktree's whole diff is over the read's 32 MiB, each file's diff is read when it is chosen, and one still over it says `diff too large to show`. |
 | `/jhon:jobs` | `alt+o` | The background commands and monitors (T92) in the same card: `⧗` while running, the id and command under each, beside the chosen job's command line, output file and tail, with the agents view's keys but `a` and `o`. |
 | `/jhon:usage` | `alt+u` | Each provider's subscription usage (T174-S5b, `lib/ui/usage.ts`): the session's provider first, marked `力`, then each one the sub-agents' models name, each with its plan, its windows (name, meter, used share, reset) and a warning from 80%; a provider without data says why. Claude (anthropic, claude-bridge) and ChatGPT (openai-codex) send theirs with each reply; NaN Cloud (`nan`) is fetched from its quota endpoint with the key pi holds for it (redirects refused, no stored copy), one allowance per model: the bar follows the session's model's own, else its family's total, else the account's (`glm total`, `nan total`: shares of the summed allowances), and the overlay lists a family together, the most used first; a provider another extension registers (`jhon-shell:usage-source/v1` on pi.events) is fetched the same way: at a session's start, at most every 5 minutes after each turn, and on `r`, each fetch bounded by 10 s (`JHON_SHELL_USAGE_TIMEOUT_MS`). A session on a profile of its own (T149) lists the providers of that profile's sub-agent models. `r` refreshes, `esc` or `q` closes; the pointer paints a key hint and a click on it does what its key does. |
 | | `alt+t` | Folds or unfolds the agent's todo list; `alt+PgUp/PgDn` scroll it three rows. |
@@ -138,8 +138,11 @@ The chrome wears Jhon's brand (`力`, rose ink) and has only Jhon's options
 (L146). In a fullscreen terminal the top row holds the project and its path
 and nothing else (` 力 <project>  <~path>`; the project alone when a
 multiplexer host that shows the path is announced, `jhon:host`), and the
-status bar sits at the bottom: on the left `⎇ <branch>` with `±N`, the files
-the session's own writes changed (`lib/ui/session-changes.ts`), the sandbox's real
+status bar sits at the bottom: on the left `⎇ <branch>` with `· N edited`,
+the files the session's own writes changed, committed since or not
+(`lib/ui/session-changes.ts`; in words since T303, never a `±N` a reader
+takes for the tree's uncommitted files, which the side column's FILES
+counts), the sandbox's real
 state (`sandbox on`, `sandbox off`, or `sandbox not running · <why>` when
 the mode is on but the sandbox cannot run, no project can be pinned or the
 status gave no answer: what `lib/sandbox.ts` read at the session's start)
@@ -152,7 +155,9 @@ tokens left before the session compacts (`· 38k to compact`, T288: Jhon's
 `compact_at` share of the window or its `compact_tokens` budget, whichever
 comes first, or pi's own point when that comes first or Jhon leaves it to pi;
 none while pi cannot say how full the context is, just after a compaction,
-or past the point) and, from ten points before it, `· compacts at N%`, that
+or past the point; just after a compaction, until the next answer, `ctx —
+after compaction` with no meter, the words giving way before the dash, and
+`ctx unknown` for a window pi does not know, never a bare `?%`, T303) and, from ten points before it, `· compacts at N%`, that
 same point as a share of the window (`20%` on a 1M window with the 200K
 budget), the subscription's windows (T174-S5b): the week
 with its meter, its percent and `· resets Thu 14:00`, and `5h N%` once the
@@ -164,7 +169,7 @@ the branch cut to 18 cells. Narrowing further, the branch shortens first (to
 statuses, the profile, the reset, the week's meter (the profile before the
 windows' meters and resets, as before T174), the context meter, the
 compaction note, the tokens to compact, the window without the reset, the windows, model · effort,
-sandbox, the branch with its `±N`, ctx and the mode badge go in that order;
+sandbox, the branch with its `· N edited`, ctx and the mode badge go in that order;
 the cost goes last. `shell.appearance.status = "hidden"` hides it, with the right pane and
 the strip.
 
@@ -213,7 +218,8 @@ on one panel, and paints the top row, the strip and the status bar on it too.
 
 The density, `shell.appearance.density`, picks one of the pane's two forms
 (L1495): `comfortable` draws each of the pane's sections (CHANGE,
-TODOS, CHANGES, Agents, Jobs, SESSION) in its own rounded box, in rose ink's border role, in
+TODOS, FILES, Agents, Jobs, SESSION) in its own rounded box (38 cells: the
+column's narrowest), in rose ink's border role, in
 the same pane; `compact` (the default, L1498) draws them flat with one blank
 row between them (design 01); `minimal` stacks them with none and keeps bash tool cards quiet (`↳ N lines` and a short
 preview, no output tail or duration, and an edit's diff to three rows), the review card to its facets and blocking
@@ -235,8 +241,10 @@ its own to put a pane in either: it shows the top row and the strip above
 the editor and the status bar under it.
 
 The pane's sections (`lib/ui/panel.ts`, `lib/ui/rail-sections.ts`; design
-01, 02; T288): CHANGE first (L174), then TODOS, CHANGES, Agents and Jobs,
-and SESSION at the bottom. Every section opens with the same header row,
+01, 02; T288): CHANGE first (L174), then TODOS, FILES, Agents and Jobs,
+and SESSION at the bottom. CHANGE is LDD's unit of work, the change the
+session works on; FILES (named CHANGES before T303) is the tree's
+uncommitted files, what `/jhon:changes` opens. Every section opens with the same header row,
 the fold glyph, its name in capitals and a count at the right edge
 (`▾ CHANGE … slice 3/4`, `▾ AGENTS … 2 running`), and its rows sit two cells
 in under it; every row fits the column's 42 cells, a row's last facts giving
@@ -246,20 +254,23 @@ way first and a name cut before its number goes. CHANGE says the change
 the last run (verdict, scope, age, then the commit); the other worktrees'
 changes folded to a count (`○ 2 other changes · 1 umbrella … /jhon:status`).
 With no change it says the next useful step from what `jhon status` answered:
-`next name one: /jhon:status <change>` and `○ N active changes` when it
-could not choose, or `No change on this branch`, `next start one: git switch
+`next name one: /jhon:status <change>` when it could not choose (the count
+once, `N active` on its header; the change's name always whole: the words
+before it go to a row of their own first, then the command, and a name
+longer than the column wraps at it, T303), or `No change on this branch`, `next start one: git switch
 -c <name>`, `then jhon executions run (RED, GREEN)` when there is none, or,
 in a folder that is no git repository, `next start one: a folder with
 tasks.md` and `git init only with your consent`, as status's own note says;
-before any answer, one dim line. CHANGES (`lib/ui/changes-data.ts`) counts the files
-changed in the session's worktrees (its own folder's and those it worked
+before any answer, one dim line. FILES (`lib/ui/changes-data.ts`) counts the
+uncommitted files in the session's worktrees (`N uncommitted` on its header) (its own folder's and those it worked
 in), `+added −removed` and `/jhon:changes`, the command that opens the
 changes view, then up to four rows of `<state> <name>  <folder>  +a −r` (`?`
 untracked, `bin` for a binary file; a worktree's name above its files when
 there are several; `+N…` for an untracked file counted from its first 1 MiB,
 and no count for one past the first 500 untracked files, counted only when
-the changes view shows it); `clean` when nothing changed, nothing outside a
-repository. git is read at the session's start and when a tool or an
+the changes view shows it); `all committed` when nothing is left to commit,
+nothing outside a repository. Its fold keeps the key `changes` in
+`folds.json`. git is read at the session's start and when a tool or an
 answer ends, one read a second after the last event of a burst, and once a
 minute for an edit made elsewhere, never per frame: two reads per worktree
 (`git status --porcelain=v1 -z --untracked-files=all`, `git diff --numstat
@@ -270,13 +281,21 @@ worktree) goes through `lib/git-read.ts`, with the keys Jhon's Go git takes
 (`project.ReadGitCmd`, T293): no fsmonitor, hook, pager, external diff,
 textconv or filter driver the repository's configuration names runs, so a
 sandboxed command that writes `.git/config` cannot run a program through
-pi's view. SESSION draws the session's stats (`lib/ui/session-stats.ts`) and
-nothing the footer already says: `N turns · N answers` with the active time
-on its header, `in · out` tokens, the cache's share and what it read, tool
-calls and failures, then at most three rows of cost, the dearest models, the
-rest summed, and the sub-agents' runs, tokens and cost (none with one model
-and no sub-agent: that cost is the footer's total); `nothing spent yet`
-before any. Agents and Jobs show only while something runs or ended in the
+pi's view. SESSION draws the session's stats (`lib/ui/session-stats.ts`,
+T303), only what pi gives: `N turns` on its header; `spent $X sub` (or
+`API`) `over <span>`, the footer's own figure and kind (`bars.ts
+sessionSpend`) over the time from the session's start to its last entry, by
+pi's timestamps (idle time included; none without two); `in · out`, where
+`in` is the input the cache did not serve (its writes included), so `in`
+plus the cache's reads is every input token; `cache N% hit · <reads> read`;
+tool calls and failures; `agents N runs · <tokens> tok` and their cost (the
+shell's tasks event gives no turns, models or kind for them); `other calls`,
+the model work outside the conversation (summaries, cache warming), apart
+from the spend; then two rows per model, its name, then its turns, tokens
+and cost with its kind from pi's registry (none where the registry does not
+know the model), the three dearest, `+N more models` and their cost for the
+rest, so the section never grows with the models; `nothing spent yet`
+before any. It fits the column at its narrowest, 38 cells. Agents and Jobs show only while something runs or ended in the
 last minute. Agents: a row per sub-agent running or failed in that minute,
 its state glyph, its name (the column fits the longest agent name), what it
 does (its label), its tokens and elapsed time at the right (`48k · 4m12s`,

@@ -2,7 +2,7 @@
  * What the session's own write and edit calls changed, file by file and root
  * by root, from the copies taken before and after each call
  * (session-change-capture.ts records them as session entries). It tells the
- * LDD selection which roots the session touched, and the bar's `±N` how many
+ * LDD selection which roots the session touched, and the bar's `· N edited` how many
  * files. A sub-agent's work is not recorded here: the worktree it runs in is
  * one of the session's roots (session-worktree-registry.ts, T132).
  */

@@ -109,11 +109,28 @@ test("the status bar's facts: sandbox off, unknown sandbox, no branch, no effort
 	assert.match(at(acme({ branch: null })), /^ sandbox on +opus/, "no branch: no ⎇");
 	assert.match(at(acme({ effort: undefined })), / opus-5-5 │ ctx/);
 	assert.match(at(acme({ effort: "xhigh" })), / opus-5-5 · extra high │ ctx/, "pi's thinking levels in the owner's words");
-	assert.match(at(acme({ contextPercent: null })), /ctx ▱▱▱▱▱▱▱▱ \?% │/);
+	assert.match(at(acme({ contextPercent: null })), /│ ctx unknown │/, "a window pi cannot say: in words, no meter (T303 f)");
 	assert.match(at(acme({ subscription: true })), /│ \$1\.42 sub $/);
 	assert.match(at(acme({ costTotal: 0.004 })), /│ \$0\.004 $/);
 	assert.match(at(acme({ profile: "team" })), / opus-5-5 · high · team │ ctx/, "an active profile beside the model (T120)");
 	for (const width of [180, 100]) assert.doesNotMatch(at(acme(), width), /⧗|job|agent/, "jobs and agents are the right pane's (S5)");
+});
+
+test("T303 f: right after a compaction, before pi can say how full the context is, the footer says so in words: no ?%, no empty meter", () => {
+	const at = (model: BarModel, width = 180, ascii = false) => stripAnsi(renderStatusBar(model, plainTheme, width, { ascii, compactAt: null }));
+	const compacted = acme({ contextPercent: null, contextCompacted: true });
+	assert.match(at(compacted), /│ ctx — after compaction │ \$1\.42 $/);
+	assert.match(at(compacted, 180, true), /\| ctx - after compaction \| \$1\.42 $/, "ASCII: its dash");
+	for (const width of [180, 100, 60]) {
+		const row = at(compacted, width);
+		assert.doesNotMatch(row, /\?%|▱/, `${width}: ${row}`);
+		assert.equal(visibleWidth(row), width);
+	}
+	// Tight: the words give way, the dash stays until ctx itself goes.
+	const tight = [...Array(120).keys()].map((i) => at(compacted, 30 + i)).find((row) => /ctx —(?! after)/.test(row));
+	assert.ok(tight, "a width where only `ctx —` is left");
+	// Once pi says again, the figure is back.
+	assert.match(at(acme({ contextPercent: 4, contextCompacted: false })), /ctx ▱▱▱▱▱▱▱▱ 4% │/);
 });
 
 test("the sandbox's real state (L1489): on, off, or not running and why; the why gives way before the sandbox does", () => {

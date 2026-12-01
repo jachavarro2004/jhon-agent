@@ -3,13 +3,15 @@
  * T174-S3).
  *
  * The top row says where the session is: `力 repo  ~/path`, nothing more.
- * The status bar at the bottom says how it runs: the branch with `±N` (the
- * files the session changed), the sandbox, the owner's mode and what other
- * extensions report (an MCP adapter's servers) on the left; model · effort,
- * the context with the tokens left before the session compacts (T288),
- * the subscription's windows (the week, the 5h one from 70%;
- * T174-S5b) and the cost on the right, the most volatile last, thin dividers
- * between.
+ * The status bar at the bottom says how it runs: the branch with `· N
+ * edited` (the files the session's own writes edited, committed since or
+ * not: words, never a `±N` a reader takes for the tree's uncommitted files,
+ * which the side column's FILES counts; T303), the sandbox, the owner's mode
+ * and what other extensions report (an MCP adapter's servers) on the left;
+ * model · effort, the context with the tokens left before the session
+ * compacts (T288; `ctx — after compaction` while pi cannot say, T303), the
+ * subscription's windows (the week, the 5h one from 70%; T174-S5b) and the
+ * cost on the right, the most volatile last, thin dividers between.
  *
  * Under NARROW_BELOW columns the status bar takes the narrow form (04): no
  * meter, the branch capped at NARROW_BRANCH_CELLS. When a row still does not
@@ -39,7 +41,7 @@ export interface BarModel {
 	/** A multiplexer host shows the path itself (lib/host.ts): the top row names the project alone (L112). */
 	hostShowsPath?: boolean;
 	branch: string | null;
-	/** The `±N` beside the branch: the files the session's own writes changed (session-changes.ts). */
+	/** `· N edited` beside the branch: the files the session's own writes changed (session-changes.ts), committed since or not. */
 	dirty?: number;
 	/** What other extensions report on pi's status line (ctx.ui.setStatus), in their keys' order. */
 	statuses?: string[];
@@ -55,6 +57,8 @@ export interface BarModel {
 	profile?: string;
 	/** The context used, in percent (null when pi cannot say), and the window's size in tokens. */
 	contextPercent: number | null; contextWindow?: number;
+	/** pi knows the window but cannot say how full it is: right after a compaction, until the next answer (T303). */
+	contextCompacted?: boolean;
 	/** The context used, in tokens, when pi can say (T288: what is left before the session compacts). */
 	contextTokens?: number;
 	costTotal: number;
@@ -242,8 +246,9 @@ export function renderStatusBar(model: BarModel, theme: ThemeLike, cells: number
 	const used = percent === null || model.contextTokens === undefined || !Number.isFinite(model.contextTokens) ? undefined : model.contextTokens;
 	const toCompact = used !== undefined && point !== undefined && point > used ? point - used : undefined;
 	const effort = model.effort ? EFFORT_WORDS[model.effort] ?? clean(model.effort) : "";
-	// The `±N` stays with the branch: it is cut from the name, never dropped alone.
-	const dirty = model.dirty ? `±${model.dirty}` : "";
+	// The files the session edited stay with the branch: cut from the name, never dropped alone.
+	// In words (T303 a): a `±N` beside a branch reads as the tree's uncommitted files, which this is not.
+	const dirty = model.dirty ? `${dot().text}${model.dirty} edited` : "";
 	// Another extension may paint its status itself: the bar owns the palette, its escapes go.
 	const statuses = (model.statuses ?? []).map(clean).filter(Boolean);
 
@@ -251,7 +256,7 @@ export function renderStatusBar(model: BarModel, theme: ThemeLike, cells: number
 	const layout = (dropped: ReadonlySet<Droppable>, branchCells: number): { left: Run[][]; right: Run[][] } => {
 		const shown = (piece: Droppable) => !dropped.has(piece);
 		const left: Run[][] = [];
-		if (branch && shown("branch")) left.push([{ role: "accent", text: glyph("branch", ascii) }, { role: "ink", text: " " }, { role: "ink", text: clip(branch, branchCells, { ascii }) }, ...(dirty ? [{ role: "warn" as const, text: ` ${dirty}` }] : [])]);
+		if (branch && shown("branch")) left.push([{ role: "accent", text: glyph("branch", ascii) }, { role: "ink", text: " " }, { role: "ink", text: clip(branch, branchCells, { ascii }) }, ...(dirty ? [{ role: "warn" as const, text: dirty }] : [])]);
 		if (model.sandbox && shown("sandbox")) {
 			const state: Run = model.sandbox === "on" ? { role: "ok", text: "on" } : model.sandbox === "off" ? { role: "warn", text: "off" } : { role: "bad", text: "not running" };
 			const why = model.sandbox === "not running" && model.sandboxWhy && shown("why") ? [{ role: "dim" as const, text: `${dot().text}${clean(model.sandboxWhy)}` }] : [];
@@ -268,8 +273,14 @@ export function renderStatusBar(model: BarModel, theme: ThemeLike, cells: number
 		}
 		if (shown("ctx")) {
 			const ctx: Run[] = [{ role: "dim", text: "ctx" }, { role: "ink", text: " " }];
-			if (!narrow && shown("meter")) ctx.push({ role: METER_ROLE[meterTone(percent)], text: renderMeter(percent, undefined, ascii) }, { role: "ink", text: " " });
-			ctx.push({ role: "ink", text: percent === null ? "?%" : `${percent}%` });
+			if (percent === null) {
+				// No figure, no meter: in words what pi cannot say yet (T303 f).
+				if (model.contextCompacted) ctx.push({ role: "ink", text: ascii ? "-" : "—" }, ...(shown("note") ? [{ role: "dim" as const, text: " after compaction" }] : []));
+				else ctx.push({ role: "dim", text: "unknown" });
+			} else {
+				if (!narrow && shown("meter")) ctx.push({ role: METER_ROLE[meterTone(percent)], text: renderMeter(percent, undefined, ascii) }, { role: "ink", text: " " });
+				ctx.push({ role: "ink", text: `${percent}%` });
+			}
 			if (toCompact !== undefined && shown("toCompact")) ctx.push({ role: "dim", text: `${dot().text}${formatTokens(toCompact)} to compact` });
 			if (note && shown("note")) ctx.push({ role: "dim", text: `${dot().text}compacts at ${compacts}%` });
 			right.push(ctx);
@@ -327,7 +338,7 @@ export interface BranchSource {
 	getExtensionStatuses?(): ReadonlyMap<string, string>;
 }
 
-interface Usage { costTotal: number; percent: number | null; tokens: number | undefined; contextWindow: number | undefined }
+interface Usage { costTotal: number; percent: number | null; tokens: number | undefined; contextWindow: number | undefined; compacted: boolean }
 interface UsageEntry { type?: string; message?: { role?: string; usage?: { cost?: { total?: number } } } }
 
 // The session's cost and context, computed again only when the session moved
@@ -343,7 +354,9 @@ function sessionUsage(ctx: ExtensionContext): Usage {
 		}
 		const context = ctx.getContextUsage();
 		const tokens = context?.tokens;
-		return { costTotal, percent: context?.percent ?? null, tokens: typeof tokens === "number" && Number.isFinite(tokens) ? tokens : undefined, contextWindow: context?.contextWindow ?? ctx.model?.contextWindow };
+		// pi knows the window and gives no tokens only after a compaction, until the next answer (its ContextUsage).
+		const compacted = context !== undefined && context !== null && context.tokens === null;
+		return { costTotal, percent: context?.percent ?? null, tokens: typeof tokens === "number" && Number.isFinite(tokens) ? tokens : undefined, contextWindow: context?.contextWindow ?? ctx.model?.contextWindow, compacted };
 	};
 	// A host without a leaf id cannot say when the session moved: read every time.
 	if (typeof manager.getLeafId !== "function") return read();
@@ -355,9 +368,23 @@ function sessionUsage(ctx: ExtensionContext): Usage {
 	return usage;
 }
 
+/**
+ * What the session spent and how it is paid: the footer's cost and the side
+ * column's SESSION spend, one figure from one reading (T303). The cost is its
+ * assistant messages' (pi's usage.cost.total); a subscription when pi's
+ * registry says the current model is paid by OAuth.
+ */
+export function sessionSpend(ctx: ExtensionContext): { total: number; subscription: boolean } {
+	const model = ctx.model;
+	let subscription = false;
+	try { subscription = model ? ctx.modelRegistry.isUsingOAuth(model) : false; } catch { subscription = false; }
+	return { total: sessionUsage(ctx).costTotal, subscription };
+}
+
 /** The bars' data from pi: the session's folder, the branch, the model and its effort, the context, the cost and the other extensions' statuses. */
 export function barModel(pi: Pick<ExtensionAPI, "getThinkingLevel">, ctx: ExtensionContext, footer: BranchSource, extra: Partial<BarModel> = {}): BarModel {
 	const usage = sessionUsage(ctx);
+	const spend = sessionSpend(ctx);
 	const model = ctx.model;
 	const statuses = [...(footer.getExtensionStatuses?.() ?? new Map<string, string>()).entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, text]) => text);
 	return {
@@ -369,8 +396,9 @@ export function barModel(pi: Pick<ExtensionAPI, "getThinkingLevel">, ctx: Extens
 		contextPercent: usage.percent,
 		...(usage.contextWindow ? { contextWindow: usage.contextWindow } : {}),
 		...(usage.tokens !== undefined ? { contextTokens: usage.tokens } : {}),
-		costTotal: usage.costTotal,
-		subscription: model ? ctx.modelRegistry.isUsingOAuth(model) : false,
+		...(usage.compacted ? { contextCompacted: true } : {}),
+		costTotal: spend.total,
+		subscription: spend.subscription,
 		...extra,
 	};
 }

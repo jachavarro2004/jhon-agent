@@ -22,6 +22,10 @@
  *   tokens over the time they streamed (first token to the response's end,
  *   pi's durationMs), for the requests where both were measured.
  *
+ * The session's span (T303): the time from its first entry to its last, by
+ * the timestamps pi writes on each entry (the header's when the manager
+ * gives it), idle time included; none without two of them.
+ *
  * Sub-agents add theirs through the shell's tasks event (each run once, its
  * latest tokens and cost). Answers and their active time are this shell's:
  * a resumed session's earlier answers were not timed here.
@@ -66,6 +70,8 @@ export interface SessionStats {
 	/** The answers this shell saw end, and the time they ran. */
 	readonly answers: number;
 	readonly activeMs: number;
+	/** The session's first and last entry times, ms since the epoch (its header's start when given); none without both. */
+	readonly span?: Readonly<{ from: number; to: number }>;
 	/** The session's sub-agent runs, their tokens and their cost. */
 	readonly subagents: Readonly<{ runs: number; tokens: number; cost: number }>;
 	/** The last answer that ended. */
@@ -124,6 +130,8 @@ export interface StatsSession {
 	getEntries(): readonly unknown[];
 	/** pi's count without a copy; without it, every sync copies the entries. */
 	getEntryCount?(): number;
+	/** pi's session header: its start time. */
+	getHeader?(): unknown;
 }
 
 export interface SessionStatsTracker {
@@ -161,13 +169,23 @@ export function createSessionStats(options: { now?: () => number } = {}): Sessio
 	let shown: readonly string[] = [];
 	let session: string | undefined;
 	let seen = 0;
+	let from: number | undefined;
+	let to: number | undefined;
 	// The answer under way, and the request streaming now.
 	let run: (AnswerStats & { startedAt: number }) | undefined;
 	let firstAt: number | undefined;
 	let revision = 0;
 
+	/** An entry's or the header's time: pi writes it as an ISO string. */
+	const timeOf = (value: unknown): number | undefined => {
+		const at = (value as { timestamp?: unknown } | undefined)?.timestamp;
+		const ms = typeof at === "string" ? Date.parse(at) : Number.NaN;
+		return Number.isFinite(ms) ? ms : undefined;
+	};
 	const fold = (entry: unknown) => {
 		if (!entry || typeof entry !== "object") return;
+		const at = timeOf(entry);
+		if (at !== undefined) { from = from === undefined ? at : Math.min(from, at); to = to === undefined ? at : Math.max(to, at); }
 		const e = entry as { type?: unknown; message?: { role?: unknown; provider?: unknown; model?: unknown; usage?: unknown; isError?: unknown }; usage?: unknown };
 		if (e.type === "message" && e.message && typeof e.message === "object") {
 			const message = e.message;
@@ -199,6 +217,8 @@ export function createSessionStats(options: { now?: () => number } = {}): Sessio
 		toolCalls = 0;
 		toolFailures = 0;
 		seen = 0;
+		from = undefined;
+		to = undefined;
 	};
 
 	const reset = () => {
@@ -226,6 +246,9 @@ export function createSessionStats(options: { now?: () => number } = {}): Sessio
 			const entries = manager.getEntries();
 			// Fewer than seen: not the same list any more; fold it again.
 			if (entries.length < seen) totalsReset();
+			if (seen === 0 && typeof manager.getHeader === "function") {
+				try { const start = timeOf(manager.getHeader()); if (start !== undefined) from = from === undefined ? start : Math.min(from, start); } catch { /* No header: the first entry starts it. */ }
+			}
 			for (let i = seen; i < entries.length; i++) fold(entries[i]);
 			if (entries.length !== seen) revision++;
 			seen = entries.length;
@@ -289,7 +312,7 @@ export function createSessionStats(options: { now?: () => number } = {}): Sessio
 			let tokens = 0;
 			let cost = 0;
 			for (const agent of agents.values()) { tokens += agent.tokens; cost += agent.cost; }
-			return { models, other, toolCalls, toolFailures, answers, activeMs, subagents: { runs: agents.size, tokens, cost }, ...(last ? { last } : {}) };
+			return { models, other, toolCalls, toolFailures, answers, activeMs, ...(from !== undefined && to !== undefined ? { span: { from, to } } : {}), subagents: { runs: agents.size, tokens, cost }, ...(last ? { last } : {}) };
 		},
 		rates: () => shown,
 		revision: () => revision,

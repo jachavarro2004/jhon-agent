@@ -4,7 +4,7 @@ import { execFile, spawnSync } from "node:child_process";
 import { existsSync, realpathSync, statSync, watch } from "node:fs";
 import { dirname, join } from "node:path";
 import { JOBS_FINISHED_TTL_MS, renderAgentsSection, renderJobsSection, renderLddPanel, renderRunningBlock, shellEnabled, shellJobsCount, type RunningJobDisplay } from "../lib/ui/panel.ts";
-import { barModel, renderStatusBar, renderTopRow, type BarModel } from "../lib/ui/bars.ts";
+import { barModel, renderStatusBar, renderTopRow, sessionSpend, type BarModel } from "../lib/ui/bars.ts";
 import { SettingsView } from "../lib/ui/settings-view.ts";
 import { ROSE_INK } from "../lib/ui/customize/themes.ts";
 import { PALETTE_PATH } from "../lib/desktop-palette.ts";
@@ -39,7 +39,7 @@ import { installUsage } from "../lib/ui/usage-shell.ts";
 import { createSessionStats } from "../lib/ui/session-stats.ts";
 import { sectionFold } from "../lib/ui/fold-store.ts";
 import { createChangesFeed, type ChangesFeed, type ChangesFeedOptions } from "../lib/ui/changes-data.ts";
-import { CHANGES_COMMAND, renderChangesSection, renderSessionSection } from "../lib/ui/rail-sections.ts";
+import { CHANGES_COMMAND, renderChangesSection, renderSessionSection, type SpendKind } from "../lib/ui/rail-sections.ts";
 import { ChangesView, loadChanges, loadDiff } from "../lib/ui/changes-view.ts";
 import { openInExternalEditor } from "../lib/ui/jhon-panel-editor.ts";
 
@@ -78,9 +78,11 @@ export type ShellDeps = {
 	profilesJson?(cwd: string): Promise<ProfilesJson>;
 };
 
-// The `±N` beside the branch: the files the session's own writes changed
-// (lib/ui/session-change-capture.ts records them as session entries), counted
-// again only when the session has new entries: the bar draws every frame.
+// `· N edited` beside the branch: the files the session's own writes changed
+// (lib/ui/session-change-capture.ts records them as session entries),
+// committed since or not; the side column's FILES says what is uncommitted
+// (T303 a). Counted again only when the session has new entries: the bar
+// draws every frame.
 const changedCache = new WeakMap<object, { key: string; files: number }>();
 function sessionChangedFiles(ctx: ExtensionContext): number {
 	try {
@@ -93,6 +95,17 @@ function sessionChangedFiles(ctx: ExtensionContext): number {
 		changedCache.set(manager, { key, files });
 		return files;
 	} catch { return 0; }
+}
+
+/** How pi's registry says a model of the session (`provider/model`) is paid: `sub` by OAuth, `API` otherwise; undefined when it does not know it. */
+function modelKind(ctx: ExtensionContext, key: string): SpendKind | undefined {
+	const at = key.indexOf("/");
+	if (at < 0) return undefined;
+	const registry = ctx.modelRegistry as ExtensionContext["modelRegistry"] & { find?(provider: string, id: string): unknown };
+	if (typeof registry?.find !== "function") return undefined;
+	const model = registry.find(key.slice(0, at), key.slice(at + 1));
+	if (!model) return undefined;
+	return registry.isUsingOAuth(model as never) ? "sub" : "API";
 }
 
 /**
@@ -613,7 +626,7 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 	let ldd: LddStatus | undefined;
 	// What status said when it selected no change: the CHANGE section's next step (T288).
 	let idle: { next?: string; active: string[]; umbrellas: string[]; git?: boolean } | undefined;
-	// The session's changed files (CHANGES), read at events and on a slow timer, never per frame.
+	// The session's uncommitted files (FILES), read at events and on a slow timer, never per frame.
 	let changesFeed: ChangesFeed | undefined;
 	const sessionRoots = (ctx: ExtensionContext): string[] => {
 		const roots: string[] = [];
@@ -845,17 +858,20 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 			}));
 			const disposeAgents = workPart("agents", renderAgentsSection);
 			const disposeJobs = workPart("jobs", renderJobsSection);
-			// CHANGES (T288, S6, S7): the session's worktrees' changed files, as
-			// the feed last read them; its summary row names /jhon:changes.
+			// FILES (T288, S6, S7; named CHANGES before T303): the session's
+			// worktrees' uncommitted files, as the feed last read them; its
+			// summary row names /jhon:changes. Its fold keeps the key `changes`.
 			const disposeChanges = paneSlot(tui, "changes", foldablePart(tui, {
 				digest: () => JSON.stringify([changesFeed?.revision() ?? -1, settings.ascii()]),
 				render: (width, view) => renderChangesSection(changesFeed?.current(), theme, width, { ascii: settings.ascii(), ...view }),
 				fold: folds.changes,
 			}));
-			// SESSION at the bottom: the stats model's totals (lib/ui/session-stats.ts).
+			// SESSION at the bottom: the stats model's totals (lib/ui/session-stats.ts),
+			// its spend the footer's own figure and kind (bars.ts sessionSpend, T303).
+			const spend = () => sessionSpend(ctx);
 			const disposeSession = paneSlot(tui, "session", foldablePart(tui, {
-				digest: () => JSON.stringify([stats.revision(), settings.ascii()]),
-				render: (width, view) => renderSessionSection(stats.current(), theme, width, { ascii: settings.ascii(), ...view }),
+				digest: () => JSON.stringify([stats.revision(), spend(), settings.ascii()]),
+				render: (width, view) => renderSessionSection(stats.current(), theme, width, { ascii: settings.ascii(), ...view, spend: spend(), kindOf: (key) => modelKind(ctx, key) }),
 				fold: folds.session,
 			}));
 			// The status bar spans the width under the rail (L97); the rail has no
@@ -1129,7 +1145,7 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 	try { inRepository = deps.resolveWorktree(process.cwd(), process.cwd()) !== undefined; } catch { inRepository = false; }
 	if (inRepository) {
 		pi.registerCommand(CHANGES_COMMAND.slice(1), {
-			description: "The session's changed files and diffs; enter opens a file in your editor",
+			description: "Uncommitted changed files and diffs (the side column's FILES); enter opens one",
 			handler: async (_args, ctx) => openChanges(ctx),
 		});
 	}

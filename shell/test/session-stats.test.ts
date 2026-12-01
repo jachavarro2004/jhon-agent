@@ -147,3 +147,17 @@ test("sub-agents: each run counted once, its tokens and cost the latest it repor
 	stats.reset();
 	assert.deepEqual(stats.current().subagents, { runs: 0, tokens: 0, cost: 0 });
 });
+
+test("T303: the session's span runs from its header's start (or its first entry) to its last entry, by pi's timestamps; none without two", () => {
+	const stats = createSessionStats();
+	const at = (iso: string | undefined) => ({ type: "custom", ...(iso ? { timestamp: iso } : {}) });
+	const entries = [at("2026-11-30T10:05:00.000Z"), at(undefined), at("not a time"), at("2026-11-30T11:00:00.000Z")];
+	stats.sync({ getSessionId: () => "s", getEntries: () => entries, getHeader: () => ({ type: "session", timestamp: "2026-11-30T10:00:00.000Z" }) });
+	assert.deepEqual(stats.current().span, { from: Date.parse("2026-11-30T10:00:00.000Z"), to: Date.parse("2026-11-30T11:00:00.000Z") });
+	const bare = createSessionStats();
+	bare.sync({ getSessionId: () => "s", getEntries: () => [at(undefined)] });
+	assert.equal(bare.current().span, undefined, "no timestamp: no span");
+	// Another session starts it over.
+	stats.sync({ getSessionId: () => "t", getEntries: () => [at("2026-12-01T09:00:00.000Z")] });
+	assert.deepEqual(stats.current().span, { from: Date.parse("2026-12-01T09:00:00.000Z"), to: Date.parse("2026-12-01T09:00:00.000Z") });
+});
