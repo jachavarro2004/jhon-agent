@@ -1062,6 +1062,11 @@ func (g gitReads) derive(root, change, branch string, tdd StrictTdd, resolved di
 			return nil
 		}
 		b, err := boundedfile.ReadFile(p)
+		if f == lay.Tasks() {
+			// As the route reads it (ReadTasks: 4 MiB, no link followed),
+			// so status and deliver check agree (L149 A4).
+			b, err = ReadTasks(p)
+		}
 		if err != nil {
 			readErr = err
 			return nil

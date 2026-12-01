@@ -250,7 +250,11 @@ func copyIndex(top, index string) {
 	if err != nil {
 		return
 	}
-	_ = os.WriteFile(index, b, 0o600)
+	// Created new where it was removed: /tmp is writable from the sandbox,
+	// and a link planted there since is not written through (L149 A1).
+	if boundedfile.WriteNew(index, b, 0o600) != nil {
+		return
+	}
 	// The copy keeps the real index's mtime: git trusts an entry's
 	// stat only when the file is older than the index, so a copy
 	// dated now would take a same-size edit made in the second the

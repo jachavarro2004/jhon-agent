@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/grant"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 )
@@ -146,17 +148,22 @@ func startContext(dir string) string {
 }
 
 // fullMark is the file that records a session was given, or pointed to,
-// the full context (T146h T4): one pointer per session at most.
+// the full context (T146h T4): one pointer per session at most, in Jhon's
+// state folder (stateFile).
 func fullMark(session string) string {
 	sess := regexp.MustCompile(`[^\w.-]`).ReplaceAllString(session, "")
 	if sess == "" {
 		return ""
 	}
-	cache := os.Getenv("XDG_CACHE_HOME")
-	if cache == "" || !filepath.IsAbs(cache) {
-		cache = filepath.Join(project.Home(), ".cache")
-	}
-	return filepath.Join(cache, "jhon", "full-context", sess)
+	return stateFile("full-context", sess)
+}
+
+// stateFile is a file of Jhon's state folder (beside the grants, read-only
+// to a sandboxed command, T249): where a hook keeps what it told a
+// session (T301, L149 A1: in the cache, a link planted at it led the
+// hook's write to another file).
+func stateFile(parts ...string) string {
+	return filepath.Join(append([]string{filepath.Dir(grant.Dir())}, parts...)...)
 }
 
 // hasFull is whether session was given, or pointed to, the full context.
@@ -180,7 +187,7 @@ func markFull(session string) bool {
 		return true
 	}
 	if os.MkdirAll(filepath.Dir(mark), 0o700) == nil {
-		_ = os.WriteFile(mark, nil, 0o600)
+		_ = boundedfile.WriteNew(mark, nil, 0o600)
 	}
 	return false
 }

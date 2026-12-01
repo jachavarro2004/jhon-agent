@@ -4,6 +4,7 @@ package project
 
 import (
 	"context"
+	"errors"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/lazyre"
 	"os"
 	"os/exec"
@@ -11,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -80,28 +82,11 @@ var ReadGitTime = 5 * time.Second
 // ReadGit runs read-only git in dir, without inherited GIT_* variables; ok
 // is false on failure, and past ReadGitTime.
 func ReadGit(dir string, args ...string) (string, bool) {
-	cmd := ReadGitCmd(dir, args...)
-	var out strings.Builder
-	cmd.Stdout = &out
-	cmd.WaitDelay = time.Second
-	if cmd.Start() != nil {
+	out, err := gitWithin(min(ReadGitTime, GitReadTime()), nil, dir, readArgs(args)...).Output()
+	if err != nil {
 		return "", false
 	}
-	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
-	timer := time.NewTimer(ReadGitTime)
-	defer timer.Stop()
-	select {
-	case err := <-done:
-		if err != nil {
-			return "", false
-		}
-	case <-timer.C:
-		_ = cmd.Process.Kill()
-		<-done
-		return "", false
-	}
-	s := strings.TrimSpace(out.String())
+	s := strings.TrimSpace(string(out))
 	return s, s != ""
 }
 
@@ -261,6 +246,13 @@ func gitDiffPrograms(dir string) [][2]string {
 // runs no program, and a command-line value would stand in for the one it
 // reads (core.hooksPath).
 func ReadGitCmd(dir string, args ...string) *exec.Cmd {
+	return gitWithin(GitReadTime(), nil, dir, readArgs(args)...)
+}
+
+// readArgs are args as every git of Jhon's runs them: a diff, log or show
+// with no external diff or textconv, a status or diff with
+// --ignore-submodules=dirty.
+func readArgs(args []string) []string {
 	if len(args) > 0 && (args[0] == "diff" || args[0] == "log" || args[0] == "show") {
 		args = append([]string{args[0], "--no-ext-diff", "--no-textconv"}, args[1:]...)
 	}
@@ -268,17 +260,119 @@ func ReadGitCmd(dir string, args ...string) *exec.Cmd {
 	if len(args) > 0 && (args[0] == "status" || args[0] == "diff") {
 		args = append([]string{args[0], "--ignore-submodules=dirty"}, args[1:]...)
 	}
-	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
-	env := []string{"GIT_OPTIONAL_LOCKS=0", gitNoReplace}
-	for _, kv := range os.Environ() {
-		if !strings.HasPrefix(kv, "GIT_") {
-			env = append(env, kv)
+	return args
+}
+
+// gitWithin is ReadGitCmd's command bounded by d, with env when it is not
+// nil (else ReadGitCmd's).
+func gitWithin(d time.Duration, env []string, dir string, args ...string) *exec.Cmd {
+	// A folder whose git read stalled once fails at once after: each
+	// read would wait the same way (the stall is said once).
+	if d > 0 && stalledIn(dir) {
+		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		cmd.Err = errStalled
+		return cmd
+	}
+	if env == nil {
+		env = []string{"GIT_OPTIONAL_LOCKS=0", gitNoReplace}
+		for _, kv := range os.Environ() {
+			if !strings.HasPrefix(kv, "GIT_") {
+				env = append(env, kv)
+			}
+		}
+		if len(args) == 0 || args[0] != "config" {
+			env = WithGitConfig(append(env, "GIT_PAGER=cat"), append(neutralGit(), gitFilters(dir, args)...))
 		}
 	}
-	if len(args) == 0 || args[0] != "config" {
-		env = WithGitConfig(append(env, "GIT_PAGER=cat"), append(neutralGit(), gitFilters(dir, args)...))
-	}
+	cmd := boundedGit(d, append([]string{"-C", dir}, args...))
 	cmd.Env = env
+	return cmd
+}
+
+// errStalled is the error of a git read in a folder where one stalled.
+var errStalled = errors.New("a git read in this folder did not answer before")
+
+// stalledIn is whether a git read in dir was stopped at its deadline.
+func stalledIn(dir string) bool {
+	stallsMu.Lock()
+	defer stallsMu.Unlock()
+	return stalledDirs[dir]
+}
+
+// BoundedGitCmd is `git -C dir args` with env, bounded as ReadGitCmd is: for
+// a read that keeps the caller's environment (GitReadEnv).
+func BoundedGitCmd(env []string, dir string, args ...string) *exec.Cmd {
+	cmd := boundedGit(GitReadTime(), append([]string{"-C", dir}, args...))
+	cmd.Env = env
+	return cmd
+}
+
+// GitCmd is ReadGitCmd with no deadline: for git that writes (a config
+// entry, a move, an update of a ref) or that may legitimately take long on
+// the owner's own source checkout (jhon sync's archive and read-tree, jhon
+// publish); never for a read on a hook's path.
+func GitCmd(dir string, args ...string) *exec.Cmd { return gitWithin(0, nil, dir, readArgs(args)...) }
+
+// gitReadTime is GitReadTime's value: under the 15 s the shell's status bar
+// waits for `jhon status`, so a git Jhon stopped is never left behind by
+// one Jhon did not end; GitReadTimeEnv shortens it (tests).
+const (
+	gitReadTime    = 10 * time.Second
+	GitReadTimeEnv = "JHON_GIT_READ_MS"
+)
+
+// GitReadTime bounds every git Jhon starts to read (ReadGitCmd, T301, L149
+// B1): git waits forever on a FIFO or a device a sandboxed command left
+// where git reads a file (HEAD, config and the files it includes, the
+// index, refs, .gitignore, .gitattributes), and the sandbox lets it write
+// them. Past it git's whole process group is killed, the read fails, and
+// the stall is recorded (GitStalls), for the command to say which git
+// stalled.
+func GitReadTime() time.Duration {
+	if ms, err := strconv.Atoi(strings.TrimSpace(os.Getenv(GitReadTimeEnv))); err == nil && ms > 0 {
+		if d := time.Duration(ms) * time.Millisecond; d < gitReadTime {
+			return d
+		}
+	}
+	return gitReadTime
+}
+
+var (
+	stallsMu    sync.Mutex
+	stalls      []string
+	stalledDirs = map[string]bool{}
+)
+
+// GitStalls are the git commands this process stopped at their deadline,
+// each as "git <args> (in <dir>) did not answer in <d>", in order.
+func GitStalls() []string {
+	stallsMu.Lock()
+	defer stallsMu.Unlock()
+	return slices.Clone(stalls)
+}
+
+// boundedGit is git with args, ended with its whole process group when d
+// passes (no bound for d of 0), the stall recorded.
+func boundedGit(d time.Duration, args []string) *exec.Cmd {
+	if d <= 0 {
+		return exec.Command("git", args...)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), d)
+	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.WaitDelay = time.Second
+	shown, dir := "git "+strings.Join(args, " "), ""
+	if len(args) > 1 && args[0] == "-C" {
+		shown, dir = "git "+strings.Join(args[2:], " ")+" (in "+args[1]+")", args[1]
+	}
+	shown += " did not answer in " + d.String()
+	stalled := func() {
+		stallsMu.Lock()
+		stalls = append(stalls, shown)
+		stalledDirs[dir] = true
+		stallsMu.Unlock()
+		cancel()
+	}
+	groupKill(cmd, stalled)
 	return cmd
 }
 

@@ -42,18 +42,27 @@ func t301Plant(t *testing.T, p, kind string, limit int, text string) {
 	}
 }
 
-// boundedEnv is t301Env with the watchdog's deadline at 6 s: a planted file
-// that held a guard would meet it; a slow machine's ordinary answer does not.
+// boundedEnv is t301Env with the watchdog at its own deadline (9 s): a
+// planted file that held a guard meets it and is refused as not answering,
+// which answered tells from the guards' own answer. No wall-clock bar of
+// the test's own (L149 A8): a loaded machine moves none of this.
 func boundedEnv(t *testing.T, home string, extra ...string) []string {
 	t.Helper()
-	return append(t301Env(t, home, extra...), "JHON_HOOK_DEADLINE_MS=6000")
+	var out []string
+	for _, kv := range t301Env(t, home, extra...) {
+		if !strings.HasPrefix(kv, "JHON_HOOK_DEADLINE_MS=") {
+			out = append(out, kv)
+		}
+	}
+	return out
 }
 
-// answered fails t unless r is an answer of the guards themselves, before
-// the watchdog's deadline: the planted file held nothing.
+// answered fails t unless r is an answer of the guards themselves: not
+// the watchdog's refusal, not a stalled git read's, not a run still going
+// at the outer bound.
 func answered(t *testing.T, what string, r support.Result, took time.Duration, hung bool) {
 	t.Helper()
-	if hung || strings.Contains(r.Stderr, "did not answer") || took >= 5*time.Second {
+	if hung || strings.Contains(r.Stderr, "did not answer") || strings.Contains(r.Stderr, "could not read the repository") {
 		t.Fatalf("%s: hung %v after %v, exit %d, stderr %q; want the guards' own answer", what, hung, took, r.Code, r.Stderr)
 	}
 }
@@ -71,12 +80,12 @@ func TestT301APlantedGitdirFileHoldsNoHook(t *testing.T) {
 		support.Write(t, wt, map[string]string{".git": "gitdir: " + admin + "\n"})
 		t301Plant(t, filepath.Join(admin, "gitdir"), kind, 64<<10, filepath.Join(wt, ".git"))
 		env := boundedEnv(t, home)
-		r, took, hung := t301Run(t, env, bashPayload(t, wt, "ls", nil), "pre-tool", "--agent", "*", "safety-guard", "secrets-guard", "route-guard")
+		r, took, hung := t301RunWithin(t, 40*time.Second, env, bashPayload(t, wt, "ls", nil), "pre-tool", "--agent", "*", "safety-guard", "secrets-guard", "route-guard")
 		answered(t, kind+": pre-tool ls", r, took, hung)
 		if r.Code != 0 {
 			t.Errorf("%s: pre-tool ls: exit %d, stderr %q; want it allowed", kind, r.Code, r.Stderr)
 		}
-		r, took, hung = t301Run(t, env, bashPayload(t, wt, "rm -rf ~", nil), "pre-tool", "--agent", "*", "safety-guard", "secrets-guard", "route-guard")
+		r, took, hung = t301RunWithin(t, 40*time.Second, env, bashPayload(t, wt, "rm -rf ~", nil), "pre-tool", "--agent", "*", "safety-guard", "secrets-guard", "route-guard")
 		answered(t, kind+": pre-tool rm", r, took, hung)
 		if r.Code != 2 || !strings.Contains(r.Stderr, "rm -r ~: it reaches the home directory") {
 			t.Errorf("%s: pre-tool rm -rf ~: exit %d, stderr %q; want it refused", kind, r.Code, r.Stderr)
@@ -109,14 +118,44 @@ func TestT301APlantedLddFileHoldsNoHook(t *testing.T) {
 			t301Plant(t, target, kind, limit, "delivery: change\n")
 			env := boundedEnv(t, home, "JHON_ROOT="+support.Root())
 			for _, line := range []string{"git commit -am x", "gh pr create --title t --body x"} {
-				r, took, hung := t301Run(t, env, bashPayload(t, proj, line, nil), "pre-tool", "--agent", "*", "safety-guard", "secrets-guard", "route-guard")
+				r, took, hung := t301RunWithin(t, 40*time.Second, env, bashPayload(t, proj, line, nil), "pre-tool", "--agent", "*", "safety-guard", "secrets-guard", "route-guard")
 				answered(t, file+" "+kind+": "+line, r, took, hung)
 				if r.Code != 0 && r.Code != 2 {
 					t.Errorf("%s %s: %s: exit %d, stderr %q", file, kind, line, r.Code, r.Stderr)
 				}
 			}
+			if kind != "big" {
+				continue
+			}
+			// The limit itself, observed: the file one byte over it is not
+			// read, and says so with its own limit.
+			args, want := []string{"settings"}, "openspec/config.yaml is a file of more than 1 MiB, which Jhon does not read: only a regular file of at most 1 MiB"
+			if strings.HasSuffix(file, "tasks.md") {
+				args, want = []string{"status", "c1"}, "openspec/changes/c1/tasks.md is a file of more than 4 MiB, which Jhon does not read: only a regular file of at most 4 MiB"
+			}
+			if r := support.Run(t, support.Cmd{Args: append([]string{support.Bin(t)}, args...), Dir: proj, Env: env}); !strings.Contains(r.Stderr, want) {
+				t.Errorf("%s big: jhon %v: stderr %q; want %q", file, args, r.Stderr, want)
+			}
 		}
 	}
+}
+
+// T293's own-tree reading (guard/jhonown.go syncTree): a `jhon sync` line
+// that sets HOME to a folder of the project makes the guard read the
+// install record there, which a sandboxed command can make a FIFO. The
+// guard answers by itself, as for no record.
+func TestT301AnInstallRecordFIFOUnderTheLinesHomeHoldsNoHook(t *testing.T) {
+	t.Parallel()
+	home, proj := realTemp(t), realTemp(t)
+	fifo(t, filepath.Join(proj, "h", ".local", "state", "jhon", "install.json"))
+	var env []string
+	for _, kv := range boundedEnv(t, home) {
+		if !strings.HasPrefix(kv, "XDG_STATE_HOME=") && !strings.HasPrefix(kv, "JHON_ROOT=") && !strings.HasPrefix(kv, "JHON_SOURCE=") {
+			env = append(env, kv)
+		}
+	}
+	r, took, hung := t301RunWithin(t, 40*time.Second, env, bashPayload(t, proj, "HOME="+filepath.Join(proj, "h")+" jhon sync", nil), "pre-tool", "--agent", "*", "safety-guard")
+	answered(t, "HOME=<fifo home> jhon sync", r, took, hung)
 }
 
 // A script file the line runs, each kind: never waited on; one that cannot
@@ -130,7 +169,7 @@ func TestT301APlantedScriptHoldsNoHook(t *testing.T) {
 		t301Plant(t, filepath.Join(proj, "s.sh"), kind, 1<<20, "rm -rf ~\n")
 		env := boundedEnv(t, home)
 		for _, caller := range []map[string]any{nil, {"agent_id": "a1"}} {
-			r, took, hung := t301Run(t, env, bashPayload(t, proj, "bash s.sh", caller), "pre-tool", "--agent", "*", "safety-guard")
+			r, took, hung := t301RunWithin(t, 40*time.Second, env, bashPayload(t, proj, "bash s.sh", caller), "pre-tool", "--agent", "*", "safety-guard")
 			answered(t, kind+": bash s.sh", r, took, hung)
 			if kind == "outside" {
 				if r.Code != 2 || !strings.Contains(r.Stderr, "rm -r ~: it reaches the home directory") {

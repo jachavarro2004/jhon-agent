@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/lazyre"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 )
@@ -301,11 +302,18 @@ func copyWAL(src, dst string) error {
 	if !regular(src + "-wal") {
 		return nil
 	}
-	b, err := os.ReadFile(src + "-wal")
+	// One open judged by fstat, and a write that follows no link: the
+	// cache is writable from the sandbox (T301, L149 A1).
+	f, err := boundedfile.Open(src+"-wal", boundedfile.NoFollow)
+	if err != nil {
+		return nil
+	}
+	b, err := io.ReadAll(f)
+	f.Close()
 	if err != nil || len(b) == 0 {
 		return nil
 	}
-	return os.WriteFile(dst+"-wal", b, 0o666)
+	return boundedfile.WriteFile(dst+"-wal", b, 0o666)
 }
 
 // mergeWAL merges a database's write-ahead log into it.
@@ -797,7 +805,8 @@ func CountTests(root, projectPath string) (tests, modules int) {
 		if info, err := e.Info(); err != nil || info.Size() > maxReaderBytes {
 			return nil
 		}
-		b, err := os.ReadFile(path)
+		// Never a FIFO or a device a sandboxed command left (T301).
+		b, err := boundedfile.Read(path, maxReaderBytes)
 		if err != nil {
 			return nil
 		}

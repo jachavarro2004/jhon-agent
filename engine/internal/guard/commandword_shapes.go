@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/lazyre"
@@ -414,7 +415,9 @@ func (d *diskState) list(abs string) []string {
 	if info, err := os.Stat(abs); err != nil || !info.IsDir() {
 		return nil
 	}
-	f, err := os.Open(abs)
+	// Opened as a folder and without waiting: one swapped for a FIFO
+	// since the Stat is not opened (T301).
+	f, err := os.OpenFile(abs, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil
 	}

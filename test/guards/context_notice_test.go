@@ -56,7 +56,7 @@ func (s noticeSession) stop(t *testing.T, env []string, extra map[string]any) no
 	for k, v := range extra {
 		payload[k] = v
 	}
-	r := hook(t, support.Env(append([]string{"XDG_CACHE_HOME=" + s.dir}, env...)...), "context-notice", nil, payload)
+	r := hook(t, support.Env(append([]string{"XDG_CACHE_HOME=" + s.dir, "XDG_STATE_HOME=" + filepath.Join(s.dir, "state")}, env...)...), "context-notice", nil, payload)
 	n := notice{code: r.Code, out: r.Stdout}
 	if strings.TrimSpace(r.Stdout) != "" {
 		var j struct {

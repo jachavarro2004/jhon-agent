@@ -170,7 +170,9 @@ func cutFile(data string) string { return data + ".cut" }
 // run the whole suite again to no end.
 func MarkFirstRunCut(data, why string) {
 	if os.MkdirAll(filepath.Dir(data), 0o777) == nil {
-		_ = os.WriteFile(cutFile(data), []byte(why+"\n"), 0o666)
+		// In the cache, which a sandboxed command may write: never through
+		// a link planted at the marker (T301, L149 A1).
+		_ = boundedfile.WriteFile(cutFile(data), []byte(why+"\n"), 0o666)
 	}
 }
 

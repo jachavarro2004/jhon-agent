@@ -17,13 +17,13 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/version"
 )
 
-// git runs git in dir as jhon's own reads run it (project.ReadGitCmd: no
+// git runs git in dir as jhon's own reads run it, with no deadline (project.GitCmd: no
 // inherited GIT_* variable, and no fsmonitor, hook, filter or other program
 // the repository's configuration names, which a sandboxed command may have
 // written, T250); its stderr reaches this process's unless quiet. It
 // returns the substituted stdout and whether git exited 0.
 func git(dir string, quiet bool, args ...string) (string, bool) {
-	c := project.ReadGitCmd(dir, args...)
+	c := project.GitCmd(dir, args...)
 	if !quiet {
 		c.Stderr = os.Stderr
 	}
@@ -592,7 +592,7 @@ func goTestTree(source, commit string) (tree, out string, ok bool) {
 	if err := os.MkdirAll(tree, 0o700); err != nil {
 		return "", err.Error(), false
 	}
-	c := project.ReadGitCmd(source, "read-tree", "--reset", "-u", commit)
+	c := project.GitCmd(source, "read-tree", "--reset", "-u", commit)
 	c.Env = append(c.Env, "GIT_INDEX_FILE="+filepath.Join(work, "tree.index"), "GIT_WORK_TREE="+tree)
 	if b, err := c.CombinedOutput(); err != nil {
 		return "", "cannot check " + commit + " out for its tests: " + strings.TrimSpace(string(b)), false
@@ -605,7 +605,7 @@ func goTestTree(source, commit string) (tree, out string, ok bool) {
 func archive(source, commit, dir string) bool {
 	// No filter the source's configuration names runs (git archive smudges
 	// what it exports), as for every read of jhon's (project.ReadGitCmd).
-	g := project.ReadGitCmd(source, "archive", "--format=tar", commit)
+	g := project.GitCmd(source, "archive", "--format=tar", commit)
 	t := exec.Command("tar", "-x", "-C", dir)
 	g.Stderr, t.Stderr, t.Stdout = os.Stderr, os.Stderr, os.Stdout
 	pipe, err := g.StdoutPipe()

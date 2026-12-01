@@ -5,6 +5,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"slices"
 	"sync"
@@ -13,6 +14,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/execution"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/hook"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/palette"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/release"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/render"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/sandbox"
@@ -54,7 +56,7 @@ func register(name string, c Command) {
 }
 
 // Run runs one jhon invocation: `hook <name> [args]` or `<command> [args]`.
-func Run(args []string) (int, error) {
+func Run(args []string) (code int, err error) {
 	// `jhon sandbox enter` is the sandbox's own last step (sandbox.Enter,
 	// T248): it does nothing but its check and the exec, before anything
 	// else a command does (the Engram queue, help flags, telemetry).
@@ -78,6 +80,19 @@ func Run(args []string) (int, error) {
 	if len(args) > 1 && args[0] == "executions" && args[1] == "watch" {
 		return execution.WatchMain(args[2:]), nil
 	}
+	// A git read stopped at its deadline is said, with where to look
+	// (T301, L149 B1), by every command but doctor, which says it in its
+	// project section, and the hooks, whose refusal says it
+	// (hook.RefuseOnGitStall).
+	quiet := len(args) > 0 && (args[0] == "hook" || args[0] == "doctor")
+	defer func() {
+		// No git of this run outlives it, blocked where its deadline died
+		// with the process.
+		project.EndGitReads()
+		if !quiet {
+			reportGitStalls(os.Stderr)
+		}
+	}()
 	// A hook that gates a call is refused, and its process ended, past
 	// hook.GateDeadline (T301): armed before anything it reads, the Engram
 	// flush below included.
@@ -100,6 +115,7 @@ func Run(args []string) (int, error) {
 		}
 		if h, ok := hook.Handlers[args[1]]; ok {
 			code := hook.Recorded(args[1], args[2:], h, hook.IO{In: os.Stdin, Out: os.Stdout, Err: os.Stderr}, hookRecorder())
+			code = hook.RefuseOnGitStall(args[1], code, os.Stderr)
 			hook.Disarm()
 			return code, nil
 		}
@@ -223,4 +239,15 @@ func recordCommand(name string, args []string, code int, err error, took time.Du
 		}
 	}
 	telemetry.Record(telemetry.Event{Name: "jhon.command", Severity: severity, Attributes: attrs})
+}
+
+// reportGitStalls says each git read this run stopped at its deadline (the
+// first three), and where the owner finds why.
+func reportGitStalls(w io.Writer) {
+	for i, s := range project.GitStalls() {
+		if i == 3 {
+			break
+		}
+		fmt.Fprintf(w, "jhon: %s and was stopped, so what it reads counted as unread: a file git reads there may be a FIFO or a device; run `jhon doctor`, whose project section names one where git or Jhon reads a file of the repository\n", s)
+	}
 }

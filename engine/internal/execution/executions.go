@@ -550,8 +550,11 @@ func WriteRecord(abs string, r *Record) error {
 	if err != nil {
 		return err
 	}
+	// The project is writable from the sandbox (T301, L149 A1): the
+	// temporary file is created new, never written through a link planted
+	// at its name.
 	tmp := fmt.Sprintf("%s.tmp-%d", abs, os.Getpid())
-	if err := os.WriteFile(tmp, []byte(s+"\n"), 0o666); err != nil {
+	if err := boundedfile.WriteNew(tmp, []byte(s+"\n"), 0o666); err != nil {
 		return err
 	}
 	return os.Rename(tmp, abs)

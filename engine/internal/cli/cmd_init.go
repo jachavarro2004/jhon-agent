@@ -3,7 +3,6 @@ package cli
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"slices"
 	"strings"
 
@@ -57,8 +56,7 @@ func runInit(args []string) (code int, err error) {
 // repository, else the current directory. git runs with the caller's
 // environment.
 func defaultRoot() string {
-	c := exec.Command("git", "rev-parse", "--show-toplevel")
-	c.Env = project.GitReadEnv()
+	c := project.BoundedGitCmd(project.GitReadEnv(), ".", "rev-parse", "--show-toplevel")
 	out, err := c.Output()
 	if top := strings.TrimSpace(string(out)); err == nil && top != "" {
 		return top

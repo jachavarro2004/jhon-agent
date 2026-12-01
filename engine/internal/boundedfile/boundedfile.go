@@ -1,6 +1,7 @@
 // Package boundedfile reads a file a sandboxed command may have written or
 // replaced, outside the sandbox, without blocking and within a limit (T301,
-// odd/tasks/phase2-guards.md L133): the file is opened without blocking (a
+// odd/tasks/phase2-guards.md L133), and writes one there without following
+// a link (write.go, L149 A1): the file is opened without blocking (a
 // FIFO opens at once and is never read), judged by fstat on what was opened
 // (only a regular file within the limit is read; a FIFO, a device, a
 // directory or a socket is not), and read through the limit, so a file
@@ -30,10 +31,19 @@ type Error struct {
 }
 
 func (e *Error) Error() string {
-	if e.Limit < 0 {
-		return e.Path + " is " + e.What + ", which Jhon does not read: only a regular file"
+	text := e.Path + " is " + e.What + ", which Jhon does not read: only a regular file"
+	if e.Limit >= 0 {
+		text += " of at most " + size(e.Limit)
 	}
-	return e.Path + " is " + e.What + ", which Jhon does not read: only a regular file of at most " + size(e.Limit)
+	if e.What == "a symbolic link" {
+		// L149 A4: what to do about it.
+		to := ""
+		if target, err := os.Readlink(e.Path); err == nil {
+			to = " (it points to " + target + ")"
+		}
+		text += "; fix: put the file itself at " + e.Path + " in place of the link" + to
+	}
+	return text
 }
 
 // Is makes errors.Is(err, ErrNotRead) true for every Error.

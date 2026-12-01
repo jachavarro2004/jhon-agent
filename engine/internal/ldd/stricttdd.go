@@ -9,7 +9,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/contract"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/discover"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/js"
@@ -333,11 +332,11 @@ func ResolveStrictTdd(config *string, tddMode bool, d *discover.Discovery) Stric
 func StrictTddFor(root string) (StrictTdd, error) {
 	var config *string
 	if file := project.LddConfigFile(root); project.Exists(file) {
-		b, err := boundedfile.ReadFile(file)
+		b, err := project.ReadLddConfig(root)
 		if err != nil {
 			return StrictTdd{}, err
 		}
-		config = new(string(b))
+		config = new(b)
 	}
 	src, err := contract.Contract("tdd.md")
 	if err != nil {

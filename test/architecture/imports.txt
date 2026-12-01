@@ -18,6 +18,7 @@ internal/audit -> internal/project
 internal/audit -> internal/rename
 internal/audit -> internal/sh
 internal/cli -> internal/audit
+internal/cli -> internal/boundedfile
 internal/cli -> internal/compose
 internal/cli -> internal/contract
 internal/cli -> internal/dashboard

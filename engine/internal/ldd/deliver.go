@@ -9,7 +9,6 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd/layout"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -90,8 +89,7 @@ func artifactCommit(s string) string { return s[strings.LastIndex(s, "@")+1:] }
 
 // gitOK is whether git, run in root with args, exits 0.
 func gitOK(root string, args ...string) (string, bool) {
-	c := exec.Command("git", append([]string{"-C", root}, args...)...)
-	c.Env = project.GitReadEnv()
+	c := project.BoundedGitCmd(project.GitReadEnv(), root, args...)
 	out, err := c.Output()
 	return strings.TrimSpace(string(out)), err == nil
 }
@@ -476,8 +474,10 @@ func WriteDelivery(root, change string, d Delivery) error {
 	if err := os.MkdirAll(filepath.Dir(abs), 0o777); err != nil {
 		return err
 	}
+	// Created new, never written through a link planted at its name
+	// (T301, L149 A1).
 	tmp := fmt.Sprintf("%s.tmp-%d", abs, os.Getpid())
-	if err := os.WriteFile(tmp, []byte(s+"\n"), 0o666); err != nil {
+	if err := boundedfile.WriteNew(tmp, []byte(s+"\n"), 0o666); err != nil {
 		return err
 	}
 	return os.Rename(tmp, abs)

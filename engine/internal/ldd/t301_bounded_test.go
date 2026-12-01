@@ -3,6 +3,7 @@
 package ldd
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -53,5 +54,28 @@ func TestATasksFileThatCannotBeReadIsNoRecord(t *testing.T) {
 		case <-time.After(5 * time.Second):
 			t.Fatalf("%s: Documented did not return in 5s", kind)
 		}
+	}
+}
+
+// L149 A1: a link planted at the delivery record's temporary name (in the
+// project, writable from the sandbox) is not written through.
+func TestWriteDeliveryNeverWritesThroughAPlantedLink(t *testing.T) {
+	owner := filepath.Join(t.TempDir(), "owner")
+	if err := os.WriteFile(owner, []byte("# owner\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	abs := DeliveryRecord(root, "c1")
+	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(owner, fmt.Sprintf("%s.tmp-%d", abs, os.Getpid())); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteDelivery(root, "c1", Delivery{}); err == nil {
+		t.Error("the delivery was written through the planted link")
+	}
+	if b, _ := os.ReadFile(owner); string(b) != "# owner\n" {
+		t.Errorf("the owner's file became %q", b)
 	}
 }

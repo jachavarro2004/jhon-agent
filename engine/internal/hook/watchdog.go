@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+
+	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 )
 
 // A guard that never answers must not let its call through (T301, L133):
@@ -96,9 +98,11 @@ func Watch(name string, errw io.Writer, rec func() Recorder) {
 			w.mu.Unlock()
 			return
 		}
-		why := refusalOnExpiry(name, deadline)
+		why := refusalOnExpiry(name, deadline, runningGit())
 		fmt.Fprintln(errw, why)
 		recordExpiry(name, why, time.Since(start), rec)
+		killDescendants()
+		// A read started while the first pass ran is ended too.
 		killDescendants()
 		exitProcess(2)
 		// Only a test's exitProcess returns.
@@ -122,16 +126,75 @@ func Disarm() {
 }
 
 // refusalOnExpiry is the refusal of a run of hook name that did not answer
-// within deadline: which guard, that the call is refused, not to run it
-// again, and what the owner runs.
-func refusalOnExpiry(name string, deadline time.Duration) string {
+// within deadline: which guard, the git still running for it, that the
+// call is refused, not to run it again, and what the owner runs.
+func refusalOnExpiry(name string, deadline time.Duration, running []string) string {
 	who := "jhon hook " + name
 	if g, _ := judging.Load().(string); g != "" && g != name {
 		who = g + " (jhon hook " + name + ")"
 	}
-	return "jhon: " + who + " did not answer in " + deadline.String() + "; the call is refused, as every call no guard judged is. " +
-		"Do not run the same call again: it would wait the same way. " +
-		"The owner runs `jhon doctor` to find what is slow or blocked (a file of the project that Jhon reads, made a FIFO or a device, stops a guard)."
+	waiting := ""
+	if len(running) > 0 {
+		waiting = " (" + strings.Join(running, "; ") + " was still running)"
+	}
+	return "jhon: " + who + " did not answer in " + deadline.String() + waiting + refusedTail
+}
+
+// refusedTail ends both refusals of a run that could not judge: the
+// watchdog's and a stalled git read's.
+const refusedTail = "; the call is refused, as every call no guard judged is. " +
+	"Do not run the same call again: it would wait the same way. " +
+	"The owner runs `jhon doctor` (and `jhon deliver check <change>` for a PR) to find what is slow or blocked: " +
+	"its project section names a FIFO, a socket or a device where git or Jhon reads a file of the repository."
+
+// RefuseOnGitStall is code, unless a git read of this gating run was
+// stopped at its deadline (project.GitStalls, L149 B1): then the guards
+// judged with a repository they could not read, and the run is refused,
+// with the refusal on errw, as the watchdog's is (exit 2).
+func RefuseOnGitStall(name string, code int, errw io.Writer) int {
+	w := current
+	if w == nil {
+		return code
+	}
+	w.mu.Lock()
+	armed := !w.disarmed
+	w.mu.Unlock()
+	stalls := project.GitStalls()
+	if !armed || len(stalls) == 0 {
+		return code
+	}
+	who := "jhon hook " + name
+	if g, _ := judging.Load().(string); g != "" && g != name {
+		who = g + " (jhon hook " + name + ")"
+	}
+	fmt.Fprintln(errw, "jhon: "+who+" could not read the repository: "+strings.Join(stalls[:min(len(stalls), 3)], "; ")+" and was stopped"+refusedTail)
+	return 2
+}
+
+// runningGit is the command line of each git this process started that is
+// still running, as /proc shows it; none where there is no /proc.
+func runningGit() []string {
+	var out []string
+	tasks, _ := filepath.Glob(filepath.Join("/proc", strconv.Itoa(os.Getpid()), "task", "*", "children"))
+	for _, t := range tasks {
+		b, err := os.ReadFile(t)
+		if err != nil {
+			continue
+		}
+		for _, child := range strings.Fields(string(b)) {
+			comm, _ := os.ReadFile(filepath.Join("/proc", child, "comm"))
+			line, _ := os.ReadFile(filepath.Join("/proc", child, "cmdline"))
+			if strings.TrimSpace(string(comm)) != "git" || len(line) == 0 {
+				continue
+			}
+			words := strings.Split(strings.TrimRight(string(line), "\x00"), "\x00")
+			out = append(out, clip(strings.Join(words, " "), 200))
+			if len(out) == 3 {
+				return out
+			}
+		}
+	}
+	return out
 }
 
 // recordExpiry records the refusal as a jhon.hook deny, as Recorded would,

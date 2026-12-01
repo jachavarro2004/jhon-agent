@@ -117,7 +117,7 @@ func Archive(args []string, stdout, stderr io.Writer) int {
 	if method == "git-mv" {
 		// git mv cleans the moved path through the index: no filter the
 		// configuration names runs (T250 B4).
-		mv := project.ReadGitCmd(".", "mv", source, destination)
+		mv := project.GitCmd(".", "mv", source, destination)
 		mv.Stdout, mv.Stderr = stdout, stderr
 		if err := mv.Run(); err != nil {
 			code := exitCode(err)

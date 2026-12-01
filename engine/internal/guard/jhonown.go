@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/session"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/sh"
@@ -316,7 +317,9 @@ func syncTree(p sh.Program, r reach, ctx *Ctx, vars map[string]string, st *State
 	if !ok {
 		home = ctx.Home
 	}
-	if b, err := os.ReadFile(session.InstallPath(home)); err == nil {
+	// HOME may be the line's own (a folder of the project): never a FIFO
+	// or a device read there (T301).
+	if b, err := boundedfile.Read(session.InstallPath(home), 64<<10); err == nil {
 		var rec struct {
 			Source string `json:"source"`
 		}

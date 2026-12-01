@@ -17,8 +17,8 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/lazyre"
-	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 )
 
 // A run's progress (T299): while a project's command runs, the run says at a
@@ -70,9 +70,11 @@ func pytestPluginDir() string {
 		filepath.Join(pytestPluginInfo, "METADATA"):         pytestPluginMeta,
 		filepath.Join(pytestPluginInfo, "entry_points.txt"): pytestPluginEntry,
 	}
-	ok := os.MkdirAll(filepath.Join(tmp, pytestPluginInfo), 0o755) == nil
+	// The cache is writable from the sandbox (T301, L149 A1): the folder is
+	// made new (never one, or a link, planted at its name), its files too.
+	ok := os.Mkdir(tmp, 0o755) == nil && os.Mkdir(filepath.Join(tmp, pytestPluginInfo), 0o755) == nil
 	for name, body := range files {
-		ok = ok && os.WriteFile(filepath.Join(tmp, name), []byte(body), 0o644) == nil
+		ok = ok && boundedfile.WriteNew(filepath.Join(tmp, name), []byte(body), 0o644) == nil
 	}
 	// Another run may have written it meanwhile: its folder is as good.
 	if !ok || os.Rename(tmp, dir) != nil {
@@ -84,9 +86,13 @@ func pytestPluginDir() string {
 	return ""
 }
 
+// pluginWritten is whether dir holds the plugin as pytestPluginDir writes
+// it: its module and its entry point, each a regular file read without
+// waiting (T301: the cache is writable from the sandbox).
 func pluginWritten(dir string) bool {
-	b, err := os.ReadFile(filepath.Join(dir, pytestPluginModule+".py"))
-	return err == nil && string(b) == pytestPlugin && project.Exists(filepath.Join(dir, pytestPluginInfo, "entry_points.txt"))
+	b, err := boundedfile.Read(filepath.Join(dir, pytestPluginModule+".py"), 1<<20, boundedfile.NoFollow)
+	e, eerr := boundedfile.Read(filepath.Join(dir, pytestPluginInfo, "entry_points.txt"), 1<<10, boundedfile.NoFollow)
+	return err == nil && string(b) == pytestPlugin && eerr == nil && string(e) == pytestPluginEntry
 }
 
 // RunsPytest is whether command runs pytest: a word `pytest` or `py.test`,
