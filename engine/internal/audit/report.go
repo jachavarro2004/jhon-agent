@@ -223,6 +223,7 @@ func (r *Result) Report() *js.Object {
 		}),
 		"findings", findings, "errors", errors, "notes", strs(r.Notes), "context_use", contextUse, "outcomes", outcomes, "efficiency", efficiency,
 		"authorizations", authorizations(r.Authorizations), "worked", worked(r.Worked),
+		"friction", ptr(r.Friction, func(f Friction) any { return f.Count().Value() }),
 		"integrations", ptr(r.Integrations, func(x Integrations) any { return x.value() }), "timing", ptr(r.Timing, func(t Timing) any { return t.value() }),
 		"dialogue", ptr(r.Dialogue, func(d Dialogue) any { return d.value() }))
 	// Only a session the bridge took calls for has the key (T286 S2).
@@ -493,6 +494,9 @@ func Human(r *Result, target string, context bool) string {
 	}
 	if r.Integrations != nil {
 		out = append(out, humanIntegrations(r.Integrations)...)
+	}
+	if r.Friction != nil {
+		out = append(out, r.Friction.Count().HumanLines("  friction  ")...)
 	}
 	for _, w := range r.Worked {
 		out = append(out, fmt.Sprintf("  worked  %s  %s  %s", js.PadEnd(w.Kind, 14), dash(w.Change), w.What))

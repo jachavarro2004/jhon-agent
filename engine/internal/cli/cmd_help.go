@@ -1482,7 +1482,16 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            past it, each agent role's use of memory, CodeGraph
                            and the todo list summed, Jhon's sessions apart,
                            and the owner's dialogue summed, Jhon's sessions
-                           apart; --draft: the findings repeated at
+                           apart; what the guards did to every session's
+                           calls since then (friction, T275), counted as the
+                           phase gate counts it (each tool call once; Jhon's
+                           own folders, scratch folders and the SDK's copies
+                           of pi sessions left out), per 100 tool results;
+                           the calls a mode let through, by class, from the
+                           modes' log; and how that count differs from the
+                           phase gate's (baseline: the stops as its own
+                           classify counts them, its sessions as files, the
+                           known differences); --draft: the findings repeated at
                            least --min times (default 2), grouped by check,
                            anchor, runtime, agent type and cause, one
                            <check>-<key>.md each under <dir> (default
@@ -1527,7 +1536,14 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            subcommand words and its exit or what refused
                            it, never an option, a value or an argument
                            (--json: bridged, only when there is one);
-                           --context prints the
+                           and what the guards did to its calls (friction,
+                           T275): its tool results, each guard stop by the
+                           phase gate's guard and class, each sandbox stop,
+                           each hook timeout by the guard it names, each
+                           ask and each call the owner's mode or grant let
+                           through by class, and each guard's note by guard
+                           and class, never a stop; a stop is never counted
+                           as what worked; --context prints the
                            context-use measurement; --html
                            prints the session as one self-contained page of the
                            dashboard component; --json and --view are cached in

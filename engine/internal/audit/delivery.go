@@ -1008,6 +1008,20 @@ func ModeAllowed(since time.Time) map[string]int {
 	return out
 }
 
+// ModeAllowedByClass counts the calls the owners' modes let through since
+// since (the zero time: every one), by the class each asked for (T275),
+// from the modes' log.
+func ModeAllowedByClass(since time.Time) map[string]int {
+	readTree(grantstore.AllowedFile())
+	out := map[string]int{}
+	for _, a := range grantstore.AllowedCalls() {
+		if t, ok := isodate.Parse(a.At); since.IsZero() || ok && !t.Before(since) {
+			out[a.Class]++
+		}
+	}
+	return out
+}
+
 // DeliveryNotes counts the delivery notes route-guard gave since since (the
 // zero time: every one), by rule (T272): each a commit or a PR that ran
 // with a step of LDD missing, which the merge gate then held.

@@ -123,6 +123,19 @@ func TestTheDeadlineIsOnlyShortened(t *testing.T) {
 	if GateDeadline >= 10*time.Second {
 		t.Errorf("GateDeadline %v is not under pi's 10 s (shell/lib/guards.ts HOOK_TIMEOUT_MS)", GateDeadline)
 	}
+	// T275: a refused run ends at the latest GateDeadline + recordGrace (an
+	// expiry while the run's record is given, after which the watchdog adds
+	// no record) or GateDeadline + expiryRecordTime (the watchdog's own
+	// record), plus the process's start, its payload read and the kill of
+	// what it started: startMargin, 250 ms, over three times the 70 ms that
+	// separated a measured 9.62 s refusal from its 9.55 s of waits. That
+	// worst case leaves at least half a second of pi's 10 s for pi's own
+	// spawn and scheduling.
+	const startMargin = 250 * time.Millisecond
+	if worst := GateDeadline + max(recordGrace, expiryRecordTime) + startMargin; worst > 10*time.Second-500*time.Millisecond {
+		t.Errorf("a refused run may end %v after it starts (GateDeadline %v, recordGrace %v, expiryRecordTime %v, start %v): under half a second short of pi's 10 s",
+			worst, GateDeadline, recordGrace, expiryRecordTime, startMargin)
+	}
 	// route-guard's members check, its longest legitimate wait, fits.
 	if memberCheckTime+memberGrace+time.Second > GateDeadline {
 		t.Errorf("the members check (%v + %v) leaves under a second of GateDeadline %v", memberCheckTime, memberGrace, GateDeadline)

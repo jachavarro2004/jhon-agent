@@ -580,7 +580,10 @@ Every rule is a hypothesis with its evidence, and the evidence is measured.
   small). It also measures context use,
   each change's slices and time, each writer's efficiency, how each agent
   used memory and CodeGraph, and your dialogue with the main thread, as
-  statistics. `--all` sums every recent session; `--html` gives one page.
+  statistics, and what the guards did to the session's calls (its
+  friction: stops by class, hook timeouts, asks, notes, and the calls your
+  mode let through, per 100 tool results; a stop is never counted as what
+  worked). `--all` sums every recent session; `--html` gives one page.
 - **Rounds.** After a user story or a few sessions, `jhon audit --all`
   sets out the numbers, a short proposal says what to remove, adjust or
   add, and you decide. A guard that pays for nothing is a candidate to go.

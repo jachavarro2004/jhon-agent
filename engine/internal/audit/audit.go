@@ -343,6 +343,9 @@ type Result struct {
 	// Bridged are the calls the sandbox's bridge took for the session
 	// (bridged.go, T286 S2).
 	Bridged []BridgedCall
+	// Friction is what the guards did to the session's calls: stops, asks,
+	// notes, timeouts and the calls a mode or a grant let through (friction.go, T275).
+	Friction *Friction
 }
 
 // Audit audits the session whose main transcript is mainPath. The checks
@@ -368,7 +371,8 @@ func Audit(mainPath string) *Result {
 		}
 	})
 	r.Guards, r.LDD = guardRefusals(s), changeLDD(s, r.Outcomes)
-	r.Worked = whatWorked(ev, r.Outcomes, r.LDD, r.Guards)
+	r.Worked = whatWorked(ev, r.Outcomes, r.LDD)
+	r.Friction = SessionFriction(mainPath)
 	r.Timing = computeTiming(s)
 	r.Dialogue = computeDialogue(s)
 	r.Integrations = computeIntegrations(s)

@@ -1,7 +1,6 @@
 package audit
 
 import (
-	"math"
 	"testing"
 )
 
@@ -19,8 +18,7 @@ func TestWhatWorkedNamesEachSuccessWithItsEvidence(t *testing.T) {
 		{Change: "", Agents: 2},
 	}}
 	ldd := []ChangeLDD{{Change: "c1", Commits: 2}}
-	guards := []GuardRefusal{{Guard: "safety-guard", LostMs: 2000}, {Guard: "safety-guard", LostMs: 5000}, {Guard: "route-guard", LostMs: math.NaN()}}
-	got := whatWorked(ev, o, ldd, guards)
+	got := whatWorked(ev, o, ldd)
 	want := []Worked{
 		{"delivery", "c1", "merge ready", "jhon deliver check at T2 on fedcba98, the tested tree is HEAD's"},
 		{"tests", "c1", "12 execution(s) passed on a committed tree", "execution record at T4, 2m"},
@@ -28,7 +26,6 @@ func TestWhatWorkedNamesEachSuccessWithItsEvidence(t *testing.T) {
 		{"verify", "c1", "verify caught 1 failure(s), then passed", "1 of 2 verify run(s) passed"},
 		{"agents", "c1", "every agent finished its part", "3 agent(s), none stopped before returning, 1 relaunch(es)"},
 		{"records", "c1", "the tests ran only through jhon executions", "4 run(s), none by hand"},
-		{"guards", "", "safety-guard stopped 2 call(s) and the agent went on", "the next tool call succeeded within 5s"},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("%d items, want %d: %+v", len(got), len(want), got)
@@ -47,11 +44,10 @@ func TestWhatWorkedClaimsNothingWithoutEvidence(t *testing.T) {
 			TestRuns: TestRuns{Count: 1, Failed: 1}, Record: &Record{Passed: false}},
 	}}
 	ldd := []ChangeLDD{{Change: "c1", Commits: 2, ByHand: 1}}
-	guards := []GuardRefusal{{Guard: "safety-guard", LostMs: math.NaN()}}
-	if got := whatWorked(evidence{}, o, ldd, guards); len(got) != 0 {
+	if got := whatWorked(evidence{}, o, ldd); len(got) != 0 {
 		t.Errorf("claimed %+v", got)
 	}
-	if got := whatWorked(evidence{}, nil, nil, nil); got == nil || len(got) != 0 {
+	if got := whatWorked(evidence{}, nil, nil); got == nil || len(got) != 0 {
 		t.Errorf("no outcomes: %#v, want an empty list", got)
 	}
 }

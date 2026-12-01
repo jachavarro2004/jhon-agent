@@ -187,6 +187,7 @@ internal/setupui -> internal/integrations
 internal/setupui -> internal/settings
 internal/setupui -> internal/version
 internal/sh -> internal/lazyre
+internal/telemetry -> internal/boundedfile
 internal/telemetry -> internal/project
 internal/telemetry -> internal/rename
 internal/toml -> internal/js
