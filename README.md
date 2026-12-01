@@ -730,6 +730,15 @@ naming the tree it builds from.
 | `outside-write` | an Edit or Write outside the project and the scratch roots, asked at the top level and refused to a sub-agent (a shell write there is the sandbox's) |
 | `destroy` | a deletion that loses work (a forced branch delete, `reset --hard`); the rest of the destructive operations are never grantable |
 
+**Always.** `jhon grant <class>… --always` authorizes the class in this
+project until you revoke it (`jhon grant --revoke <class> --always`): its
+worktrees too, and the whole workspace when run in a member. A write
+outside the project stays per folder: `jhon grant outside-write --always
+--folder <path>`. destroy, publish and deploy are never always: they are
+asked each time, or granted for a while. `jhon grant --list` lists them.
+In Claude Code, whose dialog offers no scope, an ask names the command for
+always ([docs/safety-guard.md](docs/safety-guard.md)).
+
 **The hard lines, in every mode.** Refused: credentials (by the file tools; by the shell, a read, a write, a delete, or a file handed to any program), the
 never-grantable destructive operations, writes into `.git/`, the grants
 and the modes, Jhon's own files. Asked: a write to Claude Code's settings,

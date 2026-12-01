@@ -121,7 +121,7 @@ func runAuditCommand(argv []string) (int, error) {
 // and its inputs: this binary, the contracts it reads, and the grants'
 // history where this environment names it, each by size and mtime.
 func auditBinaryKey() string {
-	paths := []string{grant.HistoryFile()}
+	paths := []string{grant.HistoryFile(), grant.AlwaysHistoryFile()}
 	if exe, err := os.Executable(); err == nil {
 		if real, err := filepath.EvalSymlinks(exe); err == nil {
 			exe = real

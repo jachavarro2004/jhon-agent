@@ -67,7 +67,7 @@ func VCSGuard(args []string, io IO) int {
 			}
 		}
 	}
-	var asks []string
+	var asks, folders []string
 	var passed []modePass
 	for _, raw := range paths {
 		switch verdict, why, pass := vcsJudge(p, tool, raw, names); verdict {
@@ -75,12 +75,15 @@ func VCSGuard(args []string, io IO) int {
 			return block(why)
 		case vcsAsk:
 			asks = append(asks, why)
+			if strings.HasPrefix(why, "outside-write: ") {
+				folders = append(folders, writeFolder(project.Resolve(p.Cwd(), raw)))
+			}
 		case vcsMode:
 			passed = append(passed, pass)
 		}
 	}
 	if len(asks) > 0 {
-		fmt.Fprintln(io.Out, askJSON(strings.Join(asks, "; ")))
+		fmt.Fprintln(io.Out, askJSON(strings.Join(asks, "; ")+alwaysFor(p, p.Cwd(), nil, folders)))
 		return 0
 	}
 	// The mode's note and the advisories are one answer, opened once by
@@ -157,7 +160,7 @@ func vcsJudge(p Payload, tool, raw string, names []string) (vcsVerdict, string, 
 		}
 	}
 	root := project.Root(cwd)
-	if by, _ := outsideWriteCovered(p, cwd, abs, ""); by == coveredByGrant || by == coveredBySession {
+	if by, _ := outsideWriteCovered(p, cwd, abs, ""); by == coveredByGrant || by == coveredBySession || by == coveredByAlways {
 		return vcsAllow, "", none
 	}
 	shown := root
@@ -188,19 +191,26 @@ const (
 	coveredByGrant   = "grant"
 	coveredBySession = "session"
 	coveredByMode    = "mode"
+	// coveredByAlways is the owner's outside-write always for a folder
+	// that holds the write (T274a).
+	coveredByAlways = "always"
 )
 
 // outsideWriteCovered is what of the owner's covers a write to abs outside
 // the session's working set from a session in cwd, one rule for the Edit
 // and Write tools and for a Bash line the sandbox opens a folder for
 // (T273b): a live outside-write grant of the session's project
-// (coveredByGrant); in a folder that is no project, the owner's yes for
+// (coveredByGrant); the project's outside-write always for a folder that
+// holds the write (coveredByAlways); in a folder that is no project, the owner's yes for
 // this session (coveredBySession); the session's mode, yolo or super-yolo
 // (coveredByMode, with the pass for what); "" when nothing does.
 func outsideWriteCovered(p Payload, cwd, abs, what string) (string, modePass) {
 	root := project.Root(cwd)
 	if grant.Live(root, "outside-write") {
 		return coveredByGrant, modePass{}
+	}
+	if alwaysCoversWrite(cwd, abs) != "" {
+		return coveredByAlways, modePass{}
 	}
 	// A folder that is no project: the owner's yes for this session covers it.
 	if f := grant.SessionGranted(cwd, p.Str("session_id")); root == "" && grant.CoversWrite(f, abs) {

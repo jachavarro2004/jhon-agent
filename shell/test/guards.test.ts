@@ -59,6 +59,25 @@ test("the guard spawn inherits JHON_PI_AGENT and the payload names no agent_type
   assert.equal(payload.agent_id, "pi-child");
 });
 
+// T274a: every payload pi sends says it is pi's (jhon_runtime), the main
+// session's and a child's, so the engine keeps the line Claude Code's dialog
+// needs for "always" out of pi's ask, which is its dialog's title.
+test("pi's payload says it is pi's, and pi's ask carries no always line", async () => {
+  const dir = repo("runtime");
+  const bin = join(SCRATCH, "fake-jhon-runtime");
+  const log = join(SCRATCH, "fake-jhon-runtime.log");
+  writeFileSync(bin, `#!/bin/sh\ncat > '${log}'\nexit 0\n`);
+  chmodSync(bin, 0o755);
+  for (const child of [false, true]) {
+    const ctx: CallContext = { config: configOf(bin), cwd: dir, child, interactive: !child };
+    assert.equal(await judge("bash", { command: "git status" }, ctx), null);
+    assert.equal(JSON.parse(readFileSync(log, "utf8")).jhon_runtime, "pi", child ? "a child's payload" : "the main session's payload");
+  }
+  const asked = await judge("bash", { command: "git push" }, { config: configOf(HOOK_BIN), cwd: dir, child: false, interactive: true });
+  assert.ok(asked && "ask" in asked, `git push is asked: ${JSON.stringify(asked)}`);
+  assert.equal(asked.ask, "push: git push");
+});
+
 // T153 (L957): jhon-scout's write beyond its record runs with a note (refused before).
 test("a jhon-scout child's write outside its record runs with a note through the real binary", async () => {
   const dir = repo("real");

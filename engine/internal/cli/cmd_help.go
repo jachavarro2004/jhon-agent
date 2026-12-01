@@ -686,6 +686,19 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            an agent
   jhon grant --list | --revoke <class>… [--root <path>]
                            list the grants, or revoke some
+  jhon grant [--revoke] <class>… --always [--root <path>]
+                           "always": the class in this project (its
+                           worktrees, and the workspace a member joined)
+                           until you revoke it; never destroy, publish or
+                           deploy, which are asked each time or granted for
+                           a while; --list lists them
+  jhon grant [--revoke] outside-write --always --folder <path>…
+                           "always" for writes outside the project, per
+                           folder: below each folder named, from this
+                           project; never a folder the hard line covers
+                           (/, the home or above, another user's home, a
+                           system folder, jhon's state, a credentials or
+                           configuration folder)
   jhon grant [--revoke] outside-write --session <id> [--root <folder>]
                            in a folder that is no git repository (no project:
                            no mode and no grant for a while), let one

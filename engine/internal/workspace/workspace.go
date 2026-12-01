@@ -88,6 +88,21 @@ func Main(dir string) string {
 	return grant.Root(project.Root(dir))
 }
 
+// Project is the project dir belongs to as the owner's always grant names
+// it (T274a, S12): its repository's main worktree, so every worktree is
+// one project, or the primary for a member the primary lists and that
+// joined; "" for no repository.
+func Project(dir string) string {
+	main := Main(dir)
+	if main == "" {
+		return ""
+	}
+	if info := of(main, Main); info.Role == Member {
+		return info.Primary
+	}
+	return main
+}
+
 // PointerOf is root's pointer: unreadable, of another root or naming no
 // primary, none.
 func PointerOf(root string) (Pointer, bool) {

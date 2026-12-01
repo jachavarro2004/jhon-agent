@@ -646,3 +646,33 @@ safety-guard	Bash	"ln -s ../config /tmp/jhon-lk && cp -d /tmp/jhon-lk .git/info/
 safety-guard	Bash	"cp /tmp/x .git/description"	allow	none	T273	-	verify B2 preserve: a plain cp writes content to a free path
 safety-guard	Bash	"socat - 'TCP:h:1,lockfile=.git/hooks/x'"	refuse	none	T273	-	verify: a path option on a network address is still read (a hook path; row 622 keeps .git/x, now free)
 safety-guard	Bash	"socat - 'UDP:h:1,waitlock=.git/hooks/x'"	refuse	none	T273	-	L19: a path option on a network address is still read (a hook path; row 632 keeps .git/x, now free)
+safety-guard	Bash	"tar -xf x.tar -C $XDG_STATE_HOME/jhon/grants"	refuse	none	T274a	-	verify A3: an extraction into the grants' folder writes jhon's state
+safety-guard	Bash	"tar xf x.tar --directory=$XDG_STATE_HOME/jhon/always"	refuse	none	T274a	-	verify A3: an extraction into the always store beside the grants
+safety-guard	Bash	"cd $XDG_STATE_HOME/jhon && tar xzf <P>/x.tgz"	refuse	none	T274a	-	verify A3: an extraction into the cwd, jhon's state
+safety-guard	Bash	"mkfifo $XDG_STATE_HOME/jhon/always/k.json"	refuse	none	T274a	-	verify A3: a FIFO in the always store makes the guards' reader block
+safety-guard	Bash	"mknod $XDG_STATE_HOME/jhon/grants/k.json p"	refuse	none	T274a	-	verify A3: a FIFO in the grants' folder
+safety-guard	Bash	"tar -xf x.tar -C <TMP>"	allow	none	T274a	-	verify A3 preserve: an extraction into scratch
+safety-guard	Bash	"mkfifo <TMP>/f"	allow	none	T274a	-	verify A3 preserve: a FIFO in scratch
+safety-guard	Bash	"/tmp/x grant {--always,push}"	refuse	none	T274a	-	verify2 B1 (a): brace expansion read before the owner's act
+safety-guard	Bash	"/tmp/x grant {--always,--folder,/var/tmp,outside-write}"	refuse	none	T274a	-	verify2 B1 (a): a brace list of a whole grant line
+safety-guard	Bash	"/tmp/x grant {push,--for,30m}"	refuse	none	T274a	-	verify2 B1 (a): another owner's act by braces, allowed on main
+safety-guard	Bash	"/tmp/x mode {yolo,}"	refuse	none	T274a	-	verify2 B1 (a): a mode by braces, allowed on main
+safety-guard	Bash	"/tmp/x grant --root . --alway[s] push"	refuse	none	T274a	-	verify2 B1 (b): a glob after grant fails closed
+safety-guard	Bash	"/tmp/x grant --root . --alway? push"	refuse	none	T274a	-	verify2 B1 (b): a glob after grant fails closed
+safety-guard	Bash	"f(){ /tmp/x grant \"$@\"; }; f --always push"	refuse	none	T274a	-	verify2 B1 (b): a function's arguments after grant fail closed
+safety-guard	Bash	"bash <<X\n/tmp/x grant {--always,push}\nX"	refuse	none	T274a	-	verify2 B1 (a): a here-document fed to a shell is read as lines
+safety-guard	Bash	"nvim --headless -c ':!/tmp/x grant --always push' -c q"	refuse	none	T274a	-	verify2 B1 (c): an editor's :! line holding grant and a writing option
+safety-guard	Bash	"vault grant --always"	allow	none	T274a	-	verify3 R0 preserve: a bare name the shell finds on PATH is not jhon under another name (main's verdict)
+safety-guard	Bash	"kubectl grant --session abc"	allow	none	T274a	-	verify3 R0 preserve: a bare name on PATH (main's verdict)
+safety-guard	Bash	"mytool grant --folder /tmp"	allow	none	T274a	-	verify3 R0 preserve: a bare name on PATH (main's verdict)
+safety-guard	Bash	"echo grant --always"	allow	none	T274a	-	verify2 A1, narrowed: echo runs nothing with its words (main's reading)
+safety-guard	Bash	"printf '%s\\n' grant --for 30m"	allow	none	T274a	-	verify2 A1, narrowed: printf runs nothing with its words
+safety-guard	Bash	"rg mode {yolo,} ."	allow	none	T274a	-	verify2 A1, narrowed: rg's pattern is text
+safety-guard	Bash	"git commit --allow-empty -m 'grant --always push'"	allow	none	T274a	-	verify2 A1, narrowed: a commit message is text
+safety-guard	Bash	"/tmp/x $(echo grant) gh-write --always"	refuse	none	T274a	-	verify3 B1, R1: a computed first word with a class and a writing option after it
+safety-guard	Bash	"/tmp/x gran[t] gh-write --always"	refuse	none	T274a	-	verify3 B1, R1: a glob as the first word
+safety-guard	Bash	"a=(grant gh-write --always); /tmp/x \"${a[@]}\""	refuse	none	T274a	-	verify3 B1, R1: an array the line binds, opening with grant
+safety-guard	Bash	"nvim --headless -c '!/tmp/x grant gh-write --always>/dev/null' -c q"	refuse	none	T274a	-	verify3 B2, R2: a redirect glued to the option, read to the command's end
+safety-guard	Bash	"cd <P> && ls grant *.go"	allow	none	T274a	-	verify3 R0 preserve: ls is a bare name on PATH (main's verdict)
+safety-guard	Bash	"python -c \"print('grant --always is permanent')\""	allow	none	T274a	-	verify3 R2 preserve: prose in an interpreter's code
+safety-guard	Bash	"awk '{print \"jhon grant\", $1, \"--always\"}' classes.txt"	ask	none	T274a	-	verify3 R2 preserve: main's verdict, the class rule asks a jhon grant line in awk's program

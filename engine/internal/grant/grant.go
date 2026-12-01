@@ -1,8 +1,9 @@
 // Package grant reads and writes the owner's grants of an ASK class
 // (`jhon grant`, read by the guards): one JSON record per class and project root
-// under ${XDG_STATE_HOME:-~/.local/state}/jhon/grants/<sha256 of the root>/<class>.json,
-// and every grant and revocation appended to the history beside them,
-// which jhon audit reads.
+// under ${XDG_STATE_HOME:-~/.local/state}/jhon/grants/<sha256 of the root>/<class>.json
+// for a grant for a while, one under jhon/always/, beside the grants, for
+// an always grant (always.go), and every grant and revocation appended to
+// the history beside each, which jhon audit reads.
 package grant
 
 import (
@@ -47,7 +48,14 @@ func Dir() string {
 // elsewhere is a common project path, never matched by name (L1307).
 func WorkspaceDir() string { return filepath.Join(filepath.Dir(Dir()), "workspace") }
 
-var grantsPath = lazyre.New(`[\\/]jhon[\\/](?:grants|modes|ldd-switch|session-grants)(?:[\\/]|$)|[\\/]\.local[\\/]state[\\/]jhon[\\/]?$`)
+// grantsPath is the state's folders the owner's alone, by name, wherever
+// the state is: one list for the grants, the always store beside them
+// (T274a), the modes, the LDD switch and the session grants.
+var grantsPath = lazyre.New(`[\\/]jhon[\\/](?:` + strings.Join(stateFolders, "|") + `)(?:[\\/]|$)|[\\/]\.local[\\/]state[\\/]jhon[\\/]?$`)
+
+// stateFolders are the folders of jhon's state that hold the owner's
+// grants, always grants, modes, LDD switch and session grants.
+var stateFolders = []string{"grants", "always", "modes", "ldd-switch", "session-grants"}
 
 // InGrants is whether abs is in the grants directory or the modes or
 // workspace pointers beside it (the owner's alone), as configured or under any jhon/grants or
@@ -97,7 +105,7 @@ func globNamesState(p string) bool {
 		if ok, _ := filepath.Match(ps[i], "jhon"); !ok || !literal(ps[i]) || !literal(ps[i+1]) {
 			continue
 		}
-		for _, d := range []string{"grants", "modes", "ldd-switch", "session-grants"} {
+		for _, d := range stateFolders {
 			if ok, _ := filepath.Match(ps[i+1], d); ok {
 				return true
 			}
@@ -204,30 +212,47 @@ func appendHistory(rec Record) error {
 }
 
 // History is the history's records in the order written, each grant's
-// expiry brought forward to a later revocation of its class and root; an
-// unreadable line is skipped.
-func History() []Record {
-	b, err := os.ReadFile(HistoryFile())
+// expiry brought forward to a later revocation of its class and root (and
+// scope and folder: revoking a grant for a while ends no always grant, nor
+// the reverse); an unreadable line is skipped. Each keeps its scope and
+// folder (an AlwaysRecord's, empty for a grant for a while), so an
+// outside-write always reads as its folder's alone (T274a). It is the
+// grants' history and the always history (AlwaysHistoryFile), each line
+// in the order granted.
+func History() []AlwaysRecord {
+	all := append(historyOf(HistoryFile()), alwaysHistory()...)
+	if len(all) == 0 {
+		return nil
+	}
+	return byGrantedAt(all)
+}
+
+// historyOf is the history file's records in the order written, each
+// revocation applied to the earlier records of its class, root, scope and
+// folder; an unreadable line is skipped.
+func historyOf(file string) []AlwaysRecord {
+	b, err := os.ReadFile(file)
 	if err != nil {
 		return nil
 	}
-	var out []Record
+	// A line of an always grant carries its scope and folder (AlwaysRecord).
+	var all []AlwaysRecord
 	for _, l := range strings.Split(string(b), "\n") {
-		var rec Record
+		var rec AlwaysRecord
 		if json.Unmarshal([]byte(l), &rec) != nil || rec.Class == "" {
 			continue
 		}
 		if rec.GrantedAt == rec.ExpiresAt {
-			for i := range out {
-				if out[i].Class == rec.Class && out[i].Root == rec.Root && out[i].ExpiresAt > rec.ExpiresAt {
-					out[i].ExpiresAt = rec.ExpiresAt
+			for i := range all {
+				if all[i].Class == rec.Class && all[i].Root == rec.Root && all[i].Scope == rec.Scope && all[i].Folder == rec.Folder && all[i].ExpiresAt > rec.ExpiresAt {
+					all[i].ExpiresAt = rec.ExpiresAt
 				}
 			}
 			continue
 		}
-		out = append(out, rec)
+		all = append(all, rec)
 	}
-	return out
+	return all
 }
 
 // Revoke removes the grant of cls for root, and records it in the
@@ -241,7 +266,9 @@ func Revoke(root, cls string) error {
 }
 
 // List is one line per readable record, by root key then class:
-// the class padded to 14, the root, and whether it is live until its expiry.
+// the class padded to 14, the root, and whether it is live until its expiry;
+// then one per always grant (AlwaysRecords), "always (until revoked)", with
+// the folder of an outside-write one.
 func List() []string {
 	dir := Dir()
 	var lines []string
@@ -277,6 +304,13 @@ func List() []string {
 			lines = append(lines, fmt.Sprintf("%s %s  %s %s", cls, field(m, "root"), state, field(m, "expires_at")))
 		}
 	}
+	for _, a := range AlwaysRecords() {
+		scope := "always"
+		if a.Folder != "" {
+			scope += ", writes in " + a.Folder
+		}
+		lines = append(lines, fmt.Sprintf("%s %s  %s (until revoked)", js.PadEnd(a.Class, 14), a.Root, scope))
+	}
 	return lines
 }
 
@@ -286,8 +320,9 @@ type Listed struct {
 	Live bool `json:"live"`
 }
 
-// Records is every readable record, by root key then class, as List orders
-// them; a record whose fields are not strings grants nothing and is left out.
+// Records is every readable record of a grant for a while, by root key
+// then class, as List orders them; a record whose fields are not strings
+// grants nothing and is left out. The always grants are AlwaysRecords.
 func Records() []Listed {
 	dir := Dir()
 	out := []Listed{}

@@ -426,6 +426,140 @@ the outside-write ask, a removal's finding, the sandbox's note, `jhon
 workspace list` and `jhon doctor` say so, with the `workspace:` entry that
 lists it.
 
+## Always: the class in this project, until revoked (T274a)
+
+The owner's answers to an ask are once, this session, always and no
+(odd/tasks/phase2-guards.md L222). "Always" authorizes the class in this
+project, until he revokes it: the repository's main checkout, every linked
+worktree, and, for a member its primary lists and that joined, the whole
+workspace (a member's always is recorded under its primary, so an always
+granted from a member covers the whole workspace). Another repository, a
+sibling the primary does not list, or one that has not joined is another
+project. The project is named by its main worktree's path: a repository
+re-created at the same path inherits its always grants.
+
+- `jhon grant <class>… --always [--root <path>]` creates it; `jhon grant
+  --revoke <class>… --always` revokes it; `jhon grant --list` lists it as
+  `always (until revoked)`, and `--list --json` under `"always"`, apart from
+  the grants for a while (`"grants"`). It is read wherever a grant for a
+  while is: an ask of its class in the project passes, for a sub-agent too.
+- A write outside the project stays per folder (S6): `jhon grant
+  outside-write --always --folder <path>…` covers the project's writes
+  below each folder, by real path (a link out of it lends nothing).
+  outside-write always without `--folder` is a usage error, and so is
+  `--folder` with any other class. A folder that is no git repository
+  takes no always: there the owner answers once or for this session.
+- **Never always for a folder the hard line covers** (S10), by containment
+  in both directions, after resolving links: a folder that IS, is INSIDE
+  or HOLDS a protected place is refused. The places: `/`; the system's
+  folders (`/etc`, `/usr`, `/bin`, `/sbin`, `/lib*`, `/boot`, `/dev`,
+  `/proc`, `/sys`, `/run`, `/var` but for `/var/tmp`); the user's runtime
+  directory (`$XDG_RUNTIME_DIR` and `/run/user/<uid>`, where the session's
+  sockets live); the home itself (a folder inside it is admitted, one that
+  holds it is not); another user's home (under `/home`, `/Users`,
+  `/root`); jhon's state; the project's own folders (its main worktree and
+  `<root>-worktrees`, whose writes need no always); and whatever the
+  sandbox's own fence keeps closed (the judgement of `sandbox.allow_write`
+  and of the guards' openings: the credentials and framework folders,
+  jhon's settings, a path with a hidden part, an XDG configuration, data or
+  state home, in either direction). `/opt`, `/srv`, `/mnt` and `/var/tmp`
+  are admitted: an always there is the owner's explicit act. The store
+  refuses such a folder, `jhon grant` exits 2 with ``<folder> takes no
+  outside-write always: <why>; answer its ask once or for this session
+  instead``, the ask never offers a line the command would refuse, and the
+  store's one reader drops a record of such a folder (hand-made, or one a
+  later setting made protected): it grants nothing and `--list` does not
+  show it. Independently of the folder, a write whose resolved target is
+  inside a place above (a link out of the granted folder into `/run`, say)
+  is never covered. A hidden folder below a granted one is not such a
+  place: the owner's always names the folder and what is in it, so
+  `<granted>/.config/fish/config.fish` is covered; the user's own
+  configuration, the fence's, is never below a granted folder, since a
+  folder holding it is refused.
+- **Never always: destroy, publish and deploy**, by any path (the command,
+  a dialog that runs it, a hand-made record): `jhon grant destroy --always`
+  exits 2 with ``destroy is never granted always (the owner's rule: destroy,
+  publish and deploy are asked each time): answer its ask once, or grant
+  it for a while with `jhon grant destroy --for 30m` ``, and writes nothing;
+  a record of one in the store grants nothing.
+- **The store** is jhon's state: one file per project, class and folder
+  under `$XDG_STATE_HOME/jhon/always/`, beside the grants (no released
+  jhon reads it: an older one would read a folder inside `grants/` as one
+  more project's and list its records live until 9999), named by the hash
+  of the three (a copy under another name grants nothing), written to a
+  new temporary file opened without following a link and renamed into
+  place, in a folder that is refused when it is a link, and read without
+  following a link. Every always grant and revocation goes to its own
+  history there (`always/history.jsonl`) with the expiry
+  `9999-12-31T23:59:59.999Z` and its scope; the audit reads both
+  histories, so revoking a grant for a while ends no always grant of the
+  class, nor the reverse, and the grants' own history holds no always line
+  an older jhon would over-read. Like the grants, the whole state folder is
+  read-only inside the sandbox and refused to every agent's write: Edit and
+  Write, a redirect, `cp`, `tee`, `ln`, `mv`, `touch`, an extraction into
+  it (`tar -x` with `-C`/`--directory`, or in it as the cwd) and a FIFO made
+  there (`mkfifo`, `mknod`), the last two since T274a's verify round.
+- **No agent grants itself always** (S10): `jhon grant` by its name is the
+  owner's act unless it only lists; under any other name (a copy, `go run
+  …/cmd/jhon`, through `sh -c`, `env`, `xargs`) the guard reads the line
+  by `jhon grant`'s own option table (`grant.GrantOptions`, which the
+  command parses by, so the two cannot drift): every option is skipped with
+  its value, in any order, as often as given, and a line with an option
+  only a grant or a revocation takes (`--always`, `--folder`, `--for`,
+  `--session`, `--revoke`) is the owner's act with no class after it
+  (`xargs` gives it). `jhon mode` is read by its own table the same way,
+  and both commands reach an option only through the table and a handler
+  map keyed by it (test/architecture holds their sources to no literal
+  option).
+- **jhon under another name.** Every program keeps main's reading of the
+  owner's acts. Beyond it, the guard reads a line as jhon's only when its
+  program may be jhon under another name: one run by a path (`./x`,
+  `/tmp/j`, `~/bin/j`, `$HOME/j`) or by a name the shell computes, `go run`
+  of jhon's package, or a bare name the same line defines (a function, an
+  alias) or finds after changing PATH (`PATH=…`, `export PATH`, `env
+  PATH=…`, `hash -p`); wrappers (`command`, `nohup`, `time`, `nice`,
+  `env`, `xargs`, a shell's `-c`, a here-document) are looked through. For
+  such a program it reads the words as the shell builds them (braces
+  expanded), refuses `grant` or `mode` followed by a word the shell
+  computes, and a computed first word (`$(echo grant)`, `gran[t]`, an
+  array) followed by jhon's options, classes or modes; in an editor's or
+  an interpreter's own line (`nvim -c '!…'`, `python -c`, `awk
+  'BEGIN{system(…)}'`) it refuses a program run by a path or a computed
+  name followed by `grant` or `mode` and, before that command ends, a
+  writing option, a class or a mode. Such a refusal says what it read,
+  that the program may be jhon, and the way out: write every word
+  literally, or the owner runs the line (a project's own script run as
+  `./scripts/test.sh mode "$MODE"` is refused for that reason). A bare
+  name the shell finds on PATH (`vault grant --always`, `ls grant *.go`)
+  is not read this way, and prose in an interpreter's code is free. Not
+  read at all: words built at run time inside another language
+  (`'--al'+'ways'`), a file or an input read at run time, and a program
+  placed first on PATH by an earlier call. With the sandbox off the guards
+  are a best effort for every owner's act, a mode, a grant for a while and
+  an always grant alike; the sandbox mounts jhon's state read-only and is
+  the boundary.
+- **Known and open** (on main too, its own task): extractors and
+  downloaders the guard does not read as writes into jhon's state (`unzip
+  -d`, `bsdtar -x`, `cpio`, `7z x -o`, `patch`, `curl -o`, `wget -O`), by
+  which a hand-written record under the right name is honoured (on main, a
+  30-minute grant file with an expiry in year 9999); and a write through
+  `<granted>/link/../x`, judged by its unresolved path.
+- **Under Claude Code** the dialog is Claude Code's own and offers no
+  scope: an ask in a project carries, on a line of its own, what the owner
+  runs for always, for the classes that admit it (``always, until the owner
+  revokes it: `jhon grant push --always` (push in this project)``, with
+  `--root <project>` for another repository's, `jhon grant outside-write
+  --always --folder <folder>` for a write outside), and names the classes
+  that never are (`publish is never always: it is asked each time`). An ask
+  of only those classes, or in a folder that is no project, carries none.
+  The line is Claude Code's alone: pi's shell marks every call it has the
+  guards judge with `"jhon_runtime": "pi"` (shell/CONTRACT.md), and its
+  asks carry no such line, since pi's dialog shows the scopes itself and
+  reads the ask's classes from its text.
+- **The audit** reads an always grant from the grants' history as a grant
+  until its revocation; an outside-write always keeps its folder there and
+  never reads as the project's whole class.
+
 ## The mode and the grants open the sandbox (T273b)
 
 With `sandbox.mode on`, for a Bash line that runs inside the sandbox (not a
@@ -436,6 +570,7 @@ an opening: the folder opened is the nearest folder above the target that
 exists, and nothing above it.
 
 - **Covered** by the owner's outside-write grant of the session's project,
+  his outside-write always for a folder that holds the target (below),
   his yes for the session (a folder in no repository) or his mode (yolo,
   super-yolo; a removal only by what passes destroy: super-yolo or a
   destroy grant), the line runs as `jhon sandbox run --also-write <folder>`

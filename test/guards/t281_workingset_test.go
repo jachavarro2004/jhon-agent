@@ -111,7 +111,7 @@ func TestT281OutsideTheWorkingSetIsJudgedAsBefore(t *testing.T) {
 		code(t, r, 0, label+" (top level)")
 		why := askedWhy(t, r.Stdout, label)
 		matches(t, why, "^"+regexp.QuoteMeta("outside-write: Edit of "+file+" lands outside the project ("+w.app+") and the scratch roots"), label)
-		if repo == w.site && !strings.HasSuffix(why, "; "+note) {
+		if repo == w.site && !strings.HasSuffix(why, withAlways("; "+note, filepath.Join(repo, "src"))) {
 			t.Errorf("%s: the ask does not name the unlisted sibling:\n %s\nwant the suffix\n %s", label, why, note)
 		}
 		if repo != w.site && strings.Contains(why, "joined the workspace") {
