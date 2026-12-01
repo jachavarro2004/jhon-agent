@@ -96,7 +96,8 @@ than its content would be:
   after the project's formatter (64 MiB, links followed); the install
   record and its old copy in the cache; and the transcripts scope-guard,
   the stale-session note and the context notice read (a regular file of
-  any size).
+  any size; scope-guard reads its writer's only for a call the scope
+  decides, T276).
 
 These are the reads of the gating hooks (pre-tool and each guard, among
 them scope-guard's transcript, the install record a `jhon sync` line's own
@@ -189,6 +190,67 @@ record there (a file of Jhon's own name; no existing file is changed).
 - `jhon sync` and `jhon publish` run git on the owner's source checkout
   with no deadline: a FIFO planted in that checkout's `.git` holds them
   until the owner stops them.
+
+## What a guarded call costs (T276)
+
+The budget is a p95 under 1 s per hook. Measured with a script that runs
+each hook 30 times per case (`jhon hook pre-tool` as the orchestrator's
+render names it and as pi calls it, each guard alone, and `jhon hook
+agent-hooks` on PreToolUse; Bash, Edit, Write and Read), in a small
+repository, in one with 5 worktrees and a workspace of 3 members, and with
+a 20 MB transcript, and once more traced (every program started, every
+file and byte read; odd/tasks/phase2-guards.md L197, L198): every hook was
+already under budget (the highest p95 165 ms, on a loaded machine), and three
+costs were paid on calls that did not need them. They are gone, and no
+verdict changed (tools/guarddiff: 0 of 6,385 lines; 2,817 removals aimed at a
+linked worktree, test/guards/testdata/t276_worktree_removals.golden.gz, judged as
+main judged them) but in one state, the stalled list below:
+
+- **The worktrees are listed when a judgement needs them.** safety-guard
+  ran `git worktree list` (and, before it, the `git config --get-regexp`
+  that names the filter drivers jhon's git turns off) for every Bash line.
+  It lists them now the first time a write or a removal lands outside the
+  working set's roots and the scratch roots: a linked worktree outside
+  `<project>-worktrees` is the project's own to remove, as before. Two git
+  processes fewer per Bash line (11 to 9 for pre-tool in a small
+  repository). The one verdict that differs from before: with a FIFO
+  planted where `git worktree list` reads (a worktree's `locked` file), a
+  line whose verdict needs the list is refused as one whose repository
+  could not be read, as every Bash line was before, and a line that never
+  needed it gets its verdict as without the FIFO (168 of 939 calls of the
+  table needed the list).
+- **scope-guard reads its writer's transcript only when the scope
+  decides.** A bounded writer's scope comes from its own transcript, read
+  whole (20 MB in a long run, about 16 ms) on each of its Bash, Edit and
+  Write calls. A shell line that writes nothing, which no scope refuses
+  or notes, and any other tool, are judged without reading it; an Edit, a
+  Write and a line that writes read it as before, the coordinator's
+  corrected surfaces included.
+- **pi starts one hook process per call.** An edit or a write started
+  `jhon hook pre-tool` before it and `jhon hook format-edit` after it.
+  pi's payload now asks (`jhon_formatter_query`) and pre-tool answers
+  `jhonFormatter: "none"` when no formatter could ever take the file: its
+  extension is none of the ones Jhon's formatters take (`.go`, `.rs`,
+  `.py`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts`, `.cts`;
+  discover.MayFormat, read from the same table as discover.FormatterFor);
+  pi then runs no format-edit for that call. Not whether the project states
+  a formatter at the call: pi judges every sibling call of a message before
+  any of them runs, so a `go.mod` or a prettier another call of the same
+  message writes gives the file one by the time its result comes. A `.go`
+  file in a folder with no `go.mod` therefore still runs format-edit (2
+  processes), and a `.md`, `.txt`, `.json` or `.yaml` file does not (1).
+  A call pre-tool said nothing of runs format-edit as before. Claude Code's
+  calls, and any payload without the question, get the answer as before.
+
+Paid on every call and kept, because each is the check itself: the
+project's root and the workspace members' roots (`git rev-parse`, 5 to 19
+per Bash, Edit or Write call in the measured repositories), the merge gate route-guard reinstalls before each Bash line of
+a project under LDD (`git config --local --get-regexp ^hook.jhon-merge-gate`
+and the default branch: the gate holds because a line that removed it is
+followed by a call that puts it back), and Claude Code's sandbox probe
+(bubblewrap) for a Bash line it wraps. No hook reads the session's main
+transcript on a guarded call; the Stop hooks (context-notice,
+announce-stop) read it once per turn.
 
 ## The working set is the project (T281)
 
@@ -1228,7 +1290,8 @@ the agent's line, and Claude Code's wrap and pi's shell build the run after
   sandbox, never that it runs in it.
 - **The formatter runs in the sandbox (U2).** The format-edit hook that
   follows every writer's Edit or Write (Claude Code's plugin and pi's
-  extension both run `jhon hook format-edit`) runs a formatter the project
+  extension both run `jhon hook format-edit`; pi not for a file pre-tool
+  said has no formatter, T276) runs a formatter the project
   names: `node_modules/.bin/prettier`, the venv's ruff through `uv run` or
   `poetry run`, gofmt, rustfmt. A sandboxed command can plant one, so with
   the sandbox on it runs as `jhon sandbox run [--project <pinned>] --profile

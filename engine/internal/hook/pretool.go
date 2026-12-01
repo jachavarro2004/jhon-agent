@@ -175,12 +175,58 @@ func PreTool(args []string, io IO) int {
 			recordJudgedLine(payload, ask != nil)
 		}
 	}
+	// pi runs format-edit after an edit or a write it let through; asked,
+	// the answer says when no formatter could take the file, so pi starts
+	// no second hook process for it (T276).
+	none := name == "*" && formatterAsked(payload)
 	if ask == nil && len(notes) > 0 {
-		io.Out.Write(withAlsoWrite([]byte(noteJSON(strings.Join(notes, "; "))), opened))
+		io.Out.Write(withNoFormatter(withAlsoWrite([]byte(noteJSON(strings.Join(notes, "; "))), opened), none))
 		return 0
 	}
-	io.Out.Write(withAlsoWrite(ask, opened))
+	if ask == nil && none {
+		ask = []byte(marshal(map[string]any{"hookSpecificOutput": map[string]any{"hookEventName": "PreToolUse"}}))
+	}
+	io.Out.Write(withNoFormatter(withAlsoWrite(ask, opened), none))
 	return 0
+}
+
+// formatterKey is the field of pre-tool's answer that tells pi's shell no
+// formatter could take an edited or written file (shell/lib/guards.ts):
+// its value is "none", and pi then runs no format-edit for the call (T276).
+// formatterQuery is the payload field pi asks with; nothing else asks,
+// and a payload without it gets the answer as before.
+const (
+	formatterKey   = "jhonFormatter"
+	formatterQuery = "jhon_formatter_query"
+)
+
+// formatterAsked is whether payload is pi's edit or write that asks
+// whether a formatter could take its file, and the answer is none
+// (noFormatter).
+func formatterAsked(payload []byte) bool {
+	p, ok := read(bytes.NewReader(payload))
+	if !ok || p[formatterQuery] != true {
+		return false
+	}
+	if t := p.Str("tool_name"); t != "Edit" && t != "Write" {
+		return false
+	}
+	return noFormatter(p)
+}
+
+// withNoFormatter is answer with formatterKey "none" in its
+// hookSpecificOutput when none is set; the answer itself otherwise, or
+// when it cannot be read.
+func withNoFormatter(answer []byte, none bool) []byte {
+	if !none {
+		return answer
+	}
+	var j map[string]map[string]any
+	if json.Unmarshal(answer, &j) != nil || j["hookSpecificOutput"] == nil {
+		return answer
+	}
+	j["hookSpecificOutput"][formatterKey] = "none"
+	return append([]byte(marshal(j)), '\n')
 }
 
 // noteOf is the note of a guard's output that allows the call with a note

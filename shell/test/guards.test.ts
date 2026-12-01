@@ -86,3 +86,92 @@ test("a guard that does not answer in time says not to retry and what to run", a
     reason: "jhon hook pre-tool did not answer in 0.3s; the call is refused. Do not run the same call again: run `jhon doctor` (and `jhon deliver check <change>` for a PR) to find what is slow.",
   });
 });
+
+// T276: the cost of a pi call. An edit or a write started two hook
+// processes, pre-tool before it and format-edit after it. pre-tool now says
+// when no formatter could ever take the file (an extension none takes), and
+// the result starts no second process for it. A file a formatter could take
+// runs format-edit as before, even where its project states none yet (a
+// sibling call may write the go.mod, E2); one its project formats is
+// formatted after the edit, with the note.
+test("an edit or a write of a file no formatter takes starts one hook process; a file one could take still runs format-edit (T276)", async (t) => {
+  const dir = repo("t276-plain");
+  const bin = join(SCRATCH, "logged-jhon");
+  const log = join(SCRATCH, "logged-jhon.log");
+  writeFileSync(bin, `#!/bin/sh\nprintf '%s %s\\n' "$1" "$2" >> '${log}'\nexec '${HOOK_BIN}' "$@"\n`);
+  chmodSync(bin, 0o755);
+  const settings = join(SCRATCH, "t276-settings.toml");
+  writeFileSync(settings, "schema = 1\n\n[sandbox]\nmode = \"off\"\n");
+  const saved = process.env.JHON_SETTINGS;
+  process.env.JHON_SETTINGS = settings;
+  t.after(() => { if (saved === undefined) delete process.env.JHON_SETTINGS; else process.env.JHON_SETTINGS = saved; });
+  const hooks = () => {
+    let lines: string[] = [];
+    try { lines = readFileSync(log, "utf8").split("\n").filter(Boolean); } catch { /* none yet */ }
+    rmSync(log, { force: true });
+    return lines.filter((l) => l.startsWith("hook "));
+  };
+  const call = async (cwd: string, toolName: string, input: Record<string, unknown>) => {
+    const ctx: CallContext = { config: configOf(bin), cwd, child: false, interactive: false };
+    hooks();
+    const verdict = await judge(toolName, input, ctx);
+    assert.ok(verdict === null || !("block" in verdict), `${toolName} ${JSON.stringify(input)}: ${JSON.stringify(verdict)}`);
+    const note = await formatEdited(ctx.config, toolName, input, cwd);
+    return { started: hooks(), note };
+  };
+  for (const [toolName, input] of [
+    ["write", { path: join(dir, "README.md"), content: "# r\n" }],
+    ["write", { path: "notes/plan.txt", content: "x\n" }],
+    ["edit", { path: join(dir, "docs", "a.md"), edits: [{ oldText: "a", newText: "b" }] }],
+  ] as const) {
+    const { started } = await call(dir, toolName, input);
+    assert.deepEqual(started, ["hook pre-tool"], `${toolName} ${JSON.stringify(input)}: one hook process, no format-edit`);
+  }
+  // A Go file with no go.mod: no formatter now, but a sibling call may write one, so format-edit runs (and does nothing).
+  const loose = await call(dir, "edit", { path: join(dir, "src", "a.go"), edits: [{ oldText: "a", newText: "b" }] });
+  assert.deepEqual(loose.started, ["hook pre-tool", "hook format-edit"], "a .go file: format-edit after the edit");
+  assert.doesNotMatch(loose.note ?? "", /reformatted/);
+  // A call pre-tool was not asked about (no judgement on record) runs format-edit, as before.
+  hooks();
+  assert.equal(await formatEdited(configOf(bin), "write", { path: join(dir, "README.md"), content: "# r\n" }, dir), undefined);
+  assert.deepEqual(hooks(), ["hook format-edit"], "no answer from pre-tool: format-edit runs as before");
+  // A Go module's file: gofmt rewrites it after the edit, and the agent is told.
+  if (spawnSync("gofmt", ["-h"]).error) return t.skip("gofmt is not installed");
+  const mod = repo("t276-gomod");
+  writeFileSync(join(mod, "go.mod"), "module example.com/x\n");
+  writeFileSync(join(mod, "a.go"), "package x\nfunc  A( ) int { return 1 }\n");
+  const { started, note } = await call(mod, "edit", { path: join(mod, "a.go"), edits: [{ oldText: "1", newText: "1" }] });
+  assert.deepEqual(started, ["hook pre-tool", "hook format-edit"], "a formatted file: format-edit after the edit");
+  assert.equal(readFileSync(join(mod, "a.go"), "utf8"), "package x\n\nfunc A() int { return 1 }\n");
+  assert.match(note ?? "", /jhon: gofmt reformatted a\.go; read it again before the next edit/);
+});
+
+// Append to shell/test/guards.test.ts (uses its repo, SCRATCH, HOOK_BIN, configOf, judge, formatEdited, CallContext).
+// T276 verify E2: pi's default parallel mode preflights every sibling tool call of one
+// assistant message (tool_call) before any of them runs (pi docs/extensions.md:979). A Go
+// file written in the same message as its go.mod is judged while go.mod does not exist yet;
+// after both writes ran, its project formats it, and format-edit must still run.
+test("a file whose formatter a sibling call of the same message adds is still formatted (T276)", async (t) => {
+  if (spawnSync("gofmt", ["-h"]).error) return t.skip("gofmt is not installed");
+  const settings = join(SCRATCH, "t276-siblings-settings.toml");
+  writeFileSync(settings, "schema = 1\n\n[sandbox]\nmode = \"off\"\n");
+  const saved = process.env.JHON_SETTINGS;
+  process.env.JHON_SETTINGS = settings;
+  t.after(() => { if (saved === undefined) delete process.env.JHON_SETTINGS; else process.env.JHON_SETTINGS = saved; });
+  const dir = repo("t276-siblings");
+  const ctx: CallContext = { config: configOf(HOOK_BIN), cwd: dir, child: false, interactive: false };
+  const mod = { path: join(dir, "go.mod"), content: "module example.com/x\n" };
+  const src = { path: join(dir, "x.go"), content: "package x\nfunc  F( ) {}\n" };
+  // Preflight, in order: both siblings are judged before either runs.
+  for (const input of [mod, src]) {
+    const verdict = await judge("write", input, ctx);
+    assert.ok(verdict === null || !("block" in verdict), JSON.stringify(verdict));
+  }
+  // Both run, then their results arrive.
+  writeFileSync(mod.path, mod.content);
+  writeFileSync(src.path, src.content);
+  await formatEdited(ctx.config, "write", mod, dir);
+  const note = await formatEdited(ctx.config, "write", src, dir);
+  assert.equal(readFileSync(src.path, "utf8"), "package x\n\nfunc F() {}\n", "gofmt ran on x.go once go.mod existed");
+  assert.match(note ?? "", /jhon: gofmt reformatted x\.go; read it again before the next edit/);
+});

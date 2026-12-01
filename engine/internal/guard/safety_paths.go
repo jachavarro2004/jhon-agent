@@ -371,7 +371,7 @@ func outsideWhy(abs string, ctx *Ctx, root bool) string {
 	}
 	// A linked worktree of the project, and an entry of a Claude Code memory
 	// directory, are the project's own to remove.
-	if slices.ContainsFunc(ctx.Worktrees, func(w string) bool { return project.Within(p, w) }) {
+	if slices.ContainsFunc(ctx.Worktrees(), func(w string) bool { return project.Within(p, w) }) {
 		return ""
 	}
 	memory := filepath.Join(ctx.Home, ".claude", "projects")
