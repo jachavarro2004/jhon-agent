@@ -365,12 +365,14 @@ const BAR: BarModel = {
 	modelId: "opus-5-5", effort: "high", contextPercent: 38, contextWindow: 1_000_000, costTotal: 1.42, subscription: false,
 };
 
-test("the bar: the branch's ±N and other extensions' statuses; they give way before model · effort, the cost stays", () => {
+test("the bar: the files the session edited beside the branch (T303 a: in words, never a ±N a reader takes for uncommitted files) and other extensions' statuses; they give way before model · effort, the cost stays", () => {
 	const model = { ...BAR, dirty: 3, statuses: ["MCP 2 servers", "\x1b[32mlsp ok\x1b[0m"] };
 	assert.equal(stripAnsi(renderStatusBar(model, plainTheme, 180, { ascii: false, compactAt: null })),
-		spread(" ⎇ feat/add-invoice-export ±3 │ sandbox on │ MCP 2 servers · lsp ok", "opus-5-5 · high │ ctx ▰▰▰▱▱▱▱▱ 38% │ $1.42 ", 180));
+		spread(" ⎇ feat/add-invoice-export · 3 edited │ sandbox on │ MCP 2 servers · lsp ok", "opus-5-5 · high │ ctx ▰▰▰▱▱▱▱▱ 38% │ $1.42 ", 180));
 	const at100 = stripAnsi(renderStatusBar(model, plainTheme, 100, { ascii: false, compactAt: null }));
-	assert.equal(at100, spread(" ⎇ feat/add-invoice-… ±3 │ sandbox on │ MCP 2 servers · lsp ok", "opus-5-5 · high │ ctx 38% │ $1.42 ", 100));
+	assert.equal(at100, spread(" ⎇ feat/add-in… · 3 edited │ sandbox on │ MCP 2 servers · lsp ok", "opus-5-5 · high │ ctx 38% │ $1.42 ", 100), "the branch shortens before the words go");
+	assert.doesNotMatch(at100, /±/, "no ±N");
+	assert.match(stripAnsi(renderStatusBar({ ...model, dirty: 1 }, plainTheme, 180, { ascii: true, compactAt: null })), /^ \S+ feat\/add-invoice-export - 1 edited \| /, "ASCII: its dash");
 	const at80 = stripAnsi(renderStatusBar(model, plainTheme, 80, { ascii: false, compactAt: null }));
 	assert.doesNotMatch(at80, /MCP/, "the statuses go first");
 	assert.match(at80, /opus-5-5 · high/);
@@ -409,6 +411,6 @@ test("through extensions/ui.ts: pi's other statuses and the files the session's 
 	for (const handler of handlers.get("session_start") ?? []) await handler({}, ctx);
 	const data = { getGitBranch: () => "main", getExtensionStatuses: () => new Map([["pi-mcp-adapter", "MCP 2 servers"]]), getAvailableProviderCount: () => 1, onBranchChange: () => () => {} };
 	const row = stripAnsi(footer!({ requestRender() {} }, plainTheme, data).render(180)[0]!);
-	assert.match(row, /^ ⎇ main ±2 │ MCP 2 servers +opus-5-5/, row);
+	assert.match(row, /^ ⎇ main · 2 edited │ MCP 2 servers +opus-5-5/, row);
 	assert.equal(visibleWidth(row), 180);
 });

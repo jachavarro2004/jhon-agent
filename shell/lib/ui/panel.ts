@@ -9,7 +9,9 @@
  * The CHANGE section: the change, its route, the next step; its slices, the
  * open one's tasks under it; the last run; then the other worktrees' changes,
  * folded to a count. With no change it says the next useful step: the
- * change to name among the active ones, or how to start one (T288, S6).
+ * change to name among the active ones, its name whole (the words before it
+ * wrap first, then the name at the column, never cut; T303), or how to
+ * start one (T288, S6); the active changes counted once, in its header.
  * Agents and Jobs are sections of their own, drawn
  * only while something runs: one row each, its state glyph, its name, what it
  * does and its elapsed time at the right edge. In the narrow form (04) the
@@ -156,13 +158,51 @@ export interface LddIdle {
 	git?: boolean;
 }
 
+/** Text cut into rows of at most width cells, every character kept; a row ends after its last `-` when it has one. */
+function wrapCells(text: string, width: number): string[] {
+	const out: string[] = [];
+	let current = "";
+	for (const char of text) {
+		if (current && visibleWidth(current + char) > width) {
+			const dash = current.lastIndexOf("-");
+			const at = dash > 0 && dash < current.length - 1 ? dash + 1 : current.length;
+			out.push(current.slice(0, at));
+			current = current.slice(at);
+			if (current && visibleWidth(current + char) > width) { out.push(current); current = ""; }
+		}
+		current += char;
+	}
+	if (current) out.push(current);
+	return out;
+}
+
+/**
+ * `next name one: /jhon:status <change>` on one row when it fits; else the
+ * words on a row of their own and the command with the name under them; else
+ * the command alone and the name under it, wrapped at the column. The name
+ * is never cut (T303 b).
+ */
+function nameOneRows(paint: Painter, name: string, width: number, ascii = false): string[] {
+	const lead = [run("next ", "dim"), run("name one:", "ink", true)];
+	const command = run("/jhon:status", "soft");
+	const named = run(name, "soft");
+	if (cells(lead) + 1 + cells([command]) + 1 + visibleWidth(name) <= width) return [painted(paint, [...lead, run(" ", "ink"), command, run(" ", "ink"), named])];
+	const rows = [row(paint, lead, [], width, 1, ascii)];
+	if (cells([command]) + 1 + visibleWidth(name) <= width) return [...rows, painted(paint, [command, run(" ", "ink"), named])];
+	rows.push(row(paint, [command], [], width, 1, ascii));
+	for (const part of wrapCells(name, Math.max(1, width))) rows.push(painted(paint, [run(part, "soft")]));
+	return rows;
+}
+
 /** The empty state's rows: the change to name, or how a change starts; the others folded to a count. */
 function idleRows(paint: Painter, idle: LddIdle, width: number, ascii = false): string[] {
 	const rows: string[] = [];
 	const line = (left: Run[], right: Run[] = []) => rows.push(row(paint, left, right, width, 1, ascii));
-	const others = [idle.active.length ? `${idle.active.length} active ${idle.active.length === 1 ? "change" : "changes"}` : "", idle.umbrellas.length ? `${idle.umbrellas.length} ${idle.umbrellas.length === 1 ? "umbrella" : "umbrellas"}` : ""].filter(Boolean);
-	if (idle.next === "select-change" && idle.active.length) {
-		line([run("next ", "dim"), run("name one: ", "ink", true), run(`/jhon:status ${clean(idle.active[0]!)}`, "soft")]);
+	const naming = idle.next === "select-change" && idle.active.length > 0;
+	// The header counts the active changes when it names one to choose (lddCount): not again here (T303 b).
+	const others = [!naming && idle.active.length ? `${idle.active.length} active ${idle.active.length === 1 ? "change" : "changes"}` : "", idle.umbrellas.length ? `${idle.umbrellas.length} ${idle.umbrellas.length === 1 ? "umbrella" : "umbrellas"}` : ""].filter(Boolean);
+	if (naming) {
+		rows.push(...nameOneRows(paint, clean(idle.active[0]!), width, ascii));
 	} else if (idle.git === false) {
 		// No git: as status's own note says, a change starts as its folder, and git only with consent (L10 A7).
 		line([run("No git repository here", "dim")]);
@@ -200,7 +240,10 @@ export function renderLddPanel(ldd: LddStatus | undefined, theme: ThemeLike, wid
 	const header = sectionHeader(theme, width, "Change", lddCount(ldd, idle), view, ascii);
 	if (!ldd) {
 		const body = indented(width, (inner) => idleRows(paint, idle!, inner, ascii));
-		return [header, ...(folded ? body.slice(0, 1) : body)];
+		// Folded: its first row; the change to name whole, however many rows it takes.
+		const naming = idle!.next === "select-change" && idle!.active.length > 0;
+		const kept = naming ? indented(width, (inner) => nameOneRows(paint, clean(idle!.active[0]!), inner, ascii)).length : 1;
+		return [header, ...(folded ? body.slice(0, kept) : body)];
 	}
 	return [header, ...indented(width, (inner) => lddRows(paint, ldd, inner, { now, ascii, folded }))];
 }

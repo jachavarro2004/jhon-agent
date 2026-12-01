@@ -1,6 +1,6 @@
 /**
  * shell/lib/ui/changes-data.ts — what changed in the session's worktrees, as
- * git says it (T288, S6, S7): the side column's CHANGES and the changes view
+ * git says it (T288, S6, S7): the side column's FILES and the changes view
  * (/jhon:changes) read it.
  *
  * Per worktree, two git reads (`git status --porcelain=v1 -z

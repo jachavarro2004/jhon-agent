@@ -1,25 +1,39 @@
 /**
- * shell/lib/ui/rail-sections.ts — the side column's CHANGES and SESSION
- * sections (T288, S3, S6, S7), in the header style every section shares
- * (panel.ts sectionHeader).
+ * shell/lib/ui/rail-sections.ts — the side column's FILES and SESSION
+ * sections (T288, S3, S6, S7; T303), in the header style every section
+ * shares (panel.ts sectionHeader).
  *
- *   ▾ CHANGES                        5 files
+ *   ▾ FILES                    5 uncommitted
  *     +120 −34                 /jhon:changes
  *     M bars.ts  shell/lib/ui        +12 −3
  *     ? notes.md                        +40
  *
- *   ▾ SESSION                      14m active
- *     12 turns · 3 answers
- *     in 1.2M · out 34k
- *     cache 91% · read 980k
- *     tools 48 · 2 failed
- *     claude-opus-5-5                  $1.20
- *     sub-agents 3 · 120k              $0.40
+ *   ▾ SESSION                      851 turns
+ *     spent $30.27 sub over 226h22m
+ *     in 2.6M · out 485k
+ *     cache 98% hit · 201M read
+ *     tools 1050 · 38 failed
+ *     agents 3 runs · 126k tok         $0.400
+ *     claude-fable-5-2
+ *       688 turns · 373M tok      $187.46 sub
  *
- * CHANGES draws what lib/ui/changes-data.ts last read of the session's
- * worktrees; SESSION the stats model's totals (lib/ui/session-stats.ts), with
- * nothing the footer already says (the total cost, the context, the model):
- * at most MAX_COST_ROWS rows of cost, per model and for the sub-agents.
+ * FILES (named CHANGES before T303: CHANGE above is LDD's unit of work, this
+ * is the tree's uncommitted files) draws what lib/ui/changes-data.ts last
+ * read of the session's worktrees; `all committed` when nothing is left to
+ * commit. Its command, /jhon:changes, keeps its name.
+ *
+ * SESSION draws the stats model's totals (lib/ui/session-stats.ts) and only
+ * what pi gives: the spend the footer shows (one figure, bars.ts
+ * sessionSpend) with its kind, `sub` or `API`, over the span between the
+ * session's first and last entries; `in` the input tokens the cache did not
+ * serve (its writes included) and the cache's reads apart, so in + read is
+ * every input token; the cache's hit rate; tool calls and failures; the
+ * sub-agents' runs, tokens and cost (the shell's tasks event gives no
+ * more); the model work outside the conversation (summaries, cache warming)
+ * as `other calls`, apart from the spend; then two rows per model, its
+ * turns, tokens and cost with its kind (pi's registry), the dearest
+ * MAX_MODEL_ROWS and `+N more models` with their cost. Nothing where pi
+ * gives no number: no span without two timestamps, no kind without one.
  * Pure: data and a width in, rows of exactly that width out. A row of facts
  * gives way from its last fact; a name is cut before its number goes.
  */
@@ -31,12 +45,12 @@ import { cacheHitPercent, type SessionStats, type UsageTotals } from "./session-
 import { inexact, type TreeChanges } from "./changes-data.ts";
 import { sanitizeTerminalText } from "./terminal-theme.ts";
 
-/** The command the CHANGES section names: the changes view (T288, S7). */
+/** The command the FILES section names: the changes view (T288, S7), its name kept (T303). */
 export const CHANGES_COMMAND = "/jhon:changes";
-/** The file rows CHANGES shows open, its `… N more` row included. */
+/** The file rows FILES shows open, its `… N more` row included. */
 export const CHANGES_FILE_ROWS = 4;
-/** SESSION's rows of cost: per model, the sub-agents, the rest summed. */
-export const MAX_COST_ROWS = 3;
+/** The models SESSION names, the dearest first; the rest are one `+N more models` row. */
+export const MAX_MODEL_ROWS = 3;
 
 interface Run { text: string; role: Role; bold?: boolean }
 const run = (text: string, role: Role, bold = false): Run => ({ text, role, bold });
@@ -70,8 +84,7 @@ function line(p: Painter, left: readonly Run[], right: readonly Run[], cells: nu
 }
 
 /** Facts joined by dots: as many as fit, from the first; the first is cut when even it does not. */
-function facts(p: Painter, parts: readonly Run[][], cells: number, ascii: boolean, right: readonly Run[] = []): string {
-	const sep = run(ascii ? " - " : " · ", "dim");
+function facts(p: Painter, parts: readonly Run[][], cells: number, ascii: boolean, right: readonly Run[] = [], sep: Run = run(ascii ? " - " : " · ", "dim")): string {
 	const room = cells - (right.length ? width(right) + 1 : 0);
 	let shown: Run[] = [];
 	for (const part of parts) {
@@ -82,9 +95,12 @@ function facts(p: Painter, parts: readonly Run[][], cells: number, ascii: boolea
 	return line(p, shown, right, cells, ascii);
 }
 
+/** Facts that read as one sentence (`spent $1.75 API over 2h05m`): joined by a space, giving way from the last. */
+const words = (p: Painter, parts: readonly Run[][], cells: number, ascii: boolean): string => facts(p, parts, cells, ascii, [], run(" ", "ink"));
+
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-// ---------------------------------------------------------------- CHANGES
+// ---------------------------------------------------------------- FILES
 
 /** `+120 −34`, `+40`, `−3`: the lines, the added ok and the removed bad; `+10382…` when counted from a file's start (L10 A3). */
 function lines(added: number, removed: number, ascii: boolean, binary = false, inexactCount = false): Run[] {
@@ -97,13 +113,13 @@ function lines(added: number, removed: number, ascii: boolean, binary = false, i
 
 const STATE_ROLE: Record<string, Role> = { M: "warn", A: "ok", "?": "ok", D: "bad", R: "accent", U: "bad" };
 
-/** The CHANGES section: none outside a worktree; `clean` with nothing changed. */
+/** The FILES section: none outside a worktree; `all committed` with nothing left to commit. */
 export function renderChangesSection(trees: readonly TreeChanges[] | undefined, theme: ThemeLike, cells: number, { ascii = false, folded = false, hover }: SectionView & { ascii?: boolean } = {}): string[] {
 	if (!trees || !trees.length) return [];
 	const p = themePainter(theme);
 	const changed = trees.filter((tree) => tree.files.length);
 	const files = changed.reduce((n, tree) => n + tree.files.length, 0);
-	const header = sectionHeader(theme, cells, "Changes", files ? plural(files, "file") : "clean", { folded, hover }, ascii);
+	const header = sectionHeader(theme, cells, "Files", files ? `${files} uncommitted` : "all committed", { folded, hover }, ascii);
 	if (!files) return [header];
 	const added = changed.reduce((n, tree) => n + tree.added, 0);
 	const removed = changed.reduce((n, tree) => n + tree.removed, 0);
@@ -154,36 +170,57 @@ export function sessionSpent(stats: SessionStats): boolean {
 	return stats.models.size > 0 || stats.toolCalls > 0 || stats.subagents.runs > 0 || stats.other.requests > 0;
 }
 
-/** The SESSION section: the stats model's totals, none of the footer's. */
-export function renderSessionSection(stats: SessionStats, theme: ThemeLike, cells: number, { ascii = false, folded = false, hover }: SectionView & { ascii?: boolean } = {}): string[] {
+/** How some model work is paid, as pi's registry says: `sub`, `API`, or undefined when it cannot say. */
+export type SpendKind = "sub" | "API";
+
+export interface SessionView extends SectionView {
+	ascii?: boolean;
+	/** The footer's figure and kind (bars.ts sessionSpend); without it, the models' costs summed and no kind. */
+	spend?: { total: number; subscription: boolean };
+	/** A model's kind by its `provider/model` key, from pi's registry. */
+	kindOf?: (key: string) => SpendKind | undefined;
+}
+
+const tokensOf = (u: Readonly<UsageTotals>) => u.input + u.output + u.cacheRead + u.cacheWrite;
+const costed = (total: number, kind: SpendKind | undefined) => `${formatCost(total)}${kind ? ` ${kind}` : ""}`;
+
+/** The SESSION section: what the session spent, from what pi gives (T303 e). */
+export function renderSessionSection(stats: SessionStats, theme: ThemeLike, cells: number, { ascii = false, folded = false, hover, spend, kindOf }: SessionView = {}): string[] {
 	const p = themePainter(theme);
-	const header = sectionHeader(theme, cells, "Session", stats.activeMs > 0 ? `${elapsed(stats.activeMs)} active` : undefined, { folded, hover }, ascii);
+	const models = sum(stats.models.values());
+	const header = sectionHeader(theme, cells, "Session", models.requests > 0 ? plural(models.requests, "turn") : undefined, { folded, hover }, ascii);
 	if (folded) return [header];
 	const body = indented(cells, (inner) => {
 		if (!sessionSpent(stats)) return [line(p, [run("nothing spent yet", "dim")], [], inner, ascii)];
-		const all = sum([...stats.models.values(), stats.other]);
-		const turns = sum(stats.models.values()).requests;
 		const rows: string[] = [];
-		rows.push(facts(p, [[run(plural(turns, "turn"), "ink")], ...(stats.answers ? [[run(plural(stats.answers, "answer"), "dim")]] : [])], inner, ascii));
-		const tokensIn = all.input + all.cacheRead + all.cacheWrite;
-		if (tokensIn || all.output) rows.push(facts(p, [[run("in ", "dim"), run(formatTokens(tokensIn), "ink")], [run("out ", "dim"), run(formatTokens(all.output), "ink")]], inner, ascii));
-		const cache = cacheHitPercent(all);
-		if (cache !== undefined) rows.push(facts(p, [[run("cache ", "dim"), run(`${cache}%`, "ink")], [run("read ", "dim"), run(formatTokens(all.cacheRead), "ink")]], inner, ascii));
+		const kind = (key: string): SpendKind | undefined => { try { return kindOf?.(key); } catch { return undefined; } };
+		// The spend: the footer's figure and kind, over the span pi's timestamps give.
+		const total = spend ? spend.total : models.cost;
+		const spent: Run[] = [run("spent ", "dim"), run(costed(total, spend ? (spend.subscription ? "sub" : "API") : undefined), "ink")];
+		const span = stats.span && stats.span.to > stats.span.from ? [[run("over ", "dim"), run(elapsed(stats.span.to - stats.span.from), "ink")]] : [];
+		if (models.requests > 0 || total > 0) rows.push(words(p, [spent, ...span], inner, ascii));
+		// Input the cache did not serve, and its reads apart: in + read is every input token.
+		const fresh = models.input + models.cacheWrite;
+		if (fresh || models.output) rows.push(facts(p, [[run("in ", "dim"), run(formatTokens(fresh), "ink")], [run("out ", "dim"), run(formatTokens(models.output), "ink")]], inner, ascii));
+		const cache = cacheHitPercent(models);
+		if (cache !== undefined) rows.push(facts(p, [[run("cache ", "dim"), run(`${cache}% hit`, "ink")], [run(formatTokens(models.cacheRead), "ink"), run(" read", "dim")]], inner, ascii));
 		if (stats.toolCalls) rows.push(facts(p, [[run("tools ", "dim"), run(String(stats.toolCalls), "ink")], ...(stats.toolFailures ? [[run(`${stats.toolFailures} failed`, "bad")]] : [])], inner, ascii));
-		// The cost rows: the dearest models first, then the sub-agents; the rest summed in one row.
+		const agents = stats.subagents;
+		if (agents.runs > 0) rows.push(facts(p, [[run("agents ", "dim"), run(plural(agents.runs, "run"), "ink")], ...(agents.tokens ? [[run(formatTokens(agents.tokens), "ink"), run(" tok", "dim")]] : [])], inner, ascii, agents.cost > 0 ? [run(formatCost(agents.cost), "ink")] : []));
+		const other = stats.other;
+		if (other.requests > 0) rows.push(facts(p, [[run("other calls ", "dim"), run(String(other.requests), "ink")], [run(formatTokens(tokensOf(other)), "ink"), run(" tok", "dim")]], inner, ascii, other.cost > 0 ? [run(formatCost(other.cost), "ink")] : []));
+		// Two rows per model, the dearest first (then the most tokens); the rest in one row.
 		const names = modelNames([...stats.models.keys()]);
-		const models = [...stats.models.entries()].filter(([, u]) => u.cost > 0).sort((a, b) => b[1].cost - a[1].cost);
-		const agents = stats.subagents.runs > 0 ? 1 : 0;
-		// One model and no sub-agents: its cost is the footer's total (L10 A10).
-		if (models.length === 1 && !agents) return rows;
-		const room = MAX_COST_ROWS - agents;
-		const shown = models.length <= room ? models : models.slice(0, Math.max(0, room - 1));
-		for (const [key, u] of shown) rows.push(line(p, [run(names.get(key)!, "soft")], [run(formatCost(u.cost), "ink")], inner, ascii));
-		if (shown.length < models.length) {
-			const rest = models.slice(shown.length);
-			rows.push(line(p, [run(`${rest.length} more models`, "dim")], [run(formatCost(rest.reduce((n, [, u]) => n + u.cost, 0)), "ink")], inner, ascii));
+		const ranked = [...stats.models.entries()].sort((a, b) => b[1].cost - a[1].cost || tokensOf(b[1]) - tokensOf(a[1]));
+		const shown = ranked.length <= MAX_MODEL_ROWS ? ranked : ranked.slice(0, MAX_MODEL_ROWS);
+		for (const [key, u] of shown) {
+			rows.push(line(p, [run(names.get(key)!, "soft")], [], inner, ascii));
+			rows.push(facts(p, [[run("  ", "ink"), run(plural(u.requests, "turn"), "ink")], [run(formatTokens(tokensOf(u)), "ink"), run(" tok", "dim")]], inner, ascii, u.cost > 0 || kind(key) ? [run(costed(u.cost, kind(key)), "ink")] : []));
 		}
-		if (agents) rows.push(facts(p, [[run(`sub-agents ${stats.subagents.runs}`, "soft")], ...(stats.subagents.tokens ? [[run(formatTokens(stats.subagents.tokens), "dim")]] : [])], inner, ascii, stats.subagents.cost > 0 ? [run(formatCost(stats.subagents.cost), "ink")] : []));
+		if (shown.length < ranked.length) {
+			const rest = ranked.slice(shown.length);
+			rows.push(line(p, [run(`+${rest.length} more models`, "dim")], [run(formatCost(rest.reduce((n, [, u]) => n + u.cost, 0)), "ink")], inner, ascii));
+		}
 		return rows;
 	});
 	return [header, ...body];
