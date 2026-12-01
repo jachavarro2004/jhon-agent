@@ -279,11 +279,16 @@ func RouteGuard(args []string, io IO) int {
 			}
 			// A slice closed on an untested tree is a note (T272, D3): the
 			// merge check holds a passing run of each slice commit's tree.
+			// A slice whose run selected no test is said so (T278).
 			for _, root := range roots {
-				if x, ok := ldd.SliceCommitDue(root); ok {
+				x, ok, note := ldd.SliceCommitDue(root)
+				if ok {
 					if n := say.say(root, "commit", x); n != "" {
 						notes = append(notes, n)
 					}
+				} else if note != "" {
+					// A note, never a step owed: not counted, and no merge stop.
+					notes = append(notes, deliveryNotePrefix+layout.Words(root, note))
 				}
 			}
 			// A slice closed on the verified route learns that verify is due,

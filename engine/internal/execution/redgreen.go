@@ -37,15 +37,17 @@ func HistoryOf(root, change string) []PastRun {
 	return out[max(0, len(out)-HistoryLimit):]
 }
 
-// runsAt is the record at abs's history and, when its run is complete, its
-// outcome. Nil when there is no record or it cannot be read.
+// runsAt is the record at abs's history and, when its run is complete and
+// ran something, its outcome: a run of no execution (one that selected
+// nothing) is neither a RED nor a GREEN (T278). Nil when there is no record
+// or it cannot be read.
 func runsAt(abs string) []PastRun {
 	last, err := readRunAt(abs)
 	if err != nil || last == nil {
 		return nil
 	}
 	out := historyAt(abs)
-	if last.Complete {
+	if last.Complete && !last.Empty() {
 		run := PastRun{Timestamp: last.Timestamp, Passed: last.Passed}
 		var r Record
 		if b, err := boundedfile.ReadFile(abs); err == nil && json.Unmarshal(b, &r) == nil {
@@ -118,6 +120,20 @@ func withRunsBefore(before, history []PastRun) []PastRun {
 	out = append(out, history...)
 	slices.SortStableFunc(out, func(a, b PastRun) int { return strings.Compare(a.Timestamp, b.Timestamp) })
 	return out
+}
+
+// redBeforeGreenOf is redBeforeGreen for a last run that may have run
+// nothing (empty: complete, with no execution): such a run neither creates
+// nor erases a RED before GREEN (T278), so the newest run of the history
+// stands in for it.
+func redBeforeGreenOf(passed, empty bool, history []PastRun) bool {
+	if empty {
+		if len(history) == 0 {
+			return false
+		}
+		return redBeforeGreen(history[len(history)-1].Passed, history[:len(history)-1])
+	}
+	return redBeforeGreen(passed, history)
 }
 
 // redBeforeGreen is whether the last run passed and an earlier one failed.

@@ -120,7 +120,8 @@ func TestRouteGuardPrimaryPRNamesAMembersUntrackedOutputOverTheBudget(t *testing
 	}
 	r := pr()
 	r.Stderr = noted(t, r, "a primary PR whose member holds 10001 untracked files")
-	want := "member lib is not ready (the working tree is not clean (commit or remove the uncommitted changes), and the working tree holds 10001 untracked files (0 B) git does not ignore, over the 10000 files a check hashes in its time: out-1/; when they are build or test output, add them to .gitignore (out-1/), else commit them; order: a passing run (`jhon executions run`), commit the tree it tested, then `jhon deliver check`"
+	// The order names the member's own run (T314), not the plain one.
+	want := "member lib is not ready (the working tree is not clean (commit or remove the uncommitted changes), and the working tree holds 10001 untracked files (0 B) git does not ignore, over the 10000 files a check hashes in its time: out-1/; when they are build or test output, add them to .gitignore (out-1/), else commit them; order: a passing run (`jhon executions run c --repo lib`), commit the tree it tested, then `jhon deliver check`"
 	if !strings.Contains(r.Stderr, want) {
 		t.Errorf("over the budget:\n%s\nwant it to hold:\n%s", r.Stderr, want)
 	}

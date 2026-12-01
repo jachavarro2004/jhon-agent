@@ -14,8 +14,10 @@ import (
 // `jhon deliver check` is ready with no re-run, in both layouts. An edit
 // outside that folder, code, a test or another change's folder, still is.
 
-// t150Order is the order every refusal of a run that is not the evidence names.
-const t150Order = "; order: a passing run (`jhon executions run`), commit the tree it tested, then `jhon deliver check`"
+// t150Order is the order every refusal of a run that is not the evidence
+// names: for c1, a change with a folder on a branch with commits of its own,
+// the affected run from its base, not the whole suite (T278).
+const t150Order = "; order: a passing run (`jhon executions run c1 --affected main`), commit the tree it tested, then `jhon deliver check`"
 
 // t150Repo is a repository with the layout under dir, changes c1 and c2,
 // and c1's branch holding uncommitted work its GREEN run passed on.

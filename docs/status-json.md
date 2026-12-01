@@ -80,7 +80,10 @@ no commit only records it; one an earlier jhon wrote in the change's
 folder is left as it is and still read. Besides the last
 run's executions, the record keeps `history`: each earlier complete run as
 `{timestamp, passed}`, the newest 20 (absent in a record written before it
-existed, which reads as no RED known). The `--json` summary of a run ends
+existed, which reads as no RED known). A run that ran no execution is
+neither a RED nor a GREEN (T278): it does not enter the history, and when
+it is the last run, the newest run before it is read in its place, so a
+RED before GREEN it follows still stands and none is made from it. The `--json` summary of a run ends
 with `red_before_green`, as `tests` does here.
 
 `jhon executions run <change> --affected` with no base is a unit's run
@@ -93,10 +96,23 @@ which. Its record holds `unit: true` and `since` (that run's
 the last passing run before it. All three are absent from a record written
 before them, which reads as a wide run. A slice's close and `jhon deliver
 check` refuse a record whose run was a unit's: they take `--affected
-<base>` or a full run. A record that holds no execution (an affected run
-that selected no project, as a change of documents only does) is refused
-too, and the refusal names the full run, `jhon executions run <change>`,
-which clears it. A unit's run that selects nothing leaves the record
+<base>` or a full run. A run given a base records `affected_from`, the
+commit it measured from (the merge base of the base and HEAD, T278). A
+record that holds no execution is the tested tree, with a note that no
+test ran here and the PR's CI tests it, when that run was given a base,
+was not a unit's and measured from the change's own base (`affected_from`
+is the merge base with a default branch, origin/HEAD, origin/main,
+origin/master, main or master, that is not HEAD itself): the change
+selects no project's tests (a change of documents only), or leaves every
+selected project's tests to the PR's CI. Any other record with no
+execution (a unit's run, a full run with nothing to run, a run from
+another base, a run where the change's base is HEAD itself because no
+such default branch differs from it, a run of a change that edits the LDD
+config, `<layout>/config.yaml`, since its base, committed or not, a
+record with no `affected_from`) is refused, and the
+refusal names the full run, `jhon executions run <change>`, which clears
+it. A base that does not resolve, a diff git cannot read and a selection
+that fails write no record at all. A unit's run that selects nothing leaves the record
 as the last run wrote it; `tests.unit` appears here only for a unit's run.
 The record also keeps `after_working_tree`, the working tree taken again
 when the run ends: when it differs from `working_tree` the run is dirty,
@@ -248,10 +264,13 @@ unit's run, and a project with no usable record, run none there.
 A completed run's last line (stdout; stderr with `--json`) is its status,
 `jhon executions: <pass|fail>, exit <code> (<n> of <m> passed; record
 <path>)`, so `| tail` still shows it. When `JHON_EXECUTIONS_REPORT` names a
-file, the run appends the absolute path of each record it writes; the
-shell's background jobs set it for a command that runs `jhon executions
-run` and report the job failed when its record holds a failure, whatever
-the pipeline's exit code (T108).
+file, the run appends the absolute path of each record it writes; a
+workspace member's run (`--repo <name>`) appends the primary's record's
+path, a tab and `repos.<name>`, the entry it wrote, and a run that writes
+no record (a dry run, a unit's run that selects nothing) appends nothing
+(T278). The shell's background jobs set it for a command that runs `jhon
+executions run` and report the job failed when its record (a member's run:
+its entry) holds a failure, whatever the pipeline's exit code (T108).
 
 `jhon executions verify <change> --verdict pass|fail [--note <text>]
 [--json]` records a light verify (T31.5) at the end of the same record,

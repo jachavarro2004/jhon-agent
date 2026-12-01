@@ -196,20 +196,36 @@ export const runsExecutions = (command: string) => /\bjhon\s+executions\s+run\b/
 
 /**
  * The result of the records named in `report` (JHON_EXECUTIONS_REPORT: one
- * absolute path per line), or undefined when it names none. A pipeline exits
- * with its last command's code; the records say what the run found.
+ * absolute path per line, or, for a workspace member's run, the path, a tab
+ * and `repos.<name>`, the entry of the primary's record the run wrote), or
+ * undefined when it names none. A pipeline exits with its last command's
+ * code; the records say what the run found. A record is shown as its path,
+ * with ` (repos.<name>)` for a member's entry.
  */
 export function executionsResult(report: string): ExecutionsResult | undefined {
 	let listed: string;
 	try { listed = readFileSync(report, "utf8"); } catch { return undefined; }
-	const records = [...new Set(listed.split("\n").map((line) => line.trim()).filter((line) => line !== ""))];
-	if (records.length === 0) return undefined;
+	const lines = [...new Set(listed.split("\n").map((line) => line.trim()).filter((line) => line !== ""))];
+	if (lines.length === 0) return undefined;
+	const records: string[] = [];
 	let failed = false;
 	let failures = 0;
 	let total = 0;
-	for (const record of records) {
-		let body: { complete?: unknown; executions?: unknown };
+	for (const line of lines) {
+		// T278: a member's run is its entry, never the primary's own run, which its first run leaves absent.
+		const tab = line.lastIndexOf("\t");
+		const member = tab >= 0 && line.slice(tab + 1).startsWith("repos.") ? line.slice(tab + 1 + "repos.".length) : undefined;
+		const record = member === undefined ? line : line.slice(0, tab);
+		records.push(member === undefined ? record : `${record} (repos.${member})`);
+		type Run = { complete?: unknown; executions?: unknown };
+		let body: Run & { repos?: Record<string, Run> };
 		try { body = JSON.parse(readFileSync(record, "utf8")); } catch { failed = true; continue; }
+		if (member !== undefined) {
+			const repos = body?.repos;
+			const entry = repos && typeof repos === "object" && Object.hasOwn(repos, member) ? repos[member] : undefined;
+			if (!entry || typeof entry !== "object") { failed = true; continue; }
+			body = entry;
+		}
 		const executions: Array<{ status?: unknown } | null> = Array.isArray(body.executions) ? body.executions : [];
 		const notPassed = executions.reduce((n, execution) => n + (execution?.status === "pass" ? 0 : 1), 0);
 		total += executions.length;

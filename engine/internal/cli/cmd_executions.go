@@ -54,7 +54,10 @@ import (
 // so a pipe through tail, whose exit is tail's, still shows the result. When
 // JHON_EXECUTIONS_REPORT names a file, the absolute path of every record the
 // run writes is appended to it, for a job runner to read the result from the
-// record (the shell's background jobs, lib/background-tasks.ts).
+// record (the shell's background jobs, lib/background-tasks.ts); a member's
+// run (--repo) appends the path, a tab and `repos.<name>`, the entry it
+// wrote, and a run that writes no record (a dry run, a unit's run of
+// nothing) appends nothing (T278).
 //
 // Configuration in openspec/config.yaml: executions_jobs, executions_exclusive,
 // executions_inert, executions_always (below), and executions_data_access with
@@ -431,6 +434,10 @@ func runExecutions(argv []string) (int, error) {
 	affected := base != nil || unit
 	var changed []string
 	since, sinceShown, nxBase := "", "", ""
+	// affectedFrom is the commit a run with a base measured from, on record
+	// so that a run that selects nothing is judged by where it measured
+	// from (T278).
+	affectedFrom := ""
 	if affected {
 		var outside []string
 		msg := ""
@@ -441,6 +448,9 @@ func runExecutions(argv []string) (int, error) {
 		} else {
 			changed, outside, msg = execution.ChangedSince(root, *base)
 			sinceShown, nxBase = *base, *base
+			if msg == "" {
+				affectedFrom, _ = execution.MeasuredFrom(root, *base)
+			}
 		}
 		if msg != "" {
 			fmt.Fprintf(os.Stderr, "jhon executions: %s; nothing was run or written\n", msg)
@@ -929,7 +939,7 @@ func runExecutions(argv []string) (int, error) {
 		Selection: selection, TimeoutMinutes: minutes, CandidateFields: execution.Fields(vcs.CandidateOf(root, exempt)), WorkingTree: workingTree,
 		Executions: []execution.Execution{}, History: execution.HistoryOf(root, change),
 		LightVerify: execution.LightVerifyOf(root, change),
-		Unit:        unit, Since: since, LastPass: execution.LastPassOf(root, change),
+		Unit:        unit, Since: since, AffectedFrom: affectedFrom, LastPass: execution.LastPassOf(root, change),
 		TurnedGreen: execution.TurnedGreenOf(root, change),
 	}
 	abs := execution.RecordFile(root, change)
@@ -1295,7 +1305,10 @@ func runExecutions(argv []string) (int, error) {
 			}
 		}
 	}
-	reportRecord(abs)
+	// A unit's run of nothing wrote no record: it names none (T278).
+	if !keep {
+		reportRecord(abs)
+	}
 	// A slice's data-access files whose real-database reach no testmon record
 	// can show (ldd.DataReachNote): said, never refused.
 	if n := ldd.DataReachNote(top, change); n != "" {
