@@ -1275,7 +1275,9 @@ the agent's line, and Claude Code's wrap and pi's shell build the run after
   --check` and the helps read. `jhon sync` keeps its ask at the top level
   and its refusal in a sub-agent, and the ask names the tree it builds Jhon
   from: the line's or the hook's JHON_SOURCE (one the guard cannot read is
-  said so), else the checkout the install record names. The profiles stay
+  said so), else the checkout the install record names. Through `go run`,
+  sync is noted instead and `start --approve-hooks` asked as by its name
+  (T302, below). The profiles stay
   as they are (`jhon profile …`, the owner's answer to Q3). A Bash write into
   a runtime's projections (`~/.claude/agents`, `~/.claude/CLAUDE.md`, pi's
   agents, prompts, settings, MCP file and Jhon's prompt and config files) is
@@ -1331,9 +1333,59 @@ the agent's line, and Claude Code's wrap and pi's shell build the run after
   backtick alone no longer marks python, JavaScript or PHP code as code that
   runs programs, and a string a print, a write, a log call or a replace is
   given, or a docstring, is text; the refusal of code that runs jhon names
-  the scratch form for the program. `go run …/cmd/jhon` is read only for the
-  settings and the install; every other jhon rule reads jhon by its name, as
-  on main.
+  the scratch form for the program. `go run …/cmd/jhon` is read for the
+  settings and the install, and, since T302, for `start --approve-hooks` and
+  sync (next bullet); every other jhon rule reads jhon by its name, as on
+  main.
+- **Jhon's own command through `go run` (T302, the owner's decision,
+  phase2-guards L162; its confirmation round, L170).** The guard reads the
+  words as cmd/go does: go's own `-C <dir>` before `run` (`-C=`, `--C`, as
+  cmd/go's handleChdirFlag takes it), then `go run`'s flags (each value flag
+  takes the next word unless written with `=`; the value and boolean tables
+  are held by a test to the installed toolchain's own sources, so a flag a
+  later go adds fails that test), `-C <dir>` followed, `--` ending them, then
+  the package: a path (`./engine/cmd/jhon`, with a trailing slash, an
+  absolute or `../` path, `.` or the .go files inside engine/cmd/jhon, after
+  a cd, `env -C` or a wrapper the guard unwraps such as timeout or nice) or
+  the module path `github.com/jachavarro2004/jhon-agent/engine/cmd/jhon`
+  (`@version` too). A folder is Jhon's command when the nearest go.mod at or
+  above it names Jhon's module and the folder is its engine/cmd/jhon; where
+  no go.mod can be read (the folder unresolved, none above it, a FIFO or a
+  device, which the guard opens without waiting and does not read), a folder
+  that ends in cmd/jhon counts; one whose go.mod names another module never
+  does. Where the guard cannot place the package (a flag go does not take, a
+  word the shell rewrites, a `...` pattern), it fails closed: if a word could
+  be Jhon's command (one ending in cmd/jhon, or a pattern that may match it:
+  `./...`, `./engine/...`, `./engine/cmd/...` and the module path with `/...`
+  each run jhon in Jhon's module, checked with go 1.27.4, as go run takes the
+  one main package a pattern matches), `start --approve-hooks` among the
+  words is asked. Such a `… start --approve-hooks` gets the ask `jhon start
+  --approve-hooks` gets, word for word, for every caller and mode. Such a
+  `… sync` keeps its verdict in every mode for every caller (no ask: every
+  go-run sync of the owner's in the 30 days measured is his release flow,
+  `… test && … sync && … publish`, 351 lines, 340 of them a sub-agent's,
+  which the by-name ask would stop at sync) and runs with one note: `go run
+  …/cmd/jhon sync: it builds and installs Jhon from <tree>; a program go run
+  builds does not run from the checkout, so sync takes JHON_ROOT, then
+  JHON_SOURCE, then the checkout it last installed from; `jhon sync` by name
+  is the owner's: asked at the top level, refused to a sub-agent`. The tree is
+  release.Locate's for that program: JHON_ROOT when it is a checkout, else
+  JHON_SOURCE, else the install record's checkout, else ~/dev/jhon, a
+  relative one resolved in the folder go runs jhon in (`-C`'s), each through
+  links (one the guard cannot resolve is said so); the folder the line runs
+  in never counts by itself, so a release flow run in a worktree installs the
+  recorded checkout's HEAD, and the note says so. The install record is read
+  where jhon reads it, for the HOME and XDG_STATE_HOME the line gives jhon
+  (the hook's when the line sets none), and as jhon reads it (a record needs
+  installed_at and commit); a value the guard cannot read makes the tree "a
+  tree the guard cannot read (…)", and the read never blocks: a FIFO, a
+  folder or a file over 1 MiB there is no record, for `jhon sync` by name as
+  well. A pattern's sync gets no note. It reaches the agent as every guard
+  note does: `additionalContext` beside the allowed call (Claude Code keeps
+  the hook's output in the transcript as the call's `hook_success`
+  attachment; pi adds it to the call's result). Telemetry records the call's
+  decision as `context`, without the text; `jhon audit` does not count notes
+  yet (T275). A line refused or asked for something else shows no note.
 - **Submodules (U3 fix B4).** A submodule is a git of its own, whose filter
   drivers the neutral reads never empty. pi's status and diff and Jhon's own
   Go reads (`project.ReadGitCmd`) run with `--ignore-submodules=dirty`,
@@ -1374,9 +1426,29 @@ line:
   (`subprocess.run(…, env={…})`), or hands a shell a backtick span
   (`os.system("…`jhon update`…")`): the code reader reads strings, not what
   the code computes.
-- `go run …/cmd/jhon sync` and `… start --approve-hooks` get no ask (as on
-  main, A2): the owner's question with B7's count (351 of his lines run jhon
-  through go run).
+- `go run …/cmd/jhon sync` is noted, not asked (T302; the owner's decision,
+  phase2-guards L162: every go-run sync of his measured is the release flow,
+  351 lines, 340 of them a sub-agent's, which the by-name ask would refuse at
+  sync). So in a Jhon checkout an agent can install the tree with no ask by
+  writing sync through go run; the note names the tree it installs. `…
+  start --approve-hooks` is asked as by its name. The settings and install
+  rules still read only a go-run word ending in cmd/jhon, not go's own `-C`
+  before run, `go run .`, run's `-C` or the .go files of engine/cmd/jhon, and a module whose
+  go.mod a line writes before it runs (a clone, a worktree it adds) is read
+  by its folder.
+- Ways to run Jhon's command through go that the guard does not read as
+  such, by name or through go run, as on main (T302's round, L170, A2): a
+  shell glob in the package word (`go run ./engine/*/jhon …`), a link inside
+  the module that names engine/cmd/jhon, a shell function or `bash -c '… "$@"'`
+  handing jhon its words, words the shell computes (`go run ./engine/cmd/jhon
+  start $(echo --approve-hooks)`), a versioned go binary (`go1.27.4 run …`),
+  a package of the project's own that runs jhon, and `go build -o x
+  ./engine/cmd/jhon && ./x start --approve-hooks`. By name, `jhon start
+  $(echo --approve-hooks)`, whose flag an expansion builds, is allowed, as on
+  main (A3). A line holding a lone `.` word (`go -C engine/cmd/jhon run .
+  sync`) reads as one that may source a file and set any variable, so the
+  sync note says the tree is one the guard cannot read. GOFLAGS' `-modfile`,
+  a go.work or a replace that points Jhon's module elsewhere are not read.
 - Container setups the line does not show: compose files, `--volumes-from`,
   `--privileged`, a docker socket mounted into a container.
 - gemini, opencode and aider as deploy tools (not refused).

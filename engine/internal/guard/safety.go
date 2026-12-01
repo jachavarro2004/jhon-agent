@@ -762,12 +762,12 @@ func judgeOne(p sh.Program, redirects []*sh.Redirect, ctx *Ctx, vars map[string]
 	}
 	// The jhon CLI, by any spelling: grant is the owner's; publish is outward.
 	// By its name or path, a shell's `jhon …`, or `go run …/cmd/jhon` (T293).
-	jhonArgs, isJhon, goRun := jhonCLI(name, args)
+	jhonArgs, isJhon, goRun := jhonCLI(name, args, ctx, vars, st)
 	if isJhon {
 		// What jhon's own commands write (T293 U1, U7).
 		out = append(out, jhonOwnFindings(p, jhonArgs, goRun, env, ctx, vars, st)...)
 	}
-	if goRun {
+	if goRun.any() {
 		// The other jhon rules read jhon by its name, as on main (B7).
 		jhonArgs, isJhon = nil, false
 	}
