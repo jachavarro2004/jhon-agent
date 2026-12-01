@@ -326,20 +326,37 @@ func TestT276AStalledWorktreeListRefusesOnlyTheLinesThatNeedIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = syscall.Unlink(fifo) })
-	stalled := append(slices.Clone(env), "JHON_GIT_READ_MS=250", "T276_GITLOG="+filepath.Join(logs, "stalled"))
+	// The deadline is every git read's, not the stalled one's alone, so on a
+	// loaded machine a short one also ends reads that would have answered
+	// (T332: this test failed on CI and under load with "did not answer in
+	// 250ms" on lines that never list the worktrees). A line that needs the
+	// list waits the short deadline, and once more with a long one before
+	// its refusal is judged; a line that never needs it gets the long one
+	// from the start, which costs nothing unless it reads the list after all.
+	stalledFor := func(ms string) []string {
+		return append(slices.Clone(env), "JHON_GIT_READ_MS="+ms, "T276_GITLOG="+filepath.Join(logs, "stalled"))
+	}
+	short, long := stalledFor("250"), stalledFor("5000")
+	listRefusal := func(r support.Result) bool {
+		return r.Code == 2 && strings.Contains(r.Stderr, "could not read the repository") && strings.Contains(r.Stderr, "worktree list")
+	}
 	needing := 0
 	for _, hookName := range wtHooks {
 		for _, row := range rows {
 			key := wtKey("off", hookName, row)
 			p := without[key]
-			r := f.judge(t, stalled, hookName, row)
 			if p.lists {
 				needing++
-				if r.Code != 2 || !strings.Contains(r.Stderr, "could not read the repository") || !strings.Contains(r.Stderr, "worktree list") {
+				r := f.judge(t, short, hookName, row)
+				if !listRefusal(r) {
+					r = f.judge(t, long, hookName, row)
+				}
+				if !listRefusal(r) {
 					t.Errorf("%s needs the worktree list: exit %d, stderr %q; want the stalled read's refusal", key, r.Code, r.Stderr)
 				}
 				continue
 			}
+			r := f.judge(t, long, hookName, row)
 			if v := f.verdict(r); v != p.verdict {
 				t.Errorf("%s never needed the list:\n stalled %s\n without %s", key, v, p.verdict)
 			}
