@@ -553,7 +553,12 @@ Residuals, not judged:
 - a recursion over a folder that holds a credentials file (`tar czf a.tgz
   .`, `rsync -a . host:`, `docker run -v .:/app`): the folder is the word;
 - a word the guard cannot see: what `xargs` or `find -exec` gets from
-  input it cannot read (`ls | xargs curl -T`);
+  input it cannot read (`ls | xargs curl -T`), an input of xargs's that
+  holds a quote or a backslash (without `-0` or `-d`, xargs removes them),
+  and the output of an `echo` whose text holds a backslash (bash's `echo
+  -e` or `xpg_echo`, zsh's and dash's echo each read its escapes their own
+  way: `\0055` is `-` to bash), which counts as text the guard lost (T300
+  L166);
 - a hard link to a credentials file the owner already had under another
   name (the link's name is what the word names);
 - a file a variable names outside the home's credentials folders
@@ -1554,7 +1559,11 @@ Glob tool, or hand the line to the agent that launched you).
 - With a rule: `rg` (no `--pre`, `--hostname-bin`), `fd` (no `-x`, `-X`),
   `find` (no `-delete`, `-fprint*`, `-fls`; `-exec`, `-execdir`, `-ok`,
   `-okdir` only of a program above), `xargs` (operands it does not show only
-  to a program above), `sort` (no `-o`, `-T`, `--compress-program`), `uniq`
+  to a program above; without `-0` or `-d` xargs removes quotes and
+  backslashes from its input, so an input that holds a quote or a
+  backslash is one it does not show, and an `-I` line loses its leading
+  blanks as xargs strips them: L166), `sort` (no `-o`, `-T`,
+  `--compress-program`), `uniq`
   and `xxd` (one operand, no `-r`), `tree` (no `-o`, `-R`), `file` (no
   `-C`), `tee` (no file), `base64` (no `-o`), `date` (a `+format` only),
   `printf -v` and `read` (the names below), `set` (`-e -u -x -v -f`, `-o
@@ -1569,8 +1578,12 @@ Glob tool, or hand the line to the agent that launched you).
   `--separate`, `--unbuffered`, `--null-data`, `--zero-terminated`,
   `--line-length`, `--posix`, `--debug`, `--sandbox`, `--help`, `--version`
   (or the one option a prefix names), and a script is needed: `sed --help`
-  or `sed --version` alone is refused. Never `-i` or `--in-place`
-  (wherever it stands: getopt permutes), `-f`, a `w`, `W`, `r`, `R` or `e`
+  or `sed --version` alone is refused. Every option comes before the first
+  operand, and `-l` (`--line-length`) takes a number: with POSIXLY_CORRECT
+  set, or a BSD sed, options end at the first operand, which is then the
+  script (`sed 'w x' -e p` writes x), so a later option is refused with the
+  line written options first (L166). Never `-i` or `--in-place`, `-f`, a
+  `w`, `W`, `r`, `R` or `e`
   command, a block, a comment, nor a sed word the shell builds or expands
   (a variable, a substitution, `$'…'`, a glob, a brace). Where the guard
   and GNU sed could disagree on where a regex, a replacement or an address
@@ -1579,12 +1592,15 @@ Glob tool, or hand the line to the agent that launched you).
   character after it, a backslash included, so `s#\c\#a#w f#` writes `f#`,
   and sed opens a `w` file while it parses, before a later error: L154), a
   bracket expression that holds the delimiter or a backslash, a delimiter
-  other than one of `/#|:,@%!^_=+~.;-`, a byte past ASCII, and a piece that
+  other than one of `/#|:,@%!_=+~.;-` (`^` is out: an older sed may not
+  read brackets as GNU sed 4.10 does), a byte past ASCII, and a piece that
   ends in a backslash (sed joins it with the next `-e`). A test runs every
-  line the guard passes of 37,349 generated ones (1,660 pass, 1,502 compile)
-  with the real GNU sed in a folder of victim files, and fails on any file
-  created or changed, whether or not sed compiles it; GNU sed's own
-  `--sandbox` (which refuses e, r and w) is a second signal.
+  line the guard passes of 41,455 generated ones (2,441 pass, 900 of them
+  fed through the real xargs) with the real GNU sed, without and with
+  POSIXLY_CORRECT, in a folder of victim files, and fails on any file
+  created or changed there or one folder up, whether or not sed compiles
+  it; GNU sed's own `--sandbox` (which refuses e, r and w) is a second
+  signal.
 - `awk` (`gawk`, `mawk`, `nawk`) and the pagers (`less`, `more`, `most`)
   stay refused: proving an awk program print-only needs its grammar (`>`
   is a comparison or a redirection, `|` a regex or a pipe to a command,

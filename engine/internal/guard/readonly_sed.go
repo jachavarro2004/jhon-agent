@@ -1,6 +1,7 @@
 package guard
 
 import (
+	"regexp"
 	"strings"
 
 	"mvdan.cc/sh/v3/syntax"
@@ -18,7 +19,7 @@ import (
 // commands from its keys.
 
 // sedDelims are the delimiters of a regex or an s command the guard reads.
-const sedDelims = "/#|:,@%!^_=+~.;-"
+const sedDelims = "/#|:,@%!_=+~.;-"
 
 // pageFix is the fix of a sed, awk or pager line the list does not hold.
 const pageFix = "page with `sed -n '<from>,<to>p'`, head or tail, and filter with grep, cut or sort"
@@ -48,21 +49,30 @@ func sedLongOf(n string) (string, bool) {
 }
 
 // sedReadOnly is sed's rule: the options that only read (no -i, -f or an
-// option it does not know, wherever it stands: getopt permutes) and each
-// script read-only.
+// option it does not know), all of them before the first operand, and
+// each script read-only. GNU getopt moves a later option first, but with
+// POSIXLY_CORRECT set, or a BSD sed, options stop at the first operand,
+// which then is the script (`sed 'w x' -e p` writes x): an option after an
+// operand is refused, with the line written options first (T300 L166).
 func sedReadOnly(args []string, _ func(string) bool) string {
 	refuse := func(what, why string) string { return refusal("sed "+what, why, pageFix) }
-	var scripts, ops []string
-	given := false
+	var scripts, ops, opts []string
+	given, late, dashes := false, "", false
+	number := func(v string) bool { return v != "" && strings.Trim(v, "0123456789") == "" }
 	for k := 0; k < len(args); k++ {
 		a := args[k]
+		if (a == "--" || len(a) > 1 && a[0] == '-') && len(ops) > 0 && late == "" {
+			late = a
+		}
 		if a == "--" {
+			dashes = true
 			ops = append(ops, args[k+1:]...)
 			break
 		}
 		if strings.HasPrefix(a, "--") {
 			n, v, eq := strings.Cut(a, "=")
 			full, ok := sedLongOf(n)
+			opts = append(opts, a)
 			switch {
 			case !ok:
 				return refuse(a, "an option the guard does not read")
@@ -71,11 +81,15 @@ func sedReadOnly(args []string, _ func(string) bool) string {
 			case sedLong[full].valued && !eq:
 				k++
 				v = at(args, k)
+				opts = append(opts, v)
 			case !sedLong[full].valued && eq:
 				return refuse(a, "an option the guard does not read")
 			}
 			if full == "--expression" {
 				scripts, given = append(scripts, v), true
+			}
+			if full == "--line-length" && !number(v) {
+				return refuse(a, "the line length is a number")
 			}
 			continue
 		}
@@ -83,6 +97,7 @@ func sedReadOnly(args []string, _ func(string) bool) string {
 			ops = append(ops, a)
 			continue
 		}
+		opts = append(opts, a)
 		for i := 1; i < len(a); i++ {
 			switch c := a[i]; {
 			case strings.IndexByte("nErsuz", c) >= 0:
@@ -91,9 +106,12 @@ func sedReadOnly(args []string, _ func(string) bool) string {
 				if v == "" {
 					k++
 					v = at(args, k)
+					opts = append(opts, v)
 				}
 				if c == 'e' {
 					scripts, given = append(scripts, v), true
+				} else if !number(v) {
+					return refuse(a, "-l takes the line length, a number")
 				}
 				i = len(a)
 			case c == 'i':
@@ -116,8 +134,31 @@ func sedReadOnly(args []string, _ func(string) bool) string {
 			return refuse("`"+s+"`", why)
 		}
 	}
+	if late != "" {
+		quote := func(w string) string {
+			if plainWord.MatchString(w) {
+				return w
+			}
+			return "'" + strings.ReplaceAll(w, "'", `'\''`) + "'"
+		}
+		words := []string{"sed"}
+		for _, w := range opts {
+			words = append(words, quote(w))
+		}
+		if dashes {
+			words = append(words, "--")
+		}
+		for _, w := range ops {
+			words = append(words, quote(w))
+		}
+		return refusal("sed "+late, "an option after the first operand: with POSIXLY_CORRECT set, or a BSD sed, options end there and the first operand is the script",
+			"write the options first: `"+strings.Join(words, " ")+"`; or "+pageFix)
+	}
 	return ""
 }
+
+// plainWord is a word the shell reads as itself, unquoted.
+var plainWord = regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./-]+$`)
 
 // sedWords is the refusal of a sed word the shell builds or expands: a
 // variable, a substitution, $'…', a glob or a brace would hand sed a
