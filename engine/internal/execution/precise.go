@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/lazyre"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd/layout"
+	"io"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"slices"
@@ -90,6 +90,12 @@ var builds sync.Map
 // sqliteBeside are the files sqlite keeps beside a database in WAL mode,
 // which pytest-testmon's is.
 var sqliteBeside = []string{"-wal", "-shm"}
+
+// sqliteOpens are the files sqlite opens by name beside a database it
+// reads, whatever mode the record's header names: the header is its
+// writer's, so a record put in rollback mode makes sqlite look for a hot
+// journal (T312's round: a FIFO at -journal held every reader).
+var sqliteOpens = []string{"-wal", "-shm", "-journal"}
 
 // StartBuild removes what an earlier first run of this process left at
 // data's BuildFile, and what a killed run left beside the records (sweep),
@@ -179,8 +185,15 @@ func MarkFirstRunCut(data, why string) {
 // FirstRunCut is why the last first run of the record at data built none;
 // ok is false when none was cut, or a record was built since.
 func FirstRunCut(data string) (why string, ok bool) {
-	b, err := boundedfile.ReadFile(cutFile(data))
-	if err != nil {
+	// In the cache, which a sandboxed command may write: never what a link
+	// planted at the marker leads to (openRecord, T312).
+	f, ok := openRecord(cutFile(data), boundedfile.CutMarkerLimit)
+	if !ok {
+		return "", false
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, boundedfile.CutMarkerLimit+1))
+	if err != nil || len(b) > boundedfile.CutMarkerLimit {
 		return "", false
 	}
 	return strings.TrimSpace(string(b)), true
@@ -205,12 +218,13 @@ print(c.execute("select count(fsha) from file_fp").fetchone()[0])`
 // when there is none (the run is every test, once, and becomes the record),
 // RecordUsable when it fingerprints files, RecordUnusable when it
 // fingerprints none (the run is every test again, and repairs it), and
-// RecordUnknown when python3 cannot read it.
+// RecordUnknown when python3 cannot read it. Anything a sandboxed command
+// planted at it in the cache is none (sqliteFile, T312).
 func TestmonRecord(data string) string {
-	if !project.Exists(data) {
+	out, found, err := queryRecord(testmonProbe, data)
+	if !found {
 		return RecordNone
 	}
-	out, err := exec.Command("python3", "-I", "-c", testmonProbe, data).Output()
 	if err != nil {
 		return RecordUnknown
 	}
@@ -314,8 +328,8 @@ func minutes(s float64) string {
 // files (relative to the record's rootdir, the repository's top level)
 // changed; ok is false when python3 cannot read the record.
 func TestmonReach(data string, files []string) (Reach, bool) {
-	out, err := exec.Command("python3", append([]string{"-I", "-c", testmonReach, data}, files...)...).Output()
-	if err != nil {
+	out, found, err := queryRecord(testmonReach, data, files...)
+	if !found || err != nil {
 		return Reach{}, false
 	}
 	f := strings.Fields(string(out))

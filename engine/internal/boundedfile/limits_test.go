@@ -24,6 +24,8 @@ func TestT309TheTableHoldsEachCallersLimit(t *testing.T) {
 		{"ReaderModuleLimit (execution maxReaderBytes)", ReaderModuleLimit, 1 << 20},
 		{"PytestPluginLimit (execution progress, 1<<20)", PytestPluginLimit, 1 << 20},
 		{"PytestEntryPointsLimit (execution progress, 1<<10)", PytestEntryPointsLimit, 1 << 10},
+		{"TestmonRecordLimit (execution, T312)", TestmonRecordLimit, 1 << 30},
+		{"CutMarkerLimit (execution FirstRunCut, T312)", CutMarkerLimit, 4 << 10},
 		{"ConfigLimit (sandbox configLimit)", ConfigLimit, 1 << 20},
 		{"CopyFileLimit (sandbox copyFileLimit)", CopyFileLimit, 256 << 10},
 		{"ClaudeSettingsLimit (cli claudeSettingsLimit)", ClaudeSettingsLimit, 1 << 20},

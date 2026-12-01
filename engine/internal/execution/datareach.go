@@ -3,13 +3,11 @@ package execution
 import (
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
-	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 )
 
 // testmonReachers prints, as JSON, for a record and the files named after it,
@@ -31,11 +29,9 @@ print(json.dumps(out))`
 // TestmonReach counts them. ok is false when there is no record or python3
 // cannot read it.
 func TestmonReachers(data string, files []string) (map[string][]string, bool) {
-	if !project.Exists(data) {
-		return nil, false
-	}
-	out, err := exec.Command("python3", append([]string{"-I", "-c", testmonReachers, data}, files...)...).Output()
-	if err != nil {
+	// Anything planted at the record in the cache is none (T312).
+	out, found, err := queryRecord(testmonReachers, data, files...)
+	if !found || err != nil {
 		return nil, false
 	}
 	reach := map[string][]string{}
@@ -58,11 +54,9 @@ print(json.dumps([m for m in sys.argv[2:] if m in held]))`
 // no record of (a new module's) it runs whatever changed. ok is false when
 // there is no record or python3 cannot read it.
 func TestmonHeld(data string, modules []string) ([]string, bool) {
-	if !project.Exists(data) {
-		return nil, false
-	}
-	out, err := exec.Command("python3", append([]string{"-I", "-c", testmonHeld, data}, modules...)...).Output()
-	if err != nil {
+	// Anything planted at the record in the cache is none (T312).
+	out, found, err := queryRecord(testmonHeld, data, modules...)
+	if !found || err != nil {
 		return nil, false
 	}
 	var held []string

@@ -172,6 +172,19 @@ and entry point), the LDD config's review
 migration. A folder of the project replaced by a link still leads a new
 record there (a file of Jhon's own name; no existing file is changed).
 
+The testmon records stay writable to a sandboxed command: pytest-testmon
+writes its record there from inside the sandbox. Jhon reads them outside
+it (T312): the counts, the record's state, the tests a change reaches, the
+run's private copy and the first run's cut marker. Each of those opens the
+file without following a link and without waiting, and reads it only when
+it is a regular file of the owner's within its limit (1 GiB for a record
+and its write-ahead log, 4 KiB for the marker), reached through no link
+at a folder below the cache, with its `-wal`, `-shm` and `-journal`
+regular files or absent. Anything else planted there (a link to another file or to
+`/dev/zero`, a FIFO, a folder, a larger file, a link at the records'
+folder) is no record: the reader says what it says when there is none.
+python3's sqlite3 opens the record by its real path after that check.
+
 ### What stays open (T301)
 
 - A process a git of Jhon's starts that leaves its process group (a
@@ -187,6 +200,12 @@ record there (a file of Jhon's own name; no existing file is changed).
   <folder>` in a folder of the owner's choosing (the default is the state
   folder). The testmon records' own copies keep their rules (regular files
   only, no link followed: T299).
+- python3's sqlite3 opens a testmon record by name after Jhon judged it
+  (T312): a sandboxed command that puts a FIFO or a link there between
+  that judgement and sqlite's open makes that read wait at most 2 minutes
+  (then the record counts as unreadable) or read another record. Jhon's
+  writes in the records' folder (the run's locks and copies, publishing a
+  record, the sweep) still follow a link put in place of the folder itself.
 - `jhon sync` and `jhon publish` run git on the owner's source checkout
   with no deadline: a FIFO planted in that checkout's `.git` holds them
   until the owner stops them.
