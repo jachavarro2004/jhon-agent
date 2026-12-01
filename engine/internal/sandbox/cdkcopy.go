@@ -33,6 +33,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/guard"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 )
@@ -257,7 +258,7 @@ func trustedNode(h Host, in Input) (real, why string) {
 // (a program the kernel loads, not a script an interpreter reads), read
 // without blocking.
 func programFile(p string) bool {
-	f, _, problem := openBounded(p, 1<<62)
+	f, _, problem := openBounded(p, boundedfile.NoSizeLimit)
 	if f == nil || problem != "" {
 		return false
 	}

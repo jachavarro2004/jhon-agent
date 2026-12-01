@@ -201,7 +201,7 @@ func (g gitReads) addedOutsideRecord(top, base string) (files []string, added ma
 		if !read {
 			continue
 		}
-		if b, err := boundedfile.Read(filepath.Join(top, f), 1024*1024); err == nil {
+		if b, err := boundedfile.Read(filepath.Join(top, f), boundedfile.UntrackedFileLimit); err == nil {
 			added[f] += strings.Count(string(b), "\n")
 		}
 	}
@@ -417,7 +417,7 @@ func (g gitReads) branchChanges(dir string) (active, archived []string) {
 
 // TasksLimit is the most a change's tasks file is read for (T301): the
 // largest of this repository's own task records is 355 KB.
-const TasksLimit = 4 << 20
+const TasksLimit = boundedfile.TasksLimit
 
 // ReadTasks is the text of a tasks file, never a FIFO, a device, a folder
 // or a link a sandboxed command left there, nor one past TasksLimit

@@ -24,6 +24,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/sh"
 )
@@ -36,7 +37,7 @@ import (
 const (
 	copyDepth     = 3
 	copyFiles     = 8
-	copyFileLimit = 256 << 10
+	copyFileLimit = boundedfile.CopyFileLimit
 	copyBudget    = 1 << 20
 )
 

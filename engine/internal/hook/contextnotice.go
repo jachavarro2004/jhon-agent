@@ -63,7 +63,7 @@ func ContextNotice(_ []string, io IO) int {
 	// link planted at it made this write replace the owner's file.
 	state := stateFile("context-notice", sess)
 	last := 0.0
-	if b, err := boundedfile.Read(state, 64); err == nil {
+	if b, err := boundedfile.Read(state, boundedfile.ContextBandLimit); err == nil {
 		if n, err := strconv.ParseFloat(strings.TrimSpace(string(b)), 64); err == nil {
 			last = n
 		}

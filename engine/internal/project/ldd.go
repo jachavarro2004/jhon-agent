@@ -42,7 +42,7 @@ func TellOldSwitchOff(root string) error { return lddswitch.Tell(switchKey(root)
 
 // LddConfigLimit is the most an LDD config is read for (T301): this
 // repository's is 557 bytes.
-const LddConfigLimit = 1 << 20
+const LddConfigLimit = boundedfile.LddConfigLimit
 
 // ReadLddConfig is the text of root's LDD config; an error when root is no
 // project or the file cannot be read: one that is not a regular file of at

@@ -602,7 +602,7 @@ func ProseReaders(root, projectPath string, docs, projects, candidates []string)
 
 // maxReaderBytes bounds the test modules a search for readers reads: a larger
 // file is generated data, not a test that names a path.
-const maxReaderBytes = 1 << 20
+const maxReaderBytes = boundedfile.ReaderModuleLimit
 
 // testModules calls fn with each test module of the project at projectPath
 // that can be a reader (readerFile): its path relative to the project, and
