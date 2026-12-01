@@ -6,6 +6,10 @@ All notable changes to Jhon are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The note of a deploy tool's call through the bridge counts the variables it did not pass (T313, the owner's live check of T286): a desktop session's environment made it name about 130 variables, thousands of characters in one line. Up to five are named as before; past that the note says "129 variables of the script's environment were not passed to them (SHELL, XDG_SESSION_ID, HYPRLAND_CMD and 126 more)". The variables left out because they move where requests or credentials go are always named, with the reason.
+
 ## [0.5.0-rc.2] - 2026-11-30
 
 ### Changed
