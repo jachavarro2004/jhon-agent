@@ -1,6 +1,7 @@
 package hook
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"os"
@@ -63,8 +64,14 @@ func judgeNow(name string) { judging.Store(name) }
 type watchdog struct {
 	mu       sync.Mutex
 	disarmed bool
-	timer    *time.Timer
+	// fired is that the expiry came before the disarm: the run is refused.
+	fired  bool
+	timer  *time.Timer
+	expire func()
 }
+
+// gitStalls is project.GitStalls; tests replace it.
+var gitStalls = project.GitStalls
 
 // current is the run's watchdog: one hook runs per process.
 var current *watchdog
@@ -84,7 +91,7 @@ func gateDeadline() time.Duration {
 // it writes the refusal to errw, records it with rec's recorder (when it
 // gives one, within a bound), ends the processes this one started, and
 // exits 2: the refusal of both runtimes (exit 2 and the reason on stderr).
-// Call it before anything the hook reads.
+// Call it before anything the hook reads, and run the hook with Answer.
 func Watch(name string, errw io.Writer, rec func() Recorder) {
 	if !Gates(name) {
 		return
@@ -92,12 +99,13 @@ func Watch(name string, errw io.Writer, rec func() Recorder) {
 	deadline := gateDeadline()
 	start := time.Now()
 	w := &watchdog{}
-	w.timer = time.AfterFunc(deadline, func() {
+	w.expire = func() {
 		w.mu.Lock()
-		if w.disarmed {
-			w.mu.Unlock()
+		defer w.mu.Unlock()
+		if w.disarmed || w.fired {
 			return
 		}
+		w.fired = true
 		why := refusalOnExpiry(name, deadline, runningGit())
 		fmt.Fprintln(errw, why)
 		recordExpiry(name, why, time.Since(start), rec)
@@ -106,23 +114,51 @@ func Watch(name string, errw io.Writer, rec func() Recorder) {
 		killDescendants()
 		exitProcess(2)
 		// Only a test's exitProcess returns.
-		w.disarmed = true
-		w.mu.Unlock()
-	})
+	}
+	w.timer = time.AfterFunc(deadline, w.expire)
 	current = w
 }
 
 // Disarm ends the watch: the run answered. It waits for an expiry under way,
-// which ends the process.
-func Disarm() {
+// which ends the process; it is false only where the expiry came first and
+// the process goes on (a test's exitProcess), and then the run's answer
+// must not be given.
+func Disarm() bool {
 	w := current
 	if w == nil {
-		return
+		return true
 	}
 	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.fired {
+		return false
+	}
 	w.disarmed = true
 	w.timer.Stop()
-	w.mu.Unlock()
+	return true
+}
+
+// Answer runs hook name as `jhon hook` does (Recorded) and gives its
+// answer. A hook that gates a call is watched (Watch), and its stdout is
+// held until the watch is disarmed (T307): the runtime gets either the
+// complete answer with the hook's exit code, or a refusal (the watchdog's,
+// or a stalled git read's) with exit 2 and nothing on stdout, never both.
+func Answer(name string, args []string, h Handler, x IO, rec Recorder) int {
+	if !Gates(name) {
+		return Recorded(name, args, h, x, rec)
+	}
+	var out bytes.Buffer
+	code := Recorded(name, args, h, IO{In: x.In, Out: &out, Err: x.Err}, rec)
+	stalled, refusal := gitStallRefusal(name)
+	if !Disarm() {
+		return 2
+	}
+	if stalled {
+		fmt.Fprintln(x.Err, refusal)
+		return 2
+	}
+	x.Out.Write(out.Bytes())
+	return code
 }
 
 // refusalOnExpiry is the refusal of a run of hook name that did not answer
@@ -147,28 +183,27 @@ const refusedTail = "; the call is refused, as every call no guard judged is. " 
 	"The owner runs `jhon doctor` (and `jhon deliver check <change>` for a PR) to find what is slow or blocked: " +
 	"its project section names a FIFO, a socket or a device where git or Jhon reads a file of the repository."
 
-// RefuseOnGitStall is code, unless a git read of this gating run was
-// stopped at its deadline (project.GitStalls, L149 B1): then the guards
-// judged with a repository they could not read, and the run is refused,
-// with the refusal on errw, as the watchdog's is (exit 2).
-func RefuseOnGitStall(name string, code int, errw io.Writer) int {
+// gitStallRefusal is whether a git read of this gating run was stopped at
+// its deadline (project.GitStalls, L149 B1), with the refusal: the guards
+// judged with a repository they could not read, so the run is refused as
+// the watchdog refuses (exit 2). Never for a run already disarmed.
+func gitStallRefusal(name string) (bool, string) {
 	w := current
 	if w == nil {
-		return code
+		return false, ""
 	}
 	w.mu.Lock()
 	armed := !w.disarmed
 	w.mu.Unlock()
-	stalls := project.GitStalls()
+	stalls := gitStalls()
 	if !armed || len(stalls) == 0 {
-		return code
+		return false, ""
 	}
 	who := "jhon hook " + name
 	if g, _ := judging.Load().(string); g != "" && g != name {
 		who = g + " (jhon hook " + name + ")"
 	}
-	fmt.Fprintln(errw, "jhon: "+who+" could not read the repository: "+strings.Join(stalls[:min(len(stalls), 3)], "; ")+" and was stopped"+refusedTail)
-	return 2
+	return true, "jhon: " + who + " could not read the repository: " + strings.Join(stalls[:min(len(stalls), 3)], "; ") + " and was stopped" + refusedTail
 }
 
 // runningGit is the command line of each git this process started that is

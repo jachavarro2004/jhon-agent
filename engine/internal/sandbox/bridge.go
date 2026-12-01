@@ -577,7 +577,7 @@ func BridgeNote(e BridgeEnd, deployNote string) string {
 		parts = append(parts, "those calls ran without "+joinAnd(denied)+" from the script's environment, which move where requests or credentials go")
 	}
 	if len(unpassed) > 0 {
-		parts = append(parts, joinAnd(unpassed)+" of the script's environment were not passed to them")
+		parts = append(parts, unpassedNote(unpassed))
 	}
 	if e.UserSite {
 		parts = append(parts, UserSiteNote)
@@ -604,6 +604,21 @@ func calls(n int) string {
 		return "1 call"
 	}
 	return strconv.Itoa(n) + " calls"
+}
+
+// unpassedNamed is how many harmless variables the note names; past it,
+// their count and the first unpassedShown (T313: a desktop session's
+// environment holds over a hundred).
+const unpassedNamed, unpassedShown = 5, 3
+
+// unpassedNote says which variables of the script's environment a brokered
+// call did not get, the deny-listed ones aside.
+func unpassedNote(names []string) string {
+	const tail = " of the script's environment were not passed to them"
+	if len(names) <= unpassedNamed {
+		return joinAnd(names) + tail
+	}
+	return strconv.Itoa(len(names)) + " variables" + tail + " (" + strings.Join(names[:unpassedShown], ", ") + " and " + strconv.Itoa(len(names)-unpassedShown) + " more)"
 }
 
 // joinAnd is a, b and c.

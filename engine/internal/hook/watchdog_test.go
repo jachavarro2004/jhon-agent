@@ -148,3 +148,97 @@ func TestAgentHooksDisarmsOffPreToolUse(t *testing.T) {
 		t.Errorf("stderr %q", errw.String())
 	}
 }
+
+// T307: a hook's answer and the watchdog's refusal never both reach the
+// runtime. The answer is held until the watch is disarmed; an expiry that
+// comes first leaves stdout empty and the exit 2, and one that comes after
+// the disarm prints nothing. Held points: the handler has written its
+// answer and waits; the expiry is fired by hand.
+func TestAnAnswerAndTheRefusalNeverBothReachTheRuntime(t *testing.T) {
+	const answer = `{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"note"}}`
+	// The expiry first, while the handler holds its written answer.
+	var errw syncBuffer
+	exited := watchedRun(t, "safety-guard", "", &errw)
+	wrote, release := make(chan struct{}), make(chan struct{})
+	h := func(_ []string, x IO) int { x.Out.Write([]byte(answer)); close(wrote); <-release; return 0 }
+	var out syncBuffer
+	got := make(chan int, 1)
+	go func() { got <- Answer("safety-guard", nil, h, IO{strings.NewReader("{}"), &out, &errw}, nil) }()
+	<-wrote
+	current.expire()
+	close(release)
+	if code := <-got; code != 2 || <-exited != 2 || out.String() != "" || !strings.Contains(errw.String(), "did not answer") {
+		t.Errorf("expiry first: Answer %d, stdout %q, stderr %q; want 2, nothing and the refusal", code, out.String(), errw.String())
+	}
+
+	// The answer first: the expiry after the disarm prints nothing.
+	errw = syncBuffer{}
+	exited = watchedRun(t, "safety-guard", "", &errw)
+	out = syncBuffer{}
+	w := current
+	if code := Answer("safety-guard", nil, func(_ []string, x IO) int { x.Out.Write([]byte(answer)); return 0 }, IO{strings.NewReader("{}"), &out, &errw}, nil); code != 0 || out.String() != answer {
+		t.Errorf("answer first: %d, %q", code, out.String())
+	}
+	w.expire()
+	select {
+	case code := <-exited:
+		t.Errorf("exited %d after the answer", code)
+	default:
+	}
+	if errw.String() != "" {
+		t.Errorf("answer first: stderr %q", errw.String())
+	}
+
+	// Both at once, many times: one winner each time.
+	for i := 0; i < 500; i++ {
+		errw = syncBuffer{}
+		exited = watchedRun(t, "safety-guard", "", &errw)
+		out = syncBuffer{}
+		w := current
+		start := make(chan struct{})
+		fired := make(chan struct{})
+		go func() { <-start; w.expire(); close(fired) }()
+		code := Answer("safety-guard", nil, func(_ []string, x IO) int { x.Out.Write([]byte(answer)); close(start); return 0 }, IO{strings.NewReader("{}"), &out, &errw}, nil)
+		<-fired
+		refused := strings.Contains(errw.String(), "did not answer")
+		var exit = -1
+		select {
+		case exit = <-exited:
+		default:
+		}
+		switch {
+		case refused && (out.String() != "" || code != 2 || exit != 2):
+			t.Fatalf("run %d: the refusal with stdout %q, Answer %d, exit %d", i, out.String(), code, exit)
+		case !refused && (out.String() != answer || code != 0 || exit != -1):
+			t.Fatalf("run %d: no refusal, stdout %q, Answer %d, exit %d", i, out.String(), code, exit)
+		}
+	}
+}
+
+// T307: the refusal of a run whose git read stalled comes alone too: the
+// answer the guards gave without reading the repository is not given.
+func TestAnAnswerIsNotGivenWithTheRefusalOfAGitStall(t *testing.T) {
+	var errw syncBuffer
+	exited := watchedRun(t, "safety-guard", "", &errw)
+	old := gitStalls
+	gitStalls = func() []string { return []string{"git status (in /p) did not answer in 5s"} }
+	t.Cleanup(func() { gitStalls = old })
+	var out syncBuffer
+	code := Answer("safety-guard", nil, func(_ []string, x IO) int { x.Out.Write([]byte(`{"allow":true}`)); return 0 }, IO{strings.NewReader("{}"), &out, &errw}, nil)
+	if code != 2 || out.String() != "" || !strings.Contains(errw.String(), "could not read the repository: git status (in /p) did not answer in 5s") {
+		t.Errorf("Answer %d, stdout %q, stderr %q; want 2, nothing and the stall's refusal", code, out.String(), errw.String())
+	}
+	select {
+	case c := <-exited:
+		t.Errorf("exited %d; the run returns its refusal", c)
+	default:
+	}
+}
+
+// A hook that gates nothing answers as it writes: its output is not held.
+func TestAnAnswerOfAHookThatGatesNothingIsNotHeld(t *testing.T) {
+	var out bytes.Buffer
+	if code := Answer("format-edit", nil, func(_ []string, x IO) int { x.Out.Write([]byte("x")); return 3 }, IO{strings.NewReader(""), &out, &bytes.Buffer{}}, nil); code != 3 || out.String() != "x" {
+		t.Errorf("%d %q", code, out.String())
+	}
+}
