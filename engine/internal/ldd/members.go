@@ -10,6 +10,7 @@ import (
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/execution"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd/layout"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/workspace"
 )
 
@@ -39,7 +40,7 @@ func (m MemberDelivery) Next(change string) string {
 	if m.unjoined {
 		return m.Reasons[0]
 	}
-	return fmt.Sprintf("run `jhon deliver check %s` in %s", change, m.Path)
+	return fmt.Sprintf("run %s in %s", typed.Code("jhon deliver check "+typed.Change(change), change), m.Path)
 }
 
 // Joined is whether m's pointer names the primary: false for a listed
@@ -114,7 +115,7 @@ func MemberDeliveriesWithin(ctx context.Context, root, change string, ws workspa
 			}
 		}
 		if !l.Joined {
-			d.Reasons = append(d.Reasons, fmt.Sprintf("%s has not joined the workspace: the owner runs `jhon workspace join %s` in it", l.Path, ws.Primary))
+			d.Reasons = append(d.Reasons, fmt.Sprintf("%s has not joined the workspace: the owner runs %s in it", l.Path, typed.Code("jhon workspace join "+typed.Word(ws.Primary), ws.Primary)))
 		} else if err != nil {
 			d.Reasons = append(d.Reasons, err.Error())
 		} else {
@@ -152,7 +153,7 @@ func MembersLine(change string, ms []MemberDelivery) string {
 			continue
 		}
 		parts[i] = m.Name + " not ready"
-		hint := "`jhon deliver check " + change + "` in a member says why"
+		hint := typed.Code("jhon deliver check "+typed.Change(change), change) + " in a member says why"
 		if m.unjoined {
 			hint = m.Next(change)
 		}

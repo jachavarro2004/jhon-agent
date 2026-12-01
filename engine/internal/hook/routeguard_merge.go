@@ -1023,8 +1023,8 @@ func (w *mergeWalk) judgeRebase(root, form, branch, base string, rewrites bool) 
 
 func (w *mergeWalk) refusal(form, branch, commit, change string) string {
 	return "`" + clipForm(form) + "` moves the default branch " + branch + " to " + commit[:min(12, len(commit))] +
-		", and no ready merge check of that commit is on record (a check on the same line never counts: the guard reads the line before it runs): run `jhon deliver check " +
-		change + " --action merge` on its own line, fix what it reports, then merge."
+		", and no ready merge check of that commit is on record (a check on the same line never counts: the guard reads the line before it runs): run " +
+		deliverMergeLine(change) + " on its own line, fix what it reports, then merge."
 }
 
 // inLine is rev as the line reads it so far: HEAD is the branch a
@@ -1051,7 +1051,7 @@ func (w *mergeWalk) unknown(root, form, branch, why, rev string) string {
 		change = changeNamed(root, rev)
 	}
 	return "`" + clipForm(form) + "` may move the default branch " + branch + ", and the guard cannot read to which commit: " + why +
-		". Name the branch and the commit plainly: run `jhon deliver check " + change + " --action merge` on its own line, fix what it reports, then merge."
+		". Name the branch and the commit plainly: run " + deliverMergeLine(change) + " on its own line, fix what it reports, then merge."
 }
 
 func clipForm(s string) string {

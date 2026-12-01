@@ -11,6 +11,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/execution"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/vcs"
 )
 
@@ -77,7 +78,7 @@ func runExecutionsVerify(argv []string) (int, error) {
 		n.Note = *note
 	}
 	if err := execution.AddLightVerify(root, change, n); errors.Is(err, execution.ErrNoRun) {
-		fmt.Fprintf(os.Stderr, "jhon executions: no run on record for %s: a light verify judges a tested change; run `jhon executions run %s` first\n", change, change)
+		fmt.Fprintf(os.Stderr, "jhon executions: no run on record for %s: a light verify judges a tested change; run %s first\n", change, typed.Code("jhon executions run "+typed.Change(change), change))
 		return 2, nil
 	} else if err != nil {
 		return 1, err

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 )
 
 // staleLockAge is how old an empty lock must be before the doctor calls it
@@ -47,7 +48,7 @@ func staleLocks(top string, now time.Time) []string {
 		}
 		age := now.Sub(st.ModTime()).Truncate(time.Minute).String()
 		age = strings.TrimSuffix(age, "0s")
-		fix := "; close whatever runs git there, then: rm " + l
+		fix := "; close whatever runs git there, then: " + typed.Line("rm "+typed.Word(l), l)
 		roots := append([]string{top}, keys(dirs)...)
 		switch running, checked := gitRunningIn(roots); {
 		case !checked:

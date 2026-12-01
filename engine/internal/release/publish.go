@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 )
 
 // publishRemote sends commit as branch to remote of source, as `jhon
@@ -224,7 +225,7 @@ func publishURL(source, remote string) (url, origin, refused string) {
 		lower := strings.ToLower(e.key)
 		rewrites := (strings.HasSuffix(lower, ".insteadof") || strings.HasSuffix(lower, ".pushinsteadof")) && strings.HasPrefix(url, e.value)
 		if strings.EqualFold(e.key, "remote."+remote+".pushurl") || rewrites {
-			return "", "", e.key + " = " + e.value + " (" + e.origin + ") would change where " + remote + " is pushed, and the repository's configuration may be a sandboxed command's" + tail + "remove it (git config --unset " + e.key + "); a rewrite of your own belongs in your global configuration"
+			return "", "", e.key + " = " + e.value + " (" + e.origin + ") would change where " + remote + " is pushed, and the repository's configuration may be a sandboxed command's" + tail + "remove it (" + typed.Line("git config --unset "+typed.Word(e.key), e.key) + "); a rewrite of your own belongs in your global configuration"
 		}
 	}
 	return url, origin, ""

@@ -12,6 +12,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/execution"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd/layout"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/vcs"
 )
 
@@ -223,8 +224,12 @@ func sliceRepair(root, change string, c sliceCommit, why string) string {
 		dir = filepath.Join(dir, rel)
 	}
 	wt := filepath.Join(filepath.Dir(top), filepath.Base(top)+"-worktrees", change+"-"+short(c.commit)[:7])
+	if v, bad := typed.Unfit(wt, dir, change); bad {
+		return fmt.Sprintf("%s of %s, committed at %s, %s. Run the change's tests on that commit, with no history rewritten, in a worktree of its own, kept until the merge check is ready: %s. If those tests fail on that tree, the slice is the owner's to decide: tell the owner, and never rewrite the branch for it.",
+			strings.Join(c.slices, ", "), change, short(c.commit), why, typed.Untypable(v))
+	}
 	return fmt.Sprintf("%s of %s, committed at %s, %s. Run the change's tests on that commit, with no history rewritten:\n  git worktree add --detach %s %s\n  cd %s && jhon executions run %s --affected %s\nKeep that worktree until `jhon deliver check %s --action merge` is ready, then remove it: `git worktree remove %s`. If those tests fail on that tree, the slice is the owner's to decide: tell the owner, and never rewrite the branch for it.",
-		strings.Join(c.slices, ", "), change, short(c.commit), why, wt, c.commit, dir, change, c.from, change, wt)
+		strings.Join(c.slices, ", "), change, short(c.commit), why, typed.Word(wt), c.commit, typed.Word(dir), typed.Change(change), c.from, typed.Change(change), typed.Word(wt))
 }
 
 func short(sha string) string { return sha[:min(12, len(sha))] }
