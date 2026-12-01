@@ -57,13 +57,10 @@ failure); "text" means the output is shown to the owner as it is.
 | `jhon mode --json` | `{"mode", "root", "since"}` and an optional `from` (above). |
 | `jhon mode <mode> --root <path>` | Exit. |
 | `jhon grant --list --json` | `{"root": string, "classes": [string], "grants": [{"class", "root", "granted_at", "expires_at", "live": bool}], "always": [{"class", "root", "granted_at", "expires_at", "scope": "always", "folder"?}]}`: the grants for a while, and apart the owner's always grants (T274a; `root` is the project, a member's primary; `folder` only for outside-write). |
-| `jhon grant <class…> --for <duration>` | Exit: the owner's grant, from the permission question (`30m`) or `/jhon:grants`. |
-| `jhon grant --revoke <class>` | Exit. |
+| `jhon grant <class…> --for <duration>` | Exit: the owner's grant, from the permission question (`30m`) or `/jhon:grants`. The owner's always (`jhon grant <class…> --always`, T274a: the class in this project until revoked; exit 2, writing nothing, for destroy, publish or deploy; `outside-write` takes `--folder <path>`) is typed by the owner: the shell makes no such call yet. |
+| `jhon grant --revoke <class>` | Exit. With `--always [--folder <path>]` it ends an always, typed by the owner. |
 | `jhon grant outside-write --session <id>` | Exit: the owner's yes to writes in a folder that is no git repository, for this session (T57a). |
 | `jhon grant --revoke outside-write --session <id>` | Exit: the session's folder grants end with it (session_shutdown). |
-| `jhon grant <class…> --always` | Exit: the owner's always, the class in this project until revoked (T274a). Exit 2, writing nothing, for destroy, publish or deploy, with what is offered instead. |
-| `jhon grant outside-write --always --folder <path>` | Exit: the owner's always for writes below that folder, from this project. |
-| `jhon grant --revoke <class…> --always [--folder <path>]` | Exit. |
 | `jhon profile json` | `{"active", "file", "profiles": [{"name", "provider"?, "delegation": "inline" or "writer", "agents": [{"agent", "runtime", "model", "source"}]}], "efforts"?: {"<runtime>": [string]}}`. |
 | `jhon profile use <name>` | Exit. |
 | `jhon profile new <name> --from <profile>` | Exit. |
