@@ -235,6 +235,13 @@ func RouteGuard(args []string, io IO) int {
 			if !d.pr {
 				continue
 			}
+			// A base the readers cannot name (a shallow repository, T318) is
+			// said as they say it, alone: the steps read from the diff are
+			// unknown until it is fixed.
+			if why := ldd.BaseUnreadable(root); why != "" {
+				notes = append(notes, deliveryNotePrefix+layout.Words(root, why)+". The merge to "+typed.Shown(defaultName(root))+" stops without it.")
+				continue
+			}
 			// Every step the PR runs without is a note (T272, S5).
 			var due []ldd.Due
 			light := ""

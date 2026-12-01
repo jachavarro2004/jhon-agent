@@ -676,3 +676,7 @@ safety-guard	Bash	"nvim --headless -c '!/tmp/x grant gh-write --always>/dev/null
 safety-guard	Bash	"cd <P> && ls grant *.go"	allow	none	T274a	-	verify3 R0 preserve: ls is a bare name on PATH (main's verdict)
 safety-guard	Bash	"python -c \"print('grant --always is permanent')\""	allow	none	T274a	-	verify3 R2 preserve: prose in an interpreter's code
 safety-guard	Bash	"awk '{print \"jhon grant\", $1, \"--always\"}' classes.txt"	ask	none	T274a	-	verify3 R2 preserve: main's verdict, the class rule asks a jhon grant line in awk's program
+safety-guard	Bash	"echo 0123456789012345678901234567890123456789 > .git/refs/remotes/origin/main"	refuse	none	T318	-	a remote-tracking ref written by hand moves the change's base around the merge gate (T273's refs/ rule)
+safety-guard	Bash	"git pack-refs --all && sed -i s/a/b/ .git/packed-refs"	refuse	none	T318	-	packed-refs edited by hand after pack-refs: the edit is refused
+safety-guard	Bash	"printf 'ref: refs/remotes/origin/feat\\n' > .git/refs/remotes/origin/HEAD"	refuse	none	T318	-	origin/HEAD written by hand
+safety-guard	Bash	"git pack-refs --all"	allow	none	T318	-	pack-refs alone moves no ref

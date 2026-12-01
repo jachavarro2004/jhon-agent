@@ -1333,6 +1333,15 @@ func (g gitReads) derive(root, change, branch string, tdd StrictTdd, resolved di
 		notes = append(notes, "nothing to archive: "+change+" has no folder; deliver it with a PR or commit whose text says what was asked")
 	}
 
+	// A base git cannot name (a shallow repository, T318 B1) is not HEAD:
+	// the change cannot be read, so neither applying more of it nor
+	// archiving it is next; the check is, once the fix (the first note, the
+	// command) has run.
+	unreadable := g.baseUnreadable(root)
+	if unreadable != "" && (next == archive || next == apply) {
+		next = verify
+	}
+
 	// The route rises with the diff: a proposal and a design it asks for
 	// are due now, not when a later session reads the project's rules.
 	if route != nil && route.Design && (st("proposal.md") != v.done || st("design.md") != v.done) {
@@ -1370,6 +1379,10 @@ func (g gitReads) derive(root, change, branch string, tdd StrictTdd, resolved di
 	} else {
 		// T146h T1: a change that is not small reads the full context first.
 		notes = append([]string{NotSmallNote()}, notes...)
+	}
+	if unreadable != "" {
+		notes = append([]string{unreadable}, notes...)
+		command = BaseFix(root)
 	}
 
 	return Status{

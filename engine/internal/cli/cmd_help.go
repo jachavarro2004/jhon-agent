@@ -530,7 +530,10 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            change with no folder, which its branch's name,
                            feat/x, also names; earlier runs are kept, so a
                            RED before GREEN shows); --affected selects the projects
-                           changed since the base, those whose tests name a
+                           changed since the base (a default branch's name,
+                           origin/HEAD, origin/main, origin/master, main or
+                           master, is read by its full ref name, as Jhon reads
+                           the change's base), those whose tests name a
                            changed file's whole path or import path, unless
                            the name resolves in their own project (a test
                            module is the deepest project's that holds it and
