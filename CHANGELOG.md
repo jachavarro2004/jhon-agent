@@ -6,6 +6,10 @@ All notable changes to Jhon are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A guard hook's answer and Jhon's refusal of its run never both reach the runtime (T307, odd/tasks/phase2-guards.md L178 A1; 0.4.2 has it since T305). A hook that gates a call wrote its answer to stdout as it judged, so a run refused afterwards, by the 9 s watchdog or because a git read stalled, could leave an allow answer on stdout next to the refusal on stderr and exit 2. Now the answer is held until the run is known to have answered: the runtime gets either the complete answer with the hook's exit code, or the refusal with exit 2 and nothing on stdout. Hooks that gate nothing write as before.
+
 ## [0.5.0-rc.2] - 2026-11-30
 
 ### Changed
