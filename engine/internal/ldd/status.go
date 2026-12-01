@@ -23,6 +23,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/js"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/requirements"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/vcs"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/workspace"
 )
@@ -1316,7 +1317,7 @@ func (g gitReads) derive(root, change, branch string, tdd StrictTdd, resolved di
 	// A small change keeps none (T146g G3).
 	lightRoute := route != nil && route.Behaviour && route.Level != RouteVerified && !small
 	if lightRoute && execution.LightVerifyDue(tests) {
-		notes = append(notes, "light verify due for "+change+": its GREEN run is newer than its last light verify; launch the `jhon-checker` agent in light mode (read the diff and the tests, run the focused tests), which records `jhon executions verify "+change+" --verdict pass|fail`")
+		notes = append(notes, "light verify due for "+change+": its GREEN run is newer than its last light verify; launch the `jhon-checker` agent in light mode (read the diff and the tests, run the focused tests), which records "+typed.Code("jhon executions verify "+typed.Change(change)+" --verdict pass|fail", change))
 	}
 	// A folder is archived only once a light verify passed the tested tree.
 	if next == archive && branch == "" && lightRoute && !execution.LightVerified(root, change) {
@@ -1346,12 +1347,20 @@ func (g gitReads) derive(root, change, branch string, tdd StrictTdd, resolved di
 		// T146h L4: the small path's run is the bare one, twice.
 		command = "jhon executions run"
 	case next == apply && owesRedGreen && (tddOnly || st("tasks.md") == v.done && tasks.Finished()):
-		command = "jhon executions run " + change
-		if base := g.baseName(root); base != "" {
-			command += " --affected " + base
+		base := g.baseName(root)
+		command = "jhon executions run " + typed.Change(change)
+		if base != "" {
+			command += " --affected " + typed.Word(base)
+		}
+		if _, bad := typed.Unfit(change, base); bad {
+			command = ""
 		}
 	case next == Merge() && branch != "":
-		command = "jhon deliver check " + change
+		command = "jhon deliver check " + typed.Change(change)
+		if !typed.Typable(change) {
+			command = ""
+			break
+		}
 		if vcs.CandidateOf(root, execution.ChangeRecordPaths(root, change)).Clean != true {
 			command += "  (once the tested tree is committed)"
 		}
@@ -1445,7 +1454,7 @@ func NotSmallNote() string {
 // SmallChangeNote is what status tells a small change: no bookkeeping, and
 // its GREEN run is its delivery evidence once the tree it tested is committed.
 func SmallChangeNote(change string) string {
-	return "small change (no folder, one component, under the advisory size, not high risk): it " + SmallKeepsNo + ", and saves no memory or session summary; the run that records its GREEN is its delivery evidence: commit the tree it tested, then `jhon deliver check " + change + "`, with no re-run"
+	return "small change (no folder, one component, under the advisory size, not high risk): it " + SmallKeepsNo + ", and saves no memory or session summary; the run that records its GREEN is its delivery evidence: commit the tree it tested, then " + typed.Code("jhon deliver check "+typed.Change(change), change) + ", with no re-run"
 }
 
 // SmallKeepsNo is what a small change keeps none of, in the words the
@@ -1678,5 +1687,5 @@ func Brief(s Status) string {
 // the slice's close, a unit's run between, a full run when there is no base.
 // The status note, the route guard's refusal, and a light verify's say it.
 func RedGreenHint(change string) string {
-	return "run `jhon executions run " + change + " --affected <base>` while its new test fails (RED), a unit's run (`--affected`) between, and `--affected <base>` again once it passes (GREEN), where <base> is the commit the slice started from (with none, a full `jhon executions run " + change + "`)"
+	return "run " + typed.Code("jhon executions run "+typed.Change(change)+" --affected <base>", change) + " while its new test fails (RED), a unit's run (`--affected`) between, and `--affected <base>` again once it passes (GREEN), where <base> is the commit the slice started from (with none, a full " + typed.Code("jhon executions run "+typed.Change(change), change) + ")"
 }

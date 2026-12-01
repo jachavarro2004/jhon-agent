@@ -9,6 +9,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/lazyre"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd/layout"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/vcs"
 	"io"
 	"io/fs"
@@ -149,7 +150,7 @@ func Archive(args []string, stdout, stderr io.Writer) int {
 // before GREEN on record, how to record it, and which change archives
 // without it.
 func NoRedGreenRefusal(root, change string) string {
-	return "archive refused: " + change + " has no RED before GREEN on record (`tests.red_before_green` in `jhon status " + change + " --json` is not true); nothing was moved. " +
+	return "archive refused: " + change + " has no RED before GREEN on record (`tests.red_before_green` in " + typed.Code("jhon status "+typed.Change(change)+" --json", change) + " is not true); nothing was moved. " +
 		"Record it: " + RedGreenHint(change) + "; then archive again. " +
 		"Only a change that alters no behaviour archives without it, while a file outside " + layout.For(root).Dir() + "/ differs from the default branch (before its merge): " +
 		"the standard and the verified route both keep the RED and GREEN runs of a change that alters behaviour (contracts/ldd.md, \"The record\")."

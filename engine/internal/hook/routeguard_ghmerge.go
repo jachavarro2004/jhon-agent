@@ -436,11 +436,11 @@ func (w *mergeWalk) ghRefusal(m ghMerge, form, root, why string) string {
 			}
 			return "gh api -X PUT " + endpointWord(m.endpoint) + " -f sha=" + sha + method
 		case ghMerges:
-			return "gh api -X POST " + endpointWord(m.endpoint) + " -f base=" + base + " -f head=" + pasteWord(sha)
+			return "gh api -X POST " + endpointWord(m.endpoint) + " -f " + pasteWord("base="+base) + " -f head=" + pasteWord(sha)
 		case ghRef:
 			return "gh api -X PATCH " + endpointWord(m.endpoint) + " -f sha=" + sha
 		case ghRefs:
-			return "gh api -X POST " + endpointWord(m.endpoint) + " -f ref=refs/heads/" + base + " -f sha=" + sha
+			return "gh api -X POST " + endpointWord(m.endpoint) + " -f " + pasteWord("ref=refs/heads/"+base) + " -f sha=" + sha
 		case ghGraphQL:
 			method := ""
 			if byChange {
@@ -507,7 +507,7 @@ func (w *mergeWalk) ghRefusal(m ghMerge, form, root, why string) string {
 		if branch != "" {
 			where = "in the worktree of " + branch
 		}
-		return lead + "and " + why + " (the merge gate holds the commit it merges to a ready merge check)." + method + " Run, in order:\n1. `jhon deliver check " + change + " --action merge` " + where + ", on its own line, and fix what it reports\n2. `" + merge(m.sha) + "`"
+		return lead + "and " + why + " (the merge gate holds the commit it merges to a ready merge check)." + method + " Run, in order:\n1. " + deliverMergeLine(change) + " " + where + ", on its own line, and fix what it reports\n2. `" + merge(m.sha) + "`"
 	}
 	if why != "" {
 		lead += "and " + why + ";"
@@ -522,7 +522,7 @@ func (w *mergeWalk) ghRefusal(m ghMerge, form, root, why string) string {
 		if !byPR {
 			push = ": push it first if the host does not have it.)"
 		}
-		return lead + method + " Run, in order:\n1. `jhon deliver check " + execution.ChangeOfBranch(branch) + " --action merge` on its own line, and fix what it reports\n2. `" + merge(head) + "`\n(" + head[:min(12, len(head))] + " is this worktree's HEAD on " + branch + push
+		return lead + method + " Run, in order:\n1. " + deliverMergeLine(execution.ChangeOfBranch(branch)) + " on its own line, and fix what it reports\n2. `" + merge(head) + "`\n(" + head[:min(12, len(head))] + " is this worktree's HEAD on " + branch + push
 	}
 	if !byPR {
 		return lead + method + " Run, in order:\n1. `jhon deliver check <change> --action merge` in the worktree of the branch it delivers (<change> is the branch's name, a slash a dash), on its own line, and fix what it reports\n2. `" + merge("<sha>") + "`, <sha> that branch's HEAD"

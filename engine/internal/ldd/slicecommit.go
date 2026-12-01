@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/vcs"
 )
 
@@ -186,9 +187,9 @@ func sliceCommitFinding(top string) (change, why string) {
 			why := tt.Why
 			// An affected run of nothing is what wrote an empty record: only
 			// the full run clears it.
-			run := "`jhon executions run " + change + " --affected <base>`"
+			run := typed.Code("jhon executions run "+typed.Change(change)+" --affected <base>", change)
 			if tt.Full {
-				run = "`jhon executions run " + change + "` (the full run)"
+				run = typed.Code("jhon executions run "+typed.Change(change), change) + " (the full run)"
 			}
 			return change, fmt.Sprintf("this commit closes %s of %s, and %s. Run %s on the slice as it will be committed, then commit: each slice of a `delivery: change` is a tested tree, not only the last one.",
 				strings.Join(closed, ", "), change, why, run)
@@ -304,8 +305,8 @@ func DesignDueNotes(top string, r Route) []string {
 			}
 		}
 		if len(due) > 0 {
-			out = append(out, fmt.Sprintf("the route asks for a proposal and a design now (%s): write %s before the next slice; `jhon status %s` lists what each needs",
-				strings.Join(r.Spans, ", "), strings.Join(due, " and "), change))
+			out = append(out, fmt.Sprintf("the route asks for a proposal and a design now (%s): write %s before the next slice; %s lists what each needs",
+				strings.Join(r.Spans, ", "), strings.Join(due, " and "), typed.Code("jhon status "+typed.Change(change), change)))
 		}
 	}
 	return out
