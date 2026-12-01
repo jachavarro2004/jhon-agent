@@ -247,6 +247,11 @@ func settingsList(path string, asJSON bool) (int, error) {
 	}
 	root := project.Root(cwd())
 	proj := settings.Project(root)
+	// A config there that Jhon does not read is said, as risk, status and
+	// deliver check say it (L149 A4).
+	if _, err := project.ReadLddConfig(root); root != "" && project.Exists(project.LddConfigFile(root)) && err != nil {
+		fmt.Fprintf(os.Stderr, "jhon settings: the project's LDD config is not read: %v\n", err)
+	}
 	if asJSON {
 		type projectRules struct {
 			Root     string           `json:"root"`

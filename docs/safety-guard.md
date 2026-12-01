@@ -27,11 +27,15 @@ now:
   A run of a hook that gates a call (`jhon hook pre-tool`, each guard
   run alone, and Claude Code's `jhon hook agent-hooks` on PreToolUse) that
   has not answered in 9 s prints "jhon: <guard> (jhon hook pre-tool) did
-  not answer in 9s; the call is refused, as every call no guard judged is.
-  Do not run the same call again: it would wait the same way. The owner
-  runs `jhon doctor` to find what is slow or blocked …" on stderr and
-  exits 2, the refusal of both runtimes. The process ends, a read blocked
-  on a FIFO with it, and the processes it started (a git) are killed. The
+  not answer in 9s (<the git still running for it, if any> was still
+  running); the call is refused, as every call no guard judged is. Do not
+  run the same call again: it would wait the same way. The owner runs `jhon
+  doctor` (and `jhon deliver check <change>` for a PR) to find what is slow
+  or blocked: its project section names a FIFO, a socket or a device where
+  git or Jhon reads a file of the repository." on stderr and exits 2, the
+  refusal of both runtimes, with pi's own hint for a PR. The process ends,
+  a read blocked on a FIFO with it, and the processes it started (a git)
+  are killed. The
   gating hooks answer in 67-103 ms (median) and 183-315 ms (p99) on a
   loaded machine; the longest legitimate wait inside one is route-guard's
   check of a PR's workspace members, 7 s, so 9 s leaves it room and stays
@@ -44,8 +48,12 @@ now:
   guards entry carry `timeout: 15` and `onFailure: "block"`, so a guard
   hook that times out, cannot start, exits with a code other than 0 or 2,
   or prints JSON Claude Code cannot read blocks its call. A missing jhon
-  binary therefore blocks every tool call, as it already did in pi: `jhon
-  sync` puts it back. Claude Code older than 2.1.295 ignores the field
+  binary therefore blocks every tool call, as it already did in pi, and
+  there is no jhon to run `jhon sync` with: install it again from a
+  terminal of your own (`curl -fsSL
+  https://raw.githubusercontent.com/jachavarro2004/jhon-agent/main/install.sh
+  | sh`, install.sh), or build it in Jhon's source checkout (`go build -o
+  build/jhon ./engine/cmd/jhon`) and run `build/jhon sync` there. Claude Code older than 2.1.295 ignores the field
   (2.1.273 loads the hooks and drops it), so there Jhon's deadline is the
   only layer; `jhon doctor` warns of it, with the fix (`jhon setup`). In a
   Code Mode session a PreToolUse hook that times out is refused with or
@@ -84,20 +92,103 @@ than its content would be:
 - an untracked file the route counts (1 MiB): no line counted, as for one
   over the limit;
 - every other file of a change, record, report, project manifest or
-  configuration the hooks read (64 MiB, links followed); the install
-  record and its old copy in the cache; the context notice's band file in
-  the cache, which it also writes without waiting on a FIFO; and the
-  transcripts scope-guard, the stale-session note and the context notice
-  read (a regular file of any size).
+  configuration the hooks read, and the file format-edit reads before and
+  after the project's formatter (64 MiB, links followed); the install
+  record and its old copy in the cache; and the transcripts scope-guard,
+  the stale-session note and the context notice read (a regular file of
+  any size).
+
+These are the reads of the gating hooks (pre-tool and each guard, among
+them scope-guard's transcript, the install record a `jhon sync` line's own
+HOME names and the folder listings an unread command word is matched
+against, and agent-hooks), of context-notice,
+format-edit and the stale-session note, and of `jhon sandbox run`, `status`,
+`risk`, `deliver check`, `settings` and `executions`. A file Jhon does not
+read is said with its limit and, for a link, the fix: "<file> is a symbolic
+link, which Jhon does not read: only a regular file of at most 1 MiB; fix:
+put the file itself at <file> in place of the link (it points to <target>)";
+`jhon settings`, `risk`, `status` and `deliver check` say it alike, and
+`deliver check` adds it to a missing record's note for a tasks file.
 
 git itself waits on a FIFO where it reads the repository's HEAD, config,
-index, refs or an included config file. Jhon's own quick git reads (`git
-rev-parse`, `git config`, …) are killed after 5 s and read as git
-failing ("no repository"); the guards' other git commands end with the
-hook at its deadline, which refuses the call. `jhon doctor` names each
-FIFO, socket or device where git and the guards read a file of the
-repository, with the command that removes it. A change's file with a
-million added lines no longer takes the route minutes to read.
+index, refs, an included config file, its excludes or attributes file, or a
+.gitignore of a folder it walks. Every git Jhon starts to read (the hooks',
+doctor's, `status`, `risk`, `deliver check`, `executions`) runs in a process
+group of its own and is killed with that group past its deadline: 5 s for
+a quick read (`git rev-parse`, `git config`, …), 10 s for any other, under
+the 15 s the pi status bar waits for `jhon status`; a jhon that ends
+first ends its git reads with it (on Linux the kernel kills a git whose jhon
+died, a status bar's kill included), so no blocked git is left behind. A
+read stopped so counts as git failing ("no repository"),
+and a later git read in the same folder fails at once. A hook that gates a
+call refuses it ("jhon: <guard> (jhon hook pre-tool) could not read the
+repository: git <args> (in <folder>) did not answer in 5s and was stopped;
+the call is refused …", with the same advice as the watchdog's); a command
+says "jhon: git <args> (in <folder>) did not answer in 10s and was stopped,
+so what it reads counted as unread: … run `jhon doctor` …". Jhon's write
+of git for a change (a config entry, a move) and `jhon sync`'s and `jhon
+publish`'s git on the owner's source checkout keep no deadline.
+
+`jhon doctor` never waits on a planted file: its project section first
+names each FIFO, socket or device where git or Jhon reads a file of the
+repository (the `.git` entry, every file of the git folder and the common
+dir but their objects, logs and hooks, objects/info, the files the
+repository's config includes through `include.path` and `includeIf` (at
+most 16 files, 4 deep, read without running git) and the files its
+core.excludesFile and core.attributesFile name, the LDD config, and the
+work tree's top-level .gitignore, .gitattributes, .gitmodules and
+.mailmap), with the command that removes it; where git needs the file it
+also puts a working one back: for HEAD `rm <HEAD> && printf 'ref:
+refs/heads/%s\n' <branch> > <HEAD>` (the branch the refs hold: main, master,
+else the first), for config `rm <config> && git -C <top> init -q` (a
+default config; the remotes are added back with `git remote add`), for the
+index `rm <index> && git -C <top> reset -q` (rebuilt from HEAD; what was
+staged is unstaged). A file it does not look at (a .gitignore below the
+top) stops one of its own git reads at the deadline instead: it names that
+git and the command that finds the file, `find <top> \( -type p -o -type
+s -o -type b -o -type c \) -print`. A change's file with a million added
+lines no longer takes the route minutes to read.
+
+### What Jhon writes where a sandboxed command can write (T301, L149 A1)
+
+A sandboxed command can write the cache, the scratch roots and the
+project, so a link it plants there could make Jhon, outside the sandbox,
+replace or create a file of the owner's (the context notice's band file in
+`~/.cache/jhon/context-notice/<session>`, linked to `~/.bashrc`, replaced
+it). The context notice's band file and the full-context mark of a session
+now live in Jhon's state folder (`$XDG_STATE_HOME/jhon`, read-only to a
+sandboxed command), and each write there or under a folder a sandboxed
+command can write opens the file without following a link and without
+waiting (O_NOFOLLOW, O_NONBLOCK) and changes it only when it is a regular
+file of the owner's (truncated after that check), or creates it new
+(O_EXCL): the record of `jhon executions` and the delivery record (their
+temporary files in the project), the copy of the git index (`/tmp`),
+executions' locks (`~/.cache/jhon/locks`), the first run's cut marker,
+the copy of a testmon record's write-ahead log and the pytest plugin's
+folder (`~/.cache/jhon/testmon`, `~/.cache/jhon/pytest`: made new, and a
+folder found there is used only when it holds the plugin's own module
+and entry point), the LDD config's review
+migration. A folder of the project replaced by a link still leads a new
+record there (a file of Jhon's own name; no existing file is changed).
+
+### What stays open (T301)
+
+- A process a git of Jhon's starts that leaves its process group (a
+  double fork) is not ended with it, nor by the watchdog, which ends the
+  hook's children and theirs as /proc lists them. Nothing Jhon runs does
+  that today.
+- A script the line runs that is a FIFO (or a folder, a device, one past
+  its limit) is judged by the line's words, as an unreadable script always
+  was: what a FIFO gives the shell is written at run time, like a script
+  the line writes itself. The sandbox contains what it runs.
+- Not yet written without following a link: the file
+  `JHON_EXECUTIONS_REPORT` names (the caller's) and `jhon audit --draft
+  <folder>` in a folder of the owner's choosing (the default is the state
+  folder). The testmon records' own copies keep their rules (regular files
+  only, no link followed: T299).
+- `jhon sync` and `jhon publish` run git on the owner's source checkout
+  with no deadline: a FIFO planted in that checkout's `.git` holds them
+  until the owner stops them.
 
 ## The working set is the project (T281)
 

@@ -71,7 +71,7 @@ func TestDoctorNamesAFIFOGitWouldWaitOn(t *testing.T) {
 		t.Fatal("doctor's project section did not return in 10s")
 	}
 	real := filepath.Join(evalDir(t, dir), ".git", "HEAD")
-	want := real + " is a FIFO, a socket or a device where git and Jhon's guards read a file: git waits on it forever, and every guarded call from this repository is refused after 9s — if you did not make it, remove it: rm " + real
+	want := real + " is a FIFO, a socket or a device where git and Jhon's guards read a file: git waits on it forever, and every guarded call from this repository is refused, within 9s — if you did not make it, remove it: rm " + real
 	if got := b.String(); !strings.Contains(got, want) || o.Failed != 1 {
 		t.Errorf("doctor (failed %d):\n%s\nwant %q", o.Failed, got, want)
 	}
@@ -84,4 +84,108 @@ func evalDir(t *testing.T, d string) string {
 		t.Fatal(err)
 	}
 	return r
+}
+
+// t301Git is a git repository with one commit in a new folder.
+func t301Git(t *testing.T) string {
+	t.Helper()
+	dir := evalDir(t, t.TempDir())
+	for _, args := range [][]string{{"init", "-q", "-b", "main", dir}, {"-C", dir, "-c", "user.email=a@b", "-c", "user.name=n", "commit", "-q", "--allow-empty", "-m", "i"}} {
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	return dir
+}
+
+// doctorProject is doctor's project section run in dir, failing the test
+// when it does not return in 15s.
+func doctorProject(t *testing.T, dir string) (string, int) {
+	t.Helper()
+	// The VCS line reads this checkout's vocabulary.
+	root, err := filepath.Abs(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("JHON_ROOT", root)
+	t.Chdir(dir)
+	var b strings.Builder
+	o := &release.Out{W: &b, E: &b}
+	done := make(chan struct{})
+	go func() { defer close(done); doctor{o: o}.project() }()
+	select {
+	case <-done:
+	case <-time.After(15 * time.Second):
+		t.Fatal("doctor's project section did not return in 15s")
+	}
+	return b.String(), o.Failed
+}
+
+// L149 B1: a FIFO doctor does not look for (a .gitignore below the top)
+// stops a git read of doctor's own at its deadline; doctor names that git
+// and the command that finds the file, fails, and returns.
+func TestDoctorNamesAStalledGitAndHowToFindTheFile(t *testing.T) {
+	dir := t301Git(t)
+	sub := filepath.Join(dir, "src")
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// git reads the .gitignore of a folder it walks: one it tracks a file in.
+	if err := os.WriteFile(filepath.Join(sub, "a.go"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"-C", dir, "add", "src/a.go"}, {"-C", dir, "-c", "user.email=a@b", "-c", "user.name=n", "commit", "-q", "-m", "a"}} {
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	fifo := filepath.Join(sub, ".gitignore")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("JHON_GIT_READ_MS", "500")
+	got, failed := doctorProject(t, dir)
+	for _, want := range []string{"did not answer in 500ms and was stopped: git waits on a FIFO, a socket or a device where it reads a file this check does not look at",
+		"find it with: find " + dir + ` \( -type p -o -type s -o -type b -o -type c \) -print`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("doctor lacks %q:\n%s", want, got)
+		}
+	}
+	if failed == 0 {
+		t.Errorf("doctor did not fail:\n%s", got)
+	}
+	out, _ := exec.Command("sh", "-c", "find "+dir+` \( -type p -o -type s -o -type b -o -type c \) -print`).Output()
+	if strings.TrimSpace(string(out)) != fifo {
+		t.Errorf("the find command printed %q; want %s", out, fifo)
+	}
+}
+
+// L149 A5: where removing the planted file is not enough (HEAD, config,
+// index), doctor's command puts a working one back: run as doctor prints
+// it, git reads the repository again.
+func TestDoctorsFixForAPlantedGitFileLeavesAWorkingRepository(t *testing.T) {
+	for _, name := range []string{"HEAD", "config", "index", "packed-refs"} {
+		t.Run(name, func(t *testing.T) {
+			dir := t301Git(t)
+			p := filepath.Join(dir, ".git", name)
+			if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
+				t.Fatal(err)
+			}
+			if err := syscall.Mkfifo(p, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			got, _ := doctorProject(t, dir)
+			_, fix, ok := strings.Cut(got, "if you did not make it, remove it: ")
+			if !ok {
+				t.Fatalf("no fix:\n%s", got)
+			}
+			fix, _, _ = strings.Cut(strings.SplitN(fix, "\n", 2)[0], " (")
+			if out, err := exec.Command("sh", "-c", fix).CombinedOutput(); err != nil {
+				t.Fatalf("%s: %v %s", fix, err, out)
+			}
+			if out, err := exec.Command("git", "-C", dir, "status", "--porcelain").CombinedOutput(); err != nil || len(out) != 0 {
+				t.Errorf("after %s: git status: %v %q", fix, err, out)
+			}
+		})
+	}
 }

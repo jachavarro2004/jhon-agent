@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/discover"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/sandbox"
 )
@@ -42,7 +43,7 @@ func FormatEdit(_ []string, io IO) int {
 	if f == nil {
 		return 0
 	}
-	before, err := os.ReadFile(file)
+	before, err := boundedfile.ReadFile(file)
 	if err != nil {
 		return 0
 	}
@@ -69,7 +70,7 @@ func FormatEdit(_ []string, io IO) int {
 		}
 		return 0
 	}
-	if after, err := os.ReadFile(file); err != nil || bytes.Equal(before, after) {
+	if after, err := boundedfile.ReadFile(file); err != nil || bytes.Equal(before, after) {
 		return 0
 	}
 	formatNote(io, fmt.Sprintf("jhon: %s reformatted %s; read it again before the next edit", f.Tool, f.Argv[len(f.Argv)-1]))

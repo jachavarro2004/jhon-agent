@@ -103,7 +103,7 @@ func publishRemote(source, remote, branch, commit string, stdout, stderr *os.Fil
 		return target, "", "push to " + remote + " failed"
 	}
 	if fetch, _ := project.ReadGit(source, "config", "--get-all", "remote."+remote+".fetch"); strings.Contains(fetch, "refs/remotes/"+remote+"/*") {
-		_ = project.ReadGitCmd(source, "update-ref", "refs/remotes/"+remote+"/"+branch, commit).Run()
+		_ = project.GitCmd(source, "update-ref", "refs/remotes/"+remote+"/"+branch, commit).Run()
 	}
 	return target, "", ""
 }
@@ -191,7 +191,7 @@ func privateRepo(source, remote, url, branch, commit string) (dir string, done f
 // the fix.
 func publishURL(source, remote string) (url, origin, refused string) {
 	const tail = "; nothing was pushed; fix: "
-	out, _ := project.ReadGitCmd(source, "config", "--show-scope", "--show-origin", "--get-regexp", `^remote\.`+regexp.QuoteMeta(remote)+`\.(url|pushurl)$|^url\..*\.(insteadof|pushinsteadof)$`).Output()
+	out, _ := project.GitCmd(source, "config", "--show-scope", "--show-origin", "--get-regexp", `^remote\.`+regexp.QuoteMeta(remote)+`\.(url|pushurl)$|^url\..*\.(insteadof|pushinsteadof)$`).Output()
 	type entry struct{ scope, origin, key, value string }
 	var entries []entry
 	for _, line := range strings.Split(strings.TrimSuffix(string(out), "\n"), "\n") {
@@ -235,7 +235,7 @@ func publishURL(source, remote string) (url, origin, refused string) {
 // index flag can hide a change): <host>/<owner>/<repository>, the release
 // repository publish pushes to.
 func releaseModule(source, commit string) (string, bool) {
-	out, err := project.ReadGitCmd(source, "show", commit+":go.mod").Output()
+	out, err := project.GitCmd(source, "show", commit+":go.mod").Output()
 	if err != nil {
 		return "", false
 	}
@@ -317,7 +317,7 @@ func pushTarget(url string) string {
 func committedHooks(source string) (hooks, refused string) {
 	const tail = "; nothing was pushed; fix: "
 	read := func(args ...string) (string, bool) {
-		out, err := project.ReadGitCmd(source, args...).Output()
+		out, err := project.GitCmd(source, args...).Output()
 		return strings.TrimSuffix(string(out), "\n"), err == nil
 	}
 	top, ok := read("rev-parse", "--show-toplevel")

@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/discover"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/hook"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/integrations"
@@ -423,16 +424,26 @@ func (d doctor) project() {
 	if planted := project.PlantedFiles(cwd()); len(planted) > 0 {
 		d.o.Head("project")
 		for _, p := range planted {
-			q := p
-			if strings.ContainsAny(p, " '\"$`\\*?[](){};&|<>!#~\t\n") {
-				q = "'" + strings.ReplaceAll(p, "'", `'\''`) + "'"
-			}
-			d.o.Bad(fmt.Sprintf("%s is a FIFO, a socket or a device where git and Jhon's guards read a file: git waits on it forever, and every guarded call from this repository is refused after %v — if you did not make it, remove it: rm %s", p, hook.GateDeadline, q))
+			d.o.Bad(fmt.Sprintf("%s is a FIFO, a socket or a device where git and Jhon's guards read a file: git waits on it forever, and every guarded call from this repository is refused, within %v — if you did not make it, remove it: %s", p, hook.GateDeadline, plantedFix(p)))
 		}
 		return
 	}
+	// A git read stopped at its deadline (project.GitReadTime) stops the
+	// section: what else it would run waits the same way (L149 B1).
+	stalls := len(project.GitStalls())
+	stalled := func() bool {
+		now := project.GitStalls()
+		for _, s := range now[stalls:] {
+			d.o.Bad(s + " and was stopped: git waits on a FIFO, a socket or a device where it reads a file this check does not look at (a .gitignore below the top, a file an attribute or a submodule names) — find it with: " + findPlanted(cwd()))
+		}
+		return len(now) > stalls
+	}
 	level, msg, ok := projectLine(cwd())
 	if !ok {
+		if len(project.GitStalls()) > stalls {
+			d.o.Head("project")
+			stalled()
+		}
 		return
 	}
 	d.o.Head("project")
@@ -441,7 +452,10 @@ func (d doctor) project() {
 	} else {
 		d.o.Warn(msg)
 	}
-	if top := vcs.GitTopLevel(cwd()); top != "" {
+	if stalled() {
+		return
+	}
+	if top := vcs.GitTopLevel(cwd()); top != "" && !stalled() {
 		for _, l := range staleLocks(top, time.Now()) {
 			d.o.Warn(l)
 		}
@@ -465,6 +479,9 @@ func (d doctor) project() {
 				d.o.Warn(l)
 			}
 		}
+		if stalled() {
+			return
+		}
 		// T219 S6: under LDD git refuses a move of the default branch no
 		// ready merge check covers, through the merge gate.
 		if project.UsesLdd(top) {
@@ -475,6 +492,76 @@ func (d doctor) project() {
 			}
 		}
 	}
+}
+
+// shellWord is p as one word of a POSIX shell line.
+func shellWord(p string) string {
+	if strings.ContainsAny(p, " '\"$`\\*?[](){};&|<>!#~\t\n") {
+		return "'" + strings.ReplaceAll(p, "'", `'\''`) + "'"
+	}
+	return p
+}
+
+// plantedFix is the command line that removes the planted file p and, where
+// git needs the file (L149 A5), puts a working one back: HEAD naming the
+// branch the repository's refs hold, a default config (`git init` writes
+// one in a repository and keeps everything else; its remotes are added
+// back by hand), the index rebuilt from HEAD (what was staged is unstaged).
+func plantedFix(p string) string {
+	fix := "rm " + shellWord(p)
+	gitDir := filepath.Dir(p)
+	top := filepath.Dir(gitDir)
+	if filepath.Base(gitDir) != ".git" {
+		return fix
+	}
+	switch filepath.Base(p) {
+	case "HEAD":
+		return fix + " && printf 'ref: refs/heads/%s\\n' " + shellWord(headBranch(gitDir)) + " > " + shellWord(p) + " (git finds no repository without a HEAD)"
+	case "config":
+		return fix + " && git -C " + shellWord(top) + " init -q (it writes a default config and keeps everything else; add the remotes back with `git remote add`)"
+	case "index":
+		return fix + " && git -C " + shellWord(top) + " reset -q (it rebuilds the index from HEAD; what was staged is unstaged, the work tree is kept)"
+	}
+	return fix
+}
+
+// headBranch is the branch a HEAD put back names: main or master when the
+// git folder holds it, else its first branch, else main.
+func headBranch(gitDir string) string {
+	for _, b := range []string{"main", "master"} {
+		if fi, err := os.Lstat(filepath.Join(gitDir, "refs", "heads", b)); err == nil && fi.Mode().IsRegular() {
+			return b
+		}
+	}
+	var first string
+	_ = filepath.WalkDir(filepath.Join(gitDir, "refs", "heads"), func(p string, e fs.DirEntry, err error) error {
+		if err == nil && first == "" && e.Type().IsRegular() {
+			first, _ = filepath.Rel(filepath.Join(gitDir, "refs", "heads"), p)
+		}
+		return nil
+	})
+	if b, err := boundedfile.Read(filepath.Join(gitDir, "packed-refs"), 1<<20); first == "" && err == nil {
+		for _, l := range strings.Split(string(b), "\n") {
+			if _, ref, ok := strings.Cut(l, " refs/heads/"); ok && !strings.HasPrefix(l, "#") {
+				first = strings.TrimSpace(ref)
+				break
+			}
+		}
+	}
+	if first == "" {
+		return "main"
+	}
+	return filepath.ToSlash(first)
+}
+
+// findPlanted is the command that lists every FIFO, socket or device in the
+// repository dir is in (its top, else dir).
+func findPlanted(dir string) string {
+	top := project.ReadRepo(dir).Top
+	if top == "" {
+		top = dir
+	}
+	return "find " + shellWord(top) + " \\( -type p -o -type s -o -type b -o -type c \\) -print"
 }
 
 // unignoredToolData are the warnings for each folder of a tool's own data

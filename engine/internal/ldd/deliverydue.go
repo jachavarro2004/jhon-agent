@@ -1,11 +1,13 @@
 package ldd
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/execution"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd/layout"
 )
@@ -88,12 +90,23 @@ func BranchDue(top string, r Route, reviews func() []Review, reads *Reads) (due 
 		n := NeedsOf(top, r)
 		documented := slices.ContainsFunc(changes, func(c string) bool { return Recorded(top, c, dir(c), r, n) })
 		redGreen := slices.ContainsFunc(changes, func(c string) bool { return execution.RedBeforeGreen(top, c) })
+		// A tasks file there that Jhon does not read (a link, a FIFO, one
+		// past its limit) is named with its fix (L149 A4).
+		unread := ""
+		if !documented {
+			for _, c := range changes {
+				if _, err := ReadTasks(filepath.Join(dir(c), layout.For(top).Tasks())); errors.Is(err, boundedfile.ErrNotRead) {
+					unread = " " + err.Error() + "."
+					break
+				}
+			}
+		}
 		switch {
 		case documented || !n.Tasks && !n.Spec:
 		case OneLineRecord(r.Tier):
-			due = append(due, Due{DueRecord, named, "this change alters behaviour, and the branch carries no change with its record (LDD, contracts/ldd.md): write its tasks.md under openspec/changes/<change>/: at risk " + string(r.Tier) + " an `## Intent` line and a `Delivers:` line are enough, with a spec delta only when a main spec changes or is added. Route: " + r.String() + "."})
+			due = append(due, Due{DueRecord, named, "this change alters behaviour, and the branch carries no change with its record (LDD, contracts/ldd.md): write its tasks.md under openspec/changes/<change>/: at risk " + string(r.Tier) + " an `## Intent` line and a `Delivers:` line are enough, with a spec delta only when a main spec changes or is added." + unread + " Route: " + r.String() + "."})
 		default:
-			due = append(due, Due{DueRecord, named, "this change alters behaviour, and the branch carries no change with its record (LDD, contracts/ldd.md): write its tasks.md and spec delta under openspec/changes/<change>/, or state `No spec change: <why>` in tasks.md when its behaviour stays. Route: " + r.String() + "."})
+			due = append(due, Due{DueRecord, named, "this change alters behaviour, and the branch carries no change with its record (LDD, contracts/ldd.md): write its tasks.md and spec delta under openspec/changes/<change>/, or state `No spec change: <why>` in tasks.md when its behaviour stays." + unread + " Route: " + r.String() + "."})
 		}
 		if !redGreen {
 			hint := RedGreenHint(named)

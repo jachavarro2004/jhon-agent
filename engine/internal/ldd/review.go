@@ -611,7 +611,8 @@ func MigrateReviews(top string) ([]string, error) {
 			return now
 		}) + l[len(body):]
 	}
-	if err := os.WriteFile(file, []byte(strings.Join(lines, "")), 0o644); err != nil {
+	// Never through a link swapped in since the read (T301, L149 A1).
+	if err := boundedfile.WriteFile(file, []byte(strings.Join(lines, "")), 0o644); err != nil {
 		return nil, err
 	}
 	return done, nil

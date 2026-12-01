@@ -77,7 +77,8 @@ func TestWatchRefusesAGateThatNeverAnswersNamingTheGuard(t *testing.T) {
 	<-done
 	want := "jhon: safety-guard (jhon hook pre-tool) did not answer in 200ms; the call is refused, as every call no guard judged is. " +
 		"Do not run the same call again: it would wait the same way. " +
-		"The owner runs `jhon doctor` to find what is slow or blocked (a file of the project that Jhon reads, made a FIFO or a device, stops a guard).\n"
+		"The owner runs `jhon doctor` (and `jhon deliver check <change>` for a PR) to find what is slow or blocked: " +
+		"its project section names a FIFO, a socket or a device where git or Jhon reads a file of the repository.\n"
 	if got := errw.String(); got != want {
 		t.Errorf("stderr %q;\nwant %q", got, want)
 	}

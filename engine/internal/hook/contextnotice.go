@@ -11,7 +11,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"syscall"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
@@ -59,15 +58,11 @@ func ContextNotice(_ []string, io IO) int {
 	if band == 0 {
 		return 0
 	}
-	cache := os.Getenv("XDG_CACHE_HOME")
-	if cache == "" || !filepath.IsAbs(cache) {
-		cache = filepath.Join(project.Home(), ".cache")
-	}
-	dir := filepath.Join(cache, "jhon", "context-notice")
-	state := filepath.Join(dir, sess)
+	// The band told lives in Jhon's state folder, read-only to a sandboxed
+	// command (T301, L149 A1): in the cache, which the sandbox writes, a
+	// link planted at it made this write replace the owner's file.
+	state := stateFile("context-notice", sess)
 	last := 0.0
-	// The cache is writable from the sandbox (T301): the band is read
-	// only from a regular file, and written without waiting on a FIFO.
 	if b, err := boundedfile.Read(state, 64); err == nil {
 		if n, err := strconv.ParseFloat(strings.TrimSpace(string(b)), 64); err == nil {
 			last = n
@@ -76,13 +71,8 @@ func ContextNotice(_ []string, io IO) int {
 	if float64(band) <= last {
 		return 0
 	}
-	if os.MkdirAll(dir, 0o777) == nil {
-		if f, err := os.OpenFile(state, os.O_WRONLY|os.O_CREATE|os.O_TRUNC|syscall.O_NONBLOCK, 0o666); err == nil {
-			if fi, err := f.Stat(); err == nil && fi.Mode().IsRegular() {
-				_, _ = f.WriteString(strconv.Itoa(band))
-			}
-			f.Close()
-		}
+	if os.MkdirAll(filepath.Dir(state), 0o700) == nil {
+		_ = boundedfile.WriteFile(state, []byte(strconv.Itoa(band)), 0o600)
 	}
 	k := int(math.Floor(tokens/1000 + 0.5))
 	fmt.Fprintln(io.Out, marshal(map[string]string{

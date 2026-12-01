@@ -29,7 +29,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/contract"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/js"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
@@ -210,12 +209,11 @@ func ResolveProjects(d *Discovery, config string) ResolvedProjects {
 // when it exists but cannot be read. It is the root's layout's config
 // (openspec/ or ldd/, T60); the vocabulary's file names it in messages only.
 func ConfigFor(root string) (string, error) {
-	file := project.LddConfigFile(root)
-	if !project.Exists(file) {
+	if !project.Exists(project.LddConfigFile(root)) {
 		return "", nil
 	}
-	b, err := boundedfile.ReadFile(file)
-	return string(b), err
+	// As every reader of the config reads it (1 MiB, no link followed).
+	return project.ReadLddConfig(root)
 }
 
 // ProjectsFor is the resolved projects of a root: its live discovery and its config.

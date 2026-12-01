@@ -291,7 +291,7 @@ func InstallMergeGate(root string) bool {
 		return true
 	}
 	for _, e := range mergeGateEntries(root) {
-		if project.ReadGitCmd(root, "config", "--local", "--replace-all", e[0], e[1]).Run() != nil {
+		if project.GitCmd(root, "config", "--local", "--replace-all", e[0], e[1]).Run() != nil {
 			return false
 		}
 	}

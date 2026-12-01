@@ -49,7 +49,10 @@ func LockGroups(root string, groups []string, stop <-chan struct{}, waiting func
 		return release, true // no lock directory: the in-run exclusion still holds
 	}
 	for _, g := range slices.Sorted(slices.Values(groups)) {
-		f, err := os.OpenFile(filepath.Join(dir, g+".lock"), os.O_CREATE|os.O_RDWR, 0o600)
+		// The cache is writable from the sandbox (T301, L149 A1): a link
+		// planted as the lock is not followed, so no file is created
+		// where it points; that group goes unlocked, as with no folder.
+		f, err := os.OpenFile(filepath.Join(dir, g+".lock"), os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0o600)
 		if err != nil {
 			continue
 		}
