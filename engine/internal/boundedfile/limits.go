@@ -45,6 +45,16 @@ const (
 	// module and its entry points, as Jhon wrote them (execution).
 	PytestPluginLimit      = 1 << 20
 	PytestEntryPointsLimit = 1 << 10
+	// TestmonRecordLimit: a pytest-testmon record and its write-ahead log
+	// (execution), which Jhon reads or hands to python3 outside the sandbox
+	// from the cache a sandboxed command can write (T312). 1 GiB is 60 times
+	// the largest record measured on the owner's machine (17 MB, 2026-12-01):
+	// room for a far larger project's record, and still a bound on what a
+	// planted sparse file makes sqlite read and a run's copy hold.
+	TestmonRecordLimit = 1 << 30
+	// CutMarkerLimit: a first run's cut marker (execution), one line Jhon
+	// writes ("hit its 20 min deadline"); a larger file is none of Jhon's.
+	CutMarkerLimit = 4 << 10
 	// ConfigLimit: a configuration file a bridged call depends on (sandbox:
 	// cdk.json, .cdk.json, samconfig, the owner's AWS config and
 	// credentials file).
