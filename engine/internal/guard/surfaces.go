@@ -55,6 +55,14 @@ func WriteGroups(command, cwd string) []WriteGroup {
 	return groups
 }
 
+// WritesNothing is whether a Bash command writes no file the reader names
+// and none it cannot name: neither WriteGroups nor UnresolvedWrites has an
+// entry, so no scope can hold anything of it (T276).
+func WritesNothing(command, cwd string) bool {
+	groups, unresolved := scanWrites(command, cwd)
+	return len(groups) == 0 && len(unresolved) == 0
+}
+
 // An UnresolvedWrite is a write whose file the reader cannot name (T94,
 // L652, L656): a variable or substitution target, git apply, patch, or an
 // interpreter's code that writes with no path it names. Dir is the

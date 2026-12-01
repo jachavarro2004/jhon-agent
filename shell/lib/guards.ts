@@ -162,6 +162,22 @@ const callKey = (toolName: string, input: Record<string, unknown>, cwd: string) 
  */
 const alsoWrites = new Map<string, string[]>();
 
+/**
+ * T276: the edits and writes whose file no formatter could ever take, as
+ * the engine said (pre-tool's `jhonFormatter: "none"`: an extension no
+ * formatter takes), by call, until the call's result: formatEdited then
+ * starts no `jhon hook format-edit`, so such a call starts one hook
+ * process. A file a formatter could take is formatted as before, even when
+ * its project states none at the call (a sibling call of the same message
+ * may write the go.mod first).
+ */
+const unformatted = new Set<string>();
+
+/** Whether a hook's answer says the call's file has no formatter. */
+function noFormatterIn(stdout: string): boolean {
+  try { return JSON.parse(stdout).hookSpecificOutput?.jhonFormatter === "none"; } catch { return false; }
+}
+
 /** The folders the engine opened for this call, once; none when it opened none. */
 export function takeAlsoWrite(toolName: string, input: Record<string, unknown>, cwd: string): string[] {
   const key = callKey(toolName, input, cwd);
@@ -199,6 +215,8 @@ export async function formatEdited(config: JhonPiConfig, toolName: string, input
   guardNotes.delete(key);
   const withGuardNote = (note: string | undefined) => [guardNote, note].filter(Boolean).join("\n\n") || undefined;
   if (toolName !== "edit" && toolName !== "write") return withGuardNote(undefined);
+  // The engine said no formatter takes the file: nothing to run (T276).
+  if (unformatted.delete(key)) return withGuardNote(undefined);
   const call = claudeCall(toolName, input);
   if (!call || "refuse" in call) return withGuardNote(undefined);
   const r = await runAsync(config.jhon, ["hook", "format-edit"], { input: JSON.stringify({ ...call, cwd }) });
@@ -212,7 +230,7 @@ export async function formatEdited(config: JhonPiConfig, toolName: string, input
  * A guard that fails otherwise, or does not answer within `timeoutMs`,
  * refuses.
  */
-export async function runGuard(config: JhonPiConfig, guard: string, args: string[], payload: object, onNote?: (note: string) => void, timeoutMs = HOOK_TIMEOUT_MS, onAlsoWrite?: (folders: string[]) => void): Promise<Decision> {
+export async function runGuard(config: JhonPiConfig, guard: string, args: string[], payload: object, onNote?: (note: string) => void, timeoutMs = HOOK_TIMEOUT_MS, onAlsoWrite?: (folders: string[]) => void, onNoFormatter?: () => void): Promise<Decision> {
   // Spawned, not spawnSync: the TUI keeps drawing while the guard judges (T102).
   const r = await runAsync(config.jhon, ["hook", guard, ...args], { input: JSON.stringify(payload), timeoutMs });
   // Killed on the timeout: whatever it printed is not a verdict.
@@ -224,6 +242,7 @@ export async function runGuard(config: JhonPiConfig, guard: string, args: string
   if (r.status === 0) {
     const folders = r.stdout?.trim() ? alsoWriteOf(r.stdout) : [];
     if (folders.length && onAlsoWrite) onAlsoWrite(folders);
+    if (onNoFormatter && r.stdout?.trim() && noFormatterIn(r.stdout)) onNoFormatter();
     if (!ASK.test(r.stdout ?? "")) {
       const note = r.stdout?.trim() ? contextOf(r.stdout) : undefined;
       if (note && onNote) onNote(note);
@@ -249,6 +268,8 @@ export async function judge(toolName: string, input: Record<string, unknown>, ct
     ...(ctx.launchPrompt ? { launch_prompt: ctx.launchPrompt } : {}),
     // The session a folder's session grant names (grant.SessionGranted).
     ...(ctx.sessionId ? { session_id: ctx.sessionId } : {}),
+    // T276: an edit or a write asks whether a formatter could take its file, so its result starts no format-edit when none could.
+    ...(call.tool_name === "Edit" || call.tool_name === "Write" ? { jhon_formatter_query: true } : {}),
   };
   const { config } = ctx;
   // One process judges the call (docket AY B4): `jhon hook pre-tool` applies
@@ -259,8 +280,9 @@ export async function judge(toolName: string, input: Record<string, unknown>, ct
   // A note on an allowed call waits for its result (formatEdited).
   // So do the folders the engine opens for the line (T273b): the bash tool takes them.
   alsoWrites.delete(callKey(toolName, input, ctx.cwd));
+  unformatted.delete(callKey(toolName, input, ctx.cwd));
   return runGuard(config, "pre-tool", ["--agent", "*", ...guards], payload, (note) => guardNotes.set(callKey(toolName, input, ctx.cwd), note), ctx.hookTimeoutMs,
-    (folders) => alsoWrites.set(callKey(toolName, input, ctx.cwd), folders));
+    (folders) => alsoWrites.set(callKey(toolName, input, ctx.cwd), folders), () => unformatted.add(callKey(toolName, input, ctx.cwd)));
 }
 
 /** How a program the model named starts: as given, through another program's argv, or not at all (the refusal). */

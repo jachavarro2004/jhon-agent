@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/grant"
@@ -19,8 +20,12 @@ import (
 
 // Ctx is the context a call is judged in (the safety guard's).
 type Ctx struct {
-	Cwd, Home, Root                                     string
-	Projects, Roots, Worktrees, Tmp, Scratch, Deletable []string
+	Cwd, Home, Root                          string
+	Projects, Roots, Tmp, Scratch, Deletable []string
+	// worktrees are the project's linked worktrees (Worktrees), listed
+	// when a judgement first asks for them (T276), shared by the copies a
+	// judgement makes of the context.
+	worktrees *worktreeList
 	// Shared are the roots that are sandbox.allow_write folders (T281):
 	// a repository's top inside one is a project root too.
 	Shared []string
@@ -198,25 +203,53 @@ func ContextOf(cwd string) *Ctx {
 			projects = append(projects, r)
 		}
 	}
-	var worktrees []string
-	if root != "" {
-		listed, _ := readGit(root, "worktree", "list", "--porcelain")
-		for _, l := range strings.Split(listed, "\n") {
-			if !strings.HasPrefix(l, "worktree ") {
-				continue
-			}
-			if w := project.Realish(l[9:]); !slices.Contains(projects, w) && w != "/" && w != home {
-				worktrees = append(worktrees, w)
-			}
-		}
-	}
 	tmp := project.TmpRoots()
 	scratch := append(slices.Clone(tmp), filepath.Join(home, ".claude", "projects"), filepath.Join(home, ".claude", "plans"), filepath.Join(home, ".cache"))
 	// Deletion stays inside the temporary roots and ~/.cache; the transcripts
 	// and plans under ~/.claude are scratch for writes, never for deletion.
 	deletable := append(slices.Clone(tmp), filepath.Join(home, ".cache"))
-	return &Ctx{Cwd: project.Realish(cwd), Home: home, Root: root, Projects: projects, Roots: roots, Shared: set.Shared, Worktrees: worktrees,
+	return &Ctx{Cwd: project.Realish(cwd), Home: home, Root: root, Projects: projects, Roots: roots, Shared: set.Shared, worktrees: &worktreeList{root: root, projects: projects},
 		Tmp: tmp, Scratch: scratch, Deletable: deletable, roots: map[string]string{}}
+}
+
+// worktreeList is a project's linked worktrees, read once, when first asked.
+type worktreeList struct {
+	root     string
+	projects []string
+	once     sync.Once
+	list     []string
+}
+
+// Worktrees are the linked worktrees of the project the call is made in
+// (`git worktree list`), less the working set's projects, / and the home;
+// none outside a repository. They are listed the first time a judgement
+// asks, once per context (T276): a line that writes and removes nothing
+// outside the working set never asks, and pays no git for them.
+func (ctx *Ctx) Worktrees() []string {
+	l := ctx.worktrees
+	if l == nil {
+		return nil
+	}
+	l.once.Do(func() { l.list = listWorktrees(l.root, l.projects, ctx.Home) })
+	return l.list
+}
+
+// listWorktrees is root's linked worktrees as Worktrees gives them.
+func listWorktrees(root string, projects []string, home string) []string {
+	if root == "" {
+		return nil
+	}
+	var worktrees []string
+	listed, _ := readGit(root, "worktree", "list", "--porcelain")
+	for _, l := range strings.Split(listed, "\n") {
+		if !strings.HasPrefix(l, "worktree ") {
+			continue
+		}
+		if w := project.Realish(l[9:]); !slices.Contains(projects, w) && w != "/" && w != home {
+			worktrees = append(worktrees, w)
+		}
+	}
+	return worktrees
 }
 
 func unreadableAsk(err error) Finding {

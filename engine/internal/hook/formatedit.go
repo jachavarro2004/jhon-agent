@@ -77,6 +77,18 @@ func FormatEdit(_ []string, io IO) int {
 	return 0
 }
 
+// noFormatter is whether format-edit, given the payload of an edit or a
+// write, can have nothing to run for its file whatever else exists: the
+// file names no path, or its extension is one no formatter takes
+// (discover.MayFormat). Not whether its project states one now: pi judges
+// every sibling call of a message before any of them runs, so a go.mod or
+// a prettier a sibling writes may give the file a formatter by the time
+// the call's result comes (T276).
+func noFormatter(p Payload) bool {
+	file := p.Obj("tool_input").Str("file_path")
+	return file == "" || !discover.MayFormat(file)
+}
+
 // formatNote is the PostToolUse answer that tells the agent note.
 func formatNote(io IO, note string) {
 	out, _ := json.Marshal(map[string]any{"hookSpecificOutput": map[string]any{

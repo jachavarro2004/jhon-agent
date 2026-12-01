@@ -153,10 +153,11 @@ func scratchPath(w string, ctx *Ctx, vars map[string]string, st *State) (string,
 			return abs, false
 		}
 	}
-	areas := slices.Concat(ctx.Roots, ctx.Worktrees, ctx.Tmp, []string{"/tmp", "/var/tmp", filepath.Join(ctx.Home, ".cache")})
-	if slices.ContainsFunc(areas, func(r string) bool {
+	in := func(r string) bool {
 		return r != "" && (project.Within(abs, r) || project.Within(real, project.Realish(r)))
-	}) {
+	}
+	// The worktrees last: they are listed only when no other area holds the path (T276).
+	if slices.ContainsFunc(slices.Concat(ctx.Roots, ctx.Tmp, []string{"/tmp", "/var/tmp", filepath.Join(ctx.Home, ".cache")}), in) || slices.ContainsFunc(ctx.Worktrees(), in) {
 		return abs, true
 	}
 	return abs, false

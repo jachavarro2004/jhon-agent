@@ -135,6 +135,24 @@ func ScopeGuard(args []string, io IO) int {
 	if othersCall(scoped, name, p) {
 		return 0
 	}
+	tool := p.Str("tool_name")
+	if shellCall(p) {
+		tool = "Bash"
+	}
+	input := p.Obj("tool_input")
+	// A call whose verdict no scope can change is judged without reading
+	// the scope (T276): the transcript it comes from is read whole. That is
+	// any tool but a write and a shell line, and a shell line that writes
+	// nothing (guard.WritesNothing), which no scope refuses or notes.
+	switch tool {
+	case "Edit", "Write", "MultiEdit", "NotebookEdit":
+	case "Bash":
+		if command, isStr := input["command"].(string); !isStr || guard.WritesNothing(command, p.Cwd()) {
+			return 0
+		}
+	default:
+		return 0
+	}
 	prompt, ok := launchPrompt(p)
 	if !ok {
 		return 0
@@ -144,16 +162,11 @@ func ScopeGuard(args []string, io IO) int {
 		return 0
 	}
 	cwd := p.Cwd()
-	input := p.Obj("tool_input")
 	listed := strings.Join(surfaces, ", ")
 	if listed == "" {
 		listed = "(none)"
 	}
 	rule := "outside the allowed edit surfaces (" + listed + "); stop and return status: blocked naming the file and why the change needs it, so the orchestrator can widen the list (contracts/efficiency.md, \"Writer scope\")"
-	tool := p.Str("tool_name")
-	if shellCall(p) {
-		tool = "Bash"
-	}
 	switch tool {
 	case "Edit", "Write", "MultiEdit", "NotebookEdit":
 		path := input["file_path"]

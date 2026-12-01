@@ -41,11 +41,12 @@ type opening struct {
 // open (the line then runs as before). Nothing of the sandbox is read for
 // a line with no write elsewhere.
 func sandboxOpenings(ctx *guard.Ctx, cwd, command string, writes []guard.Write) []opening {
-	inside := slices.Concat(ctx.Roots, ctx.Worktrees, ctx.Scratch)
 	var candidates []guard.Write
 	for _, w := range writes {
+		holds := func(r string) bool { return project.Within(w.Path, r) || project.Within(project.Realish(w.Path), r) }
+		// The worktrees last: they are listed only for a write no other area holds (T276).
 		if strings.HasPrefix(w.Path, "/dev/") || strings.HasPrefix(w.Path, "/proc/") ||
-			slices.ContainsFunc(inside, func(r string) bool { return project.Within(w.Path, r) || project.Within(project.Realish(w.Path), r) }) {
+			slices.ContainsFunc(slices.Concat(ctx.Roots, ctx.Scratch), holds) || slices.ContainsFunc(ctx.Worktrees(), holds) {
 			continue
 		}
 		candidates = append(candidates, w)
