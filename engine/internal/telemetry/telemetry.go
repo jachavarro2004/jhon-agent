@@ -28,6 +28,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 )
 
@@ -80,7 +81,8 @@ var mu sync.Mutex
 
 // Record appends e to its day's file, timed now when e.Time is zero. One
 // write of one line under O_APPEND: lines from concurrent processes (every
-// hook is its own) do not interleave.
+// hook is its own) do not interleave. Only a regular file of the user's is
+// written, opened without waiting (boundedfile.Append).
 func Record(e Event) {
 	if Off() || e.Name == "" {
 		return
@@ -98,12 +100,10 @@ func Record(e Event) {
 	if _, err := os.Stat(file); err != nil {
 		prune(dir, e.Time)
 	}
-	f, err := os.OpenFile(file, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
-	if err != nil {
-		return
-	}
-	defer f.Close()
-	_, _ = f.Write(Line(e))
+	// A hook records on every guarded call: what is planted at the day's
+	// file (a FIFO, a link, a device, a folder) is no record, never a wait
+	// (T275, T301's rule).
+	_ = boundedfile.Append(file, Line(e), 0o600)
 }
 
 // Keep is how many days of records are kept.

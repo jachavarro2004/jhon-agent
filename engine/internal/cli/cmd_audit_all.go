@@ -136,6 +136,10 @@ func runAuditAll(argv []string) (int, error) {
 				r := audit.Audit(targets[i].path)
 				jhon := targets[i].pi || r.Session != nil && r.Session.RunsAs(session.MainAgents)
 				results[i] = audit.Audited{Path: targets[i].path, Jhon: jhon, Result: r}
+				// A session the audit could not read is counted too, as the phase gate counts it.
+				if results[i].Friction = r.Friction; r.Friction == nil {
+					results[i].Friction = audit.SessionFriction(targets[i].path)
+				}
 				if targets[i].pi {
 					results[i].UIUse = audit.UIUses(targets[i].path)
 				} else if jhon {
@@ -168,6 +172,7 @@ func runAuditAll(argv []string) (int, error) {
 	caps := turnCaps()
 	f := audit.Aggregate(results, caps, cutoff)
 	allowed := audit.ModeAllowed(cutoff)
+	allowedClasses := audit.ModeAllowedByClass(cutoff)
 	noted := audit.DeliveryNotes(cutoff)
 	if json {
 		agents := []any{}
@@ -180,7 +185,7 @@ func runAuditAll(argv []string) (int, error) {
 			"audit_errors", float64(f.Errors), "turn_caps", capsValue(caps), "findings", counts(f.Findings), "jhon_findings", counts(f.JhonFindings),
 			"agent_types", agents, "ui_use", uiUse(f.UIUse), "unguarded", unguarded(f.Unguarded),
 			"guards", guardsValue(f.Guards), "mode_allowed", js.Obj("yolo", float64(allowed["yolo"]), "super-yolo", float64(allowed["super-yolo"])),
-			"delivery_notes", notedValue(noted),
+			"delivery_notes", notedValue(noted), "mode_allowed_by_class", notedValue(allowedClasses), "friction", f.Friction.Value(),
 			"integrations", f.Integrations.Value(), "jhon_integrations", f.JhonIntegrations.Value(), "ldd", lddValue(f.LDD), "dialogue", f.Dialogue.Value(), "jhon_dialogue", f.JhonDialogue.Value())))
 		return 0, nil
 	}
@@ -223,7 +228,9 @@ func runAuditAll(argv []string) (int, error) {
 	// The steps a commit or a PR ran without, by rule, from route-guard's
 	// delivery notes (T272): the merge gate held each.
 	lines = append(lines, "  delivery notes (a commit or a PR that ran with a step missing): "+notedLine(noted))
+	lines = append(lines, "  allowed by mode, by class: "+notedLine(allowedClasses))
 	lines = append(lines, "  A guard that refuses nothing for rounds, or whose refusals cost more than they prevent, comes up to be removed or replaced (contracts/ldd.md, principle 3).")
+	lines = append(append(lines, ""), frictionLines(f.Friction, cutoff)...)
 	lines = append(lines, "", fmt.Sprintf("Jhon sessions that ran tools with none of Jhon's hooks (Claude Code %s or later): %d", audit.PluginOnly, len(f.Unguarded)))
 	for _, p := range slices.Sorted(slices.Values(f.Unguarded)) {
 		lines = append(lines, "  "+p)
@@ -474,6 +481,41 @@ func integrationLines(all, jhon audit.FleetIntegrations) []string {
 		if len(row.f.Roles) == 0 {
 			lines = append(lines, fmt.Sprintf("  %-6s  none", row.name))
 		}
+	}
+	return lines
+}
+
+// frictionLines is what the guards did to the calls of every session read
+// since the cutoff (audit.FleetFriction): the phase gate's counting rule 2,
+// its stops by class, then each kind, by and class per 100 tool results,
+// and what was left out.
+func frictionLines(ff audit.FleetFriction, cutoff time.Time) []string {
+	lines := []string{fmt.Sprintf("guard friction in every session since %s, counted as the phase gate counts it (rule %d: each tool call once; Jhon's own folders, scratch folders and the SDK's copies of pi sessions left out): %d session(s); "+
+		"refusal, sandbox and timeout are stops; ask: the owner's question; note: a guard's note on a call that ran; allowed: a call the owner's mode or grant let through", cutoff.Format("2006-01-02"), audit.FrictionCounting, ff.Sessions)}
+	lines = append(lines, ff.Count.HumanLines("  ")...)
+	_, _, byClass := ff.Count.Stops()
+	classes := slices.SortedFunc(maps.Keys(byClass), func(a, b string) int { return cmp.Or(cmp.Compare(byClass[b], byClass[a]), cmp.Compare(a, b)) })
+	parts := []string{}
+	for _, c := range classes {
+		parts = append(parts, fmt.Sprintf("%s %d", c, byClass[c]))
+	}
+	if len(parts) == 0 {
+		parts = append(parts, "none")
+	}
+	lines = append(lines, "  stops by class: "+strings.Join(parts, ", "))
+	left := []string{}
+	for _, k := range slices.Sorted(maps.Keys(ff.LeftOut)) {
+		t := ff.LeftOut[k]
+		left = append(left, fmt.Sprintf("%s %d result(s), %d stop(s)", k, t.ToolResults, t.Stops))
+	}
+	lines = append(lines, "  left out: "+strings.Join(left, "; "))
+	rate := "-"
+	if ff.Count.ToolResults > 0 {
+		rate = strconv.FormatFloat(math.Round(100_000*float64(ff.StopsAsT270)/float64(ff.Count.ToolResults))/1000, 'f', -1, 64)
+	}
+	lines = append(lines, fmt.Sprintf("  baseline (the phase gate's counter, T270): stops as it counts them %d (%s per 100); the transcript files of the sessions counted (it counts files as sessions): %d; known differences:", ff.StopsAsT270, rate, ff.Files))
+	for _, d := range audit.BaselineDifferences {
+		lines = append(lines, "    - "+d)
 	}
 	return lines
 }

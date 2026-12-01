@@ -252,6 +252,125 @@ followed by a call that puts it back), and Claude Code's sandbox probe
 transcript on a guarded call; the Stop hooks (context-notice,
 announce-stop) read it once per turn.
 
+## What the audit counts of the guards (T275)
+
+`jhon audit <session>` states what the guards did to the session's calls as
+its `friction` (`--json`: `friction`; the human output: `friction` lines).
+It reads the session's files line by line, its sub-agents' too, so a
+session the checks cannot read (an audit-error) is counted by `--all` as
+well:
+
+- **Tool results**, each call once by its id; a call a session gives
+  twice is counted once, its copy under `--all`'s `left_out.repeated`.
+- **Stops**, the phase gate's (tools/phasegate, T270, counting rule 2): a
+  guard's refusal (its name and a colon in a result's first 90 characters,
+  600 after Claude Code's older `PreToolUse:<tool> hook error: [...]`
+  prefix), classed by the phase gate's own wording classes (a test holds
+  the two lists equal); a sandbox stop (its note's reason, or a program's
+  `Read-only file system`); a hook timeout, the guard `hook-timeout`.
+  `per_guard` and `per_class` use the phase gate's names, so they compare
+  with its baseline. A timeout counts under `hook timeout`, and the refusal
+  of a run whose git read stalled (T301, after the baseline) under `hook git
+  stall`; the watchdog's refusal that names the git still running, and one
+  past the first 90 characters of a Claude Code hook-error result, are
+  counted too (the phase gate's pattern misses them: see the baseline
+  below).
+- **Hook timeouts by what they name** (`timeout` rows): the watchdog's
+  `jhon: <what judged> (jhon hook <hook>) did not answer in 9s[ (<git> was
+  still running)]` (`watchdog`), a stalled git read's `jhon: <what judged>
+  (jhon hook <hook>) could not read the repository: … and was stopped`
+  (`git stall`), each by what judged (a guard, or `the sandbox wrap`, which
+  pre-tool names on every Bash call with the sandbox on) or the hook, and
+  pi's own `jhon hook <hook> did not answer in 10s` (`runtime`). The audit
+  reads the first two with the words the hook builds them with
+  (hook.ExpiryRefusal, hook.StallRefusal, hook.RefusedTail): a test builds
+  each through those functions, so a reworded refusal fails a test instead
+  of going uncounted. Claude Code's own 15 s timeout is not counted: no
+  transcript the repository holds shows what it leaves.
+- **Asks** by class (`ask` rows): Claude Code's PreToolUse answer that asks
+  (the hook's output its `hook_success` attachment keeps), pi's
+  `jhon-owner-authorization` entry (the owner's yes) and a call blocked with
+  `…: the owner did not authorize it`. A question naming two classes counts
+  once in each. A sub-agent's ask that became a refusal is a stop (`owner's
+  grant`).
+- **Notes** by guard and class (`note` rows), never a stop, read only
+  where the guards give them, and there only at the start or after another
+  note's `; ` (pre-tool joins the guards' notes so): in Claude Code, a
+  PreToolUse hook attachment's `additionalContext` (given as
+  `hook_success`'s stdout or as `hook_additional_context`: the same note
+  both ways counts once), never a tool result; in pi, a part of the result
+  after the tool's output that opens with a note, up to its first blank
+  line (the shell appends the guards' notes as a part of their own, the
+  formatter's note after a blank line, the LDD reminder and the budget
+  notices as later parts), never the output part. `delivery`
+  (route-guard), `advisory` (safety-guard), `sandbox opening`
+  (safety-guard), `LDD not set up` (route-guard), `scope writes`
+  (scope-guard), `allowed by mode` (the guard is not in the note's text:
+  `mode`; the modes' log names it), `other`. A note a result only quotes (a
+  grep, a file read back, a reminder or a formatter's line, a later part
+  that does not open with it) is not one, and names no pass.
+- **Calls a mode or a grant let through** by class (`allowed` rows): each
+  class a mode's note names (`allowed by the owner's yolo mode: push: …`),
+  and the outside-write a sandbox opening names `by the owner's
+  outside-write grant` (`grant`) or `by the owner's yes for this session`
+  (`session yes`). `jhon audit --all` adds `mode_allowed_by_class` from the
+  modes' log (`allowed.jsonl`). A grant that covers a safety-guard ask
+  passes with no note and no log line, so it is not counted yet.
+- **Writer routing**: pi's writer mode routing an edit to a builder, no stop.
+
+A stop is never counted as what worked: `worked` said "<guard> stopped N
+call(s) and the agent went on" when the next call went through, a success
+made of a call the guard cost the agent (L1764). The stop is friction; what
+it cost stays in `--all`'s guards table (lost time, stuck).
+
+`jhon audit --all` sums the friction of every session it reads since the
+cutoff as the phase gate counts it: each call once across sessions, pi's
+read first, so the Claude Agent SDK's copy of a pi call is `bridge_copy` and
+a resumed session's copy `repeated`; a project folder whose name holds
+`jhon`, a scratch folder (`/tmp`, `/var/tmp`, …) and the SDK's transcripts of
+a pi session (first entrypoint `sdk-ts`) are left out, each counted apart
+(`left_out`); `per_runtime` splits the rest. Each row carries its count per
+100 tool results.
+
+The phase gate's counter (tools/phasegate, T270) is not this one, and
+`--all` says how (`baseline`, in the JSON and the human output):
+`stops_as_t270` and its rate per 100 are the same counted results judged
+by the phase gate's own classify, and `files_of_counted_sessions` the
+transcript files (main and sub-agents') of the sessions this count counted;
+the known differences are listed: its timeout pattern reads only the first
+90 characters and misses the watchdog's refusal that names git and the git
+stall; it keeps files by their own change time and a result with no
+timestamp at its file's time, where this count keeps the sessions whose
+main file changed since the cutoff and drops such a result; it counts files
+as sessions and judges each file alone (a file with no tool result is one
+of its sessions, a file whose results are all copies is not), where this
+count judges a session whole, so the two file counts differ (43 here, 47
+there on the repository's fixtures); it reads every `.jsonl` under the transcript
+folders; it counts a delivery note at a line's start in any result; asks,
+notes and passes have no counterpart there. Compare `stops_as_t270` with
+the baseline's stops, and this count's stops with the next record of the
+same counter.
+
+A stop is read from a result's text, never from its error flag, as the
+phase gate reads it. In the repository's fixtures every stop is an error
+result (17 of 17 in 147 results); the flag would be safe for a guard's
+refusal and a timeout (Claude Code's hook error and pi's blocked call are
+errors), not for a sandbox stop, whose command may exit 0 after the
+refused write (`|| true`, a later command of the line).
+
+The telemetry record of a gating run says what the runtime got (T275, L193
+A2): a run whose git read stalled is recorded as `deny`, exit 2, its refusal
+as the reason and `jhon.hook.stalled: true`, where it said `allow`, exit 0.
+The record is given while the watch is still armed, then the watch is
+disarmed, then the answer is written: a record that cannot be written is
+refused at the deadline as any run that does not answer, and a watchdog that
+fires first leaves its own deny as the run's only record (an expiry that
+comes while the record is given waits up to 200 ms for it, and past it the run is refused with no record, never an allow then a deny). The record
+itself never waits: telemetry opens the day's file without blocking and
+writes only a regular file of the user's (boundedfile.Append); a FIFO, a
+link, a device or a folder there is no record. A FIFO at that file made
+every guarded call wait for the watchdog (9 s, then refused) on 0.5.0-rc.2.
+
 ## The working set is the project (T281)
 
 What the guards call "the project" is the session's working set: the
@@ -1447,8 +1566,9 @@ the agent's line, and Claude Code's wrap and pi's shell build the run after
   note does: `additionalContext` beside the allowed call (Claude Code keeps
   the hook's output in the transcript as the call's `hook_success`
   attachment; pi adds it to the call's result). Telemetry records the call's
-  decision as `context`, without the text; `jhon audit` does not count notes
-  yet (T275). A line refused or asked for something else shows no note.
+  decision as `context`, without the text; `jhon audit` counts it as a note
+  of safety-guard, class advisory (T275). A line refused or asked for
+  something else shows no note.
 - **Submodules (U3 fix B4).** A submodule is a git of its own, whose filter
   drivers the neutral reads never empty. pi's status and diff and Jhon's own
   Go reads (`project.ReadGitCmd`) run with `--ignore-submodules=dirty`,

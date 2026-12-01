@@ -432,11 +432,11 @@ func TestAudit(t *testing.T) {
 		}
 	})
 
-	t.Run("jhon audit --json prints ok, status, version, session, findings, errors, notes, context_use, outcomes, efficiency, authorizations, worked, integrations, timing, and dialogue", func(t *testing.T) {
+	t.Run("jhon audit --json prints ok, status, version, session, findings, errors, notes, context_use, outcomes, efficiency, authorizations, worked, friction, integrations, timing, and dialogue", func(t *testing.T) {
 		t.Parallel()
 		r := audit(t, []string{mainOf(t, "apply-worktree-bypass"), "--json"})
 		equal(t, r.Code, 1, r.Stderr)
-		equal(t, topKeys(t, r.Stdout), []string{"ok", "status", "version", "session", "findings", "errors", "notes", "context_use", "outcomes", "efficiency", "authorizations", "worked", "integrations", "timing", "dialogue"})
+		equal(t, topKeys(t, r.Stdout), []string{"ok", "status", "version", "session", "findings", "errors", "notes", "context_use", "outcomes", "efficiency", "authorizations", "worked", "friction", "integrations", "timing", "dialogue"})
 		j := parse(t, r.Stdout)
 		equal(t, j["ok"], any(false))
 		equal(t, j["version"], any("2.1.280"))

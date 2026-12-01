@@ -31,6 +31,9 @@ type Audited struct {
 	// Unguarded is a Jhon Claude Code session that ran tools with none of
 	// Jhon's hooks (Unguarded).
 	Unguarded bool
+	// Friction is what the guards did to its calls: Result's, or, for a
+	// session the audit could not read, SessionFriction's (T275).
+	Friction *Friction
 }
 
 // AgentTypeStats is one sub-agent type of Jhon's sessions: how many ran,
@@ -71,6 +74,9 @@ type Fleet struct {
 	// todo list in every session read, summed whole whatever the cutoff, and
 	// JhonIntegrations that of Jhon's sessions alone (integrations.go).
 	Integrations, JhonIntegrations FleetIntegrations
+	// Friction is what the guards did to the calls of every session read,
+	// from the cutoff on, counted as the phase gate counts it (T275).
+	Friction FleetFriction
 }
 
 // GuardStats is what one guard did: its refusals, the sessions they fell in,
@@ -314,6 +320,11 @@ func Aggregate(results []Audited, caps map[string]int, since time.Time) Fleet {
 		f.Guards = append(f.Guards, s)
 	}
 	f.LDD = MergeLDD(f.LDD)
+	from := math.Inf(-1)
+	if !since.IsZero() {
+		from = float64(since.UnixMilli())
+	}
+	f.Friction = aggregateFriction(results, from)
 	slices.SortFunc(f.AgentTypes, func(x, y AgentTypeStats) int {
 		if x.Tokens != y.Tokens {
 			if x.Tokens > y.Tokens {
