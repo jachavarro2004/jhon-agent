@@ -942,6 +942,19 @@ func runExecutions(argv []string) (int, error) {
 		Unit:        unit, Since: since, AffectedFrom: affectedFrom, LastPass: execution.LastPassOf(root, change),
 		TurnedGreen: execution.TurnedGreenOf(root, change),
 	}
+	// A full run with no project to run says why in its record (T316): the
+	// unknown projects that left it nothing, or that discovery found no
+	// project with tests here, with the change's base read the same way;
+	// delivery takes the latter as the tested tree when the base had none
+	// either (ldd.NoTestableProject).
+	if !affected && len(testable) == 0 {
+		if len(unknown) > 0 {
+			record.UnknownProjects = unknown
+		} else if len(discover.Runnable(resolved)) == 0 {
+			record.NoTestableProject = ldd.NoTestableAt(root, discover.Exempts(resolved))
+			notes = append(notes, ldd.NoTestableSaid(root, record.NoTestableProject))
+		}
+	}
 	abs := execution.RecordFile(root, change)
 	// A folderless change's record directory is made with its first run.
 	if err := os.MkdirAll(filepath.Dir(abs), 0o777); err != nil {

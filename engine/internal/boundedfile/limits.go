@@ -55,6 +55,10 @@ const (
 	// ClaudeSettingsLimit: a Claude Code settings file `jhon sandbox
 	// status` reads (cli).
 	ClaudeSettingsLimit = 1 << 20
+	// CommitTreeLimit: the bytes of a commit's files that discovery's view
+	// of that commit writes, all its files together (discover, T316): a
+	// larger tree is not read, and the run says so.
+	CommitTreeLimit = 256 << 20
 	// NoSizeLimit: a file only judged and read in part (the sandbox's
 	// programFile reads two bytes of a node).
 	NoSizeLimit = 1 << 62

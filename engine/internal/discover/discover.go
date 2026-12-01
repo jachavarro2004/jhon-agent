@@ -384,7 +384,14 @@ func expand(root, pattern string, notes *[]string) []string {
 
 // Discover is the discovery of the workspace at root. It panics when the
 // vocabulary it reads is broken: discovery cannot run without it.
-func Discover(root string) *Discovery {
+func Discover(root string) *Discovery { return discover(root, true) }
+
+// discover is Discover; with withVcs false it starts no program at all (no
+// git for the root's VCS state, which it leaves empty): the discovery of a
+// commit's tree written to a folder of Jhon's (ProjectsAtCommit, T316),
+// where git would take a tree holding HEAD, refs/ and a config as a
+// repository of its own and run what that config names.
+func discover(root string, withVcs bool) *Discovery {
 	root = project.Resolve("", root)
 	notes := []string{}
 	declared := declaredPatterns(root)
@@ -497,8 +504,10 @@ func Discover(root string) *Discovery {
 		Projects:       projects,
 		OpenspecConfig: OpenspecConfig{layout.For(root).Config(), project.UsesLdd(root)},
 		Coverage:       coverage(root, projects, members),
-		Vcs:            vcs.State(root),
 		Notes:          notes,
+	}
+	if withVcs {
+		d.Vcs = vcs.State(root)
 	}
 	if len(declared) > 0 {
 		d.Membership = "declared"
