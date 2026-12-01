@@ -540,7 +540,7 @@ func headBranch(gitDir string) string {
 		}
 		return nil
 	})
-	if b, err := boundedfile.Read(filepath.Join(gitDir, "packed-refs"), 1<<20); first == "" && err == nil {
+	if b, err := boundedfile.Read(filepath.Join(gitDir, "packed-refs"), boundedfile.PackedRefsLimit); first == "" && err == nil {
 		for _, l := range strings.Split(string(b), "\n") {
 			if _, ref, ok := strings.Cut(l, " refs/heads/"); ok && !strings.HasPrefix(l, "#") {
 				first = strings.TrimSpace(ref)

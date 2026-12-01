@@ -139,7 +139,7 @@ const headBytes = 1 << 20
 
 // recordLimit is the most the install record is read for: it holds a date,
 // a commit and a path.
-const recordLimit = 64 << 10
+const recordLimit = boundedfile.InstallRecordLimit
 
 // TranscriptStart is the first timestamp in a transcript's first megabyte, or "".
 func TranscriptStart(path string) string {

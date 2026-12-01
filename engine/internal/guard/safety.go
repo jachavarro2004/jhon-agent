@@ -1653,7 +1653,7 @@ func codeCommands(lits []sh.CodeLiteral) []string {
 
 // ── script files ────────────────────────────────────────────────────────────
 
-const scriptMaxBytes = 512 * 1024
+const scriptMaxBytes = boundedfile.ScriptLimit
 
 var (
 	shebang     = lazyre.New(`^#!\s*(\S+)(?:[ \t]+(\S+))?`)

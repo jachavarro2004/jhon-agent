@@ -164,6 +164,7 @@ internal/render -> internal/session
 internal/render -> internal/settings
 internal/requirements -> internal/contract
 internal/requirements -> internal/js
+internal/sandbox -> internal/boundedfile
 internal/sandbox -> internal/guard
 internal/sandbox -> internal/project
 internal/sandbox -> internal/settings

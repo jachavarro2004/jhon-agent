@@ -301,7 +301,7 @@ func goModuleAt(folder, modfile, dir string, ctx *Ctx, vars map[string]string) (
 }
 
 // ownFileLimit bounds a read of a file a project or a line may plant.
-const ownFileLimit = 1 << 20
+const ownFileLimit = boundedfile.OwnFileLimit
 
 // readOwnFile is a file Jhon reads that a project or a line may plant (a
 // go.mod, the install record a line's HOME names): read without blocking (a

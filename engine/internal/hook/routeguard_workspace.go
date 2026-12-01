@@ -112,7 +112,7 @@ func membersRefusal(top, cwd, command string, reads *ldd.Reads) (why, late strin
 
 // bodyLimit is the most a PR body file is read for: GitHub takes a body of
 // 65,536 characters, at most 4 bytes each.
-const bodyLimit = 1 << 18
+const bodyLimit = boundedfile.PRBodyLimit
 
 // memberCheckTime is how long route-guard judges a PR's members for: well
 // under the 10 s the shell waits for a guard, so the guard answers itself
