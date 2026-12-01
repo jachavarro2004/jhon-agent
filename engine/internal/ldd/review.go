@@ -95,10 +95,10 @@ var (
 func PrismDone(root, change string) string {
 	dir := layout.At(root, layout.For(root).ChangeDir(change))
 	file := ReviewFile
-	src, err := os.ReadFile(filepath.Join(dir, file))
+	src, err := project.ReadRegular(filepath.Join(dir, file), project.ReadLimit)
 	if errors.Is(err, os.ErrNotExist) {
 		file = legacyReviewFile
-		src, err = os.ReadFile(filepath.Join(dir, file))
+		src, err = project.ReadRegular(filepath.Join(dir, file), project.ReadLimit)
 	}
 	if err == nil && ReportVerdict(string(src)) == "pass" && subjectHolds(root, change, string(src)) {
 		if m := facetsLine.FindStringSubmatch(string(src)); m != nil {

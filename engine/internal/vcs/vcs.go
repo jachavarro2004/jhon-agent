@@ -161,6 +161,10 @@ func CandidateOf(root string, exempt map[string]bool) Candidate {
 	return Candidate{commit, strings.TrimSpace(tree.out), clean}
 }
 
+// indexLimit bounds the copy of a repository's index: far above any real
+// one.
+const indexLimit = 1 << 30
+
 // WorkingTree is the git tree the working state of root would commit to:
 // HEAD's tree with every uncommitted edit and every untracked file git does
 // not ignore, but not the paths in exempt (relative to the git top level:
@@ -183,7 +187,9 @@ func WorkingTree(root string, exempt map[string]bool) string {
 	defer os.Remove(tmp.Name())
 	if idx := git(top, "rev-parse", "--path-format=absolute", "--git-path", "index"); idx.ok {
 		real := strings.TrimSpace(idx.out)
-		if b, err := os.ReadFile(real); err == nil {
+		// The index git names may be planted (T305): read only a regular
+		// file, without waiting, within indexLimit.
+		if b, err := project.ReadRegular(real, indexLimit); err == nil {
 			_ = os.WriteFile(tmp.Name(), b, 0o600)
 			// The copy keeps the real index's mtime: git trusts an entry's
 			// stat only when the file is older than the index, so a copy

@@ -5,7 +5,7 @@ package ldd
 import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/lazyre"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd/layout"
-	"os"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 	"path/filepath"
 	"strings"
 
@@ -47,7 +47,7 @@ type Verification struct {
 // when there is none.
 func IndependentVerification(root, change string) *Verification {
 	report := filepath.Join(layout.At(root, layout.For(root).ChangeDir(change)), "verify-report.md")
-	if src, err := os.ReadFile(report); err == nil && ReportVerdict(string(src)) == "pass" {
+	if src, err := project.ReadRegular(report, project.ReadLimit); err == nil && ReportVerdict(string(src)) == "pass" {
 		return &Verification{"verify-report.md (verdict: pass)", report}
 	}
 	return nil

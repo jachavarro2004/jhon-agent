@@ -90,6 +90,7 @@ func PreTool(args []string, io IO) int {
 	tool, plan := "", false
 	if p, ok := read(bytes.NewReader(payload)); ok {
 		tool, plan = p.Str("tool_name"), p.Str("permission_mode") == "plan"
+		judgeIn(p.Cwd())
 	}
 	var ask []byte
 	var notes []string
@@ -107,6 +108,7 @@ func PreTool(args []string, io IO) int {
 			continue
 		}
 		var out, errs bytes.Buffer
+		judgeNow(g.name)
 		code := g.handler(append([]string{"--agent", name}, gargs...), IO{bytes.NewReader(payload), &out, &errs})
 		if code != 0 {
 			io.Out.Write(out.Bytes())
@@ -124,6 +126,7 @@ func PreTool(args []string, io IO) int {
 	// decisions on record and the code map (T134, L1036): a deny or an ask
 	// stands as it came, and with nothing to add the answer is today's.
 	if _, judged := given["route-guard"]; judged && ask == nil && tool == "Agent" {
+		judgeNow("the launch context")
 		if updated := launchInput(name, payload); updated != nil {
 			p, _ := read(bytes.NewReader(payload))
 			fmt.Fprint(io.Out, launchJSON(notes, updated, p.Str("permission_mode")))
@@ -132,6 +135,7 @@ func PreTool(args []string, io IO) int {
 	}
 	// The guards judged the command as the model wrote it; with sandbox.mode
 	// on, Claude Code runs it wrapped, under the decision they reached.
+	judgeNow("the sandbox wrap")
 	updated, refusal := sandboxWrap(name, payload)
 	if updated != nil {
 		answer, ok := sandboxedJSON(ask, notes, updated, plan)

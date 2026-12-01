@@ -1,7 +1,6 @@
 package hook
 
 import (
-	"os"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -140,7 +139,7 @@ func prText(command, cwd string) string {
 			if !filepath.IsAbs(file) {
 				file = filepath.Join(cwd, file)
 			}
-			if b, err := os.ReadFile(file); err == nil {
+			if b, err := project.ReadRegular(file, project.ReadLimit); err == nil {
 				text += "\n" + string(b)
 			}
 		}

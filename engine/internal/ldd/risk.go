@@ -378,7 +378,7 @@ func (g gitReads) changedFiles(top, base string) ([]Changed, bool) {
 		text := ""
 		// Unreadable, or larger than 1 MiB: no content rule.
 		if st, err := os.Stat(p); err == nil && st.Size() <= 1024*1024 {
-			if b, err := os.ReadFile(p); err == nil {
+			if b, err := project.ReadRegular(p, project.ReadLimit); err == nil {
 				text = string(b)
 			}
 		}
@@ -395,7 +395,7 @@ func readWhole(top, f string) ([]byte, bool) {
 	if err != nil || !st.Mode().IsRegular() || st.Size() > 1024*1024 {
 		return nil, false
 	}
-	b, err := os.ReadFile(p)
+	b, err := project.ReadRegular(p, project.ReadLimit)
 	return b, err == nil
 }
 

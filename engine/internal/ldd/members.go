@@ -2,7 +2,6 @@ package ldd
 
 import (
 	"fmt"
-	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -10,6 +9,7 @@ import (
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/execution"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd/layout"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/workspace"
 )
 
@@ -69,7 +69,7 @@ func ChangeMembers(root, change string, ws workspace.Info) []workspace.Listed {
 	}
 	named := map[string]bool{}
 	lay := layout.For(root)
-	if b, err := os.ReadFile(filepath.Join(root, execution.ChangesOf(root), change, lay.Tasks())); err == nil {
+	if b, err := project.ReadRegular(filepath.Join(root, execution.ChangesOf(root), change, lay.Tasks()), project.ReadLimit); err == nil {
 		for _, line := range strings.Split(string(b), "\n") {
 			if m := lay.SliceRepo().FindStringSubmatch(line); m != nil {
 				named[m[1]] = true

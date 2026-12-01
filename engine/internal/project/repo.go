@@ -153,9 +153,11 @@ func linkedCommon(dot string) string {
 
 // target is the real path the first line of file names after prefix,
 // relative to the file's folder; ok is false when the file cannot be read or
-// its line lacks the prefix or the path.
+// its line lacks the prefix or the path. The file is read only when it is
+// a regular one within gitPointerLimit, without waiting (ReadRegular): a
+// sandboxed command may plant it.
 func target(file, prefix string) (string, bool) {
-	b, err := os.ReadFile(file)
+	b, err := ReadRegular(file, gitPointerLimit)
 	if err != nil {
 		return "", false
 	}
@@ -167,10 +169,14 @@ func target(file, prefix string) (string, bool) {
 	return Realish(Resolve(filepath.Dir(file), p)), true
 }
 
+// gitPointerLimit bounds a `.git` file, a gitdir file and a commondir
+// file: one line naming a path.
+const gitPointerLimit = 64 << 10
+
 // commonOf is a git folder's common dir: where its commondir file leads (a
 // linked worktree's), or itself.
 func commonOf(gitdir string) string {
-	b, err := os.ReadFile(filepath.Join(gitdir, "commondir"))
+	b, err := ReadRegular(filepath.Join(gitdir, "commondir"), gitPointerLimit)
 	if err != nil {
 		return gitdir
 	}

@@ -3,12 +3,12 @@ package ldd
 import (
 	"fmt"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd/layout"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/execution"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/vcs"
 )
 
@@ -46,7 +46,7 @@ func (g gitReads) sliceLines(top, change string, r Route) SliceLines {
 	rel := lay.Artifact(change, lay.Tasks())
 	head, _ := g.git(top, "show", "HEAD:"+rel)
 	if head == "" {
-		if b, err := os.ReadFile(filepath.Join(top, rel)); err == nil {
+		if b, err := project.ReadRegular(filepath.Join(top, rel), project.ReadLimit); err == nil {
 			head = string(b)
 		}
 	}
@@ -169,7 +169,7 @@ func ClosesSlice(top string) bool {
 func closedSlices(top, change string) []string {
 	lay := layout.For(top)
 	rel := lay.Artifact(change, lay.Tasks())
-	b, err := os.ReadFile(filepath.Join(top, rel))
+	b, err := project.ReadRegular(filepath.Join(top, rel), project.ReadLimit)
 	if err != nil {
 		return nil
 	}
@@ -222,7 +222,7 @@ func DesignDueNotes(top string, r Route) []string {
 		}{{"proposal.md", ProposalState}, {"design.md", DesignState}} {
 			rel := layout.For(top).Artifact(change, f.name)
 			var src *string
-			if b, err := os.ReadFile(filepath.Join(top, rel)); err == nil {
+			if b, err := project.ReadRegular(filepath.Join(top, rel), project.ReadLimit); err == nil {
 				src = new(string(b))
 			}
 			switch f.state(src) {

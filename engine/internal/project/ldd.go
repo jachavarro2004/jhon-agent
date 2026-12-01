@@ -40,11 +40,12 @@ func OldSwitchOffUntold(root string) bool {
 func TellOldSwitchOff(root string) error { return lddswitch.Tell(switchKey(root)) }
 
 // ReadLddConfig is the text of root's LDD config; an error when root is no
-// project or the file cannot be read.
+// project or the file cannot be read: one that is no regular file, or
+// past 1 MiB, is never read (ReadRegular).
 func ReadLddConfig(root string) (string, error) {
 	if root == "" {
 		return "", os.ErrNotExist
 	}
-	b, err := os.ReadFile(LddConfigFile(root))
+	b, err := ReadRegular(LddConfigFile(root), 1<<20)
 	return string(b), err
 }

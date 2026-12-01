@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd/layout"
@@ -9,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -62,19 +64,24 @@ func runDoctor(argv []string) (int, error) {
 	d.rendered()
 	d.discovery()
 	d.skills()
+	var answered bool
 	if installed {
 		o.Head("integrity")
 		o.Note("skipped: an installed release; the pre-commit hook and the publication checks are the source checkout's")
-		d.project()
+		answered = d.bounded("project", doctor.project)
 	} else {
 		d.integrity()
-		d.project()
+		answered = d.bounded("project", doctor.project)
 		d.publication(remote)
 	}
 	d.sessions()
-	d.sandbox()
+	answered = d.bounded("sandbox", doctor.sandbox) && answered
 	d.versions()
 	d.remoteProbed(remote)
+	// A section that did not answer may have left a git waiting on a FIFO.
+	if !answered {
+		hook.KillDescendants()
+	}
 	fmt.Fprint(o.W, "\n")
 	if o.Failed > 0 {
 		fmt.Fprintf(o.W, "%s%d problem(s)%s\n", o.R, o.Failed, o.Z)
@@ -103,6 +110,74 @@ func (d doctor) versions() {
 		default:
 			o.Warn(fmt.Sprintf("%s %s is installed; Jhon pins %s", t.Command, got, t.Version))
 		}
+		if t.Command == "claude" && got != "" && versionBefore(got, render.ClaudeOnFailureVersion) {
+			// The fix is the update itself: `jhon setup` installs Claude Code
+			// only where it is absent (T305, B2 of L178).
+			o.Warn(fmt.Sprintf("claude %s is older than %s, the first Claude Code that honours a hook's onFailure \"block\": there a guard hook that times out, fails, is killed or cannot start lets its call through, and only Jhon's own %v deadline refuses a hook that hangs — update Claude Code to %s or later (installed with npm: `npm install -g @anthropic-ai/claude-code@%s`)", got, render.ClaudeOnFailureVersion, hook.GateDeadline, render.ClaudeOnFailureVersion, render.ClaudeCodeVersion))
+		}
+	}
+}
+
+// versionBefore is whether version a (x.y.z, a pre-release after it) comes
+// before b (x.y.z): a lower number, or the same with a pre-release.
+func versionBefore(a, b string) bool {
+	num := func(v string) (out [3]int, pre bool) {
+		v, rest, _ := strings.Cut(v, "-")
+		for i, p := range strings.SplitN(v, ".", 3) {
+			out[i], _ = strconv.Atoi(p)
+		}
+		return out, rest != ""
+	}
+	x, pre := num(a)
+	y, _ := num(b)
+	for i := range x {
+		if x[i] != y[i] {
+			return x[i] < y[i]
+		}
+	}
+	return pre
+}
+
+// doctorSectionTime bounds a doctor section that reads the project of the
+// working folder (T301, backported to 0.4.x by T305). On 0.4.x Jhon and
+// git read its files with no bound, so a FIFO, a socket or a device a
+// command made there holds the section forever; and doctor is what a guard
+// that did not answer tells the owner to run. Tests shorten it.
+var doctorSectionTime = 10 * time.Second
+
+// doctorFolders are the folders a stalled section's command searches:
+// hook.BlockingFolders of the working folder, none when it is unknown.
+func doctorFolders() []string {
+	if wd := cwd(); wd != "" {
+		return hook.BlockingFolders(wd)
+	}
+	return nil
+}
+
+// bounded runs a doctor section that reads the working folder's project:
+// its lines as it prints them when it answers within doctorSectionTime;
+// else, under its heading, a problem with the command that lists the files
+// that can hold it, and doctor goes on. The section left waiting writes
+// only to its own buffer, which nothing reads again. It says whether the
+// section answered.
+func (d doctor) bounded(head string, section func(doctor)) bool {
+	var b bytes.Buffer
+	o := *d.o
+	o.W, o.E, o.Failed = &b, &b, 0
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		section(doctor{d.r, &o, d.src})
+	}()
+	select {
+	case <-done:
+		d.o.W.Write(b.Bytes())
+		d.o.Failed += o.Failed
+		return true
+	case <-time.After(doctorSectionTime):
+		d.o.Head(head)
+		d.o.Bad(fmt.Sprintf("the %s check did not answer in %v: a file Jhon or git reads for this folder may be a FIFO, a socket or a device that a command made; list them with %s and remove the ones that do not belong there", head, doctorSectionTime, hook.FindAdvice(doctorFolders())))
+		return false
 	}
 }
 

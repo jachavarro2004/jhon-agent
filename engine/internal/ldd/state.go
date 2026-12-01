@@ -17,6 +17,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/execution"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/lazyre"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd/layout"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/vcs"
 )
 
@@ -91,7 +92,7 @@ type ChangeState struct {
 func StateOf(top, change, phase, delivery string, diff []string) ChangeState {
 	s := ChangeState{Change: change, Phase: phase, Delivery: delivery, LastRun: "none on record"}
 	lay := layout.For(top)
-	if b, err := os.ReadFile(filepath.Join(top, lay.Artifact(change, lay.Tasks()))); err == nil {
+	if b, err := project.ReadRegular(filepath.Join(top, lay.Artifact(change, lay.Tasks())), project.ReadLimit); err == nil {
 		src := string(b)
 		p := ProgressOf(lay, &src)
 		for _, x := range p.Slices {

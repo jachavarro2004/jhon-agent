@@ -3,7 +3,6 @@ package ldd
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -63,7 +62,7 @@ func (g gitReads) dataReach(top, change string) (unreached, unchecked []string) 
 	if len(touched) == 0 {
 		return nil, nil
 	}
-	b, err := os.ReadFile(execution.RecordFile(top, change))
+	b, err := project.ReadRegular(execution.RecordFile(top, change), project.ReadLimit)
 	var record struct {
 		Executions []struct {
 			Project string `json:"project"`

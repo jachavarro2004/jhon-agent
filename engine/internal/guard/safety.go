@@ -1261,7 +1261,7 @@ func scriptText(w string, st *State, ctx *Ctx, vars map[string]string) (string, 
 	if err != nil || !info.Mode().IsRegular() || info.Size() > scriptMaxBytes {
 		return "", "", false
 	}
-	b, err := os.ReadFile(a)
+	b, err := project.ReadRegular(a, project.ReadLimit)
 	return string(b), a, err == nil
 }
 

@@ -56,8 +56,13 @@ func Run(args []string) (int, error) {
 		if len(args) < 2 {
 			return 2, errors.New("usage: jhon hook <name> [args]")
 		}
+		// A hook that gates a call is refused, and its process ended, past
+		// hook.GateDeadline (T301): armed before anything it reads, the
+		// recorder's settings included. Its answer is given only once the
+		// watch is disarmed (hook.Answer, T305).
+		hook.Watch(args[1], os.Stderr, hookRecorder)
 		if h, ok := hook.Handlers[args[1]]; ok {
-			return hook.Recorded(args[1], args[2:], h, hook.IO{In: os.Stdin, Out: os.Stdout, Err: os.Stderr}, hookRecorder()), nil
+			return hook.Answer(args[1], args[2:], h, hook.IO{In: os.Stdin, Out: os.Stdout, Err: os.Stderr}, hookRecorder()), nil
 		}
 		return 2, errors.New("unknown hook: " + args[1])
 	}

@@ -415,7 +415,7 @@ func rank(l Level) int { return slices.Index(Levels, l) }
 // deliveredTier is the tier the change's last ready delivery recorded, ""
 // when it has none: delivery.json keeps the highest tier delivered so far.
 func deliveredTier(root, change string) Level {
-	b, err := os.ReadFile(execution.ChangeFile(root, change, DeliveryFile))
+	b, err := project.ReadRegular(execution.ChangeFile(root, change, DeliveryFile), project.ReadLimit)
 	if err != nil {
 		return ""
 	}

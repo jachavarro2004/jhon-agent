@@ -99,6 +99,18 @@ func jsonText(v any) string {
 	return js.StringifyValueCompact(v)
 }
 
+// gateFields close the guards' entry on failure (T301, backported to 0.4.x
+// by T305): Claude Code lets a PreToolUse call through when its hook times
+// out or fails, unless the hook sets onFailure "block" (v2.1.295 or later;
+// an older one ignores the field). The timeout, in seconds, is above the
+// guards' own deadline (hook.GateDeadline, 9 s), so Jhon's refusal is the
+// one the agent reads, and far below the 600 s default. The plugin's
+// hooks.json carries the same on its PreToolUse entry.
+var gateFields = []string{
+	"          timeout: 15",
+	"          onFailure: \"block\"",
+}
+
 // hookEntry is one PreToolUse entry: a matcher and the guard it runs,
 // arguments quoted. The owning agent leads as `--agent <name>`, and the
 // guard uses the name to leave other agents' calls alone. Claude Code
@@ -177,7 +189,7 @@ func (e *engine) hooksBlock(a manifest.Agent) []string {
 	if matched[guard.All] {
 		matcher = guard.All
 	}
-	entries := e.hookEntry(a.Name, matcher, "pre-tool", guards)
+	entries := append(e.hookEntry(a.Name, matcher, "pre-tool", guards), gateFields...)
 	// Plan item 8: a main agent's session tells the owner when its context
 	// is long enough that a handoff and /clear would pay.
 	var stop []string

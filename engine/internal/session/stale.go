@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/lazyre"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 	"io"
 	"io/fs"
 	"math"
@@ -33,7 +34,7 @@ type Install struct{ InstalledAt, Commit, Source string }
 
 // ReadInstall reads the install record under home; ok is false when it is absent or malformed.
 func ReadInstall(home string) (Install, bool) {
-	data, err := os.ReadFile(filepath.Join(home, InstallRecord))
+	data, err := project.ReadRegular(filepath.Join(home, InstallRecord), project.ReadLimit)
 	if err != nil {
 		return Install{}, false
 	}

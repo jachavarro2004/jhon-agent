@@ -7,7 +7,6 @@ package ldd
 
 import (
 	"fmt"
-	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/execution"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd/layout"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/requirements"
 )
 
@@ -64,7 +64,7 @@ func copiedScenarios(root string, deltas [][2]string, c requirements.DeltaContra
 		if len(modified) == 0 {
 			continue
 		}
-		b, err := os.ReadFile(layout.At(root, l.MainSpec(filepath.ToSlash(f[0]))))
+		b, err := project.ReadRegular(layout.At(root, l.MainSpec(filepath.ToSlash(f[0]))), project.ReadLimit)
 		if err != nil {
 			continue
 		}

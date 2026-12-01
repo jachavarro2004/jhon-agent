@@ -146,6 +146,32 @@ counts what each one costs).
 | `scope-guard` | Edit, Write, Bash | a writer editing outside the edit surfaces its handoff names; a shell write whose target it cannot resolve runs with a note |
 | `route-guard` | Edit, Write, Bash, Agent | LDD: a writer launched without its scope or with a surface that matches nothing, a change without its record, a slice commit of an untested tree, a PR without its docs, a merge without rebase; a code edit before LDD is set up runs with a note |
 
+A guard that does not answer refuses its call. A run of `jhon hook
+pre-tool`, of a guard alone, or of Claude Code's `jhon hook agent-hooks` on a
+PreToolUse that has not answered in 9 s exits 2, with nothing on stdout,
+ends the processes it started, and says "jhon: <guard> (jhon hook pre-tool)
+did not answer in 9s; the call is refused, …" (pi, and an agent's own
+entry run directly) or "jhon: <guard> (jhon hook agent-hooks) did not answer
+in 9s; the call is refused, …" (Claude Code, through the plugin's entry). It
+names the `find` command that
+lists the FIFOs, sockets and devices where Jhon and git read for that folder:
+the project's top folder, its git folder, the common git folder a linked
+worktree's commondir names, and the folders git's configuration there names
+(`include.path`, `includeIf.*.path`, `core.excludesFile`,
+`core.attributesFile`); the owner removes the one that does not belong
+there. When it lists none, the call was too large to judge in time, and a
+smaller one is judged. Jhon reads a file of the project on a guard's path
+only when it is a regular file, within a limit and without waiting, so a
+FIFO or a link to a device there is read as an unreadable file; the git
+Jhon starts still waits on one, which the deadline refuses. Claude Code's
+guard entries also carry `timeout: 15` and `onFailure: "block"`, so a guard
+hook that times out, fails, is killed or cannot start blocks its call
+(Claude Code 2.1.295 or later; `jhon doctor` warns of an older one, which
+ignores the field: there such a call continues through Claude Code's normal
+permission flow, unjudged by Jhon, unless Jhon's own deadline refused it). A
+missing `jhon` binary therefore blocks every tool call in Claude Code
+2.1.295 or later: run the install line again (Get started).
+
 A file an agent writes is then formatted by its project's own formatter
 (`jhon hook format-edit`). On Linux `sandbox.mode` is on by default where
 the sandbox can run (one empty sandbox starts); where it cannot (no

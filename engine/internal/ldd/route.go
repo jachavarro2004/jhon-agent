@@ -196,7 +196,7 @@ func (g gitReads) addedOutsideRecord(top, base string) (files []string, added ma
 			continue
 		}
 		files = append(files, f)
-		if b, err := os.ReadFile(filepath.Join(top, f)); err == nil && len(b) <= 1024*1024 {
+		if b, err := project.ReadRegular(filepath.Join(top, f), project.ReadLimit); err == nil && len(b) <= 1024*1024 {
 			added[f] += strings.Count(string(b), "\n")
 		}
 	}
@@ -412,7 +412,7 @@ func BranchChanges(dir string) (active, archived []string) {
 // an `## Intent` line and a `Delivers:` line is complete too: a spec delta
 // is due only when a scenario changes.
 func Documented(l layout.Layout, changeDir string, tier Level) bool {
-	b, err := os.ReadFile(filepath.Join(changeDir, l.Tasks()))
+	b, err := project.ReadRegular(filepath.Join(changeDir, l.Tasks()), project.ReadLimit)
 	if err != nil {
 		return false
 	}
@@ -473,7 +473,7 @@ func UndocumentedProjects(top string) []string {
 	active, _ := BranchChanges(top)
 	l := layout.For(top)
 	for _, c := range active {
-		if t, err := os.ReadFile(layout.At(top, l.Artifact(c, l.Tasks()))); err == nil && noDocsChange.Match(t) {
+		if t, err := project.ReadRegular(layout.At(top, l.Artifact(c, l.Tasks())), project.ReadLimit); err == nil && noDocsChange.Match(t) {
 			return nil
 		}
 	}

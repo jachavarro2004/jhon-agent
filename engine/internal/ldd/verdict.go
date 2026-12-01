@@ -2,12 +2,12 @@ package ldd
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/execution"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd/layout"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/vcs"
 )
 
@@ -94,7 +94,7 @@ func outsideRecord(root, change, a, b string) ([]string, bool) {
 func SlicesLeft(root, change string) []string {
 	lay := layout.For(root)
 	var src *string
-	if b, err := os.ReadFile(filepath.Join(root, execution.ChangesOf(root), change, lay.Tasks())); err == nil {
+	if b, err := project.ReadRegular(filepath.Join(root, execution.ChangesOf(root), change, lay.Tasks()), project.ReadLimit); err == nil {
 		text := string(b)
 		src = &text
 	}
