@@ -68,7 +68,10 @@ func TestReadReadsOnlyARegularFileWithinTheLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	sock := filepath.Join(dir, "sock")
-	l, err := net.Listen("unix", sock)
+	// A socket is bound by its whole path, 108 bytes at most: bind it by its
+	// name from its folder, so a long temporary folder does not fail the test.
+	t.Chdir(dir)
+	l, err := net.Listen("unix", "sock")
 	if err != nil {
 		t.Fatal(err)
 	}
