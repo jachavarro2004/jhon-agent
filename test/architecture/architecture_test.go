@@ -81,6 +81,7 @@ func TestOnlyTheBinaryComposesAndTheLeavesDependOnNothing(t *testing.T) {
 		"internal/js":           {},
 		"internal/isodate":      {},
 		"internal/boundedfile":  {},
+		"internal/typed":        {},
 		"internal/contract":     {"internal/js"},
 		"internal/toml":         {"internal/js"},
 		"internal/requirements": {"internal/contract", "internal/js"},

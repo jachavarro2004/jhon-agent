@@ -16,6 +16,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd/layout"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/sh"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/workspace"
 )
 
@@ -81,7 +82,7 @@ func membersRefusal(top, cwd, command string, reads *ldd.Reads) (why, late strin
 			// that has not joined, named once (L1346).
 			why, steps := strings.Join(m.Reasons, "; "), ""
 			if !m.Joined() {
-				why, steps = m.Path+" has not joined the workspace", "the owner runs `jhon workspace join "+ws.Primary+"` in "+m.Path+", "
+				why, steps = m.Path+" has not joined the workspace", "the owner runs "+typed.Code("jhon workspace join "+typed.Word(ws.Primary), ws.Primary)+" in "+m.Path+", "
 			}
 			if ch.archive == "" {
 				if steps == "" {
@@ -91,13 +92,13 @@ func membersRefusal(top, cwd, command string, reads *ldd.Reads) (why, late strin
 			}
 			// A member's run is recorded under the active name, c, not
 			// the archived folder the check read it from.
-			why = strings.ReplaceAll(why, "jhon executions run "+ch.id+" ", "jhon executions run "+c+" ")
-			return lead + "member " + m.Name + " is not ready (" + why + "): a member's run is recorded while the change is active: " + steps + "move " + ch.archive + " back to " + lay.ChangeDir(c) + "/, run `jhon executions run " + c + " --repo " + m.Name + "`, open the member's PR, then the primary's.", ""
+			why = strings.ReplaceAll(why, "jhon executions run "+typed.Change(ch.id)+" ", "jhon executions run "+typed.Change(c)+" ")
+			return lead + "member " + m.Name + " is not ready (" + why + "): a member's run is recorded while the change is active: " + steps + "move " + ch.archive + " back to " + lay.ChangeDir(c) + "/, run " + typed.Code("jhon executions run "+typed.Change(c)+" --repo "+m.Name, c) + ", open the member's PR, then the primary's.", ""
 		}
 		for _, m := range ms {
 			repo := originRepo(m.Path)
 			if repo == "" {
-				return lead + "member " + m.Name + " has no origin remote naming its repository on a host (`git -C " + m.Path + " remote get-url origin`), so this PR cannot name its pull request: add the remote, open the member's PR, then this one.", ""
+				return lead + "member " + m.Name + " has no origin remote naming its repository on a host (" + typed.Code("git -C "+typed.Word(m.Path)+" remote get-url origin", m.Path) + "), so this PR cannot name its pull request: add the remote, open the member's PR, then this one.", ""
 			}
 			if text == "" {
 				text = prText(command, cwd)
@@ -170,7 +171,7 @@ func lateNote(change string, slow []workspace.Listed) string {
 	var names, runs []string
 	for _, l := range slow {
 		names = append(names, l.Name)
-		runs = append(runs, "`jhon deliver check "+change+"` in "+l.Path)
+		runs = append(runs, typed.Code("jhon deliver check "+typed.Change(change), change)+" in "+l.Path)
 	}
 	member := "member " + strings.Join(names, ", ")
 	if len(slow) > 1 {

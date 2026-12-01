@@ -12,6 +12,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/execution"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/lazyre"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 )
 
 // A project's openspec/config.yaml may declare where its code reaches the
@@ -193,8 +194,8 @@ func (g gitReads) dataReachRefusal(top, change string, closed []string) string {
 	if len(unreached) > 1 {
 		it, each = "them", "each"
 	}
-	return fmt.Sprintf("this commit closes %s of %s, and it changes %s under a declared data-access path (executions_data_access), and no test declared as real-database (executions_database_tests) reached %s in the recorded run on this tree, by pytest-testmon's record: a test declared as real-database must reach %s in the recorded run. Write or select one that runs it against the database, run `jhon executions run %s --affected <base>` on the slice as it will be committed, then commit.",
-		strings.Join(closed, ", "), change, strings.Join(unreached, ", "), it, each, change)
+	return fmt.Sprintf("this commit closes %s of %s, and it changes %s under a declared data-access path (executions_data_access), and no test declared as real-database (executions_database_tests) reached %s in the recorded run on this tree, by pytest-testmon's record: a test declared as real-database must reach %s in the recorded run. Write or select one that runs it against the database, run %s on the slice as it will be committed, then commit.",
+		strings.Join(closed, ", "), change, strings.Join(unreached, ", "), it, each, typed.Code("jhon executions run "+typed.Change(change)+" --affected <base>", change))
 }
 
 // DataReachNote is, for a `delivery: change` change in the repository whose

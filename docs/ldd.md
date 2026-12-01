@@ -547,3 +547,16 @@ any agent, and any write into jhon's state.
   reports its root as a Python project with no test command when it finds
   no other project; `/jhon-ldd init` runs the tests' command once and,
   when it runs, writes it as `test_command_override` for `"."`.
+- In a uv project whose pytest is declared in exactly one extra or
+  dependency group, the test command `jhon init` infers names it:
+  `uv run --extra <name> pytest` or `uv run --group <name> pytest`,
+  which `jhon executions run` gives to `sh -c`. The name is put there
+  only when it is a valid Python package-style name (ASCII letters,
+  digits, `.`, `_` and `-`, starting and ending with a letter or digit:
+  the packaging specifications' name format, which uv reads extras and
+  groups by). Any other name (a quoted pyproject.toml key such as
+  `"t;touch${IFS}x;:"`) gives no command: `jhon init` and `jhon status`
+  say in one line that uv would need that name, shown quoted, that it is
+  not a valid extra (or group) name, and that you set
+  `test_command_override` for the project in openspec/config.yaml; the
+  project is `unknown` and `jhon executions run` does not run it.
