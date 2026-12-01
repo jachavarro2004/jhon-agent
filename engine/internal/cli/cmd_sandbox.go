@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/grant"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/hook"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
@@ -718,7 +719,7 @@ func claudeSettingsFiles(top string) []string {
 
 // claudeSettingsLimit is the most a Claude Code settings file may hold for
 // the status to read it.
-const claudeSettingsLimit = 1 << 20
+const claudeSettingsLimit = boundedfile.ClaudeSettingsLimit
 
 // claudeBashRulesIn counts the rules of files whose tool is Bash (`Bash` or
 // `Bash(...)`) under permissions.deny and permissions.ask. A file that is

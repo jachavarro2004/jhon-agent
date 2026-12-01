@@ -12,7 +12,7 @@ import (
 // commondir file is read for: each holds one path (T301). One that is not
 // a regular file within it (a FIFO a sandboxed command planted, a device,
 // a folder) cannot be read, and proves nothing.
-const gitPathLimit = 64 << 10
+const gitPathLimit = boundedfile.GitPathLimit
 
 // A Repo is where a directory's project is for the OS sandbox (T128a): its
 // top folder, the folder that holds the `.git` entry, and the git common dir

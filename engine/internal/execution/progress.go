@@ -90,8 +90,8 @@ func pytestPluginDir() string {
 // it: its module and its entry point, each a regular file read without
 // waiting (T301: the cache is writable from the sandbox).
 func pluginWritten(dir string) bool {
-	b, err := boundedfile.Read(filepath.Join(dir, pytestPluginModule+".py"), 1<<20, boundedfile.NoFollow)
-	e, eerr := boundedfile.Read(filepath.Join(dir, pytestPluginInfo, "entry_points.txt"), 1<<10, boundedfile.NoFollow)
+	b, err := boundedfile.Read(filepath.Join(dir, pytestPluginModule+".py"), boundedfile.PytestPluginLimit, boundedfile.NoFollow)
+	e, eerr := boundedfile.Read(filepath.Join(dir, pytestPluginInfo, "entry_points.txt"), boundedfile.PytestEntryPointsLimit, boundedfile.NoFollow)
 	return err == nil && string(b) == pytestPlugin && eerr == nil && string(e) == pytestPluginEntry
 }
 

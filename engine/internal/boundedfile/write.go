@@ -26,13 +26,13 @@ func WriteFile(path string, data []byte, perm fs.FileMode) error {
 	defer f.Close()
 	fi, err := f.Stat()
 	if err != nil {
-		return &Error{path, "a file whose kind cannot be read (" + errText(err) + ")", -1}
+		return cannot(path, "a file whose kind cannot be read", err, -1)
 	}
 	if what := kind(fi.Mode()); what != "" {
-		return &Error{path, what, -1}
+		return &Error{Path: path, What: what, Limit: -1}
 	}
 	if !ownedByMe(fi) {
-		return &Error{path, "a file of another user", -1}
+		return &Error{Path: path, What: "a file of another user", Limit: -1}
 	}
 	if err := f.Truncate(0); err != nil {
 		return err
@@ -62,13 +62,13 @@ func WriteNew(path string, data []byte, perm fs.FileMode) error {
 // *Error, as is a socket or a FIFO with no reader.
 func writeOpenError(path string, err error) error {
 	if isLoop(err) {
-		return &Error{path, "a symbolic link", -1}
+		return &Error{Path: path, What: "a symbolic link", Limit: -1}
 	}
 	if isNXIO(err) {
-		return &Error{path, "a socket or a FIFO", -1}
+		return &Error{Path: path, What: "a socket or a FIFO", Limit: -1}
 	}
 	if errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	return &Error{path, "a file that cannot be opened (" + errText(err) + ")", -1}
+	return cannot(path, "a file that cannot be opened", err, -1)
 }

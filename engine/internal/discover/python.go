@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/lazyre"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/js"
@@ -125,6 +126,11 @@ func pythonCommand(dir, root, config string) inferred {
 	if r.command != "" {
 		return inferred{str(r.command), fmt.Sprintf("%s; pytest in pyproject.toml %s; %s", config, r.where, via)}
 	}
+	if r.unusable != "" {
+		// S11: what the owner does instead, since discovery will not name it.
+		keys := configVocab().keys
+		return inferred{nil, fmt.Sprintf("%s; %s %s; no command is inferred; set %s for this project in %s", config, via, r.unusable, keys["override"], keys["file"])}
+	}
 	return inferred{nil, fmt.Sprintf("%s, but %s under %s; no command is inferred", config, r.why, via)}
 }
 
@@ -169,7 +175,34 @@ func pythonManagers(dir, root string, doc *toml.Table) []manager {
 var (
 	separators = lazyre.New(`[-_.]+`)
 	reqName    = lazyre.New(`^` + js.Space + `*([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)`)
+	// validName is the grammar an extra or a dependency group must match to
+	// be put in a command Jhon runs through sh (T315). It is the packaging
+	// specifications' valid name, "ASCII letters and numbers, period,
+	// underscore and hyphen ... must start and end with a letter or number",
+	// `^([A-Z0-9]|[A-Z0-9][A-Z0-9._-]*[A-Z0-9])\Z` case-insensitively
+	// (https://packaging.python.org/en/latest/specifications/name-normalization/#name-format):
+	// what [dependency-groups] keys must be (specifications/dependency-groups,
+	// "valid non-normalized names"), and a superset of what
+	// [project.optional-dependencies] keys must be (specifications/pyproject-toml:
+	// valid Provides-Extra values, which core metadata 2.3, PEP 685, narrows to
+	// `^[a-z0-9]+(-[a-z0-9]+)*$`). uv reads both as its ExtraName and
+	// GroupName (crates/uv-normalize: "package and extra names as per Python
+	// specifications"), and splits `uv run --extra`'s value at ','
+	// (crates/uv-cli, `value_delimiter = ','`). A matching name holds no
+	// character sh or uv reads as anything but the name, and never starts with
+	// '-'; a name that does not match is never put in a command.
+	validName = lazyre.New(`^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$`)
 )
+
+// shown is a name as prose shows it: as written when it is valid, quoted
+// (Go's ASCII quoting, one line) when it is not, so it reads as a value; a
+// backquote is escaped too, so the words hold no span that reads as a line.
+func shown(name string) string {
+	if validName.MatchString(name) {
+		return name
+	}
+	return strings.ReplaceAll(strconv.QuoteToASCII(name), "`", `\x60`)
+}
 
 // normalise is PEP 503 normalisation, so `PyTest` and `pytest` compare equal and `pytest-cov` never does.
 func normalise(name string) string { return separators.ReplaceAllString(strings.ToLower(name), "-") }
@@ -217,28 +250,35 @@ func namesListing(t *toml.Table) []string {
 	return out
 }
 
-// run is a run command and where pytest is declared, or, with no command, why there is none.
-type run struct{ command, where, why string }
+// run is a run command and where pytest is declared, or, with no command,
+// why there is none; unusable says the name the command would need is not
+// a valid one (validName).
+type run struct{ command, where, why, unusable string }
 
 // uvRun: uv installs `[project].dependencies` always; an extra or a group
 // only when named. Every group is named explicitly, `dev` included, because
 // the default groups are configurable (`[tool.uv] default-groups`). pytest in
-// several extras or groups leaves the choice open, so none is made.
+// several extras or groups leaves the choice open, so none is made. The one
+// extra or group is named in the command only when its name is valid
+// (validName); otherwise there is no command.
 func uvRun(doc *toml.Table) run {
 	if listsPytest(get(toml.TableAt(doc, "project"), "dependencies")) {
 		return run{command: "uv run pytest", where: "[project].dependencies"}
 	}
-	type hit struct{ flag, where string }
+	type hit struct{ flag, kind, name, where string }
 	var found []hit
 	for _, e := range namesListing(toml.TableAt(doc, "project", "optional-dependencies")) {
-		found = append(found, hit{"--extra " + e, "[project.optional-dependencies]." + e})
+		found = append(found, hit{"--extra", "extra", e, "[project.optional-dependencies]." + shown(e)})
 	}
 	for _, g := range namesListing(toml.TableAt(doc, "dependency-groups")) {
-		found = append(found, hit{"--group " + g, "[dependency-groups]." + g})
+		found = append(found, hit{"--group", "group", g, "[dependency-groups]." + shown(g)})
 	}
 	switch {
+	case len(found) == 1 && !validName.MatchString(found[0].name):
+		f := found[0]
+		return run{unusable: fmt.Sprintf("would need %s with the name of %s, which is not a valid %s name (ASCII letters, digits, '.', '_' and '-', starting and ending with a letter or digit)", f.flag, f.where, f.kind)}
 	case len(found) == 1:
-		return run{command: "uv run " + found[0].flag + " pytest", where: found[0].where}
+		return run{command: "uv run " + found[0].flag + " " + found[0].name + " pytest", where: found[0].where}
 	case len(found) > 1:
 		var where []string
 		for _, f := range found {
