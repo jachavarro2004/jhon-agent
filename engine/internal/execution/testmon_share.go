@@ -1,6 +1,7 @@
 package execution
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/binary"
@@ -8,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"maps"
 	"os"
 	"os/exec"
@@ -199,19 +201,28 @@ func privateCopy(src, data, kind string) (name string, lock *os.File, err error)
 	if f == nil {
 		return "", nil, err
 	}
-	in, err := os.Open(src)
-	if err != nil {
+	// The record is in the cache, which a sandboxed command can write: a
+	// link, a FIFO or a file over the limit planted there is no record, the
+	// run starts from none, and nothing it leads to is copied where the
+	// sandbox reads (T312).
+	in, ok := openRecord(src, boundedfile.TestmonRecordLimit)
+	if !ok {
 		f.Close()
 		os.Remove(name)
 		return name, lock, nil
 	}
 	defer in.Close()
-	_, err = io.Copy(f, in)
+	n, err := io.Copy(f, io.LimitReader(in, boundedfile.TestmonRecordLimit+1))
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
+	if err == nil && n > boundedfile.TestmonRecordLimit {
+		// It grew past the limit once judged: no record either.
+		drop(name)
+		return name, lock, nil
+	}
 	if err == nil {
-		err = copyWAL(src, name)
+		err = copyWAL(in.Real, name)
 	}
 	if err != nil {
 		drop(name)
@@ -282,6 +293,100 @@ func regular(path string) bool {
 	return err == nil && st.Mode().IsRegular()
 }
 
+// recordTimeout bounds a python3 that reads or merges a record (T312):
+// what Jhon judged before it is a regular file, but a sandboxed command can
+// put a FIFO in its place between that judgement and sqlite's open of the
+// name, which would make it wait for ever.
+const recordTimeout = 2 * time.Minute
+
+// recordPython runs python3 -I -c script with args, within recordTimeout,
+// and is its standard output.
+func recordPython(script string, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), recordTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "python3", append([]string{"-I", "-c", script}, args...)...)
+	cmd.WaitDelay = 5 * time.Second
+	return cmd.Output()
+}
+
+// openRecord opens path, a file in the records' folder, for reading outside
+// the sandbox: that folder is in the cache, which a sandboxed command can
+// write (pytest-testmon writes its record there from inside, T312). Only a
+// regular file of this user of at most limit bytes is opened, without
+// following a link at it and without blocking (boundedfile.OpenWithin,
+// NoFollow), and only where no folder between the cache and it is a link
+// (reachedPlainly). ok is false when there is none, and for anything else
+// planted there: the caller treats it as none.
+func openRecord(path string, limit int64) (*boundedfile.File, bool) {
+	f, err := boundedfile.OpenWithin(path, limit, boundedfile.NoFollow)
+	if err != nil {
+		return nil, false
+	}
+	if st, err := f.Stat(); err != nil || !mine(st) || !reachedPlainly(path, f.Real) {
+		f.Close()
+		return nil, false
+	}
+	return f, true
+}
+
+// mine is whether fi is a file of this process's user.
+func mine(fi fs.FileInfo) bool {
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	return ok && int(st.Uid) == os.Getuid()
+}
+
+// reachedPlainly is whether real, the path of the file opened at path, is
+// the one path names below the cache, every link above the cache resolved:
+// a folder below it that is a link (the records' folder, which a sandboxed
+// command can rename and put a link in place of) led elsewhere. A path
+// outside the cache is not judged.
+func reachedPlainly(path, real string) bool {
+	cache := filepath.Dir(filepath.Dir(testmonDir()))
+	rel, err := filepath.Rel(cache, path)
+	if err != nil || !filepath.IsLocal(rel) {
+		return true
+	}
+	root, err := filepath.EvalSymlinks(cache)
+	return err == nil && real == filepath.Join(root, rel)
+}
+
+// sqliteFile is the path python3's sqlite3 opens the record at data by: the
+// real path of the file openRecord opened there, with sqlite's files beside
+// it (sqliteOpens), which sqlite opens by name, regular files of this user
+// within the limit or absent. ok is false when there is no record, and when
+// anything else was planted there or beside it: no record (T312). sqlite
+// opens the name again: what a sandboxed command puts there between this
+// judgement and that open is bounded by recordTimeout only.
+func sqliteFile(data string) (string, bool) {
+	f, ok := openRecord(data, boundedfile.TestmonRecordLimit)
+	if !ok {
+		return "", false
+	}
+	f.Close()
+	for _, suffix := range sqliteOpens {
+		st, err := os.Lstat(f.Real + suffix)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil || !st.Mode().IsRegular() || !mine(st) || st.Size() > boundedfile.TestmonRecordLimit {
+			return "", false
+		}
+	}
+	return f.Real, true
+}
+
+// queryRecord runs script, a python3 reader of a record, on the record at
+// data (sqliteFile) and args; found is false when there is none, or what is
+// there is none (planted), and the script did not run.
+func queryRecord(script, data string, args ...string) (out []byte, found bool, err error) {
+	file, ok := sqliteFile(data)
+	if !ok {
+		return nil, false, nil
+	}
+	out, err = recordPython(script, append([]string{file}, args...)...)
+	return out, true, err
+}
+
 // regularRun is whether a run's file and what sits beside it under its name
 // (sqlite's -wal, -shm and -journal, the lock) are regular files or absent:
 // what a run of Jhon's makes. One that is a link, or anything else, a run
@@ -303,14 +408,15 @@ func copyWAL(src, dst string) error {
 		return nil
 	}
 	// One open judged by fstat, and a write that follows no link: the
-	// cache is writable from the sandbox (T301, L149 A1).
-	f, err := boundedfile.Open(src+"-wal", boundedfile.NoFollow)
-	if err != nil {
+	// cache is writable from the sandbox (T301, L149 A1); within the
+	// record's limit (T312).
+	f, ok := openRecord(src+"-wal", boundedfile.TestmonRecordLimit)
+	if !ok {
 		return nil
 	}
-	b, err := io.ReadAll(f)
+	b, err := io.ReadAll(io.LimitReader(f, boundedfile.TestmonRecordLimit+1))
 	f.Close()
-	if err != nil || len(b) == 0 {
+	if err != nil || len(b) == 0 || len(b) > boundedfile.TestmonRecordLimit {
 		return nil
 	}
 	return boundedfile.WriteFile(dst+"-wal", b, 0o666)
@@ -329,7 +435,11 @@ func merge(file string) {
 	if st, err := os.Lstat(file + "-wal"); err != nil || !st.Mode().IsRegular() || st.Size() == 0 || !regular(file) {
 		return
 	}
-	_ = exec.Command("python3", "-I", "-c", mergeWAL, file).Run()
+	real, ok := sqliteFile(file)
+	if !ok {
+		return
+	}
+	_, _ = recordPython(mergeWAL, real)
 	if st, err := os.Stat(file + "-wal"); err == nil && st.Size() == 0 {
 		os.Remove(file + "-wal")
 	}
@@ -535,12 +645,12 @@ print(*c.execute("select count(duration), count(*) - count(duration) from test_e
 // TestmonCounts is what the record at data holds (Counts); ok is false when
 // there is none, python3 cannot read it, or it is no sound pytest-testmon
 // record.
+//
+// The record is read outside the sandbox from the cache a sandboxed command
+// can write: anything planted at it is none (sqliteFile, T312).
 func TestmonCounts(data string) (Counts, bool) {
-	if !project.Exists(data) {
-		return Counts{}, false
-	}
-	out, err := exec.Command("python3", "-I", "-c", testmonCounts, data).Output()
-	if err != nil {
+	out, found, err := queryRecord(testmonCounts, data)
+	if !found || err != nil {
 		return Counts{}, false
 	}
 	f := strings.Fields(string(out))
@@ -629,7 +739,14 @@ func Planted(data string) []string {
 // (the record's rootdir) is given, a test whose module or function is gone
 // from it is let go (T299 B2).
 func keepNotRun(shared, copy, root string) {
-	_ = exec.Command("python3", "-I", "-c", testmonKeepNotRun, shared, copy, root).Run()
+	// Both are in the cache a sandboxed command can write: neither is read
+	// nor written through anything planted there (sqliteFile, T312).
+	s, ok1 := sqliteFile(shared)
+	c, ok2 := sqliteFile(copy)
+	if !ok1 || !ok2 {
+		return
+	}
+	_, _ = recordPython(testmonKeepNotRun, s, c, root)
 }
 
 // testmonKeepNotRun copies the not-run rows of a record (argv 1) that a run
