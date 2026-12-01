@@ -26,6 +26,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/telemetry"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/vcs"
 )
 
@@ -363,7 +364,7 @@ func runExecutions(argv []string) (int, error) {
 	} else if !activeChange(root, change) {
 		fmt.Fprintf(os.Stderr, "jhon executions: %s/ does not exist or is not an active change under %s\n", filepath.Join(execution.ChangesOf(root), change), root)
 		if folderless != "" && strings.HasSuffix(folderless, "-"+change) {
-			fmt.Fprintf(os.Stderr, "jhon executions: branch %s names change %s: run `jhon executions run %s`\n", branch, folderless, folderless)
+			fmt.Fprintf(os.Stderr, "jhon executions: branch %s names change %s: run %s\n", branch, folderless, typed.Code("jhon executions run "+typed.Change(folderless), folderless))
 		}
 		// The branch would name a change that has no file of its own yet
 		// (T84, L606): say so, and that its failing test starts it.
@@ -1625,7 +1626,7 @@ func plural(n int, thing string) string {
 // mostlyFailedNote says a project's pytest-testmon record marks most of its
 // tests failed (execution.Reach.MostlyFailed), why, and how to drop it.
 func mostlyFailedNote(p string, r execution.Reach) string {
-	return fmt.Sprintf("%s: pytest-testmon's record marks %d of its %d tests failed, and pytest-testmon runs every failed test again whatever changed: a run while the test services were down (connection refused) leaves such a record; with them up, a run that ends repairs it, or `jhon executions forget %s` drops it and the next run builds it again", p, r.Failed, r.Total, p)
+	return fmt.Sprintf("%s: pytest-testmon's record marks %d of its %d tests failed, and pytest-testmon runs every failed test again whatever changed: a run while the test services were down (connection refused) leaves such a record; with them up, a run that ends repairs it, or %s drops it and the next run builds it again", p, r.Failed, r.Total, forgetLine(p))
 }
 
 // unheldWhy is why the run of the project at p is wide: its record holds no
@@ -1634,8 +1635,16 @@ func mostlyFailedNote(p string, r execution.Reach) string {
 // (execution.Unheld.Wide), with the commands that let it end once (T291,
 // L70, L75).
 func unheldWhy(p string, u execution.Unheld) string {
-	return fmt.Sprintf("its pytest-testmon record holds tests of %d of the %d test modules pytest collects in it, and pytest-testmon would run every test of %d more (%s of its %d) whatever changed, which no recorded duration estimates: a run its deadline cuts writes no record, so every run would run them all again (the same run with `--timeout <minutes>` gives it the time to end once and complete the record; or `jhon executions forget %s` drops it, and `jhon executions prime --timeout <minutes>` builds it whole)",
-		u.Held, u.All, len(u.Modules), plural(u.Tests, "test function"), u.AllTests, p)
+	return fmt.Sprintf("its pytest-testmon record holds tests of %d of the %d test modules pytest collects in it, and pytest-testmon would run every test of %d more (%s of its %d) whatever changed, which no recorded duration estimates: a run its deadline cuts writes no record, so every run would run them all again (the same run with `--timeout <minutes>` gives it the time to end once and complete the record; or %s drops it, and `jhon executions prime --timeout <minutes>` builds it whole)",
+		u.Held, u.All, len(u.Modules), plural(u.Tests, "test function"), u.AllTests, forgetLine(p))
+}
+
+// forgetLine is `jhon executions forget <p>` for the project folder p,
+// which the repository names: typed.Word's, literal in fish, bash, zsh and
+// sh, or no line for a name that cannot be typed safely (T308, B1 of the
+// round).
+func forgetLine(p string) string {
+	return typed.Code("jhon executions forget "+typed.Word(p), p)
 }
 
 // unheldNote says pytest-testmon runs whole the test modules of p its record

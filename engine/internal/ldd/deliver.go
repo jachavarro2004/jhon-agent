@@ -19,6 +19,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/contract"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/execution"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/js"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/vcs"
 )
 
@@ -159,7 +160,7 @@ func CheckDelivery(root, change, action string, artifact *string) (DeliverCheck,
 		return DeliverCheck{}, err
 	}
 	return checkDelivery(deliverTarget{root: root, home: root, change: change, run: run,
-		rerun: "jhon executions run " + change, shown: execution.RecordShown(root, change)}, action, artifact)
+		rerun: "jhon executions run " + typed.Change(change), shown: execution.RecordShown(root, change)}, action, artifact)
 }
 
 // CheckMemberDelivery is CheckDelivery in root, workspace member name of
@@ -189,7 +190,7 @@ func checkMemberDelivery(ctx context.Context, root, primary, name, change, actio
 			WorkingTree: r.WorkingTree, AfterWorkingTree: r.AfterWorkingTree}
 	}
 	return checkDelivery(deliverTarget{ctx: ctx, root: root, home: primary, change: change, run: run, member: true,
-		rerun: "jhon executions run " + change + " --repo " + name, shown: execution.RecordFile(primary, change) + ", repos." + name}, action, artifact)
+		rerun: "jhon executions run " + typed.Change(change) + " --repo " + name, shown: execution.RecordFile(primary, change) + ", repos." + name}, action, artifact)
 }
 
 // deliverTarget is what a check reads: root, the repository delivered;
@@ -243,14 +244,14 @@ func checkDelivery(t deliverTarget, action string, artifact *string) (DeliverChe
 	} else if large != nil {
 		reasons = append(reasons, "the working tree is not clean (commit or remove the uncommitted changes), and "+large.Error()+deliverOrder)
 	} else if testedHere {
-		reasons = append(reasons, fmt.Sprintf("the working tree is not clean, and the last test run passed on it as it is: commit it, then `jhon deliver check %s`, with no re-run", change))
+		reasons = append(reasons, fmt.Sprintf("the working tree is not clean, and the last test run passed on it as it is: commit it, then %s, with no re-run", typed.Code("jhon deliver check "+typed.Change(change), change)))
 	} else if now.Clean != true && len(here.Paths) > 0 {
 		reasons = append(reasons, "the working tree is not clean (commit or remove the uncommitted changes), and "+here.Why+deliverOrder)
 	} else if now.Clean != true {
 		reasons = append(reasons, "the working tree is not clean (commit or remove the uncommitted changes)"+deliverOrder)
 	}
 	if run == nil {
-		reasons = append(reasons, fmt.Sprintf("no recorded test run: run %s (%s)", t.rerun, t.shown))
+		reasons = append(reasons, fmt.Sprintf("no recorded test run: run %s (%s)", typed.Line(t.rerun, t.change), t.shown))
 	} else {
 		before := len(reasons)
 		if !run.Complete {
@@ -258,7 +259,7 @@ func checkDelivery(t deliverTarget, action string, artifact *string) (DeliverChe
 		} else if !run.Passed {
 			// An affected run of nothing is what wrote an empty record:
 			// only the full run clears it.
-			why := fmt.Sprintf(": it ran no project; run `%s` (the full run), then `jhon deliver check`", t.rerun)
+			why := fmt.Sprintf(": it ran no project; run %s (the full run), then `jhon deliver check`", typed.Code(t.rerun, t.change))
 			if len(run.Failed) > 0 {
 				why = ": " + strings.Join(run.Failed, ", ")
 			}
@@ -277,7 +278,7 @@ func checkDelivery(t deliverTarget, action string, artifact *string) (DeliverChe
 		committed := false
 		evidence := run.Passed && run.Complete && !run.Clean && !run.Dirty && isSha(run.WorkingTree)
 		if evidence && !isSha(run.AfterWorkingTree) {
-			reasons = append(reasons, fmt.Sprintf("the last test run recorded no working tree at its end (an earlier jhon wrote its record), so it cannot show the tree it tested unchanged: run the tests again, `jhon executions run %s --affected <base>`, then `jhon deliver check`", change))
+			reasons = append(reasons, fmt.Sprintf("the last test run recorded no working tree at its end (an earlier jhon wrote its record), so it cannot show the tree it tested unchanged: run the tests again, %s, then `jhon deliver check`", typed.Code("jhon executions run "+typed.Change(change)+" --affected <base>", change)))
 		}
 		if evidence && now.Clean == true && isSha(now.Tree) && testedTreeBy(diff, root, change, run, now.Tree).Why == "" {
 			committed = true
@@ -302,7 +303,7 @@ func checkDelivery(t deliverTarget, action string, artifact *string) (DeliverChe
 		// A unit's run tested what changed since the last passing run, not the
 		// change. One of nothing has the full run named above, not this.
 		if run.Unit && !run.Empty() {
-			reasons = append(reasons, fmt.Sprintf("the last test run was a unit's (`--affected` with no base), which runs only what changed since the change's last passing run: run `jhon executions run %s --affected <base>` for the whole change, then `jhon deliver check`", change))
+			reasons = append(reasons, fmt.Sprintf("the last test run was a unit's (`--affected` with no base), which runs only what changed since the change's last passing run: run %s for the whole change, then `jhon deliver check`", typed.Code("jhon executions run "+typed.Change(change)+" --affected <base>", change)))
 		}
 		// The note is for a run delivery accepts: none refused it (T146e).
 		if committed && len(reasons) == before && !t.member {

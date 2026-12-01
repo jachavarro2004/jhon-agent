@@ -28,6 +28,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 )
 
 // BrokeredTools are the tools whose calls get the owner's credentials:
@@ -640,8 +642,9 @@ func ListedProblem(profile string, listed []string) string {
 	if slices.Contains(listed, profile) {
 		return ""
 	}
-	return "it uses the AWS profile " + profile + ", which sandbox.deploy_profiles does not list (it lists " + strings.Join(listed, ", ") + "); fix: the owner runs `jhon settings set sandbox.deploy_profiles " +
-		strings.Join(append(slices.Clone(listed), profile), ",") + "` in their own terminal (inside the sandbox Jhon's settings are read-only)"
+	list := strings.Join(append(slices.Clone(listed), profile), ",")
+	return "it uses the AWS profile " + profile + ", which sandbox.deploy_profiles does not list (it lists " + strings.Join(listed, ", ") + "); fix: the owner runs " +
+		typed.Code("jhon settings set sandbox.deploy_profiles "+typed.Word(list), list) + " in their own terminal (inside the sandbox Jhon's settings are read-only)"
 }
 
 // UnlistedNote is what the run's note says when its AWS calls got no
