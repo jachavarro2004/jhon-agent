@@ -6,6 +6,8 @@ All notable changes to Jhon are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0-rc.2] - 2026-11-30
+
 ### Changed
 
 - The pi shell's side column and footer after the owner's first look (T303, odd/tasks/phase2-guards.md L163, L164). The footer's `±N` beside the branch counted the files the session's own writes edited, committed since or not, while the column's lower section counted git's uncommitted files: the two were different counts read as one (`main ±16` beside `clean`). The footer now says `main · 16 edited`, and the lower section is named FILES (`N uncommitted`, `all committed`); CHANGE above it stays LDD's unit of work, and `/jhon:changes` keeps its name and behaviour. CHANGE's empty state says the active changes' count once, on its header, and keeps the change's name whole on its `next` line: the words before it go to a row of their own first, a name longer than the column wraps at it. SESSION says what the session spent, from what pi gives: `spent $X sub` (or `API`) `over <span>`, the footer's own figure and kind; `in · out` with the cache's reads apart (`in` no longer holds them); `cache N% hit · <reads> read`; tool calls and failures; the sub-agents' runs, tokens and cost; the model work outside the conversation; two rows per model with its turns, tokens and cost with its kind, the three dearest and `+N more models`, fitting the column's narrowest 38 cells. Right after a compaction the footer says `ctx — after compaction` until pi gives a figure again, and `ctx unknown` for a window pi does not know, never `?%`.
