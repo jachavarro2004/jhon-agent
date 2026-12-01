@@ -11,6 +11,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/execution"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 )
 
 // The merge gate in git itself (T219 S5-S8): in a repository under LDD git
@@ -205,7 +206,14 @@ func gateUpdate(root, branch, value string, updates [][3]string) string {
 
 // s4Instruction is what to do, in route-guard's words (S4).
 func s4Instruction(change string) string {
-	return "run `jhon deliver check " + change + " --action merge` on its own line, fix what it reports, then merge."
+	return "run " + deliverMergeLine(change) + " on its own line, fix what it reports, then merge."
+}
+
+// deliverMergeLine is `jhon deliver check <change> --action merge` for
+// change, a branch's or the placeholder <change> (typed.Change, T308), or
+// no line for a name that cannot be typed safely.
+func deliverMergeLine(change string) string {
+	return typed.Code("jhon deliver check "+typed.Change(change)+" --action merge", change)
 }
 
 // upstreamAt is whether commit is tracking's tip, or what the same

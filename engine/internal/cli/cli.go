@@ -83,7 +83,7 @@ func Run(args []string) (code int, err error) {
 	// A git read stopped at its deadline is said, with where to look
 	// (T301, L149 B1), by every command but doctor, which says it in its
 	// project section, and the hooks, whose refusal says it
-	// (hook.RefuseOnGitStall).
+	// (hook.Answer).
 	quiet := len(args) > 0 && (args[0] == "hook" || args[0] == "doctor")
 	defer func() {
 		// No git of this run outlives it, blocked where its deadline died
@@ -114,10 +114,9 @@ func Run(args []string) (code int, err error) {
 			return 2, errors.New("usage: jhon hook <name> [args]")
 		}
 		if h, ok := hook.Handlers[args[1]]; ok {
-			code := hook.Recorded(args[1], args[2:], h, hook.IO{In: os.Stdin, Out: os.Stdout, Err: os.Stderr}, hookRecorder())
-			code = hook.RefuseOnGitStall(args[1], code, os.Stderr)
-			hook.Disarm()
-			return code, nil
+			// Its answer is given only once the watch is disarmed, and not
+			// with a refusal (hook.Answer, T307).
+			return hook.Answer(args[1], args[2:], h, hook.IO{In: os.Stdin, Out: os.Stdout, Err: os.Stderr}, hookRecorder()), nil
 		}
 		return 2, errors.New("unknown hook: " + args[1])
 	}

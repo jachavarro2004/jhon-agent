@@ -13,6 +13,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/rename"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/workspace"
 )
 
@@ -403,7 +404,7 @@ func membersChange(top string, reads *ldd.Reads) string {
 // caught a defect the recorded runs missed.
 func lightVerifyNote(change string) string {
 	return modeNotePrefix + "the PR runs with no passing light verify of the tree its last run tested on record for " + change +
-		" (contracts/ldd.md, \"Light verify\"): an advisory, as no light verify has caught a defect on record; the `jhon-checker` agent in light mode records one with `jhon executions verify " + change + " --verdict pass|fail`"
+		" (contracts/ldd.md, \"Light verify\"): an advisory, as no light verify has caught a defect on record; the `jhon-checker` agent in light mode records one with " + typed.Code("jhon executions verify "+typed.Change(change)+" --verdict pass|fail", change)
 }
 
 // judged is the route and the reviews of the branch in the repository at
@@ -532,5 +533,5 @@ func suiteNote(top, command string, reads *ldd.Reads) string {
 	if len(active) == 1 {
 		change = active[0]
 	}
-	return "a whole test suite run by hand: `jhon executions run " + change + " --affected` runs the tests this unit's edits reach and records them (`--affected <base>` at the slice's close)"
+	return "a whole test suite run by hand: " + typed.Code("jhon executions run "+typed.Change(change)+" --affected", change) + " runs the tests this unit's edits reach and records them (`--affected <base>` at the slice's close)"
 }

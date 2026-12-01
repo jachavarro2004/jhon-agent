@@ -26,6 +26,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/render"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/session"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/settings"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/vcs"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/version"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/workspace"
@@ -494,35 +495,41 @@ func (d doctor) project() {
 	}
 }
 
-// shellWord is p as one word of a POSIX shell line.
-func shellWord(p string) string {
-	if strings.ContainsAny(p, " '\"$`\\*?[](){};&|<>!#~\t\n") {
-		return "'" + strings.ReplaceAll(p, "'", `'\''`) + "'"
-	}
-	return p
-}
-
 // plantedFix is the command line that removes the planted file p and, where
 // git needs the file (L149 A5), puts a working one back: HEAD naming the
 // branch the repository's refs hold, a default config (`git init` writes
 // one in a repository and keeps everything else; its remotes are added
 // back by hand), the index rebuilt from HEAD (what was staged is unstaged).
+// Each path and the branch, which a sandboxed command can choose, are
+// typed.Word's: literal in fish, bash, zsh and sh (T308); a value holding
+// a character that cannot be typed safely gets no line, only words
+// (typed.Untypable).
 func plantedFix(p string) string {
-	fix := "rm " + shellWord(p)
+	fix := "rm " + typed.Word(p)
 	gitDir := filepath.Dir(p)
 	top := filepath.Dir(gitDir)
 	if filepath.Base(gitDir) != ".git" {
-		return fix
+		return typed.Line(fix, p)
 	}
 	switch filepath.Base(p) {
 	case "HEAD":
-		return fix + " && printf 'ref: refs/heads/%s\\n' " + shellWord(headBranch(gitDir)) + " > " + shellWord(p) + " (git finds no repository without a HEAD)"
+		branch := headBranch(gitDir)
+		if v, bad := typed.Unfit(p, branch); bad {
+			return typed.Untypable(v)
+		}
+		return fix + " && printf 'ref: refs/heads/%s\\n' " + typed.Word(branch) + " > " + typed.Word(p) + " (git finds no repository without a HEAD)"
 	case "config":
-		return fix + " && git -C " + shellWord(top) + " init -q (it writes a default config and keeps everything else; add the remotes back with `git remote add`)"
+		if v, bad := typed.Unfit(p, top); bad {
+			return typed.Untypable(v)
+		}
+		return fix + " && git -C " + typed.Word(top) + " init -q (it writes a default config and keeps everything else; add the remotes back with `git remote add`)"
 	case "index":
-		return fix + " && git -C " + shellWord(top) + " reset -q (it rebuilds the index from HEAD; what was staged is unstaged, the work tree is kept)"
+		if v, bad := typed.Unfit(p, top); bad {
+			return typed.Untypable(v)
+		}
+		return fix + " && git -C " + typed.Word(top) + " reset -q (it rebuilds the index from HEAD; what was staged is unstaged, the work tree is kept)"
 	}
-	return fix
+	return typed.Line(fix, p)
 }
 
 // headBranch is the branch a HEAD put back names: main or master when the
@@ -555,13 +562,13 @@ func headBranch(gitDir string) string {
 }
 
 // findPlanted is the command that lists every FIFO, socket or device in the
-// repository dir is in (its top, else dir).
+// repository dir is in (its top, else dir), typed.Word's (T308).
 func findPlanted(dir string) string {
 	top := project.ReadRepo(dir).Top
 	if top == "" {
 		top = dir
 	}
-	return "find " + shellWord(top) + " \\( -type p -o -type s -o -type b -o -type c \\) -print"
+	return typed.Line("find "+typed.Word(top)+" \\( -type p -o -type s -o -type b -o -type c \\) -print", top)
 }
 
 // unignoredToolData are the warnings for each folder of a tool's own data

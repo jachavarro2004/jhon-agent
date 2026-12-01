@@ -37,6 +37,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/isodate"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/lazyre"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 )
 
 // The roles a repository plays.
@@ -208,7 +209,7 @@ func of(main string, mainOf func(string) string) Info {
 			case l.top == "":
 				notes = append(notes, fmt.Sprintf("workspace member %s: %s is not the top of a git repository; not followed", l.Name, l.Path))
 			case !l.Joined:
-				notes = append(notes, fmt.Sprintf("workspace member %s (%s) has not joined: the owner runs `jhon workspace join %s` in it", l.Name, l.Path, main))
+				notes = append(notes, fmt.Sprintf("workspace member %s (%s) has not joined: the owner runs %s in it", l.Name, l.Path, typed.Code("jhon workspace join "+typed.Word(main), main)))
 			}
 		}
 		return Info{Role: Primary, Primary: main, Members: members, Notes: notes}

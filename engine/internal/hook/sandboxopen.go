@@ -11,6 +11,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/sandbox"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/settings"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 )
 
 // The mode and the grants open the sandbox (T273b, odd/tasks/phase2-guards.md
@@ -144,7 +145,7 @@ func openRefusal(cwd string, whats, folders []string) string {
 	} else {
 		ways = append(ways, "a yes for this session when pi asks at the top level (a folder that is no git repository takes no grant)")
 	}
-	ways = append(ways, "`jhon settings set sandbox.allow_write "+add+"` (always)")
+	ways = append(ways, typed.Code("jhon settings set sandbox.allow_write "+typed.Word(add), add)+" (always)")
 	if own != "" {
 		ways = append(ways, "`jhon mode yolo` in "+own+" (every outside write of this project)")
 	}

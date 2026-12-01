@@ -13,6 +13,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/discover"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/execution"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/js"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/vcs"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/workspace"
 )
@@ -56,7 +57,7 @@ func runRepoExecutions(root, change, name string, minutes float64, json bool) (i
 		fmt.Fprintf(os.Stderr, "jhon executions: the workspace of %s lists no member %s (members: %s)\n", info.Primary, name, strings.Join(names, ", "))
 		return 2, nil
 	case !member.Joined:
-		fmt.Fprintf(os.Stderr, "jhon executions: workspace member %s (%s) has not joined: the owner runs `jhon workspace join %s` in it\n", name, member.Path, info.Primary)
+		fmt.Fprintf(os.Stderr, "jhon executions: workspace member %s (%s) has not joined: the owner runs %s in it\n", name, member.Path, typed.Code("jhon workspace join "+typed.Word(info.Primary), info.Primary))
 		return 2, nil
 	}
 	primary := info.Primary

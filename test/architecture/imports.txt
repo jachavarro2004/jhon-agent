@@ -48,6 +48,7 @@ internal/cli -> internal/session
 internal/cli -> internal/settings
 internal/cli -> internal/setupui
 internal/cli -> internal/telemetry
+internal/cli -> internal/typed
 internal/cli -> internal/update
 internal/cli -> internal/vcs
 internal/cli -> internal/version
@@ -112,6 +113,7 @@ internal/hook -> internal/sandbox
 internal/hook -> internal/session
 internal/hook -> internal/settings
 internal/hook -> internal/sh
+internal/hook -> internal/typed
 internal/hook -> internal/workspace
 internal/integrations -> internal/version
 internal/ldd -> internal/boundedfile
@@ -126,6 +128,7 @@ internal/ldd -> internal/project
 internal/ldd -> internal/rename
 internal/ldd -> internal/requirements
 internal/ldd -> internal/sandbox
+internal/ldd -> internal/typed
 internal/ldd -> internal/vcs
 internal/ldd -> internal/workspace
 internal/ldd/layout -> internal/integrations
@@ -150,6 +153,7 @@ internal/release -> internal/grant
 internal/release -> internal/project
 internal/release -> internal/render
 internal/release -> internal/session
+internal/release -> internal/typed
 internal/release -> internal/version
 internal/render -> internal/auditcheck
 internal/render -> internal/contract
@@ -169,6 +173,7 @@ internal/sandbox -> internal/project
 internal/sandbox -> internal/settings
 internal/sandbox -> internal/sh
 internal/sandbox -> internal/toml
+internal/sandbox -> internal/typed
 internal/sandbox -> internal/workspace
 internal/session -> internal/boundedfile
 internal/session -> internal/isodate
@@ -199,3 +204,4 @@ internal/workspace -> internal/isodate
 internal/workspace -> internal/lazyre
 internal/workspace -> internal/project
 internal/workspace -> internal/settings
+internal/workspace -> internal/typed

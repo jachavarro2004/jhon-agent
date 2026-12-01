@@ -29,6 +29,7 @@ import (
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/guard"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/workspace"
 )
 
@@ -545,9 +546,9 @@ func (in Input) worktreeFix(folder string) string {
 		return "move or remove it outside the sandbox, in a terminal"
 	}
 	if _, err := os.Lstat(filepath.Join(folder, ".git")); err == nil {
-		return "remove it outside the sandbox, in a terminal: git worktree remove " + folder
+		return "remove it outside the sandbox, in a terminal: " + typed.Line("git worktree remove "+typed.Word(folder), folder)
 	}
-	return "git has already removed the rest of the worktree and its record, so git worktree remove no longer knows it: remove what is left outside the sandbox, in a terminal: rm -r " + folder
+	return "git has already removed the rest of the worktree and its record, so git worktree remove no longer knows it: remove what is left outside the sandbox, in a terminal: " + typed.Line("rm -r "+typed.Word(folder), folder)
 }
 
 // storeNote and hookNote are what a write refused in a linked store or in a

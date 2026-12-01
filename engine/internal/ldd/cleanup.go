@@ -10,6 +10,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/lazyre"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd/layout"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/vcs"
 )
 
@@ -142,13 +143,16 @@ func defaultRefs(g gitReads, root string) (string, []string) {
 
 func (c Cleanup) deletable() bool { return c.Branch != nil && *c.Merged }
 
+// commands are the lines that remove the worktree and the merged branch,
+// each value typed.Word's; none for a value that cannot be typed safely,
+// which Note names in words instead (T308).
 func (c Cleanup) commands() []string {
 	out := []string{}
-	if c.Worktree != nil {
-		out = append(out, "git worktree remove "+shellWord(*c.Worktree))
+	if c.Worktree != nil && typed.Typable(*c.Worktree) {
+		out = append(out, "git worktree remove "+typed.Word(*c.Worktree))
 	}
-	if c.deletable() {
-		out = append(out, "git branch -d "+shellWord(*c.Branch))
+	if c.deletable() && typed.Typable(*c.Branch) {
+		out = append(out, "git branch -d "+typed.Word(*c.Branch))
 	}
 	return out
 }
@@ -184,24 +188,24 @@ func (c Cleanup) Note() string {
 		switch {
 		case len(cmds) > 1:
 			what = "them"
-		case c.Branch != nil && c.Worktree != nil:
+		case c.Branch != nil && c.Worktree != nil && strings.HasPrefix(cmds[0], "git worktree remove "):
 			what = "the worktree"
+		case c.Branch != nil && c.Worktree != nil:
+			what = "the branch"
 		}
 		note += sep + "remove " + what + " with " + strings.Join(quoted, " and ")
+		sep = "; "
+	}
+	if c.Worktree != nil && !typed.Typable(*c.Worktree) {
+		note += sep + "the worktree's path " + typed.Untypable(*c.Worktree)
+		sep = "; "
+	}
+	if c.deletable() && !typed.Typable(*c.Branch) {
+		note += sep + "the branch's name " + typed.Untypable(*c.Branch)
 		sep = "; "
 	}
 	if c.Branch != nil && !*c.Merged {
 		note += sep + "the branch is not merged, so no command deletes it"
 	}
 	return note + " (jhon removes nothing)"
-}
-
-var plainWord = lazyre.New(`^[A-Za-z0-9_./@%+=:,-]+$`)
-
-// shellWord is s as one shell word: as it is when it needs no quoting.
-func shellWord(s string) string {
-	if plainWord.MatchString(s) {
-		return s
-	}
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
