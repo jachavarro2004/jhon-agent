@@ -6,12 +6,18 @@ into the sandbox: every changed verdict must be listed and accepted, and the pre
 last release.
 
 ```sh
-go run ./tools/guarddiff --old <jhon> [--old-root <tree>] --new <jhon> [--new-root <tree>] [--allow tools/guarddiff/allow.tsv] [--jobs 4]
+go run ./tools/guarddiff --old <jhon> [--old-root <tree>] --new <jhon> [--new-root <tree>] [--allow tools/guarddiff/allow.tsv] [--jobs 4] [--texts]
 go run ./tools/guarddiff gen-fuzz      # rewrites test/guards/corpus/fuzz.tsv from its seed
 ```
 
 `--jobs` is how many hook calls run at once: 4 by default, because the owner works on the machine it runs on (one
 per CPU, the old default, drove a 16-CPU machine's load to about 40 even niced). Raise it on a machine of its own.
+
+`--texts` (T317) also compares, where both binaries give the same verdict other than allow, the answer's whole text (a
+refusal's stderr, an ask's reason, the fixtures' path written `<SCRATCH>` and each binary's `--old-root` or `--new-root`
+`<ROOT>` and its own state folder `<STATE>`; give each a tree that is a git repository, as a source checkout is, or the two name different sources): each that differs prints as `id  guard
+verdict  TEXT CHANGED  "<old>" -> "<new>"`, then `guarddiff: <n> changed texts of <m> answers with the same verdict`, and
+the exit is 1. A change that only rewords or escapes a refusal keeps every verdict; this is how it is seen.
 
 Each changed verdict prints as `id  guard  old -> new  allowed|NOT ALLOWED  reason`, then the new binary's verdict
 counts and `guarddiff: <n> lines, <k> changed verdicts (<a> allowed, <u> not on the allow list)`. Exit 1 when a

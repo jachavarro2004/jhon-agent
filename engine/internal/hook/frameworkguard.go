@@ -8,6 +8,7 @@ import (
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/sh"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 )
 
 const frameworkRule = "no Jhon agent writes the framework's source, releases, current pointer, CLI link, owned projections, or " +
@@ -50,7 +51,9 @@ func FrameworkGuard(args []string, io IO) int {
 	}
 	var p Payload
 	block := func(reason string) int {
-		fmt.Fprintf(io.Err, "framework-guard: %s\n%s", reason, staleNote(p))
+		// One line of words: a path, a command or a name in it shows its
+		// controls and line ends escaped (typed.Shown, T317).
+		fmt.Fprintf(io.Err, "framework-guard: %s\n%s", typed.Shown(reason), staleNote(p))
 		return 2
 	}
 	p, ok := read(io.In)

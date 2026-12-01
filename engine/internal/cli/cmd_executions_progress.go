@@ -79,6 +79,6 @@ func progressWriter(mu *sync.Mutex, label string, p *execution.Progress, streame
 		if streamed && p.MidLine() {
 			lead = "\n"
 		}
-		fmt.Fprintf(os.Stderr, "%s... %s: %s\n", lead, label, line)
+		fmt.Fprintf(wordsErr, "%s... %s: %s\n", lead, label, line)
 	}
 }

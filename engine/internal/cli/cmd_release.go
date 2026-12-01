@@ -2,7 +2,6 @@ package cli
 
 import (
 	"fmt"
-	"os"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/release"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/settings"
@@ -19,7 +18,7 @@ const releaseUsage = "usage: jhon release pack [--version <v>] [--out <dir>]\n  
 
 func runRelease(argv []string) (int, error) {
 	usage := func(msg string) (int, error) {
-		fmt.Fprintf(os.Stderr, "jhon release: %s\n%s", msg, releaseUsage)
+		fmt.Fprintf(wordsErr, "jhon release: %s\n%s", msg, releaseUsage)
 		return 2, nil
 	}
 	if len(argv) == 0 {

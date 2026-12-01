@@ -3,7 +3,6 @@ package cli
 import (
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/compose"
@@ -16,7 +15,7 @@ func init() { register("compose", runCompose) }
 
 func runCompose(argv []string) (int, error) {
 	if len(argv) != 2 || strings.HasPrefix(argv[0], "-") || strings.HasPrefix(argv[1], "-") {
-		fmt.Fprintln(os.Stderr, "usage: jhon compose <main-spec> <delta-spec>")
+		fmt.Fprintln(wordsErr, "usage: jhon compose <main-spec> <delta-spec>")
 		return 2, nil
 	}
 	mainPath, deltaPath := argv[0], argv[1]
@@ -25,10 +24,10 @@ func runCompose(argv []string) (int, error) {
 		if refusal := (*compose.Refusal)(nil); errors.As(err, &refusal) {
 			outcome = "refused"
 		}
-		fmt.Fprintf(os.Stderr, "jhon compose: %s: %s\n", outcome, err)
-		fmt.Fprintln(os.Stderr, "nothing was written; the main spec is unchanged")
+		fmt.Fprintf(wordsErr, "jhon compose: %s: %s\n", outcome, err)
+		fmt.Fprintln(wordsErr, "nothing was written; the main spec is unchanged")
 		return 1, nil
 	}
-	fmt.Printf("composed %s into %s\n", deltaPath, mainPath)
+	fmt.Fprintf(wordsOut, "composed %s into %s\n", deltaPath, mainPath)
 	return 0, nil
 }

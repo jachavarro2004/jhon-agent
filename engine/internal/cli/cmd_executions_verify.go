@@ -3,7 +3,6 @@ package cli
 import (
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -31,7 +30,7 @@ func runExecutionsVerify(argv []string) (int, error) {
 	var verdict, note, rootArg *string
 	var rest []string
 	usage := func() (int, error) {
-		fmt.Fprintln(os.Stderr, executionsVerifyUsage)
+		fmt.Fprintln(wordsErr, executionsVerifyUsage)
 		return 2, nil
 	}
 	for i := 0; i < len(argv); i++ {
@@ -65,11 +64,11 @@ func runExecutionsVerify(argv []string) (int, error) {
 	}
 	change := rest[0]
 	if !activeChange(root, change) {
-		fmt.Fprintf(os.Stderr, "jhon executions: %s/ does not exist or is not an active change under %s\n", filepath.Join(execution.ChangesOf(root), change), root)
+		fmt.Fprint(wordsErr, shownf("jhon executions: %s/ does not exist or is not an active change under %s\n", filepath.Join(execution.ChangesOf(root), change), root))
 		return 2, nil
 	}
 	if last, err := execution.ReadLastRun(root, change); err == nil && last != nil && *verdict == execution.VerdictPass && !last.RedBeforeGreen {
-		fmt.Fprintf(os.Stderr, "jhon executions: no RED before GREEN on record for %s: a light verify passes a change whose new test failed first; %s\n", change, ldd.RedGreenHint(change))
+		fmt.Fprint(wordsErr, shownf("jhon executions: no RED before GREEN on record for %s: a light verify passes a change whose new test failed first; %s\n", change, ldd.RedGreenHint(change)))
 		return 2, nil
 	}
 	c := vcs.CandidateOf(root, execution.ChangeRecordPaths(root, change))
@@ -78,7 +77,7 @@ func runExecutionsVerify(argv []string) (int, error) {
 		n.Note = *note
 	}
 	if err := execution.AddLightVerify(root, change, n); errors.Is(err, execution.ErrNoRun) {
-		fmt.Fprintf(os.Stderr, "jhon executions: no run on record for %s: a light verify judges a tested change; run %s first\n", change, typed.Code("jhon executions run "+typed.Change(change), change))
+		fmt.Fprint(wordsErr, shownf("jhon executions: no run on record for %s: a light verify judges a tested change; run %s first\n", change, typed.Code("jhon executions run "+typed.Change(change), change)))
 		return 2, nil
 	} else if err != nil {
 		return 1, err
@@ -91,6 +90,6 @@ func runExecutionsVerify(argv []string) (int, error) {
 	if asJSON {
 		return 0, printJSON(n)
 	}
-	fmt.Printf("light verify %s recorded for %s (tree %s) in %s\n", n.Verdict, change, n.Tree, execution.RecordShown(root, change))
+	fmt.Fprint(wordsOut, shownf("light verify %s recorded for %s (tree %s) in %s\n", n.Verdict, change, n.Tree, execution.RecordShown(root, change)))
 	return 0, nil
 }

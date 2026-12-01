@@ -66,9 +66,10 @@ func membersRefusal(top, cwd, command string, reads *ldd.Reads) (why, late strin
 	deadline := time.Now().Add(memberCheckTime)
 	for _, ch := range changes {
 		c := ch.name
-		lead := "the change " + c + " delivers in members of the workspace too, one PR per repository, the primary's last: "
+		// The folder's name in words (T317); c stays the name lines type.
+		lead := "the change " + typed.Shown(c) + " delivers in members of the workspace too, one PR per repository, the primary's last: "
 		if ch.archive != "" {
-			lead = "the change " + c + " (archived, " + ch.archive + ") delivers in members of the workspace too, one PR per repository, the primary's last: "
+			lead = "the change " + typed.Shown(c) + " (archived, " + typed.Shown(ch.archive) + ") delivers in members of the workspace too, one PR per repository, the primary's last: "
 		}
 		ms, slow := memberDeliveriesBy(deadline, top, ch.id, ws)
 		if len(slow) > 0 {
@@ -93,7 +94,7 @@ func membersRefusal(top, cwd, command string, reads *ldd.Reads) (why, late strin
 			// A member's run is recorded under the active name, c, not
 			// the archived folder the check read it from.
 			why = strings.ReplaceAll(why, "jhon executions run "+typed.Change(ch.id)+" ", "jhon executions run "+typed.Change(c)+" ")
-			return lead + "member " + m.Name + " is not ready (" + why + "): a member's run is recorded while the change is active: " + steps + "move " + ch.archive + " back to " + lay.ChangeDir(c) + "/, run " + typed.Code("jhon executions run "+typed.Change(c)+" --repo "+m.Name, c) + ", open the member's PR, then the primary's.", ""
+			return lead + "member " + m.Name + " is not ready (" + why + "): a member's run is recorded while the change is active: " + steps + "move " + typed.Shown(ch.archive) + " back to " + lay.ChangeDir(c) + "/, run " + typed.Code("jhon executions run "+typed.Change(c)+" --repo "+m.Name, c) + ", open the member's PR, then the primary's.", ""
 		}
 		for _, m := range ms {
 			repo := originRepo(m.Path)

@@ -2,7 +2,6 @@ package cli
 
 import (
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 
@@ -48,7 +47,7 @@ func runContext(argv []string) (int, error) {
 		case "--phase", "--root", "--after":
 			i++
 			if i >= len(argv) || strings.HasPrefix(argv[i], "-") {
-				fmt.Fprintln(os.Stderr, usage)
+				fmt.Fprintln(wordsErr, usage)
 				return 2, nil
 			}
 			switch a {
@@ -64,11 +63,11 @@ func runContext(argv []string) (int, error) {
 		}
 	}
 	if phase == nil || len(rest) > 1 || slices.ContainsFunc(rest, func(a string) bool { return strings.HasPrefix(a, "-") }) {
-		fmt.Fprintln(os.Stderr, usage)
+		fmt.Fprintln(wordsErr, usage)
 		return 2, nil
 	}
 	if !slices.Contains(phases, *phase) {
-		fmt.Fprintf(os.Stderr, "jhon context: unknown phase '%s'\n%s\n", *phase, usage)
+		fmt.Fprintf(wordsErr, "jhon context: unknown phase '%s'\n%s\n", *phase, usage)
 		return 2, nil
 	}
 	var dir string
@@ -83,7 +82,7 @@ func runContext(argv []string) (int, error) {
 	}
 	if saveState || after != nil {
 		if !saveState || after == nil || change == nil {
-			fmt.Fprintln(os.Stderr, usage)
+			fmt.Fprintln(wordsErr, usage)
 			return 2, nil
 		}
 		saveStateAfterCommit(dir, *change, *phase, *after)

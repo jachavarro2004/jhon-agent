@@ -84,7 +84,7 @@ func alwaysLine(cwd string, asks []classAsk, folders []string) string {
 			continue
 		}
 		p := workspace.Project(a.root)
-		if _, bad := typed.Unfit(p); p == "" || bad {
+		if p == "" {
 			continue
 		}
 		if !slices.Contains(projects, p) {
@@ -99,23 +99,26 @@ func alwaysLine(cwd string, asks []classAsk, folders []string) string {
 		classes := byProject[p]
 		cmd, where := "jhon grant "+strings.Join(classes, " ")+" --always", "this project"
 		if p != ownProj {
-			cmd, where = cmd+" --root "+typed.Word(p), p
+			cmd, where = cmd+" --root "+typed.Word(p), typed.Shown(p)
 		}
+		// A project no line can name is named in words (typed.Code, T308).
 		parts = append(parts, typed.Code(cmd, p)+" ("+strings.Join(classes, ", ")+" in "+where+")")
 	}
 	// A folder only as `jhon grant` would take it for this project
-	// (grant.AlwaysFolderFor): the ask never offers a line it refuses.
+	// (grant.AlwaysFolderFor): the ask never offers a line it refuses. A
+	// folder no line can name (a control or format character, T308) gets
+	// no line but words that name it escaped (typed.Code, T317).
 	var shown []string
 	for _, f := range folders {
 		if f == "" {
 			continue
 		}
 		f, err := grant.AlwaysFolderFor(ownProj, f)
-		if _, bad := typed.Unfit(f); err != nil || bad || slices.Contains(shown, f) {
+		if err != nil || slices.Contains(shown, f) {
 			continue
 		}
 		shown = append(shown, f)
-		parts = append(parts, typed.Code("jhon grant outside-write --always --folder "+typed.Word(f), f)+" (writes in "+f+")")
+		parts = append(parts, typed.Code("jhon grant outside-write --always --folder "+typed.Word(f), f)+" (writes in "+typed.Shown(f)+")")
 	}
 	if len(parts) == 0 {
 		return ""

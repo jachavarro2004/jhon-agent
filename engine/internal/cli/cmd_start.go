@@ -16,6 +16,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/render"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/sandbox"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/settings"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/version"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/workspace"
 )
@@ -65,11 +66,11 @@ func runStart(argv []string) (int, error) {
 	args := []string{"--agent", "jhon-orchestrator", "--plugin-dir", plugin}
 	extra, notes := launchPlugins()
 	for _, n := range notes {
-		fmt.Fprintln(os.Stderr, n)
+		fmt.Fprintln(wordsErr, n)
 	}
 	args = append(append(args, extra...), argv...)
 	for _, n := range sandboxStartNotes() {
-		fmt.Fprintln(os.Stderr, n)
+		fmt.Fprintln(wordsErr, n)
 	}
 	return execProgram(envOr("JHON_CLAUDE", "claude"), args, agentLoadedEnv(argv, connectorsEnv(firstByteEnv(sandboxProjectEnv(os.Environ())))))
 }
@@ -227,7 +228,7 @@ func startPi(argv []string, approve bool) (int, error) {
 		if release.Locate().HasSource() {
 			fix = "run `jhon sync` with pi installed (~/.pi present) first"
 		}
-		fmt.Fprintf(o.E, "%sjhon:%s %s has no settings.json; %s\n", o.R, o.Z, dir, fix)
+		fmt.Fprintf(o.E, "%sjhon:%s %s has no settings.json; %s\n", o.R, o.Z, typed.Shown(dir), typed.Prose(fix))
 		return 1, nil
 	}
 	if code, ok := hooksApproved("pi", "jhon start pi", approve); !ok {
@@ -235,7 +236,7 @@ func startPi(argv []string, approve bool) (int, error) {
 	}
 	env, notes := toolsOffEnv(withEnv(firstByteEnv(sandboxProjectEnv(os.Environ())), "PI_CODING_AGENT_DIR="+dir))
 	for _, n := range append(notes, sandboxStartNotes()...) {
-		fmt.Fprintln(os.Stderr, n)
+		fmt.Fprintln(wordsErr, n)
 	}
 	return execProgram(envOr("JHON_PI", "pi"), argv, env)
 }
@@ -301,16 +302,16 @@ func execProgram(prog string, args, env []string) (int, error) {
 	if !strings.Contains(prog, "/") {
 		p, err := exec.LookPath(prog)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "jhon: exec: %s: not found\n", prog)
+			fmt.Fprintf(wordsErr, "jhon: exec: %s: not found\n", prog)
 			return 127, nil
 		}
 		path = p
 	}
 	err := syscall.Exec(path, append([]string{prog}, args...), env)
 	if err == syscall.ENOENT {
-		fmt.Fprintf(os.Stderr, "jhon: exec: %s: not found\n", prog)
+		fmt.Fprintf(wordsErr, "jhon: exec: %s: not found\n", prog)
 		return 127, nil
 	}
-	fmt.Fprintf(os.Stderr, "jhon: exec: %s: cannot execute: %v\n", prog, err)
+	fmt.Fprintf(wordsErr, "jhon: exec: %s: cannot execute: %v\n", prog, err)
 	return 126, nil
 }

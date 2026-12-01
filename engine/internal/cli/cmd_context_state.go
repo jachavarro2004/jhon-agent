@@ -2,7 +2,6 @@ package cli
 
 import (
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
@@ -25,7 +24,7 @@ func engramOn() bool {
 // Engram from root; its one note, when the write fails, goes to stderr.
 func saveState(root string, s ldd.ChangeState) {
 	if note := ldd.SaveState(root, s); note != "" {
-		fmt.Fprintln(os.Stderr, note)
+		fmt.Fprintln(wordsErr, note)
 	}
 }
 

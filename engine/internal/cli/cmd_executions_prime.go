@@ -39,7 +39,7 @@ func runExecutionsPrime(argv []string) (int, error) {
 	for i := 0; i < len(argv); i++ {
 		a := argv[i]
 		if a != "--timeout" && a != "--root" || i+1 >= len(argv) || strings.HasPrefix(argv[i+1], "-") && a != "--timeout" {
-			fmt.Fprintln(os.Stderr, executionsPrimeUsage)
+			fmt.Fprintln(wordsErr, executionsPrimeUsage)
 			return 2, nil
 		}
 		i++
@@ -103,7 +103,7 @@ func runExecutionsPrime(argv []string) (int, error) {
 		}
 	}
 	if len(builds) == 0 {
-		fmt.Println("jhon executions prime: every pytest project has its pytest-testmon record; nothing to build")
+		fmt.Fprintln(wordsOut, "jhon executions prime: every pytest project has its pytest-testmon record; nothing to build")
 		return 0, nil
 	}
 	configSrc := ""
@@ -118,17 +118,17 @@ func runExecutionsPrime(argv []string) (int, error) {
 	defer signal.Stop(sigs)
 	built, timedOut := 0, false
 	var mu sync.Mutex
-	fmt.Printf("jhon executions prime: each first run's deadline is %s min (--timeout sets another)\n", js.NumberString(minutes))
+	fmt.Fprintf(wordsOut, "jhon executions prime: each first run's deadline is %s min (--timeout sets another)\n", js.NumberString(minutes))
 	for _, b := range builds {
 		// A project's exclusive groups hold against a run of its tests too.
 		release, ok := execution.LockGroups(root, groups[b.project], nil, func(g string) {
-			fmt.Printf("... %s: waiting for executions_exclusive.%s, which another run holds\n", b.project, g)
+			fmt.Fprint(wordsOut, shownf("... %s: waiting for executions_exclusive.%s, which another run holds\n", b.project, g))
 		})
 		if !ok {
 			continue
 		}
 		for _, n := range b.notes {
-			fmt.Println("... " + n)
+			fmt.Fprintln(wordsOut, "... "+n)
 		}
 		command := b.command
 		var private *execution.Private
@@ -147,7 +147,7 @@ func runExecutionsPrime(argv []string) (int, error) {
 				hold = append(hold, lock)
 			}
 		}
-		fmt.Printf("==> %s: %s\n", b.project, b.command)
+		fmt.Fprint(wordsOut, shownf("==> %s: %s\n", b.project, b.command))
 		watch := execution.NewWatch()
 		progress := execution.NewProgress()
 		stopProgress := startProgress(progress, progressWriter(&mu, b.project, progress, true))
@@ -181,10 +181,10 @@ func runExecutionsPrime(argv []string) (int, error) {
 			if end.cut {
 				what = "; " + b.project + ": " + keptWhat(end.kept)
 			}
-			fmt.Fprintf(os.Stderr, "jhon executions prime: interrupted by %s%s; %d of %d record(s) built\n", js.SignalName(sig), what, built, len(builds))
+			fmt.Fprintf(wordsErr, "jhon executions prime: interrupted by %s%s; %d of %d record(s) built\n", js.SignalName(sig), what, built, len(builds))
 			return 128 + int(sig), nil
 		case r.StartError != "":
-			fmt.Fprintf(os.Stderr, "jhon executions prime: could not start sh for %s: %s\n", b.project, r.StartError)
+			fmt.Fprint(wordsErr, shownf("jhon executions prime: could not start sh for %s: %s\n", b.project, r.StartError))
 			return 2, nil
 		case r.Code == nil:
 			timedOut = true
@@ -193,24 +193,24 @@ func runExecutionsPrime(argv []string) (int, error) {
 				got = "; " + progress
 			}
 			if end.cut {
-				fmt.Printf("<== %s: timeout after %s min; its process group was killed; %s%s\n", b.project, js.NumberString(minutes), keptWhat(end.kept), got)
+				fmt.Fprint(wordsOut, shownf("<== %s: timeout after %s min; its process group was killed; %s%s\n", b.project, js.NumberString(minutes), keptWhat(end.kept), got))
 				break
 			}
-			fmt.Printf("<== %s: timeout after %s min; its process group was killed and no record was kept%s\n", b.project, js.NumberString(minutes), got)
+			fmt.Fprint(wordsOut, shownf("<== %s: timeout after %s min; its process group was killed and no record was kept%s\n", b.project, js.NumberString(minutes), got))
 		case end.refused != "":
-			fmt.Printf("<== %s: exit %d; no record was kept: %s, which points at the test environment, not the change: are the test services (a database, a cache) up?\n", b.project, *r.Code, end.refused)
+			fmt.Fprint(wordsOut, shownf("<== %s: exit %d; no record was kept: %s, which points at the test environment, not the change: are the test services (a database, a cache) up?\n", b.project, *r.Code, end.refused))
 		case end.why == "" && (*r.Code == 0 || *r.Code == 1):
 			built++
-			fmt.Printf("<== %s: exit %d; its pytest-testmon record is kept\n", b.project, *r.Code)
+			fmt.Fprint(wordsOut, shownf("<== %s: exit %d; its pytest-testmon record is kept\n", b.project, *r.Code))
 		default:
-			fmt.Printf("<== %s: exit %d; no record was kept\n", b.project, *r.Code)
+			fmt.Fprint(wordsOut, shownf("<== %s: exit %d; no record was kept\n", b.project, *r.Code))
 		}
 	}
 	again := ""
 	if timedOut {
 		again = "; run it again with a longer `--timeout <minutes>`"
 	}
-	fmt.Printf("jhon executions prime: %d of %d record(s) built%s\n", built, len(builds), again)
+	fmt.Fprintf(wordsOut, "jhon executions prime: %d of %d record(s) built%s\n", built, len(builds), again)
 	if built < len(builds) {
 		return 1, nil
 	}

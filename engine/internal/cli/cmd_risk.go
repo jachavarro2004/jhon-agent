@@ -2,7 +2,6 @@ package cli
 
 import (
 	"fmt"
-	"os"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/js"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd"
@@ -27,7 +26,7 @@ func runRisk(argv []string) (int, error) {
 			i++
 			base = &argv[i]
 		default:
-			fmt.Fprintf(os.Stderr, "jhon risk: unknown argument: %s\n%s", argv[i], riskUsage)
+			fmt.Fprintf(wordsErr, "jhon risk: unknown argument: %s\n%s", argv[i], riskUsage)
 			return 2, nil
 		}
 	}
@@ -47,13 +46,13 @@ func runRisk(argv []string) (int, error) {
 	if label == "" {
 		label = "none"
 	}
-	fmt.Printf("risk: %s (base %s)\n", r.Tier, label)
+	fmt.Fprintf(wordsOut, "risk: %s (base %s)\n", r.Tier, label)
 	for _, x := range r.Reasons {
 		file := ""
 		if x.File != "" {
 			file = x.File + ": "
 		}
-		fmt.Printf("  %s %s%s\n", js.PadEnd(string(x.Level), 7), file, x.Why)
+		fmt.Fprintf(wordsOut, "  %s %s%s\n", js.PadEnd(string(x.Level), 7), file, x.Why)
 	}
 	return 0, nil
 }

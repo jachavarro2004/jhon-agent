@@ -208,6 +208,23 @@ type runSummary struct {
 	Since string `json:"since,omitempty"`
 }
 
+// dryRunLine is how the dry run shows that a command runs: what Jhon runs
+// (execution.RunOne), `sh -c <command>`, as a line typed in its cwd in
+// fish, bash, zsh or sh runs it (T317, L219): the command one word
+// (typed.Quote, so a quote or a backslash in it is the command's own);
+// for a command holding a character that cannot be typed safely, no line
+// but words (typed.Untypable).
+func dryRunLine(command string) string {
+	return typed.Line("sh -c "+typed.Quote(command), command)
+}
+
+// heldLine is a line a held project printed: the commands' own output
+// when theirs, else Jhon's.
+type heldLine struct {
+	text   string
+	theirs bool
+}
+
 func printJSON(v any) error {
 	s, err := js.Stringify(v)
 	if err == nil {
@@ -269,7 +286,7 @@ func runExecutions(argv []string) (int, error) {
 			}
 			i++
 			if i >= len(argv) || strings.HasPrefix(argv[i], "-") && a != "--timeout" {
-				fmt.Fprintln(os.Stderr, executionsUsage)
+				fmt.Fprintln(wordsErr, executionsUsage)
 				return 2, nil
 			}
 			v := argv[i]
@@ -293,7 +310,7 @@ func runExecutions(argv []string) (int, error) {
 	// on the branch (T146, L1211), a folderless one included.
 	named := len(rest) == 2
 	if len(rest) < 1 || len(rest) > 2 || rest[0] != "run" || named && strings.HasPrefix(rest[1], "-") {
-		fmt.Fprintln(os.Stderr, executionsUsage)
+		fmt.Fprintln(wordsErr, executionsUsage)
 		return 2, nil
 	}
 	// A named base wins over a bare `--affected` beside it.
@@ -310,10 +327,10 @@ func runExecutions(argv []string) (int, error) {
 	if repoArg != nil {
 		switch {
 		case !named:
-			fmt.Fprintln(os.Stderr, "jhon executions: --repo needs the change named: jhon executions run <change> --repo <name>")
+			fmt.Fprintln(wordsErr, "jhon executions: --repo needs the change named: jhon executions run <change> --repo <name>")
 			return 2, nil
 		case base != nil || unit || dry || jobsArg != nil:
-			fmt.Fprintln(os.Stderr, "jhon executions: --repo runs the member's whole test command: --affected, --dry-run and --jobs are not taken with it")
+			fmt.Fprintln(wordsErr, "jhon executions: --repo runs the member's whole test command: --affected, --dry-run and --jobs are not taken with it")
 			return 2, nil
 		}
 		return runRepoExecutions(root, rest[1], *repoArg, minutes, json)
@@ -332,7 +349,7 @@ func runExecutions(argv []string) (int, error) {
 	if jobsArg != nil {
 		n, err := strconv.Atoi(*jobsArg)
 		if err != nil || n < 1 {
-			fmt.Fprintf(os.Stderr, "jhon executions: --jobs (or executions_jobs) takes a positive whole number, not '%s'\n%s\n", *jobsArg, executionsUsage)
+			fmt.Fprintf(wordsErr, "jhon executions: --jobs (or executions_jobs) takes a positive whole number, not '%s'\n%s\n", *jobsArg, executionsUsage)
 			return 2, nil
 		}
 		jobs = n
@@ -343,15 +360,15 @@ func runExecutions(argv []string) (int, error) {
 	} else {
 		selected, line, ok := branchsChange(root)
 		if !ok {
-			fmt.Fprintln(os.Stderr, line)
+			fmt.Fprintln(wordsErr, line)
 			return 2, nil
 		}
 		// The first line says which change runs; with --json, stdout stays
 		// one JSON document and the line goes to stderr.
 		if json {
-			fmt.Fprintln(os.Stderr, line)
+			fmt.Fprintln(wordsErr, line)
 		} else {
-			fmt.Println(line)
+			fmt.Fprintln(wordsOut, line)
 		}
 		change = selected
 	}
@@ -365,14 +382,14 @@ func runExecutions(argv []string) (int, error) {
 	if folderless != "" && change == branch {
 		change = folderless
 	} else if !activeChange(root, change) {
-		fmt.Fprintf(os.Stderr, "jhon executions: %s/ does not exist or is not an active change under %s\n", filepath.Join(execution.ChangesOf(root), change), root)
+		fmt.Fprint(wordsErr, shownf("jhon executions: %s/ does not exist or is not an active change under %s\n", filepath.Join(execution.ChangesOf(root), change), root))
 		if folderless != "" && strings.HasSuffix(folderless, "-"+change) {
-			fmt.Fprintf(os.Stderr, "jhon executions: branch %s names change %s: run %s\n", branch, folderless, typed.Code("jhon executions run "+typed.Change(folderless), folderless))
+			fmt.Fprint(wordsErr, shownf("jhon executions: branch %s names change %s: run %s\n", branch, folderless, typed.Code("jhon executions run "+typed.Change(folderless), folderless)))
 		}
 		// The branch would name a change that has no file of its own yet
 		// (T84, L606): say so, and that its failing test starts it.
 		if pending, pb := ldd.FolderlessPending(root); pending != "" && (change == pending || change == pb || strings.HasSuffix(pending, "-"+change)) {
-			fmt.Fprintln(os.Stderr, "jhon executions: "+ldd.FolderlessPendingNote(root))
+			fmt.Fprintln(wordsErr, "jhon executions: "+ldd.FolderlessPendingNote(root))
 		}
 		return 2, nil
 	}
@@ -453,7 +470,7 @@ func runExecutions(argv []string) (int, error) {
 			}
 		}
 		if msg != "" {
-			fmt.Fprintf(os.Stderr, "jhon executions: %s; nothing was run or written\n", msg)
+			fmt.Fprintf(wordsErr, "jhon executions: %s; nothing was run or written\n", msg)
 			return 2, nil
 		}
 		s, err := execution.SelectChanged(root, sinceShown, changed, outside, all, testable, inert)
@@ -802,11 +819,12 @@ func runExecutions(argv []string) (int, error) {
 		return ok && s.build == ""
 	}
 	// Progress and notes go where they cannot corrupt a JSON document.
+	// Each is one line: a value in it shows escaped (typed.Shown, T317).
 	say := func(line string) {
 		if json {
-			fmt.Fprintln(os.Stderr, line)
+			fmt.Fprintln(wordsErr, typed.Shown(line))
 		} else {
-			fmt.Println(line)
+			fmt.Fprintln(wordsOut, typed.Shown(line))
 		}
 	}
 	notes := append(append([]string{}, resolved.Notes...), scopeReasons...)
@@ -920,7 +938,7 @@ func runExecutions(argv []string) (int, error) {
 				if m := deadlineOf(s.long); m != minutes {
 					deadline = "; deadline " + js.NumberString(m) + " min"
 				}
-				lines = append(lines, fmt.Sprintf("%s  %s: sh -c '%s'  (cwd %s; %s%s)", verb, label(p, s), s.command, filepath.Join(root, p), reason, deadline))
+				lines = append(lines, fmt.Sprintf("%s  %s: %s  (cwd %s; %s%s)", verb, label(p, s), dryRunLine(s.command), filepath.Join(root, p), reason, deadline))
 			}
 		}
 		lines = append(lines, "would write  "+recordPath)
@@ -928,7 +946,7 @@ func runExecutions(argv []string) (int, error) {
 			lines = append(lines, "note  "+n)
 		}
 		lines = append(lines, "dry run: nothing was run and nothing was written")
-		fmt.Println(strings.Join(lines, "\n"))
+		fmt.Fprintln(wordsOut, shownLines(lines))
 		return 0, nil
 	}
 
@@ -1022,7 +1040,10 @@ func runExecutions(argv []string) (int, error) {
 				defer f.Close()
 			}
 		}
-		var lines []string
+		// lines are what a held project printed: Jhon's lines (said in its
+		// words), and the commands' own output between them, printed as the
+		// commands wrote it, as a streamed project's is (T317).
+		var lines []heldLine
 		show := func(line string) {
 			if held == nil {
 				say(line)
@@ -1030,11 +1051,11 @@ func runExecutions(argv []string) (int, error) {
 			}
 			held.Seek(0, 0)
 			if b, err := io.ReadAll(held); err == nil && len(b) > 0 {
-				lines = append(lines, strings.TrimSuffix(string(b), "\n"))
+				lines = append(lines, heldLine{strings.TrimSuffix(string(b), "\n"), true})
 				held.Truncate(0)
 				held.Seek(0, 0)
 			}
-			lines = append(lines, line)
+			lines = append(lines, heldLine{line, false})
 		}
 		var errOut *os.File
 		if held != nil {
@@ -1043,7 +1064,16 @@ func runExecutions(argv []string) (int, error) {
 		defer func() {
 			if held != nil {
 				mu.Lock()
-				say(strings.Join(lines, "\n"))
+				for _, l := range lines {
+					if l.theirs {
+						fmt.Fprintln(stdout, l.text)
+					} else {
+						say(l.text)
+					}
+				}
+				if len(lines) == 0 {
+					say("")
+				}
 				mu.Unlock()
 			}
 		}()
@@ -1275,11 +1305,11 @@ func runExecutions(argv []string) (int, error) {
 		}
 		reportRecord(abs)
 		sig := stopSig.(syscall.Signal)
-		fmt.Fprintf(os.Stderr, "jhon executions: interrupted by %s; the partial record %s holds %d execution(s)\n", js.SignalName(sig), recordPath, len(record.Executions))
+		fmt.Fprint(wordsErr, shownf("jhon executions: interrupted by %s; the partial record %s holds %d execution(s)\n", js.SignalName(sig), recordPath, len(record.Executions)))
 		return 128 + int(sig), nil
 	}
 	if startErr != "" {
-		fmt.Fprintf(os.Stderr, "jhon executions: %s; the record holds the executions before it\n", startErr)
+		fmt.Fprintf(wordsErr, "jhon executions: %s; the record holds the executions before it\n", startErr)
 		if err := write(); err != nil {
 			return 1, err
 		}
@@ -1357,7 +1387,7 @@ func runExecutions(argv []string) (int, error) {
 		for _, n := range notes {
 			lines = append(lines, "note       "+n)
 		}
-		fmt.Println(strings.Join(lines, "\n"))
+		fmt.Fprintln(wordsOut, shownLines(lines))
 	}
 	result, code := "pass", 0
 	if passed < len(record.Executions) {
@@ -1428,7 +1458,7 @@ func timeoutMinutes(arg *string, usage string) (minutes float64, ok bool) {
 		if arg != nil {
 			shown = *arg
 		}
-		fmt.Fprintf(os.Stderr, "jhon executions: --timeout takes a positive number of minutes, not '%s'\n%s\n", shown, usage)
+		fmt.Fprintf(wordsErr, "jhon executions: --timeout takes a positive number of minutes, not '%s'\n%s\n", shown, usage)
 		return 0, false
 	}
 	return minutes, true
@@ -1704,7 +1734,7 @@ func runExecutionsForget(argv []string) (int, error) {
 	for i := 0; i < len(argv); i++ {
 		if argv[i] == "--root" {
 			if i+1 >= len(argv) || strings.HasPrefix(argv[i+1], "-") {
-				fmt.Fprintln(os.Stderr, executionsForgetUsage)
+				fmt.Fprintln(wordsErr, executionsForgetUsage)
 				return 2, nil
 			}
 			i++
@@ -1714,7 +1744,7 @@ func runExecutionsForget(argv []string) (int, error) {
 		names = append(names, argv[i])
 	}
 	if len(names) != 1 || strings.HasPrefix(names[0], "-") {
-		fmt.Fprintln(os.Stderr, executionsForgetUsage)
+		fmt.Fprintln(wordsErr, executionsForgetUsage)
 		return 2, nil
 	}
 	name := strings.TrimSuffix(names[0], "/")
@@ -1741,7 +1771,7 @@ func runExecutionsForget(argv []string) (int, error) {
 		if len(pytest) > 0 {
 			known = strings.Join(pytest, ", ")
 		}
-		fmt.Fprintf(os.Stderr, "jhon executions forget: %s is not a uv-run pytest project here: %s\n", name, known)
+		fmt.Fprint(wordsErr, shownf("jhon executions forget: %s is not a uv-run pytest project here: %s\n", name, known))
 		return 2, nil
 	}
 	data := execution.TestmonPath(top, name)
@@ -1752,10 +1782,10 @@ func runExecutionsForget(argv []string) (int, error) {
 		}
 	}
 	if !dropped {
-		fmt.Printf("jhon executions forget: %s has no pytest-testmon record; nothing to drop\n", name)
+		fmt.Fprint(wordsOut, shownf("jhon executions forget: %s has no pytest-testmon record; nothing to drop\n", name))
 		return 0, nil
 	}
-	fmt.Printf("jhon executions forget: %s's pytest-testmon record is dropped (%s); the next affected run builds it again, every test once\n", name, data)
+	fmt.Fprint(wordsOut, shownf("jhon executions forget: %s's pytest-testmon record is dropped (%s); the next affected run builds it again, every test once\n", name, data))
 	return 0, nil
 }
 

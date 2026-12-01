@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/guard"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 )
 
 // InspectGuard keeps an inspecting agent's Bash read-only by construction
@@ -25,7 +26,9 @@ func InspectGuard(args []string, io IO) int {
 	}
 	var p Payload
 	block := func(reason string) int {
-		fmt.Fprintf(io.Err, "inspect-guard: %s\n%s", reason, staleNote(p))
+		// One line of words: a path, a command or a name in it shows its
+		// controls and line ends escaped (typed.Shown, T317).
+		fmt.Fprintf(io.Err, "inspect-guard: %s\n%s", typed.Shown(reason), staleNote(p))
 		return 2
 	}
 	p, ok := read(io.In)

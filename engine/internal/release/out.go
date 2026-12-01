@@ -5,11 +5,15 @@ import (
 	"io"
 	"os"
 	"strings"
+
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 )
 
 // Out is the CLI's output: ok, FAIL, warn, and note lines, section heads,
 // and die, coloured only when stdout is a terminal (tested once, and the
-// colours reach stderr too).
+// colours reach stderr too). A message's control and format characters,
+// which a value it names may hold, reach the terminal escaped
+// (typed.Prose, T317); the colours are Out's own.
 type Out struct {
 	W, E             io.Writer
 	B, R, G, Y, D, Z string
@@ -27,26 +31,26 @@ func NewOut(color bool) *Out {
 }
 
 // OK is `  ok    <msg>`.
-func (o *Out) OK(msg string) { fmt.Fprintf(o.W, "  %sok%s    %s\n", o.G, o.Z, msg) }
+func (o *Out) OK(msg string) { fmt.Fprintf(o.W, "  %sok%s    %s\n", o.G, o.Z, typed.Prose(msg)) }
 
 // Bad is `  FAIL  <msg>`, counted.
 func (o *Out) Bad(msg string) {
-	fmt.Fprintf(o.W, "  %sFAIL%s  %s\n", o.R, o.Z, msg)
+	fmt.Fprintf(o.W, "  %sFAIL%s  %s\n", o.R, o.Z, typed.Prose(msg))
 	o.Failed++
 }
 
 // Warn is `  warn  <msg>`.
-func (o *Out) Warn(msg string) { fmt.Fprintf(o.W, "  %swarn%s  %s\n", o.Y, o.Z, msg) }
+func (o *Out) Warn(msg string) { fmt.Fprintf(o.W, "  %swarn%s  %s\n", o.Y, o.Z, typed.Prose(msg)) }
 
 // Note is a dim, indented line.
-func (o *Out) Note(msg string) { fmt.Fprintf(o.W, "  %s%s%s\n", o.D, msg, o.Z) }
+func (o *Out) Note(msg string) { fmt.Fprintf(o.W, "  %s%s%s\n", o.D, typed.Prose(msg), o.Z) }
 
 // Head is a section head after a blank line.
-func (o *Out) Head(msg string) { fmt.Fprintf(o.W, "\n%s%s%s\n", o.B, msg, o.Z) }
+func (o *Out) Head(msg string) { fmt.Fprintf(o.W, "\n%s%s%s\n", o.B, typed.Prose(msg), o.Z) }
 
 // Die is `jhon: <msg>` on stderr; it returns the exit code, 1.
 func (o *Out) Die(msg string) int {
-	fmt.Fprintf(o.E, "%sjhon:%s %s\n", o.R, o.Z, msg)
+	fmt.Fprintf(o.E, "%sjhon:%s %s\n", o.R, o.Z, typed.Prose(msg))
 	return 1
 }
 

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/lazyre"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,6 +14,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/isodate"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/telemetry"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/workspace"
 )
 
@@ -216,7 +216,9 @@ func alwaysUsage(a grantArgs) string {
 }
 
 func grantUsageError(msg string) (int, error) {
-	fmt.Fprintf(os.Stderr, "jhon grant: %s\n\n%s", msg, grantUsage)
+	// msg is one line that may echo an argument or name a folder: in words
+	// (T317), the usage after it Jhon's own.
+	fmt.Fprintf(wordsErr, "jhon grant: %s\n\n%s", typed.Shown(msg), grantUsage)
 	return 2, nil
 }
 
@@ -243,10 +245,10 @@ func runGrant(argv []string) (int, error) {
 	if a.mode == "list" {
 		lines := grant.List()
 		for _, l := range lines {
-			fmt.Println(l)
+			fmt.Fprintln(wordsOut, typed.Shown(l))
 		}
 		if len(lines) == 0 {
-			fmt.Println("no grants")
+			fmt.Fprintln(wordsOut, "no grants")
 		}
 		return 0, nil
 	}
@@ -271,7 +273,7 @@ func runGrant(argv []string) (int, error) {
 			if err := grant.Revoke(root, cls); err != nil {
 				return 1, err
 			}
-			fmt.Printf("revoked %s for %s\n", cls, root)
+			fmt.Fprint(wordsOut, shownf("revoked %s for %s\n", cls, root))
 		}
 		return 0, nil
 	}
@@ -288,7 +290,7 @@ func runGrant(argv []string) (int, error) {
 		if err := grant.Write(grant.Record{Class: cls, Root: root, GrantedAt: grantedAt, ExpiresAt: expiresAt}); err != nil {
 			return 1, err
 		}
-		fmt.Printf("granted %s for %s until %s\n", cls, root, expiresAt)
+		fmt.Fprint(wordsOut, shownf("granted %s for %s until %s\n", cls, root, expiresAt))
 	}
 	return 0, nil
 }
@@ -304,10 +306,10 @@ func runSessionGrant(a grantArgs, dir string) (int, error) {
 			return 1, err
 		}
 		for _, f := range folders {
-			fmt.Printf("revoked %s for %s (session %s)\n", grant.SessionClass, f, *a.session)
+			fmt.Fprint(wordsOut, shownf("revoked %s for %s (session %s)\n", grant.SessionClass, f, *a.session))
 		}
 		if len(folders) == 0 {
-			fmt.Printf("no session grant for session %s\n", *a.session)
+			fmt.Fprint(wordsOut, shownf("no session grant for session %s\n", *a.session))
 		}
 		return 0, nil
 	}
@@ -316,7 +318,7 @@ func runSessionGrant(a grantArgs, dir string) (int, error) {
 		return grantUsageError(err.Error())
 	}
 	telemetry.Note("jhon.grant.classes", []string{rec.Class})
-	fmt.Printf("granted %s for %s for session %s (at the latest until %s)\n", rec.Class, rec.Root, rec.Session, rec.ExpiresAt)
+	fmt.Fprint(wordsOut, shownf("granted %s for %s for session %s (at the latest until %s)\n", rec.Class, rec.Root, rec.Session, rec.ExpiresAt))
 	return 0, nil
 }
 
@@ -355,7 +357,7 @@ func runAlwaysGrant(a grantArgs, path string) (int, error) {
 				if err := grant.RevokeAlways(proj, cls, f); err != nil {
 					return 1, err
 				}
-				fmt.Printf("revoked %s always for %s%s\n", cls, proj, scope(f))
+				fmt.Fprint(wordsOut, shownf("revoked %s always for %s%s\n", cls, proj, scope(f)))
 				continue
 			}
 			rec, err := grant.GrantAlways(proj, cls, f)
@@ -363,7 +365,7 @@ func runAlwaysGrant(a grantArgs, path string) (int, error) {
 				return 1, err
 			}
 			telemetry.Note("jhon.grant.classes", []string{cls})
-			fmt.Printf("granted %s always for %s%s (until revoked)\n", rec.Class, rec.Root, scope(rec.Folder))
+			fmt.Fprint(wordsOut, shownf("granted %s always for %s%s (until revoked)\n", rec.Class, rec.Root, scope(rec.Folder)))
 		}
 	}
 	return 0, nil

@@ -100,13 +100,13 @@ func parseAuditAll(argv []string) (auditAllOptions, bool) {
 func runAuditAll(argv []string) (int, error) {
 	o, ok := parseAuditAll(argv)
 	if !ok {
-		fmt.Fprintln(os.Stderr, auditAllUsage)
+		fmt.Fprintln(wordsErr, auditAllUsage)
 		return 2, nil
 	}
 	json, since := o.json, o.since
 	cutoff, ok := sinceCutoff(since, time.Now())
 	if !ok {
-		fmt.Fprintf(os.Stderr, "jhon audit: --since takes <n>d or a YYYY-MM-DD date, not '%s'\n%s\n", since, auditAllUsage)
+		fmt.Fprintf(wordsErr, "jhon audit: --since takes <n>d or a YYYY-MM-DD date, not '%s'\n%s\n", since, auditAllUsage)
 		return 2, nil
 	}
 	home, _ := os.UserHomeDir()
@@ -160,12 +160,12 @@ func runAuditAll(argv []string) (int, error) {
 			return 1, err
 		}
 		// On stderr, so --json's output stays one document.
-		fmt.Fprintf(os.Stderr, "drafts in %s (groups of %d or more): %d written, %d refreshed, %d kept\n", o.draft, o.min, len(out.Written), len(out.Refreshed), len(out.Kept))
+		fmt.Fprintf(wordsErr, "drafts in %s (groups of %d or more): %d written, %d refreshed, %d kept\n", o.draft, o.min, len(out.Written), len(out.Refreshed), len(out.Kept))
 		for _, p := range out.Written {
-			fmt.Fprintln(os.Stderr, "  written  "+p)
+			fmt.Fprintln(wordsErr, "  written  "+p)
 		}
 		for _, p := range out.Refreshed {
-			fmt.Fprintln(os.Stderr, "  refreshed  "+p)
+			fmt.Fprintln(wordsErr, "  refreshed  "+p)
 		}
 	}
 
@@ -250,7 +250,7 @@ func runAuditAll(argv []string) (int, error) {
 	}
 	lines = append(append(lines, ""), dialogueLines(f.Dialogue, f.JhonDialogue)...)
 	lines = append(append(lines, ""), integrationLines(f.Integrations, f.JhonIntegrations)...)
-	fmt.Println(strings.Join(lines, "\n"))
+	fmt.Fprintln(wordsOut, strings.Join(lines, "\n"))
 	return 0, nil
 }
 

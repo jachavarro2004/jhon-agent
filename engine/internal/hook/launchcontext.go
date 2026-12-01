@@ -21,6 +21,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/lazyre"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 )
 
 // This file is pi's shell/lib/launch-context.ts for Claude Code (T134, L1036
@@ -586,7 +587,7 @@ func launchJSON(notes []string, updated map[string]json.RawMessage, mode string)
 		out["permissionDecision"], out["permissionDecisionReason"] = "allow", launchAllowReason
 	}
 	if len(notes) > 0 {
-		out["additionalContext"] = strings.Join(notes, "; ")
+		out["additionalContext"] = typed.Shown(strings.Join(notes, "; "))
 	}
 	return marshal(map[string]any{"hookSpecificOutput": out})
 }

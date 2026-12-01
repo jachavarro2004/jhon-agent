@@ -54,6 +54,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	scratch := fs.String("scratch", "", "where the fixtures are built (default: /var/tmp/jhon-guarddiff, a folder with no hidden part; the user cache directory where there is no /var/tmp)")
 	// Few by default: the owner works on the machine it runs on.
 	jobs := fs.Int("jobs", 4, "calls in parallel")
+	// T317: the verdict count compares verdicts only; --texts also compares
+	// each answer's whole text where the verdicts agree.
+	texts := fs.Bool("texts", false, "also compare each answer's whole text (a refusal's stderr, an ask's reason) where the verdicts agree, and fail on one that differs")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -79,6 +82,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	var changes []change
 	count := map[string]int{}
+	same, texted := 0, 0
 	for _, j := range verdicts {
 		count[j.v[1][0]]++
 		for i, v := range j.v {
@@ -88,6 +92,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		if j.v[0][0] != j.v[1][0] {
 			changes = append(changes, change{id: j.id, guard: j.guard, old: j.v[0][0], new: j.v[1][0], reason: cmp(j.v[1][1], j.v[0][1])})
+		} else if *texts && j.v[0][0] != "allow" {
+			same++
+			if j.text[0] != j.text[1] {
+				texted++
+				fmt.Fprintf(stdout, "%s\t%s\t%s\tTEXT CHANGED\t%q -> %q\n", j.id, j.guard, j.v[1][0], j.text[0], j.text[1])
+			}
 		}
 	}
 	refused := 0
@@ -105,7 +115,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 		plural = ""
 	}
 	fmt.Fprintf(stdout, "guarddiff: %d lines, %d changed verdict%s (%d allowed, %d not on the allow list)\n", len(lines), len(changes), plural, len(changes)-refused, refused)
-	if refused > 0 {
+	if *texts {
+		plural = "s"
+		if texted == 1 {
+			plural = ""
+		}
+		fmt.Fprintf(stdout, "guarddiff: %d changed text%s of %d answers with the same verdict\n", texted, plural, same)
+	}
+	if refused > 0 || texted > 0 {
 		return 1
 	}
 	return 0
@@ -381,10 +398,12 @@ func (d *diff) judgeAll(lines []line, jobs int) ([]judged, error) {
 	return out, nil
 }
 
-// judged is one guard's verdict and reason on one line, per binary.
+// judged is one guard's verdict and reason on one line, per binary, and
+// the answer's whole text (call).
 type judged struct {
 	id, guard string
 	v         [2][2]string
+	text      [2]string
 }
 
 func (d *diff) takes(guard, tool string) bool {
@@ -426,14 +445,14 @@ func (d *diff) judge(l line) ([]judged, error) {
 		}
 	}
 	for i, b := range d.bins {
-		all := [2]string{"allow", ""}
+		all, allText := [2]string{"allow", ""}, ""
 		if len(out) > 0 {
-			all = t.call(b, t.args(b, out...), payload)
+			all, allText = t.call(b, t.args(b, out...), payload)
 		}
 		for j := range out {
-			out[j].v[i] = all
+			out[j].v[i], out[j].text[i] = all, allText
 			if all[0] != "allow" && len(out) > 1 {
-				out[j].v[i] = t.call(b, t.args(b, out[j]), payload)
+				out[j].v[i], out[j].text[i] = t.call(b, t.args(b, out[j]), payload)
 			}
 		}
 	}
@@ -449,8 +468,10 @@ func cmp(a, b string) string {
 }
 
 // call is the verdict (allow, ask, refuse or error) of one hook call and
-// its reason, with the tree's path written <SCRATCH>.
-func (t *tree) call(b *binary, args []string, payload []byte) [2]string {
+// its reason's first line, with the tree's path written <SCRATCH>; and the
+// whole reason so written, the binary's tree written <ROOT> and its
+// state folder <STATE>.
+func (t *tree) call(b *binary, args []string, payload []byte) ([2]string, string) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	c := exec.CommandContext(ctx, b.path, args...)
@@ -476,11 +497,16 @@ func (t *tree) call(b *binary, args []string, payload []byte) [2]string {
 			verdict = "refuse"
 		}
 	}
-	reason, _, _ = strings.Cut(strings.ReplaceAll(reason, t.dir, "<SCRATCH>"), "\n")
+	// The whole text with each binary's own tree written <ROOT> too: two
+	// trees name their own prose.
+	// and each binary's own state folder <STATE>.
+	whole := strings.ReplaceAll(reason, filepath.Join(t.dir, "state-"+b.name), "<STATE>")
+	whole = strings.ReplaceAll(strings.ReplaceAll(whole, t.dir, "<SCRATCH>"), b.root, "<ROOT>")
+	reason, _, _ = strings.Cut(whole, "\n")
 	if r := []rune(reason); len(r) > 240 {
 		reason = string(r[:240]) + "…"
 	}
-	return [2]string{verdict, reason}
+	return [2]string{verdict, reason}, whole
 }
 
 // tree is one fixture: proj (the project), other (a repository beside it),

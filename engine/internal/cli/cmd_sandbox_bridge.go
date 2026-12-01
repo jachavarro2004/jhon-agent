@@ -49,12 +49,12 @@ func runBridge(in sandbox.Input, bwrap string, program []string) *sandbox.Bridge
 		b, err = sandbox.NewBridge(in, tools, jhon, sandbox.ToolSandbox(bwrap, in), bridgeJudge(in, written, by))
 	}
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "jhon sandbox: the bridge for sandbox.deploy_tools could not be set up (%v), so the command runs without it: a script's call of a deploy tool runs in this sandbox, as a line that is not alone does; fix: run the deploy tool on a line of its own\n", err)
+		fmt.Fprintf(wordsErr, "jhon sandbox: the bridge for sandbox.deploy_tools could not be set up (%v), so the command runs without it: a script's call of a deploy tool runs in this sandbox, as a line that is not alone does; fix: run the deploy tool on a line of its own\n", err)
 		return nil
 	}
 	b.Audit(bridgeAuditFor(project.Root(in.Cwd)))
 	if err := setBroker(b, in, tools, jhon); err != nil {
-		fmt.Fprintf(os.Stderr, "jhon sandbox: the bridge cannot hand the owner's AWS credentials (%v), so its AWS calls run without them; fix: run the deploy tool on a line of its own\n", err)
+		fmt.Fprintf(wordsErr, "jhon sandbox: the bridge cannot hand the owner's AWS credentials (%v), so its AWS calls run without them; fix: run the deploy tool on a line of its own\n", err)
 	}
 	return b
 }

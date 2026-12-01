@@ -162,7 +162,7 @@ func RouteGuard(args []string, io IO) int {
 			return 0
 		}
 		if canAsk(p) {
-			fmt.Fprintln(io.Out, askJSON(cls+": "+what))
+			fmt.Fprintln(io.Out, askJSON(typed.Shown(cls+": "+what)))
 			return 0
 		}
 		return block(what + ": launch it from the main session, where the owner is asked.")
@@ -355,13 +355,13 @@ func missingSurfaces(kind, cwd string, surfaces []string) string {
 	}
 	var named []string
 	for _, s := range missing {
-		named = append(named, s+" (its folder "+guard.SurfaceParent(s)+" does not exist)")
+		named = append(named, typed.Shown(s)+" (its folder "+typed.Shown(guard.SurfaceParent(s))+" does not exist)")
 	}
 	verb := "matches"
 	if len(missing) > 1 {
 		verb = "match"
 	}
-	return "a " + kind + " is launched with surfaces that exist: its `## Allowed edit surfaces` names " + strings.Join(named, ", ") + ", which " + verb + " nothing in " + roots[0] +
+	return "a " + kind + " is launched with surfaces that exist: its `## Allowed edit surfaces` names " + strings.Join(named, ", ") + ", which " + verb + " nothing in " + typed.Shown(roots[0]) +
 		". A path matches when a file or folder exists there, a glob when it matches one, and a new path when its top-level folder exists. Fix the path in the brief before the launch: scope-guard holds the writer to the paths listed and refuses the real file a wrong one stands for (contracts/efficiency.md, \"Writer scope\")."
 }
 
@@ -403,7 +403,7 @@ func membersChange(top string, reads *ldd.Reads) string {
 // advisory since T154 (L1394), as `jhon audit` found no light verify that
 // caught a defect the recorded runs missed.
 func lightVerifyNote(change string) string {
-	return modeNotePrefix + "the PR runs with no passing light verify of the tree its last run tested on record for " + change +
+	return modeNotePrefix + "the PR runs with no passing light verify of the tree its last run tested on record for " + typed.Shown(change) +
 		" (contracts/ldd.md, \"Light verify\"): an advisory, as no light verify has caught a defect on record; the `jhon-checker` agent in light mode records one with " + typed.Code("jhon executions verify "+typed.Change(change)+" --verdict pass|fail", change)
 }
 

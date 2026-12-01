@@ -210,6 +210,69 @@ python3's sqlite3 opens the record by its real path after that check.
   with no deadline: a FIFO planted in that checkout's `.git` holds them
   until the owner stops them.
 
+## What a project's names do on the terminal (T317)
+
+A value a project or a sandboxed command chooses (a change's folder, the
+project's folder or a project's, a branch, a file, a worktree's folder, a
+workspace member's name, the test command, a transcript's fields, the
+first run's cut marker) reaches the owner's terminal, and through a hook's
+refusal the model, inside a message's words. Printed raw, a carriage
+return or an escape sequence in it drew a line of its own over the message
+(`archive refused: …`, a guard's refusal), set the window's title or
+hid the text after it, a bidi override reordered it, and a newline started
+a line Jhon never wrote.
+
+The CLI's words and the hooks' refusals now reach stdout and stderr
+through one writer (`typed.Words`) that escapes each control and format
+character as Go writes it (`\x1b`, `\r`, `\u009b`, `\u202e`, `\xff` for an
+invalid byte) and keeps the message's own line ends and tabs, and each
+such value inside one line of a message is shown with its line ends
+escaped too (`typed.Shown`): `jhon status`, `init`, `executions run` (its
+dry run, its lines and its notes), `executions verify`, `deliver check`,
+`grant`, `mode`, `workspace`, `doctor` and its project lines, `audit`'s
+session line, `publish`, `settings` and `sandbox status`, a usage error's
+argument, a review step's subject, the Engram queue's notes, cleanup's
+worktree and branch, the approval list of `jhon start`, `jhon hook
+merge-gate --install`, `jhon grant --always`'s lines and refusals and
+`--list`'s always lines, the ask's always line (a typable folder or project
+quoted as T308 quotes a line; one holding a control or format character
+named in words, with no line), and every guard's refusal (safety, vcs, secrets,
+scope, inspect and framework-guard escape the whole one-line reason;
+route-guard, whose reasons are numbered steps over several lines, the
+branch, change folder, archive folder, variable or key, surfaces and
+command it names), an ask's reason and a guard's note. Every other
+character is printed as it is: an ordinary name, a letter of any script
+and an emoji read as before, byte for byte. A zero-width non-joiner or
+joiner (U+200C, U+200D) between two letters, marks or emoji is a
+Persian, Hindi or emoji name's own and stays; alone, at a value's edge,
+beside a space, punctuation or another format character, or repeated, it
+is escaped. A value that cannot be typed safely, a joiner included, still
+gets no line to type, only words (T308).
+
+Not through that writer, as before: a `--json` document and a hook's JSON
+answer (the encoder escapes every C0 control itself; a C1 or a format
+character stays in the string as UTF-8, for the reader that decodes it;
+an ask's reason and a note are Jhon's words and are escaped inside it),
+a bare value a script reads with `$(…)` (`jhon settings get <key>`,
+`jhon version`, `jhon contract`'s `shell <version>`, `jhon sandbox
+profile`'s one word, `jhon review freeze`'s `BASE=` lines, `jhon hook
+pre-tool --matchers`), which carries the value as stored, a tab, a
+backslash and a joiner included, the output of a command the owner asked
+Jhon to run (a test command's own output is the owner's program's:
+streamed, or held and printed whole in a parallel run, as it wrote it;
+bubblewrap's own `bwrap: execvp <path>` is its output too), what a
+terminal program draws on purpose (help's colours, setup's screen), and
+the files Jhon writes. The dry run shows what it would run as `sh -c
+'<command>'` quoted so that the line, typed in the project's folder in
+fish, bash, zsh or sh, runs exactly that command (a quote or a backslash
+in it is the command's own).
+
+Still open: an error a command returns (`jhon: <error>`) has its controls
+escaped by the writer, but a newline a value put in it still starts a new
+line; so does a line of words this section does not list. The session
+brief hands `executions_always`'s entries to the model as a YAML value,
+where no line break reaches it.
+
 ## What a guarded call costs (T276)
 
 The budget is a p95 under 1 s per hook. Measured with a script that runs

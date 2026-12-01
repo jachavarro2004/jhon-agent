@@ -31,11 +31,11 @@ const setupUsage = "usage: jhon setup\n"
 
 func runSetup(argv []string) (int, error) {
 	if len(argv) > 0 {
-		fmt.Fprintf(os.Stderr, "jhon setup: unknown argument: %s\n%s", argv[0], setupUsage)
+		fmt.Fprintf(wordsErr, "jhon setup: unknown argument: %s\n%s", argv[0], setupUsage)
 		return 2, nil
 	}
 	if !isTerminal(os.Stdin) || !isTerminal(os.Stdout) {
-		fmt.Fprintln(os.Stderr, setupui.ErrNoTerminal)
+		fmt.Fprintln(wordsErr, setupui.ErrNoTerminal)
 		return 2, nil
 	}
 	p, desktop := palette.Current()
@@ -46,7 +46,7 @@ func runSetup(argv []string) (int, error) {
 	sys.InstallTool = installTool
 	if err := setupui.Run(os.Stdin, os.Stdout, sys, setupui.ModeSetup, setupui.Colors(palette.Semantic(p, desktop))); err != nil {
 		if errors.Is(err, setupui.ErrNoTerminal) {
-			fmt.Fprintln(os.Stderr, err)
+			fmt.Fprintln(wordsErr, err)
 			return 2, nil
 		}
 		return die(err.Error())

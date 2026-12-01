@@ -14,6 +14,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/grant"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/session"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/version"
 )
 
@@ -56,7 +57,7 @@ func (r Roots) HasSource() bool { return IsFile(filepath.Join(r.Source, SourceMa
 
 // NoSource is the line a command that needs the checkout refuses with.
 func NoSource(what, source string) string {
-	return fmt.Sprintf("%s needs the Jhon source checkout, not found at %s (run 'jhon sync' from your checkout once, or set JHON_SOURCE); to update an installed Jhon run 'jhon update'", what, Tilde(source))
+	return fmt.Sprintf("%s needs the Jhon source checkout, not found at %s (run 'jhon sync' from your checkout once, or set JHON_SOURCE); to update an installed Jhon run 'jhon update'", what, typed.Shown(Tilde(source)))
 }
 
 // NeedNode is whether node is on PATH, for what still runs node: `jhon test`.
@@ -668,7 +669,7 @@ func Publish(r Roots, o *Out) int {
 		}
 		// Outside the sandbox: never with the source's configuration, and a
 		// hook only when it is committed code (publishRemote, T250).
-		fmt.Fprintf(o.W, "pushing %s to %s...\n", branch, remote)
+		fmt.Fprintf(o.W, "pushing %s to %s...\n", typed.Shown(branch), remote)
 		target, refused, failed := publishRemote(r.Source, remote, branch, commit, os.Stdout, os.Stderr)
 		if refused != "" {
 			return o.Die(refused)
@@ -676,7 +677,7 @@ func Publish(r Roots, o *Out) int {
 		if failed != "" {
 			return o.Die(failed)
 		}
-		fmt.Fprintf(o.W, "pushed %s to %s (%s)\n", short(commit), remote, target)
+		fmt.Fprintf(o.W, "pushed %s to %s (%s)\n", short(commit), remote, typed.Shown(target))
 	}
 	return 0
 }

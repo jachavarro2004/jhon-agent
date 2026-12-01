@@ -32,7 +32,7 @@ const mutateUsage = `usage: jhon mutate <file> --find <text> --replace <text> --
 `
 
 func mutateUsageError(msg string) (int, error) {
-	fmt.Fprintf(os.Stderr, "jhon mutate: %s\n\n%s", msg, mutateUsage)
+	fmt.Fprintf(wordsErr, "jhon mutate: %s\n\n%s", msg, mutateUsage)
 	return 2, nil
 }
 
@@ -73,10 +73,10 @@ func runMutate(argv []string) (int, error) {
 			if err := mutate.RestoreOne(p); err != nil {
 				return 1, err
 			}
-			fmt.Printf("restored %s\n", relative(root, p.Rec.File))
+			fmt.Fprintf(wordsOut, "restored %s\n", relative(root, p.Rec.File))
 		}
 		if len(pending) == 0 {
-			fmt.Println("nothing to restore")
+			fmt.Fprintln(wordsOut, "nothing to restore")
 		}
 		return 0, nil
 	}
@@ -159,7 +159,7 @@ func runMutate(argv []string) (int, error) {
 	go func() {
 		<-signals
 		if err := m.Restore(); err != nil {
-			fmt.Fprintf(os.Stderr, "jhon: %v\n", err)
+			fmt.Fprintf(wordsErr, "jhon: %v\n", err)
 		}
 		os.Exit(1)
 	}()
@@ -176,19 +176,19 @@ func runMutate(argv []string) (int, error) {
 	}
 	after := mutate.Run(command)
 
-	fmt.Println("witness: mutation")
-	fmt.Printf("file: %s\n", relative(root, abs))
+	fmt.Fprintln(wordsOut, "witness: mutation")
+	fmt.Fprintf(wordsOut, "file: %s\n", relative(root, abs))
 	from, _ := js.Stringify(*find)
 	to, _ := js.Stringify(*replace)
-	fmt.Printf("mutation: %s -> %s\n", from, to)
-	fmt.Printf("command: %s\n", strings.Join(command, " "))
-	fmt.Printf("mutant: exit %d (%s)\n", mutant.Code, either(mutant.Code == 0, "survived", "failed"))
+	fmt.Fprintf(wordsOut, "mutation: %s -> %s\n", from, to)
+	fmt.Fprintf(wordsOut, "command: %s\n", strings.Join(command, " "))
+	fmt.Fprintf(wordsOut, "mutant: exit %d (%s)\n", mutant.Code, either(mutant.Code == 0, "survived", "failed"))
 	if mutant.Code != 0 && mutant.Failure != "" {
-		fmt.Printf("failure: %s\n", mutant.Failure)
+		fmt.Fprintf(wordsOut, "failure: %s\n", mutant.Failure)
 	}
-	fmt.Printf("restored: exit %d (%s)\n", after.Code, either(after.Code == 0, "passed", "failed"))
+	fmt.Fprintf(wordsOut, "restored: exit %d (%s)\n", after.Code, either(after.Code == 0, "passed", "failed"))
 	if after.Code != 0 && after.Tail != "" {
-		fmt.Println(after.Tail)
+		fmt.Fprintln(wordsOut, after.Tail)
 	}
 	if mutant.Code != 0 && after.Code == 0 {
 		return 0, nil

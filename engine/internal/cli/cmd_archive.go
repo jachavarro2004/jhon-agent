@@ -26,7 +26,7 @@ func init() {
 		}
 		code := ldd.Archive(argv, os.Stdout, os.Stderr)
 		if code == 0 {
-			fmt.Fprintln(os.Stdout, hook.FreshSession(argv[0]+" is archived.", "jhon context --phase none --handoff"))
+			fmt.Fprintln(wordsOut, hook.FreshSession(argv[0]+" is archived.", "jhon context --phase none --handoff"))
 			if state != nil {
 				saveState(cwd(), *state)
 			}

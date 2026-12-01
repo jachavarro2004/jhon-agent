@@ -54,12 +54,12 @@ func runUpdate(argv []string) (int, error) {
 		case "--rollback":
 			rollback = true
 		default:
-			fmt.Fprintf(os.Stderr, "jhon update: unknown argument: %s\n%s", a, updateUsage)
+			fmt.Fprintf(wordsErr, "jhon update: unknown argument: %s\n%s", a, updateUsage)
 			return 2, nil
 		}
 	}
 	if rollback && (check || asJSON) {
-		fmt.Fprintf(os.Stderr, "jhon update: --rollback takes no other option\n%s", updateUsage)
+		fmt.Fprintf(wordsErr, "jhon update: --rollback takes no other option\n%s", updateUsage)
 		return 2, nil
 	}
 	r, c := release.Locate(), update.New()
@@ -167,10 +167,10 @@ func devBuild(current string, check, asJSON bool) int {
 	}
 	line := "jhon: this is a development build (" + current + ") installed by `jhon sync`; `jhon update` installs only published releases. Run `jhon sync` in the source checkout to update it." + devToolsNote() + "\n"
 	if check {
-		fmt.Print(line)
+		fmt.Fprint(wordsOut, line)
 		return 0
 	}
-	fmt.Fprint(os.Stderr, line)
+	fmt.Fprint(wordsErr, line)
 	return 2
 }
 

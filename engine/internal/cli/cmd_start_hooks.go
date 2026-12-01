@@ -26,6 +26,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/isodate"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/sandbox"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 )
 
 // The launch check (T266, odd/tasks/v0-1-release.md, the owner's decision
@@ -178,12 +179,13 @@ func hooksApproved(runtime, cmd string, approve bool) (int, bool) {
 		var before []hookFile
 		if p.rec != nil {
 			before = p.rec.Files
-			fmt.Fprintf(&b, "  %s\n", p.root)
+			fmt.Fprintf(&b, "  %s\n", typed.Shown(p.root))
 		} else {
 			before = p.shared
-			fmt.Fprintf(&b, "  %s (first start here)\n", p.root)
+			fmt.Fprintf(&b, "  %s (first start here)\n", typed.Shown(p.root))
 		}
-		b.WriteString(hookChanges(before, p.files))
+		// What a project's settings run, in words (T317).
+		b.WriteString(typed.Prose(hookChanges(before, p.files)))
 	}
 	fmt.Fprint(o.E, b.String())
 	approveAll := func() (int, bool) {

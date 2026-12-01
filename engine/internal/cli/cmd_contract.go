@@ -2,7 +2,6 @@ package cli
 
 import (
 	"fmt"
-	"os"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/contract"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/js"
@@ -20,7 +19,7 @@ func runContract(argv []string) (int, error) {
 	json := false
 	for _, a := range argv {
 		if a != "--json" {
-			fmt.Fprintf(os.Stderr, "jhon contract: unknown argument: %s\n%s", a, contractUsage)
+			fmt.Fprintf(wordsErr, "jhon contract: unknown argument: %s\n%s", a, contractUsage)
 			return 2, nil
 		}
 		json = true
@@ -30,7 +29,7 @@ func runContract(argv []string) (int, error) {
 		return 1, err
 	}
 	if !json {
-		fmt.Printf("shell %s\n", v[0])
+		fmt.Fprintf(valueOut, "shell %s\n", v[0])
 		return 0, nil
 	}
 	fmt.Println(js.StringifyValue(js.Obj("shell", v[0])))

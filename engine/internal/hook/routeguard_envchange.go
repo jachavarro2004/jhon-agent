@@ -8,6 +8,7 @@ import (
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/guard"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/sh"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 )
 
 // guardedEnv is a variable an agent's line may not change (T219 S9, L14):
@@ -74,7 +75,7 @@ func guardedWord(w string) string {
 			return "it changes " + name
 		}
 		if unnamed.MatchString(name) {
-			return "it changes a variable whose name the guard cannot read (" + name + ")"
+			return "it changes a variable whose name the guard cannot read (" + typed.Shown(name) + ")"
 		}
 	}
 	return ""

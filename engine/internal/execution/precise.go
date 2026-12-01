@@ -16,6 +16,7 @@ import (
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 )
 
 // Precise is a project's test command narrowed to the tests a change
@@ -183,7 +184,10 @@ func MarkFirstRunCut(data, why string) {
 }
 
 // FirstRunCut is why the last first run of the record at data built none;
-// ok is false when none was cut, or a record was built since.
+// ok is false when none was cut, or a record was built since. The marker
+// lies where a sandboxed command may write: its bytes, bounded at the read,
+// reach a note in words (typed.Shown, T317), so a control or format
+// character in it draws nothing on the owner's terminal.
 func FirstRunCut(data string) (why string, ok bool) {
 	// In the cache, which a sandboxed command may write: never what a link
 	// planted at the marker leads to (openRecord, T312).
@@ -196,7 +200,7 @@ func FirstRunCut(data string) (why string, ok bool) {
 	if err != nil || len(b) > boundedfile.CutMarkerLimit {
 		return "", false
 	}
-	return strings.TrimSpace(string(b)), true
+	return typed.Shown(strings.TrimSpace(string(b))), true
 }
 
 // The states of a testmon record (TestmonRecord).

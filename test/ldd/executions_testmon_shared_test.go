@@ -197,7 +197,9 @@ func TestExecutionsAdoptsTheWorktreesOwnRecord(t *testing.T) {
 	equal(t, tests, "testmon")
 	human := p.jhon(t, nil, "executions", "run", "c1", "--affected", "base", "--dry-run")
 	equal(t, human.Code, 0, human.Out())
-	match(t, human.Stdout, `(?m)^would run  lib: sh -c '`+regexp.QuoteMeta(p.narrowed())+`'`)
+	// The command quoted as a line that runs it (T317): its paths' own quotes
+	// stay its own.
+	match(t, human.Stdout, `(?m)^would run  lib: sh -c `+regexp.QuoteMeta(t317Quote(p.narrowed())))
 	equal(t, p.untouched(t), before, "a dry run writes nothing")
 	equal(t, exists(p.data), false, "a dry run adopts nothing")
 

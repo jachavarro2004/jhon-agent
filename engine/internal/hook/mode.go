@@ -12,6 +12,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/guard"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/isodate"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/workspace"
 )
 
@@ -135,5 +136,6 @@ const modeNotePrefix = "note (not a refusal; the call ran): "
 
 // noteJSON is what a PreToolUse hook prints to allow a call with a note for the agent.
 func noteJSON(note string) string {
-	return marshal(map[string]any{"hookSpecificOutput": map[string]any{"hookEventName": "PreToolUse", "additionalContext": note}})
+	// The model reads it: a name in it in words, no line of its own (T317).
+	return marshal(map[string]any{"hookSpecificOutput": map[string]any{"hookEventName": "PreToolUse", "additionalContext": typed.Shown(note)}})
 }

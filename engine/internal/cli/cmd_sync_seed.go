@@ -12,6 +12,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/release"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/sandbox"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/settings"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/workspace"
 )
 
@@ -72,7 +73,7 @@ func seedHooks(o *release.Out) {
 		if len(r.files) == 1 {
 			verb = "runs"
 		}
-		fmt.Fprintf(&b, "  %s: %s that %s\n", r.path, plural(len(r.files), "file"), verb)
+		fmt.Fprintf(&b, "  %s: %s that %s\n", typed.Shown(r.path), plural(len(r.files), "file"), verb)
 	}
 	if len(none) > 0 {
 		fmt.Fprintf(&b, "  and %s where nothing runs\n", plural(len(none), "folder"))

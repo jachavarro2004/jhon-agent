@@ -3,7 +3,6 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/palette"
 )
@@ -33,12 +32,12 @@ func runPalette(argv []string) (int, error) {
 			return 1, err
 		}
 		if wrote {
-			fmt.Println("wrote", argv[1]+"/themes/"+palette.ThemeName+".json")
+			fmt.Fprintln(wordsOut, "wrote", argv[1]+"/themes/"+palette.ThemeName+".json")
 		} else {
-			fmt.Println("unchanged", argv[1]+"/themes/"+palette.ThemeName+".json")
+			fmt.Fprintln(wordsOut, "unchanged", argv[1]+"/themes/"+palette.ThemeName+".json")
 		}
 	default:
-		fmt.Fprint(os.Stderr, "jhon palette: "+paletteUsage)
+		fmt.Fprint(wordsErr, "jhon palette: "+paletteUsage)
 		return 2, nil
 	}
 	return 0, nil
