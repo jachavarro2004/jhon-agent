@@ -59,7 +59,7 @@ func (s *syncBuffer) String() string {
 func findIn(folders ...string) string {
 	var q []string
 	for _, f := range folders {
-		q = append(q, shellQuote(f))
+		q = append(q, typedQuote(f))
 	}
 	return "find " + strings.Join(q, " ") + ` \( -type p -o -type s -o -type b -o -type c \) -print`
 }
@@ -99,7 +99,8 @@ func TestWatchRefusesAGateThatNeverAnswersNamingTheGuard(t *testing.T) {
 	want := "jhon: safety-guard (jhon hook pre-tool) did not answer in 200ms; the call is refused, as every call no guard judged is. " +
 		"Do not run the same call again: it would wait the same way. " +
 		"A file Jhon or git reads for this folder may be a FIFO, a socket or a device that a command made, or the call was too large to judge in time: " +
-		"the owner lists such files with `" + findIn(proj) + "`, removes the ones that do not belong there, and runs `jhon doctor`; if it lists none, split the call into smaller ones.\n"
+		"the owner lists such files with `" + findIn(proj) + "`, removes the ones a command made that do not belong there, and runs `jhon doctor`; if it lists none, split the call into smaller ones. " +
+		"(The search does not read git's global or system configuration, nor includes past 4 levels or 16 files.)\n"
 	if got := errw.String(); got != want {
 		t.Errorf("stderr %q;\nwant %q", got, want)
 	}
@@ -322,7 +323,8 @@ func endedWithin(pid int, d time.Duration) bool {
 // common folder's config (an include's own includes too), `~` and relative
 // paths resolved as git resolves them. A value that cannot be read adds
 // nothing, and nothing waits: a config or an include that is a FIFO is
-// never opened for a blocking read.
+// never opened for a blocking read. A file the configuration names is
+// named itself, not its folder (T305, A1 of L183), and only when it exists.
 func TestTheRefusalSearchesWhereGitReadsFromOutsideTheProject(t *testing.T) {
 	root := t.TempDir()
 	home := filepath.Join(root, "home")
@@ -349,7 +351,10 @@ func TestTheRefusalSearchesWhereGitReadsFromOutsideTheProject(t *testing.T) {
 		"[include]\n\tpath = \""+spaced+"/c\" # quoted\n\tpath = "+pipes+"/inc\n"+
 		"[other]\n\tpath = "+dir("not-git")+"/c\n")
 	write(filepath.Join(inc, "c"), "[include]\n\tpath = "+nested+"/d\n")
-	want := []string{top, filepath.Join(home, "ign"), attrs, inc, nested, cond, spaced, pipes}
+	for _, f := range []string{filepath.Join(home, "ign", "x"), filepath.Join(attrs, "a"), filepath.Join(nested, "d"), filepath.Join(cond, "c"), filepath.Join(spaced, "c")} {
+		write(f, "")
+	}
+	want := []string{top, filepath.Join(home, "ign", "x"), filepath.Join(attrs, "a"), filepath.Join(inc, "c"), filepath.Join(nested, "d"), filepath.Join(cond, "c"), filepath.Join(spaced, "c"), filepath.Join(pipes, "inc")}
 	folders(t, filepath.Join(top, "src"), want)
 
 	// A linked worktree: its `.git` file names an admin folder whose
@@ -363,7 +368,7 @@ func TestTheRefusalSearchesWhereGitReadsFromOutsideTheProject(t *testing.T) {
 	common := filepath.Join(elsewhere, "common")
 	write(filepath.Join(common, "config"), "[include]\n\tpath = "+inc+"/c\n")
 	// The common folder holds the admin folder: one search covers both.
-	folders(t, proj, []string{proj, common, inc, nested})
+	folders(t, proj, []string{proj, common, filepath.Join(inc, "c"), filepath.Join(nested, "d")})
 }
 
 // folders fails t unless BlockingFolders(dir) is want, found without
@@ -478,5 +483,73 @@ func TestAnAnswerOfAHookThatGatesNothingIsNotHeld(t *testing.T) {
 	var out bytes.Buffer
 	if code := Answer("format-edit", nil, func(_ []string, x IO) int { x.Out.Write([]byte("x")); return 3 }, IO{strings.NewReader(""), &out, &bytes.Buffer{}}, nil); code != 3 || out.String() != "x" {
 		t.Errorf("%d %q", code, out.String())
+	}
+}
+
+// T305, A2 of L183: a `.git` that is a link names its target too, found
+// without opening anything (a link to a folder, to a `.git` file, to a
+// FIFO); a config saved with a byte order mark is read; an include that
+// does not exist names nothing.
+func TestTheRefusalFollowsALinkedGitAndAConfigWithABOM(t *testing.T) {
+	root := t.TempDir()
+	write := func(p, text string) {
+		must(t, os.MkdirAll(filepath.Dir(p), 0o755))
+		must(t, os.WriteFile(p, []byte(text), 0o644))
+	}
+	inc := filepath.Join(root, "inc", "c")
+	write(inc, "")
+	// A link to a git folder outside the project, whose config has a BOM.
+	real := filepath.Join(root, "real.git")
+	write(filepath.Join(real, "config"), "\ufeff[include]\n\tpath = "+inc+"\n\tpath = "+filepath.Join(root, "absent")+"\n")
+	a := filepath.Join(root, "a")
+	must(t, os.MkdirAll(a, 0o755))
+	must(t, os.Symlink(real, filepath.Join(a, ".git")))
+	folders(t, a, []string{a, real, inc})
+	// A link to a `.git` file elsewhere, naming a git folder by a path
+	// relative to the project (as git reads it).
+	b := filepath.Join(root, "b")
+	must(t, os.MkdirAll(b, 0o755))
+	dotfile := filepath.Join(root, "files", "dotgit")
+	write(dotfile, "gitdir: ../gd\n")
+	must(t, os.Symlink(dotfile, filepath.Join(b, ".git")))
+	folders(t, b, []string{b, dotfile, filepath.Join(root, "gd")})
+	// A link to a FIFO: named, never opened.
+	c := filepath.Join(root, "c")
+	must(t, os.MkdirAll(c, 0o755))
+	pipe := filepath.Join(root, "pipe")
+	must(t, syscall.Mkfifo(pipe, 0o600))
+	must(t, os.Symlink(pipe, filepath.Join(c, ".git")))
+	folders(t, c, []string{c, pipe})
+}
+
+// T305, A1 and A3 of L183: `/` and the home folder are never searched whole,
+// and a path whose name holds a control character or a backtick never goes
+// into the line (it could not be typed as shown, nor framed in
+// backquotes): its nearest folder with a plain name stands for it, or the
+// advice says, in words, what it left out.
+func TestTheAdviceLeavesOutTheRootTheHomeAndUnusualNames(t *testing.T) {
+	root := t.TempDir()
+	home := filepath.Join(root, "home")
+	t.Setenv("HOME", home)
+	odd := filepath.Join(root, "p", "a\nb`c", "inc")
+	cases := []struct {
+		paths []string
+		want  string
+	}{
+		{[]string{"/x", "/"}, "`find '/x' " + findTypes + "` (it leaves out `/`, which it would search whole)"},
+		{[]string{root, home}, "`find '" + root + "' " + findTypes + "` (it leaves out the home folder, which it would search whole)"},
+		{[]string{root + "/q", odd}, "`find '" + root + "/q' '" + root + "/p' " + findTypes + "` (it leaves out a path with a name holding a control character or a backtick, searched through '" + root + "/p')"},
+		{[]string{filepath.Join(home, "x\ry")}, "`find . " + findTypes + "` in the project's top folder and in each git folder its `.git` file and git's configuration name (Jhon left out a path with a name holding a control character or a backtick, under the home folder, which it would search whole: look there by hand)"},
+		{[]string{home}, "`find . " + findTypes + "` in the project's top folder and in each git folder its `.git` file and git's configuration name (Jhon left out the home folder, which it would search whole)"},
+	}
+	for _, c := range cases {
+		got := FindAdvice(c.paths)
+		if got != c.want {
+			t.Errorf("%q:\n got %q\nwant %q", c.paths, got, c.want)
+		}
+		// The framing: exactly one backquoted command, then words.
+		if strings.Count(got, "`")%2 != 0 || strings.ContainsAny(got, "\n\r") {
+			t.Errorf("%q: the framing is broken: %q", c.paths, got)
+		}
 	}
 }

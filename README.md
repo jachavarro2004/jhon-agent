@@ -153,14 +153,18 @@ ends the processes it started, and says "jhon: <guard> (jhon hook pre-tool)
 did not answer in 9s; the call is refused, …" (pi, and an agent's own
 entry run directly) or "jhon: <guard> (jhon hook agent-hooks) did not answer
 in 9s; the call is refused, …" (Claude Code, through the plugin's entry). It
-names the `find` command that
-lists the FIFOs, sockets and devices where Jhon and git read for that folder:
-the project's top folder, its git folder, the common git folder a linked
-worktree's commondir names, and the folders git's configuration there names
+names the `find` command that lists the FIFOs, sockets and devices where
+Jhon and git read for that folder: the project's top folder, the target of a
+`.git` that is a link, its git folder, the common git folder a linked
+worktree's commondir names, and the files git's configuration there names
 (`include.path`, `includeIf.*.path`, `core.excludesFile`,
-`core.attributesFile`); the owner removes the one that does not belong
-there. When it lists none, the call was too large to judge in time, and a
-smaller one is judged. Jhon reads a file of the project on a guard's path
+`core.attributesFile`), each quoted so that bash, zsh, sh and fish read it
+literally. It never names `/` or the home folder itself, nor a path whose
+name holds a control character or a backtick (its nearest plainly named
+folder stands for it); it says in words what it left out, and it does not
+read git's global or system configuration. The owner removes the ones a
+command made that do not belong there. When it lists none, the call was
+too large to judge in time, and a smaller one is judged. Jhon reads a file of the project on a guard's path
 only when it is a regular file, within a limit and without waiting, so a
 FIFO or a link to a device there is read as an unreadable file; the git
 Jhon starts still waits on one, which the deadline refuses. Claude Code's

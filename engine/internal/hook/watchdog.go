@@ -13,6 +13,8 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 )
@@ -185,45 +187,146 @@ func refusalOnExpiry(name string, deadline time.Duration) string {
 	return "jhon: " + who + " did not answer in " + deadline.String() + "; the call is refused, as every call no guard judged is. " +
 		"Do not run the same call again: it would wait the same way. " +
 		"A file Jhon or git reads for this folder may be a FIFO, a socket or a device that a command made, or the call was too large to judge in time: " +
-		"the owner lists such files with " + FindAdvice(folders) + ", removes the ones that do not belong there, and runs `jhon doctor`; if it lists none, split the call into smaller ones."
+		"the owner lists such files with " + FindAdvice(folders) + ", removes the ones a command made that do not belong there, and runs `jhon doctor`; " +
+		"if it lists none, split the call into smaller ones. " + searchLeavesOut
 }
+
+// searchLeavesOut is what the search the refusal names never looks at.
+const searchLeavesOut = "(The search does not read git's global or system configuration, nor includes past 4 levels or 16 files.)"
 
 // findTypes are find's tests for the files that hold a read.
 const findTypes = `\( -type p -o -type s -o -type b -o -type c \) -print`
 
 // FindBlocking is the command that lists the FIFOs, sockets and devices
-// under folders, each quoted for the shell: what holds a read of Jhon's or
-// git's.
-func FindBlocking(folders []string) string {
-	q := make([]string, len(folders))
-	for i, f := range folders {
-		q[i] = shellQuote(f)
+// among paths and under them, each quoted for the shell (typedQuote): what
+// holds a read of Jhon's or git's.
+func FindBlocking(paths []string) string {
+	q := make([]string, len(paths))
+	for i, f := range paths {
+		q[i] = typedQuote(f)
 	}
 	return "find " + strings.Join(q, " ") + " " + findTypes
 }
 
-// FindAdvice is FindBlocking's command in backquotes; with no folder known,
-// the same command for the current folder and where to run it, saying
-// Jhon could not tell the call's folder.
-func FindAdvice(folders []string) string {
-	if len(folders) == 0 {
-		return "`find . " + findTypes + "` in the project's top folder and in each git folder its `.git` file and git's configuration name (Jhon could not tell the call's folder)"
-	}
-	return "`" + FindBlocking(folders) + "`"
+// typedQuote is s quoted for a person to type in bash, zsh, sh or fish
+// (T305, B1 of odd/tasks/phase2-guards.md L183), read literally in each:
+// inside single quotes, a quote and a backslash each close the quote and
+// come double-quoted (`'"'"'`, `'"\\"'`), since fish reads \' and \\
+// inside single quotes.
+func typedQuote(s string) string {
+	return "'" + strings.NewReplacer(`'`, `'"'"'`, `\`, `'"\\"'`).Replace(s) + "'"
 }
 
-// BlockingFolders are the folders to search for a file planted where Jhon
-// or git reads for a call in dir (T301, T305 B1): the project's top (the
-// first folder from dir up that holds a `.git` entry, else dir), the git
-// folder a `.git` file there names, the common git folder its commondir
-// file names, and the folders of the files git's configuration there
-// names: include.path and includeIf.*.path (an included file's own
-// includes too), core.excludesFile and core.attributesFile. A folder inside
-// one already named is left out, and one holding a folder already named
-// takes its place. Nothing here waits: the `.git` entries are only
-// Lstat'ed, and every file is read only when it is regular, without
-// blocking and bounded (project.ReadRegular); one that cannot be read
-// adds nothing.
+// FindAdvice is FindBlocking's command in backquotes, for paths as
+// BlockingFolders gives them, and what it leaves out, in words (T305, A1
+// and A3 of L183): `/` and the home folder itself, which it would search
+// whole (legitimate sockets included); and a path whose name holds a
+// control character or a backtick, which could not be typed as shown nor
+// framed in backquotes: its nearest folder with a plain name is searched
+// in its place, or, when that is `/` or the home folder, it is left out
+// too. With no path to name, the same command for the current folder and
+// where to run it, saying why.
+func FindAdvice(paths []string) string {
+	home := ""
+	if h, err := os.UserHomeDir(); err == nil && h != "" {
+		home = filepath.Clean(h)
+	}
+	broad := func(p string) bool { return p == "/" || (home != "" && p == home) }
+	var named, notes []string
+	note := func(n string) {
+		if !slices.Contains(notes, n) {
+			notes = append(notes, n)
+		}
+	}
+	for _, p := range paths {
+		p = filepath.Clean(p)
+		if !plainName(p) {
+			q := p
+			for !plainName(q) {
+				q = filepath.Dir(q)
+			}
+			if broad(q) {
+				note("a path with a name holding a control character or a backtick, under " + whichBroad(q, home) + ", which it would search whole: look there by hand")
+				continue
+			}
+			note("a path with a name holding a control character or a backtick, searched through " + typedQuote(q))
+			p = q
+		}
+		if broad(p) {
+			note(whichBroad(p, home) + ", which it would search whole")
+			continue
+		}
+		named = addPath(named, p)
+	}
+	left := ""
+	if len(notes) > 0 {
+		left = " (it leaves out " + strings.Join(notes, "; ") + ")"
+	}
+	if len(named) == 0 {
+		why := "Jhon could not tell the call's folder"
+		if len(notes) > 0 {
+			why = "Jhon left out " + strings.Join(notes, "; ")
+		}
+		return "`find . " + findTypes + "` in the project's top folder and in each git folder its `.git` file and git's configuration name (" + why + ")"
+	}
+	return "`" + FindBlocking(named) + "`" + left
+}
+
+// whichBroad names `/` or the home folder in words.
+func whichBroad(p, home string) string {
+	if p == home && home != "/" {
+		return "the home folder"
+	}
+	return "`/`"
+}
+
+// plainName is whether every name in path p can be typed as shown and
+// framed in backquotes: valid UTF-8 with no control character, line or
+// paragraph separator, or backtick.
+func plainName(p string) bool {
+	if !utf8.ValidString(p) {
+		return false
+	}
+	for _, r := range p {
+		if unicode.IsControl(r) || r == '`' || r == '\u2028' || r == '\u2029' {
+			return false
+		}
+	}
+	return true
+}
+
+// addPath is paths with p: left out when inside a path already there,
+// in the place of the paths inside it otherwise, `/` and the home folder
+// never counting as holding anything (FindAdvice leaves them out).
+func addPath(paths []string, p string) []string {
+	home, _ := os.UserHomeDir()
+	holds := func(o string) bool { return o != "/" && (home == "" || o != filepath.Clean(home)) }
+	var kept []string
+	for _, o := range paths {
+		if holds(o) && project.Within(p, o) {
+			return paths
+		}
+		if !(holds(p) && project.Within(o, p)) {
+			kept = append(kept, o)
+		}
+	}
+	return append(kept, p)
+}
+
+// BlockingFolders are the paths to search for a file planted where Jhon or
+// git reads for a call in dir (T301, T305 B1, A1, A2): the project's top
+// (the first folder from dir up that holds a `.git` entry, else dir); the
+// target of a `.git` that is a link; the git folder a `.git` file names;
+// the common git folder its commondir file names; and each file git's
+// configuration there names that exists: include.path and includeIf.*.path
+// (an included file's own includes too, 4 deep, 16 files), core.excludesFile
+// and core.attributesFile, the file itself, not its folder. A path inside
+// one already named is left out, and one holding paths already named takes
+// their place (addPath). Nothing here waits: the `.git` entries and a
+// link's chain are only Lstat'ed and resolved (filepath.EvalSymlinks opens
+// nothing), and every file is read only when it is regular, without
+// blocking and bounded (project.ReadRegular); one that cannot be read adds
+// nothing.
 func BlockingFolders(dir string) []string {
 	top, found := dir, false
 	for d := dir; ; d = filepath.Dir(d) {
@@ -236,29 +339,34 @@ func BlockingFolders(dir string) []string {
 		}
 	}
 	var out []string
-	add := func(p string) {
-		p = filepath.Clean(p)
-		var kept []string
-		for _, o := range out {
-			if project.Within(p, o) {
-				return
-			}
-			if !project.Within(o, p) {
-				kept = append(kept, o)
-			}
-		}
-		out = append(kept, p)
-	}
+	add := func(p string) { out = addPath(out, filepath.Clean(p)) }
 	add(top)
 	if !found {
 		return out
 	}
 	dot := filepath.Join(top, ".git")
+	fi, err := os.Lstat(dot)
+	if err != nil {
+		return out
+	}
+	real := dot
+	if fi.Mode()&os.ModeSymlink != 0 {
+		r, err := filepath.EvalSymlinks(dot)
+		if err != nil {
+			return out
+		}
+		if fi, err = os.Lstat(r); err != nil {
+			return out
+		}
+		real = r
+		add(real)
+	}
 	gitdir := ""
-	if fi, err := os.Lstat(dot); err == nil && fi.IsDir() {
-		gitdir = dot
-	} else {
-		gitdir = gitdirOf(dot)
+	switch {
+	case fi.IsDir():
+		gitdir = real
+	case fi.Mode().IsRegular():
+		gitdir = gitdirOf(real, top)
 	}
 	if gitdir == "" {
 		return out
@@ -292,7 +400,9 @@ func BlockingFolders(dir string) []string {
 			} else {
 				p = absFrom(top, p)
 			}
-			add(filepath.Dir(p))
+			if _, err := os.Lstat(p); err == nil {
+				add(p)
+			}
 			if e.include {
 				config(p, depth+1)
 			}
@@ -344,6 +454,8 @@ type configPath struct {
 func configPaths(text string) []configPath {
 	var out []configPath
 	section := ""
+	// A config saved with a byte order mark is read as git reads it.
+	text = strings.TrimPrefix(text, "\ufeff")
 	for _, line := range strings.Split(text, "\n") {
 		line = strings.TrimSpace(line)
 		if strings.HasPrefix(line, "[") {
@@ -404,10 +516,11 @@ func configValue(v string) string {
 	return strings.TrimSpace(b.String())
 }
 
-// gitdirOf is the folder a regular `.git` file names after `gitdir:`,
-// relative to the file's folder; "" for anything else. It is read only as
-// a regular file, without waiting (project.ReadRegular).
-func gitdirOf(dot string) string {
+// gitdirOf is the folder a regular `.git` file, dot, names after
+// `gitdir:`, relative to base (the folder holding the `.git` entry); "" for
+// anything else. It is read only as a regular file, without waiting
+// (project.ReadRegular).
+func gitdirOf(dot, base string) string {
 	if fi, err := os.Lstat(dot); err != nil || !fi.Mode().IsRegular() {
 		return ""
 	}
@@ -415,12 +528,12 @@ func gitdirOf(dot string) string {
 	if err != nil {
 		return ""
 	}
-	line, _, _ := strings.Cut(string(b), "\n")
+	line, _, _ := strings.Cut(strings.TrimPrefix(string(b), "\ufeff"), "\n")
 	p, ok := strings.CutPrefix(strings.TrimSpace(line), "gitdir:")
 	if p = strings.TrimSpace(p); !ok || p == "" {
 		return ""
 	}
-	return absFrom(filepath.Dir(dot), p)
+	return absFrom(base, p)
 }
 
 // recordExpiry records the refusal as a jhon.hook deny, as Recorded would,

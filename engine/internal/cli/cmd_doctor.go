@@ -176,7 +176,7 @@ func (d doctor) bounded(head string, section func(doctor)) bool {
 		return true
 	case <-time.After(doctorSectionTime):
 		d.o.Head(head)
-		d.o.Bad(fmt.Sprintf("the %s check did not answer in %v: a file Jhon or git reads for this folder may be a FIFO, a socket or a device that a command made; list them with %s and remove the ones that do not belong there", head, doctorSectionTime, hook.FindAdvice(doctorFolders())))
+		d.o.Bad(fmt.Sprintf("the %s check did not answer in %v: a file Jhon or git reads for this folder may be a FIFO, a socket or a device that a command made; list them with %s and remove the ones a command made that do not belong there", head, doctorSectionTime, hook.FindAdvice(doctorFolders())))
 		return false
 	}
 }

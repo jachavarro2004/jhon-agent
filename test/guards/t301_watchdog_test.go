@@ -102,7 +102,7 @@ func refusedOnTime(t *testing.T, what string, r support.Result, took time.Durati
 		t.Fatalf("%s: still running after %v; want a refusal within the %sms watchdog", what, t301Outer, t301Deadline)
 	}
 	for _, want := range []string{"jhon: " + guard + " did not answer in 1.5s; the call is refused", "Do not run the same call again",
-		"the owner lists such files with `find ", "removes the ones that do not belong there, and runs `jhon doctor`; if it lists none, split the call into smaller ones."} {
+		"the owner lists such files with `find ", "removes the ones a command made that do not belong there, and runs `jhon doctor`; if it lists none, split the call into smaller ones. (The search does not read git's global or system configuration, nor includes past 4 levels or 16 files.)"} {
 		if !strings.Contains(r.Stderr, want) {
 			t.Errorf("%s: stderr %q lacks %q", what, r.Stderr, want)
 		}

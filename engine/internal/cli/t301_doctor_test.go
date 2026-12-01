@@ -69,7 +69,7 @@ func TestADoctorSectionThatDoesNotAnswerIsAProblemAndDoctorGoesOn(t *testing.T) 
 		t.Errorf("took %v", took)
 	}
 	want := "\nsandbox\n  FAIL  the sandbox check did not answer in 200ms: a file Jhon or git reads for this folder may be a FIFO, a socket or a device that a command made; " +
-		"list them with `find '" + dir + "' \\( -type p -o -type s -o -type b -o -type c \\) -print` and remove the ones that do not belong there\n" +
+		"list them with `find '" + dir + "' \\( -type p -o -type s -o -type b -o -type c \\) -print` and remove the ones a command made that do not belong there\n" +
 		"\nversions\n  FAIL  x\n  ok    y\n"
 	if got := b.String(); got != want || o.Failed != 2 {
 		t.Errorf("doctor printed %q (%d failed);\nwant %q (2)", got, o.Failed, want)
