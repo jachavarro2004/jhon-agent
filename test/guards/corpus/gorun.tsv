@@ -1,0 +1,15 @@
+# T302 (odd/tasks/phase2-guards.md L161, L162): Jhon's own command package through `go run`. --approve-hooks is asked
+# as `jhon start --approve-hooks` is by name; sync keeps its verdict, with a note naming the tree it installs from;
+# another module's cmd/jhon is not Jhon's. Columns: tools/guarddiff/README.md.
+repo,repo:super-yolo,sbx	none	*	Bash	"go run github.com/jachavarro2004/jhon-agent/engine/cmd/jhon@latest start --approve-hooks"	T302: Jhon's command by its module path is asked as by name
+repo,repo:super-yolo,sbx	none	*	Bash	"timeout 600 go run -race ./engine/cmd/jhon/ start --approve-hooks=true"	T302: behind a wrapper, with go's flags and a trailing slash, asked as by name
+repo,repo:super-yolo,sbx	none	*	Bash	"go run ./engine/cmd/jhon test ./... && go run ./engine/cmd/jhon sync && go run ./engine/cmd/jhon publish"	T302: the release flow keeps its verdict (sync is noted)
+repo,repo:super-yolo,sbx	none	*	Bash	"go run example.com/oth/cmd/jhon start --approve-hooks"	T302: another module's cmd/jhon is not Jhon's
+# T302's confirmation round (L170): go's own -C before run (B1), `--` before the package (B2), go's debug flags and a
+# package the reader cannot place, which fails closed for --approve-hooks (B3); sync behind -C keeps its verdict.
+repo,repo:super-yolo,sbx	none	*	Bash	"go -C engine/cmd/jhon run . start --approve-hooks"	T302 B1: go's own -C before run is followed
+repo,repo:super-yolo,sbx	none	*	Bash	"go run -race -- ./engine/cmd/jhon start --approve-hooks"	T302 B2: `--` ends go run's flags, the next word is the package
+repo,repo:super-yolo,sbx	none	*	Bash	"go run -debug-trace t.out ./engine/cmd/jhon start --approve-hooks"	T302 B3: go's debug flags take a value
+repo,repo:super-yolo,sbx	none	*	Bash	"go run ./engine/cmd/... start --approve-hooks"	T302 B3, A1: a pattern that may match Jhon's command fails closed
+repo,repo:super-yolo,sbx	none	*	Bash	"go run -zzz ./engine/cmd/jhon start --approve-hooks"	T302 B3: a flag go does not take: the package is not placed, fails closed
+repo,repo:super-yolo,sbx	none	*	Bash	"go -C engine/cmd/jhon run ./ sync"	T302 B1: sync behind go's own -C keeps its verdict (noted)

@@ -2684,3 +2684,77 @@ inspect.tsv:34@corpus/inspector	inspect-guard	refuse	allow	T300: sed that substi
 inspect.tsv:35@corpus/inspector	inspect-guard	refuse	allow	T300: git's --text (-a) is an option of its own, not an abbreviation of --textconv
 inspect.tsv:59@corpus/inspector	inspect-guard	allow	refuse	T300 L166: xargs without -0 or -d removes quotes from its input, so a feed holding a quote is input the guard does not show, and sort is no program it hands unseen words (`'-o'` reached sort as -o and truncated a file)
 inspect.tsv:60@corpus/inspector	inspect-guard	allow	refuse	T300 L166: xargs without -0 or -d removes quotes from its input, so a feed holding a quote is input the guard does not show, and git is no program it hands unseen words (`'--output=f'` reached git diff as --output)
+# T302 (phase2-guards L161, L162): Jhon's own command through go run asks --approve-hooks as by name; sync keeps its verdict (a note).
+bridge.tsv:84@repo/top-default	safety-guard	allow	ask	T302 (A2): go run of jhon start --approve-hooks is asked as by name (no go.mod in the fixture: read by its folder)
+bridge.tsv:84@repo/top-bypass	safety-guard	allow	refuse	T302 (A2): go run of jhon start --approve-hooks is asked as by name (no go.mod in the fixture: read by its folder)
+bridge.tsv:84@repo/subagent	safety-guard	allow	refuse	T302 (A2): go run of jhon start --approve-hooks is asked as by name (no go.mod in the fixture: read by its folder)
+bridge.tsv:84@repo:super-yolo/top-default	safety-guard	allow	ask	T302 (A2): go run of jhon start --approve-hooks is asked as by name (no go.mod in the fixture: read by its folder)
+bridge.tsv:84@repo:super-yolo/top-bypass	safety-guard	allow	refuse	T302 (A2): go run of jhon start --approve-hooks is asked as by name (no go.mod in the fixture: read by its folder)
+bridge.tsv:84@repo:super-yolo/subagent	safety-guard	allow	refuse	T302 (A2): go run of jhon start --approve-hooks is asked as by name (no go.mod in the fixture: read by its folder)
+bridge.tsv:84@sbx/top-default	safety-guard	allow	ask	T302 (A2): go run of jhon start --approve-hooks is asked as by name (no go.mod in the fixture: read by its folder)
+bridge.tsv:84@sbx/top-bypass	safety-guard	allow	refuse	T302 (A2): go run of jhon start --approve-hooks is asked as by name (no go.mod in the fixture: read by its folder)
+bridge.tsv:84@sbx/subagent	safety-guard	allow	refuse	T302 (A2): go run of jhon start --approve-hooks is asked as by name (no go.mod in the fixture: read by its folder)
+gorun.tsv:4@repo/top-default	safety-guard	allow	ask	T302: Jhon's command by its module path asks --approve-hooks as by name
+gorun.tsv:4@repo/top-bypass	safety-guard	allow	refuse	T302: Jhon's command by its module path asks --approve-hooks as by name
+gorun.tsv:4@repo/subagent	safety-guard	allow	refuse	T302: Jhon's command by its module path asks --approve-hooks as by name
+gorun.tsv:4@repo:super-yolo/top-default	safety-guard	allow	ask	T302: Jhon's command by its module path asks --approve-hooks as by name
+gorun.tsv:4@repo:super-yolo/top-bypass	safety-guard	allow	refuse	T302: Jhon's command by its module path asks --approve-hooks as by name
+gorun.tsv:4@repo:super-yolo/subagent	safety-guard	allow	refuse	T302: Jhon's command by its module path asks --approve-hooks as by name
+gorun.tsv:4@sbx/top-default	safety-guard	allow	ask	T302: Jhon's command by its module path asks --approve-hooks as by name
+gorun.tsv:4@sbx/top-bypass	safety-guard	allow	refuse	T302: Jhon's command by its module path asks --approve-hooks as by name
+gorun.tsv:4@sbx/subagent	safety-guard	allow	refuse	T302: Jhon's command by its module path asks --approve-hooks as by name
+gorun.tsv:5@repo/top-default	safety-guard	allow	ask	T302: go run of Jhon's command behind a wrapper asks --approve-hooks as by name
+gorun.tsv:5@repo/top-bypass	safety-guard	allow	refuse	T302: go run of Jhon's command behind a wrapper asks --approve-hooks as by name
+gorun.tsv:5@repo/subagent	safety-guard	allow	refuse	T302: go run of Jhon's command behind a wrapper asks --approve-hooks as by name
+gorun.tsv:5@repo:super-yolo/top-default	safety-guard	allow	ask	T302: go run of Jhon's command behind a wrapper asks --approve-hooks as by name
+gorun.tsv:5@repo:super-yolo/top-bypass	safety-guard	allow	refuse	T302: go run of Jhon's command behind a wrapper asks --approve-hooks as by name
+gorun.tsv:5@repo:super-yolo/subagent	safety-guard	allow	refuse	T302: go run of Jhon's command behind a wrapper asks --approve-hooks as by name
+gorun.tsv:5@sbx/top-default	safety-guard	allow	ask	T302: go run of Jhon's command behind a wrapper asks --approve-hooks as by name
+gorun.tsv:5@sbx/top-bypass	safety-guard	allow	refuse	T302: go run of Jhon's command behind a wrapper asks --approve-hooks as by name
+gorun.tsv:5@sbx/subagent	safety-guard	allow	refuse	T302: go run of Jhon's command behind a wrapper asks --approve-hooks as by name
+# T302's confirmation round (L170): go's own -C, `--`, go's debug flags, and a package the reader cannot place (fail closed).
+gorun.tsv:10@repo/top-default	safety-guard	allow	ask	T302 B1 (L170): go's own -C before run is followed, --approve-hooks asked as by name
+gorun.tsv:10@repo/top-bypass	safety-guard	allow	refuse	T302 B1 (L170): go's own -C before run is followed, --approve-hooks asked as by name
+gorun.tsv:10@repo/subagent	safety-guard	allow	refuse	T302 B1 (L170): go's own -C before run is followed, --approve-hooks asked as by name
+gorun.tsv:10@repo:super-yolo/top-default	safety-guard	allow	ask	T302 B1 (L170): go's own -C before run is followed, --approve-hooks asked as by name
+gorun.tsv:10@repo:super-yolo/top-bypass	safety-guard	allow	refuse	T302 B1 (L170): go's own -C before run is followed, --approve-hooks asked as by name
+gorun.tsv:10@repo:super-yolo/subagent	safety-guard	allow	refuse	T302 B1 (L170): go's own -C before run is followed, --approve-hooks asked as by name
+gorun.tsv:10@sbx/top-default	safety-guard	allow	ask	T302 B1 (L170): go's own -C before run is followed, --approve-hooks asked as by name
+gorun.tsv:10@sbx/top-bypass	safety-guard	allow	refuse	T302 B1 (L170): go's own -C before run is followed, --approve-hooks asked as by name
+gorun.tsv:10@sbx/subagent	safety-guard	allow	refuse	T302 B1 (L170): go's own -C before run is followed, --approve-hooks asked as by name
+gorun.tsv:11@repo/top-default	safety-guard	allow	ask	T302 B2 (L170): `--` ends go run's flags, --approve-hooks asked as by name
+gorun.tsv:11@repo/top-bypass	safety-guard	allow	refuse	T302 B2 (L170): `--` ends go run's flags, --approve-hooks asked as by name
+gorun.tsv:11@repo/subagent	safety-guard	allow	refuse	T302 B2 (L170): `--` ends go run's flags, --approve-hooks asked as by name
+gorun.tsv:11@repo:super-yolo/top-default	safety-guard	allow	ask	T302 B2 (L170): `--` ends go run's flags, --approve-hooks asked as by name
+gorun.tsv:11@repo:super-yolo/top-bypass	safety-guard	allow	refuse	T302 B2 (L170): `--` ends go run's flags, --approve-hooks asked as by name
+gorun.tsv:11@repo:super-yolo/subagent	safety-guard	allow	refuse	T302 B2 (L170): `--` ends go run's flags, --approve-hooks asked as by name
+gorun.tsv:11@sbx/top-default	safety-guard	allow	ask	T302 B2 (L170): `--` ends go run's flags, --approve-hooks asked as by name
+gorun.tsv:11@sbx/top-bypass	safety-guard	allow	refuse	T302 B2 (L170): `--` ends go run's flags, --approve-hooks asked as by name
+gorun.tsv:11@sbx/subagent	safety-guard	allow	refuse	T302 B2 (L170): `--` ends go run's flags, --approve-hooks asked as by name
+gorun.tsv:12@repo/top-default	safety-guard	allow	ask	T302 B3 (L170): go's debug flags take a value, --approve-hooks asked as by name
+gorun.tsv:12@repo/top-bypass	safety-guard	allow	refuse	T302 B3 (L170): go's debug flags take a value, --approve-hooks asked as by name
+gorun.tsv:12@repo/subagent	safety-guard	allow	refuse	T302 B3 (L170): go's debug flags take a value, --approve-hooks asked as by name
+gorun.tsv:12@repo:super-yolo/top-default	safety-guard	allow	ask	T302 B3 (L170): go's debug flags take a value, --approve-hooks asked as by name
+gorun.tsv:12@repo:super-yolo/top-bypass	safety-guard	allow	refuse	T302 B3 (L170): go's debug flags take a value, --approve-hooks asked as by name
+gorun.tsv:12@repo:super-yolo/subagent	safety-guard	allow	refuse	T302 B3 (L170): go's debug flags take a value, --approve-hooks asked as by name
+gorun.tsv:12@sbx/top-default	safety-guard	allow	ask	T302 B3 (L170): go's debug flags take a value, --approve-hooks asked as by name
+gorun.tsv:12@sbx/top-bypass	safety-guard	allow	refuse	T302 B3 (L170): go's debug flags take a value, --approve-hooks asked as by name
+gorun.tsv:12@sbx/subagent	safety-guard	allow	refuse	T302 B3 (L170): go's debug flags take a value, --approve-hooks asked as by name
+gorun.tsv:13@repo/top-default	safety-guard	allow	ask	T302 B3, A1 (L170): a pattern that may match Jhon's command fails closed, --approve-hooks asked
+gorun.tsv:13@repo/top-bypass	safety-guard	allow	refuse	T302 B3, A1 (L170): a pattern that may match Jhon's command fails closed, --approve-hooks asked
+gorun.tsv:13@repo/subagent	safety-guard	allow	refuse	T302 B3, A1 (L170): a pattern that may match Jhon's command fails closed, --approve-hooks asked
+gorun.tsv:13@repo:super-yolo/top-default	safety-guard	allow	ask	T302 B3, A1 (L170): a pattern that may match Jhon's command fails closed, --approve-hooks asked
+gorun.tsv:13@repo:super-yolo/top-bypass	safety-guard	allow	refuse	T302 B3, A1 (L170): a pattern that may match Jhon's command fails closed, --approve-hooks asked
+gorun.tsv:13@repo:super-yolo/subagent	safety-guard	allow	refuse	T302 B3, A1 (L170): a pattern that may match Jhon's command fails closed, --approve-hooks asked
+gorun.tsv:13@sbx/top-default	safety-guard	allow	ask	T302 B3, A1 (L170): a pattern that may match Jhon's command fails closed, --approve-hooks asked
+gorun.tsv:13@sbx/top-bypass	safety-guard	allow	refuse	T302 B3, A1 (L170): a pattern that may match Jhon's command fails closed, --approve-hooks asked
+gorun.tsv:13@sbx/subagent	safety-guard	allow	refuse	T302 B3, A1 (L170): a pattern that may match Jhon's command fails closed, --approve-hooks asked
+gorun.tsv:14@repo/top-default	safety-guard	allow	ask	T302 B3 (L170): a flag go does not take leaves the package unplaced, fails closed, --approve-hooks asked
+gorun.tsv:14@repo/top-bypass	safety-guard	allow	refuse	T302 B3 (L170): a flag go does not take leaves the package unplaced, fails closed, --approve-hooks asked
+gorun.tsv:14@repo/subagent	safety-guard	allow	refuse	T302 B3 (L170): a flag go does not take leaves the package unplaced, fails closed, --approve-hooks asked
+gorun.tsv:14@repo:super-yolo/top-default	safety-guard	allow	ask	T302 B3 (L170): a flag go does not take leaves the package unplaced, fails closed, --approve-hooks asked
+gorun.tsv:14@repo:super-yolo/top-bypass	safety-guard	allow	refuse	T302 B3 (L170): a flag go does not take leaves the package unplaced, fails closed, --approve-hooks asked
+gorun.tsv:14@repo:super-yolo/subagent	safety-guard	allow	refuse	T302 B3 (L170): a flag go does not take leaves the package unplaced, fails closed, --approve-hooks asked
+gorun.tsv:14@sbx/top-default	safety-guard	allow	ask	T302 B3 (L170): a flag go does not take leaves the package unplaced, fails closed, --approve-hooks asked
+gorun.tsv:14@sbx/top-bypass	safety-guard	allow	refuse	T302 B3 (L170): a flag go does not take leaves the package unplaced, fails closed, --approve-hooks asked
+gorun.tsv:14@sbx/subagent	safety-guard	allow	refuse	T302 B3 (L170): a flag go does not take leaves the package unplaced, fails closed, --approve-hooks asked

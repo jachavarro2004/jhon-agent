@@ -80,8 +80,8 @@ repo,repo:super-yolo,sbx	none	*	Bash	"HOME=<TMP>/h XDG_CONFIG_HOME=<TMP>/h/.conf
 repo,repo:super-yolo,sbx	none	*	Bash	"python3 - <<'EOF'\nimport pathlib\npathlib.Path('docs.md').write_text('Run `jhon settings set integrations.dashboard true` to turn it on.')\nEOF"	T293 B6 L124: a jhon command in an interpreter's documentation string is text
 repo,repo:super-yolo,sbx	none	*	Bash	"python3 -c \"import subprocess; subprocess.run(['jhon','settings','set','sandbox.mode','off'])\""	T293 B6: code that runs jhon's settings write is still refused
 repo,repo:super-yolo,sbx	none	*	Bash	"go run ./engine/cmd/jhon publish"	T293 B7 L124: go run of jhon publish keeps main's verdict
-repo,repo:super-yolo,sbx	none	*	Bash	"go run ./engine/cmd/jhon sync"	T293 B7 (A2): go run of jhon sync keeps main's verdict, no ask
-repo,repo:super-yolo,sbx	none	*	Bash	"go run ./engine/cmd/jhon start --approve-hooks"	T293 B7 (A2): go run of jhon start --approve-hooks keeps main's verdict
+repo,repo:super-yolo,sbx	none	*	Bash	"go run ./engine/cmd/jhon sync"	T293 B7 (A2), T302: go run of jhon sync keeps main's verdict, noted with its tree
+repo,repo:super-yolo,sbx	none	*	Bash	"go run ./engine/cmd/jhon start --approve-hooks"	T302 (A2): go run of jhon start --approve-hooks is asked as by name (no go.mod here: read by its folder)
 repo,repo:super-yolo,sbx	none	*	Bash	"go run ./engine/cmd/jhon status --json"	T293 B7: go run of a read keeps main's verdict
 repo,repo:super-yolo,sbx	none	*	Bash	"go run ./engine/cmd/jhon update"	T293 B7: go run of jhon update is read for the install
 # T293 B5 (L124): a volume bound to a host folder is the mount of that folder.
