@@ -153,12 +153,14 @@ const deliverOrder = "; order: a passing run (`jhon executions run`), commit the
 // evidenceRun is the run a reason names to record the delivery's evidence
 // (T278): for a change with a folder on a branch with commits of its own,
 // the affected run from its base, as `jhon status` names it, since the bare
-// run is the whole suite; "" for a member, whose run is its --repo one, a
-// change with no folder (a small change's run is the bare one, T146h) and
-// a branch with no base of its own, whose reasons keep their words.
+// run is the whole suite; for a workspace member, its own run, `--repo
+// <name>`, the only one that writes its entry and always whole (T314); ""
+// for a change with no folder (a small change's run is the bare one,
+// T146h) and a branch with no base of its own, whose reasons keep their
+// words.
 func (t deliverTarget) evidenceRun() string {
 	if t.member {
-		return ""
+		return t.rerun
 	}
 	if st, err := os.Stat(filepath.Join(t.home, execution.ChangesOf(t.home), t.change)); err != nil || !st.IsDir() {
 		return ""
@@ -273,6 +275,9 @@ func checkDelivery(t deliverTarget, action string, artifact *string) (DeliverChe
 		}
 	}
 	testedHere := run != nil && now.Clean != true && here.Why == "" && large == nil
+	// A run that selected nothing from the change's base is the tested tree,
+	// with a note (T278 option B); any other run of nothing is refused below.
+	nothing := selectedNothing(root, run)
 	if now.Tree == vcs.CandidateUnknown() {
 		reasons = append(reasons, "HEAD's tree cannot be read: delivery needs a git repository with a commit")
 	} else if large != nil {
@@ -294,9 +299,9 @@ func checkDelivery(t deliverTarget, action string, artifact *string) (DeliverChe
 		before := len(reasons)
 		if !run.Complete {
 			reasons = append(reasons, "the last test run did not finish: its record is partial")
-		} else if !run.Passed {
-			// An affected run of nothing is what wrote an empty record:
-			// only the full run clears it.
+		} else if !run.Passed && !nothing {
+			// Any other run of nothing (a unit's, a full one, one from
+			// another base, an earlier jhon's): the full run clears it.
 			why := fmt.Sprintf(": it ran no project; run `%s` (the full run), then `jhon deliver check`", t.rerun)
 			if len(run.Failed) > 0 {
 				why = ": " + strings.Join(run.Failed, ", ")
@@ -314,7 +319,7 @@ func checkDelivery(t deliverTarget, action string, artifact *string) (DeliverChe
 		// working_tree) is that evidence (T146d, T146e): a record an earlier
 		// binary wrote has no after_working_tree and is refused.
 		committed := false
-		evidence := run.Passed && run.Complete && !run.Clean && !run.Dirty && isSha(run.WorkingTree)
+		evidence := (run.Passed || nothing) && run.Complete && !run.Clean && !run.Dirty && isSha(run.WorkingTree)
 		if evidence && !isSha(run.AfterWorkingTree) {
 			reasons = append(reasons, fmt.Sprintf("the last test run recorded no working tree at its end (an earlier jhon wrote its record), so it cannot show the tree it tested unchanged: run the tests again, `jhon executions run %s --affected <base>`, then `jhon deliver check`", change))
 		}
@@ -347,7 +352,9 @@ func checkDelivery(t deliverTarget, action string, artifact *string) (DeliverChe
 		if committed && len(reasons) == before && !t.member {
 			notes = append(notes, "the last test run tested this tree before its commit: its run is the delivery evidence, with no re-run")
 		}
-		if run.Scope != execution.Full {
+		if nothing {
+			notes = append(notes, NothingSelected)
+		} else if run.Scope != execution.Full {
 			notes = append(notes, fmt.Sprintf("the last test run had scope %s: only the affected projects ran", run.Scope))
 		}
 	}

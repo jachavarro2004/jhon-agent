@@ -232,6 +232,10 @@ type Record struct {
 	// base ref when there was none.
 	Unit  bool   `json:"unit,omitempty"`
 	Since string `json:"since,omitempty"`
+	// AffectedFrom is the commit an `--affected <base>` run measured from
+	// (MeasuredFrom: the merge base of base and HEAD), the change's base when
+	// the run named it (T278); absent from any other run.
+	AffectedFrom string `json:"affected_from,omitempty"`
 	// LastPass is the change's last passing run before this one (LastPassOf).
 	LastPass *PassedRun `json:"last_pass,omitempty"`
 	// TurnedGreen is the tests turned green by editing only their test
@@ -411,6 +415,8 @@ type LastRun struct {
 	AfterWorkingTree string `json:"-"`
 	// DataReach is Record.DataReach; nil when the record has none.
 	DataReach *DataReach `json:"-"`
+	// AffectedFrom is Record.AffectedFrom. Not in status's JSON.
+	AffectedFrom string `json:"-"`
 }
 
 // DataReach is what a run's declared real-database tests reached (T272): of
@@ -444,7 +450,7 @@ func ReadLastRun(root, change string) (*LastRun, error) {
 	if err != nil || run == nil {
 		return run, err
 	}
-	run.RedBeforeGreen = redBeforeGreen(run.Passed, pastRuns(root, change))
+	run.RedBeforeGreen = redBeforeGreenOf(run.Passed, run.Empty(), pastRuns(root, change))
 	run.LightVerify = lastLightVerify(root, change)
 	return run, nil
 }
@@ -540,6 +546,7 @@ func ParseLastRun(b []byte) (*LastRun, error) {
 		WorkingTree: str("working_tree"),
 
 		AfterWorkingTree: str("after_working_tree"),
+		AffectedFrom:     str("affected_from"),
 	}, nil
 }
 

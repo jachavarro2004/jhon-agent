@@ -9,6 +9,7 @@ import (
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/execution"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd/layout"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/vcs"
 )
 
@@ -27,7 +28,14 @@ type Tested struct {
 	Why   string
 	Full  bool
 	Paths []string
+	// Note is what a tested tree is said with: NothingSelected for a run
+	// that selected no test (selectedNothing), else "".
+	Note string
 }
+
+// NothingSelected is the note of a tested tree whose last run selected no
+// test (T278 option B): deliver check's, a slice commit's and the merge's.
+const NothingSelected = "the last test run (`--affected` from the change's base) ran no test here: the change selects no project's tests, or leaves every selected project's tests to the PR's CI, so the PR's CI tests it"
 
 // TestedTree is whether tree, the tree a delivery carries in root (the
 // working tree a commit records, HEAD's tree for deliver check), is the one
@@ -72,12 +80,13 @@ func testedTree(root, change string, run *execution.LastRun, tree string) Tested
 }
 
 func testedTreeBy(diff treeDiffer, root, change string, run *execution.LastRun, tree string) Tested {
+	nothing := selectedNothing(root, run)
 	switch {
 	case run == nil:
 		return Tested{Why: "the change has no recorded test run"}
-	case run.Empty():
+	case run.Empty() && !nothing:
 		return Tested{Why: "its last test run holds no execution", Full: true}
-	case !run.Passed || run.Dirty:
+	case !run.Passed && !nothing || run.Dirty:
 		return Tested{Why: "its last test run did not pass complete and undisturbed"}
 	case run.Unit:
 		return Tested{Why: "its last test run was a unit's (`--affected` with no base), which runs only what changed since the change's last passing run"}
@@ -95,9 +104,57 @@ func testedTreeBy(diff treeDiffer, root, change string, run *execution.LastRun, 
 		return Tested{Why: "the tree its last test run tested is not in the repository"}
 	}
 	if len(paths) == 0 {
+		if nothing {
+			return Tested{Note: NothingSelected}
+		}
 		return Tested{}
 	}
 	return Tested{Why: fmt.Sprintf("%d file(s) changed after its last test run (%s)", len(paths), strings.Join(paths[:min(5, len(paths))], ", ")), Paths: paths}
+}
+
+// selectedNothing is whether run is an `--affected <base>` run that selected
+// nothing to run here (T278 option B): complete with no execution, given a
+// base (affected_from, which only such a run records; its scope is
+// `affected`, or `full` when every project was selected and each left to
+// the PR's CI), not a unit's, and measured from the change's own base, the
+// commit baseOf names in root, so it diffed all the change changes. A run
+// that should have selected tests cannot be one: a base that does not
+// resolve, a diff git cannot read or a selection that fails writes no
+// record; a later base, a run with no base (a full run with nothing to
+// run), a unit's run and a record that does not say where it measured
+// from (an earlier jhon's) are not one. Nor is any run where baseOf finds
+// no default branch whose merge base is not HEAD and answers HEAD itself (a
+// default branch named neither main nor master with no origin/HEAD, a
+// change committed on the default branch, a branch with no commit of its
+// own): a run from HEAD there diffs only what is uncommitted, while the
+// change's committed code may be untested. The tree it tested is judged as
+// any run's. Nor is a run of a change that edits the LDD config
+// (lddConfigChanged).
+func selectedNothing(root string, run *execution.LastRun) bool {
+	if run == nil || !run.Empty() || run.Unit || !isSha(run.AffectedFrom) {
+		return false
+	}
+	g := gitReads(nil)
+	base, label, ok := g.baseOf(root, nil)
+	return ok && label != "HEAD" && base == run.AffectedFrom && !lddConfigChanged(g, root, base)
+}
+
+// lddConfigChanged is whether root's LDD config (project.LddConfigFile, the
+// one file `jhon executions` reads executions_inert, test_command_override
+// and its other settings from, which its selection never reads as test
+// input) differs from base in the working tree (T278 A8): changed in a
+// commit since base, edited and not committed, or new and untracked. A
+// change that edits it may have declared its own code inert, so a run of
+// nothing is no evidence there. True when git cannot say.
+func lddConfigChanged(g gitReads, root, base string) bool {
+	rel, err := filepath.Rel(root, project.LddConfigFile(root))
+	if err != nil || rel == ".." || strings.HasPrefix(rel, "../") {
+		return true
+	}
+	spec := ":(literal)" + filepath.ToSlash(rel)
+	diff, ok := g.git(root, "diff", "--name-only", base, "--", spec)
+	untracked, ok2 := g.git(root, "ls-files", "--others", "--", spec)
+	return !ok || !ok2 || strings.TrimSpace(diff) != "" || strings.TrimSpace(untracked) != ""
 }
 
 // outsideRecord is the paths that differ between trees a and b in root, but

@@ -146,7 +146,7 @@ func ClosedSliceLines(top string, r Route) []SliceLines {
 // a declared real-database test that reached the changed file in that run
 // (dataReach). Any other commit passes.
 func SliceCommitRefusal(top string) string {
-	_, why := sliceCommitFinding(top)
+	_, why, _ := sliceCommitFinding(top)
 	return why
 }
 
@@ -156,19 +156,23 @@ func SliceCommitRefusal(top string) string {
 // commit in a worktree of its own may give later. A slice whose tree, but
 // for the change's folder, is the default branch's at the change's base (a
 // slice delivered by another PR, its box checked here) owes no run and gets
-// no note. ok is false when the commit owes nothing.
-func SliceCommitDue(top string) (Due, bool) {
-	change, why := sliceCommitFinding(top)
+// no note. ok is false when the commit owes nothing. note is what a commit
+// that owes nothing is said with: a slice whose last run selected no test
+// (NothingSelected, T278 option B), else "".
+func SliceCommitDue(top string) (due Due, ok bool, note string) {
+	change, why, note := sliceCommitFinding(top)
 	if why == "" {
-		return Due{}, false
+		return Due{}, false, note
 	}
-	return Due{DueSliceCommit, change, why + " If it is committed as it is, the merge check names the run that clears it: the change's tests on this commit, in a worktree of its own."}, true
+	return Due{DueSliceCommit, change, why + " If it is committed as it is, the merge check names the run that clears it: the change's tests on this commit, in a worktree of its own."}, true, ""
 }
 
-// sliceCommitFinding is SliceCommitRefusal's finding and the change it names.
-func sliceCommitFinding(top string) (change, why string) {
+// sliceCommitFinding is SliceCommitRefusal's finding and the change it
+// names, and the note of a closed slice whose tree a run that selected no
+// test tested.
+func sliceCommitFinding(top string) (change, why, note string) {
 	if DeliveryUnit(top) != "change" {
-		return "", ""
+		return "", "", ""
 	}
 	active, _ := BranchChanges(top)
 	for _, change := range active {
@@ -179,26 +183,30 @@ func sliceCommitFinding(top string) (change, why string) {
 		// The scenarios first: naming them edits the tests, which a run then tests.
 		if why := unnamedSliceScenarios(top, change); why != "" {
 			return change, fmt.Sprintf("this commit closes %s of %s, and of the scenarios the slice adds or edits in the change's spec deltas, %s: a test names the scenario it proves (its test name, or a `scenario: <name>` comment), then commit.",
-				strings.Join(closed, ", "), change, why)
+				strings.Join(closed, ", "), change, why), ""
 		}
 		// The tree it records is judged as deliver check judges HEAD's (TestedTree).
-		if tt := WorkingTested(top, change); tt.Why != "" {
+		tt := WorkingTested(top, change)
+		if tt.Why != "" {
 			why := tt.Why
-			// An affected run of nothing is what wrote an empty record: only
-			// the full run clears it.
+			// A run of nothing that is not one that selected nothing from
+			// the change's base (selectedNothing): the full run clears it.
 			run := "`jhon executions run " + change + " --affected <base>`"
 			if tt.Full {
 				run = "`jhon executions run " + change + "` (the full run)"
 			}
 			return change, fmt.Sprintf("this commit closes %s of %s, and %s. Run %s on the slice as it will be committed, then commit: each slice of a `delivery: change` is a tested tree, not only the last one.",
-				strings.Join(closed, ", "), change, why, run)
+				strings.Join(closed, ", "), change, why, run), ""
 		}
 		// The run is the tree's: what its tests reached is this slice's.
 		if why := gitReads(nil).dataReachRefusal(top, change, closed); why != "" {
-			return change, why
+			return change, why, ""
+		}
+		if tt.Note != "" && note == "" {
+			note = fmt.Sprintf("this commit closes %s of %s, and %s.", strings.Join(closed, ", "), change, tt.Note)
 		}
 	}
-	return "", ""
+	return "", "", note
 }
 
 // workingIsBase is whether the working tree at top, but for change's own

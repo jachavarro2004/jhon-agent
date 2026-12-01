@@ -156,8 +156,24 @@ included, does. The run a check's reason names to record that evidence is
 the one `jhon status` names: for a change with a folder on a branch with
 commits of its own, `jhon executions run <change> --affected <base>`, the
 tests the change reaches, never the whole suite; a small change's bare
-`jhon executions run`; a member's `--repo` run (T278). A last run that ran
-no project is still cleared by the full run. A ready `jhon deliver check` records itself in
+`jhon executions run`; a member's `jhon executions run <change> --repo
+<name>`, whole, which writes its entry (T278, T314). An `--affected <base>`
+run from the change's base that ran no test here (a change of documents
+only, or each selected project's tests left to the PR's CI) is the tested
+tree: the check, the commit that closes a slice and the merge take it with
+a note, never a demand for the full run. The change's base is the merge
+base with a default branch (origin/HEAD, origin/main, origin/master, main,
+master) that is not HEAD itself; where there is none (another default
+branch name with no origin/HEAD, a change committed on the default branch,
+a branch with no commit of its own yet) no run of nothing is taken, nor
+where the change edits the LDD config (`openspec/config.yaml` or
+`ldd/config.yaml`, where `executions_inert` and `test_command_override`
+are read, which the selection never reads as test input) since that base,
+committed or not. Any
+other last run that ran no project (a unit's, one from another base) is
+still cleared by the full run. A run that ran nothing neither makes nor
+hides a RED before GREEN: a change that alters behaviour still owes one.
+A ready `jhon deliver check` records itself in
 `$(git rev-parse --git-common-dir)/jhon/changes/<change>/delivery.json`,
 outside the work tree, where the merge gate and `jhon audit` read it: the
 tree stays clean, so a merge needs no commit that only records the check. A

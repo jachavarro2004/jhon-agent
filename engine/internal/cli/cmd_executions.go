@@ -433,6 +433,10 @@ func runExecutions(argv []string) (int, error) {
 	affected := base != nil || unit
 	var changed []string
 	since, sinceShown, nxBase := "", "", ""
+	// affectedFrom is the commit a run with a base measured from, on record
+	// so that a run that selects nothing is judged by where it measured
+	// from (T278).
+	affectedFrom := ""
 	if affected {
 		var outside []string
 		msg := ""
@@ -443,6 +447,9 @@ func runExecutions(argv []string) (int, error) {
 		} else {
 			changed, outside, msg = execution.ChangedSince(root, *base)
 			sinceShown, nxBase = *base, *base
+			if msg == "" {
+				affectedFrom, _ = execution.MeasuredFrom(root, *base)
+			}
 		}
 		if msg != "" {
 			fmt.Fprintf(os.Stderr, "jhon executions: %s; nothing was run or written\n", msg)
@@ -931,7 +938,7 @@ func runExecutions(argv []string) (int, error) {
 		Selection: selection, TimeoutMinutes: minutes, CandidateFields: execution.Fields(vcs.CandidateOf(root, exempt)), WorkingTree: workingTree,
 		Executions: []execution.Execution{}, History: execution.HistoryOf(root, change),
 		LightVerify: execution.LightVerifyOf(root, change),
-		Unit:        unit, Since: since, LastPass: execution.LastPassOf(root, change),
+		Unit:        unit, Since: since, AffectedFrom: affectedFrom, LastPass: execution.LastPassOf(root, change),
 		TurnedGreen: execution.TurnedGreenOf(root, change),
 	}
 	abs := execution.RecordFile(root, change)
