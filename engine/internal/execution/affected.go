@@ -85,20 +85,31 @@ func ChangedSince(root, base string) (files, outside []string, errMsg string) {
 	if top == "" {
 		return nil, nil, root + " is not inside a git work tree; --affected needs one"
 	}
-	commit, err := project.ReadGitCmd(root, "rev-parse", "--verify", "--quiet", base+"^{commit}").Output()
-	if err != nil {
-		return nil, nil, fmt.Sprintf("the base '%s' does not resolve to a commit", base)
+	mb, msg := MeasuredFrom(root, base)
+	if msg != "" {
+		return nil, nil, msg
 	}
-	mb, err := project.ReadGitCmd(root, "merge-base", js.Trim(string(commit)), "HEAD").Output()
-	if err != nil {
-		return nil, nil, fmt.Sprintf("the base '%s' has no merge base with HEAD", base)
-	}
-	diff, ok := vcs.WorkingDiff(root, js.Trim(string(mb)))
+	diff, ok := vcs.WorkingDiff(root, mb)
 	if !ok {
 		return nil, nil, fmt.Sprintf("git could not diff the working state against '%s'", base)
 	}
 	files, outside = underRoot(top, root, diff)
 	return files, outside, ""
+}
+
+// MeasuredFrom is the commit an `--affected <base>` run in root measures
+// from: the merge base of base's commit and HEAD; errMsg says why there is
+// none.
+func MeasuredFrom(root, base string) (commit, errMsg string) {
+	c, err := project.ReadGitCmd(root, "rev-parse", "--verify", "--quiet", base+"^{commit}").Output()
+	if err != nil {
+		return "", fmt.Sprintf("the base '%s' does not resolve to a commit", base)
+	}
+	mb, err := project.ReadGitCmd(root, "merge-base", js.Trim(string(c)), "HEAD").Output()
+	if err != nil {
+		return "", fmt.Sprintf("the base '%s' has no merge base with HEAD", base)
+	}
+	return js.Trim(string(mb)), ""
 }
 
 // ChangedBetween is ChangedSince for two trees of the repository holding

@@ -36,7 +36,9 @@ type RepoRun struct {
 
 // RedBeforeGreen is whether the member's run passed after an earlier run
 // of it failed.
-func (r RepoRun) RedBeforeGreen() bool { return redBeforeGreen(r.Complete && r.Passed, r.History) }
+func (r RepoRun) RedBeforeGreen() bool {
+	return redBeforeGreenOf(r.Complete && r.Passed, r.Complete && len(r.Executions) == 0, r.History)
+}
 
 // RepoHistoryOf is the history member name's next run of change keeps: its
 // entry's history and, when that entry's run is complete, its outcome.
@@ -46,7 +48,8 @@ func RepoHistoryOf(root, change, name string) []PastRun {
 		return nil
 	}
 	out := r.History
-	if r.Complete {
+	// A run of no execution is neither a RED nor a GREEN (T278).
+	if r.Complete && len(r.Executions) > 0 {
 		out = append(out, PastRun{Timestamp: r.Timestamp, Passed: r.Passed, WorkingTree: r.WorkingTree})
 	}
 	return out[max(0, len(out)-HistoryLimit):]

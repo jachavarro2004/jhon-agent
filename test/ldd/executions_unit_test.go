@@ -582,10 +582,15 @@ func TestExecutionsWideRunWithNoRecordAndNoTestModuleRunsNone(t *testing.T) {
 	noMatch(t, notes, `holds stale`)
 }
 
-// L1011: a last run that holds no execution (a change of documents only
-// selects no project) closes no slice, and the refusal names the command
-// that clears it, the full run, not the affected run that wrote that record.
-func TestASliceCommitOnARunOfNothingNamesTheFullRun(t *testing.T) {
+// L1011, as T278 option B (the owner: "B: aceptar esa corrida
+// (recomendado)") changed it: a run with a base that selects no project (a
+// change of documents only), measured from the change's own base, is the
+// tested tree. The commit that closes the slice runs with a note, with the
+// prefix every delivery note has, that no test ran here and the PR's CI
+// tests it, not a due note naming the full run. Changed deliberately from
+// "names the full run". The branch has a commit of its own: with none, the
+// change's base is HEAD itself, which no run of nothing is taken from (B1).
+func TestASliceCommitOnARunThatSelectedNothingIsTheTestedTree(t *testing.T) {
 	t.Parallel()
 	root := workspace(t, "a", "true", "b", "true", "c", "true", "d", "true")
 	config := filepath.Join(root, "openspec", "config.yaml")
@@ -599,22 +604,63 @@ func TestASliceCommitOnARunOfNothingNamesTheFullRun(t *testing.T) {
 	support.Git(t, root, "commit", "-q", "-m", "base")
 	support.Git(t, root, "checkout", "-q", "-b", "feat")
 	support.Write(t, root, map[string]string{"docs/notes.md": "# Notes\n"})
+	support.Git(t, root, "add", "-A")
+	support.Git(t, root, "commit", "-qm", "the notes")
 	r := jhonGit(t, root, "executions", "run", "c1", "--affected", "main", "--json")
 	equal(t, r.Code, 0, r.Stderr)
 	match(t, strings.Join(notesOf(t, r.Stdout), "\n"), `(?m)^no project selected; the record holds no execution$`)
 	support.Write(t, root, map[string]string{"openspec/changes/c1/tasks.md": closedSlice})
 	c := sliceCommit(t, root)
-	c = noted(t, c, "a run of nothing closes no slice")
-	match(t, c.Stderr, "this commit closes Slice 1: a of c1, and its last test run holds no execution\\. Run `jhon executions run c1` \\(the full run\\) on the slice as it will be committed, then commit: each slice of a `delivery: change` is a tested tree, not only the last one\\.", c.Stderr)
-	noMatch(t, c.Stderr, `--affected`)
+	equal(t, c.Code, 0, c.Stderr)
+	equal(t, c.Stderr, "")
+	match(t, c.Stdout, regexp.QuoteMeta(deliveryNote+"this commit closes Slice 1: a of c1, and the last test run (`--affected` from the change's base) ran no test here: the change selects no project's tests, or leaves every selected project's tests to the PR's CI, so the PR's CI tests it."))
+	noMatch(t, c.Stdout, `the full run|stops without it`)
 
 	equal(t, jhonGit(t, root, "executions", "run", "c1").Code, 0)
-	equal(t, sliceCommit(t, root).Code, 0, "the full run clears it")
+	c = sliceCommit(t, root)
+	equal(t, c.Code, 0, "the full run clears it too")
+	noMatch(t, c.Stdout, `ran no test here`)
 }
 
-// L1011: `jhon deliver check` names the full run the same way, for a wide
-// run and for a unit's, whose own reason would name the affected run.
-func TestDeliverOnARunOfNothingNamesTheFullRun(t *testing.T) {
+// L1011 kept (T278): any other run of nothing still names the full run: a
+// base that is not the change's (`--affected HEAD` after the branch's own
+// commit measures from that commit and selects nothing), and a base that
+// does not resolve, which writes no record at all.
+func TestASliceCommitOnAnotherRunOfNothingNamesTheFullRun(t *testing.T) {
+	t.Parallel()
+	root := workspace(t, "a", "true", "b", "true", "c", "true", "d", "true")
+	config := filepath.Join(root, "openspec", "config.yaml")
+	support.Write(t, root, map[string]string{
+		"openspec/config.yaml":         support.Read(t, config) + "delivery: change\n",
+		"openspec/changes/c1/tasks.md": openSlice,
+	})
+	support.GitRepo(t, root)
+	support.Git(t, root, "checkout", "-q", "-B", "main")
+	support.Git(t, root, "add", "-A")
+	support.Git(t, root, "commit", "-q", "-m", "base")
+	support.Git(t, root, "checkout", "-q", "-b", "feat")
+	support.Write(t, root, map[string]string{"a/a.go": "package a\n\nvar X = 1\n"})
+	support.Git(t, root, "add", "-A")
+	support.Git(t, root, "commit", "-qm", "the change")
+	r := jhonGit(t, root, "executions", "run", "c1", "--affected", "HEAD", "--json")
+	equal(t, r.Code, 0, r.Stderr)
+	match(t, strings.Join(notesOf(t, r.Stdout), "\n"), `(?m)^no project selected; the record holds no execution$`)
+	before := support.Read(t, filepath.Join(root, record))
+	r = jhonGit(t, root, "executions", "run", "c1", "--affected", "nosuch")
+	equal(t, r.Code, 2, r.Out())
+	match(t, r.Stderr, `the base 'nosuch' does not resolve to a commit; nothing was run or written`)
+	equal(t, support.Read(t, filepath.Join(root, record)), before, "an unreadable base writes no record")
+	support.Write(t, root, map[string]string{"openspec/changes/c1/tasks.md": closedSlice})
+	c := noted(t, sliceCommit(t, root), "a run of nothing from another base")
+	match(t, c.Stderr, "this commit closes Slice 1: a of c1, and its last test run holds no execution\\. Run `jhon executions run c1` \\(the full run\\) on the slice as it will be committed, then commit")
+	noMatch(t, c.Stderr, `ran no test here`)
+}
+
+// L1011, as T278 option B changed it: `jhon deliver check` takes a run with
+// the change's base that selected nothing as the tested tree, with a note;
+// a unit's run of nothing, and one from another base, still name the full
+// run. Changed deliberately from "names the full run" for the wide run.
+func TestDeliverOnARunOfNothing(t *testing.T) {
 	t.Parallel()
 	root := deliverProject(t, "true")
 	support.Git(t, root, "checkout", "-q", "-B", "main")
@@ -622,28 +668,37 @@ func TestDeliverOnARunOfNothingNamesTheFullRun(t *testing.T) {
 	support.Write(t, root, map[string]string{"docs/notes.md": "# Notes\n"})
 	commit(t, root, "the change")
 	const nothing = "the last test run did not pass: it ran no project; run `jhon executions run v` (the full run), then `jhon deliver check`"
-	reasonsOf := func(code int, args ...string) []any {
+	const selected = "the last test run (`--affected` from the change's base) ran no test here: the change selects no project's tests, or leaves every selected project's tests to the PR's CI, so the PR's CI tests it"
+	checkOf := func(code int, args ...string) checked {
 		t.Helper()
 		equal(t, jhonGit(t, root, append([]string{"executions", "run", deliverChange, "--json"}, args...)...).Code, 0)
 		commit(t, root, "record")
 		r := check(t, root)
 		equal(t, r.Code, code, r.Out())
-		return r.json["reasons"].([]any)
+		return r
 	}
 	written := func() map[string]any {
 		t.Helper()
 		return object(t, support.Read(t, filepath.Join(root, deliverDir, "execution-record.json")))
 	}
-	unit := reasonsOf(1, "--affected")
+	unit := checkOf(1, "--affected")
 	equal(t, written()["unit"], true, "a unit's run with no record before it writes one")
-	equal(t, slices.Contains(unit, any(nothing)), true, unit)
-	equal(t, anyMatch(unit, `--affected`), false, "no reason names the affected run", unit)
-	wide := reasonsOf(1, "--affected", "main")
+	equal(t, slices.Contains(unit.json["reasons"].([]any), any(nothing)), true, unit.json["reasons"])
+	equal(t, anyMatch(unit.json["notes"], "ran no test here"), false, unit.json["notes"])
+
+	wide := checkOf(0, "--affected", "main")
 	_, isUnit := written()["unit"]
 	equal(t, isUnit, false, "the wide run's record")
-	equal(t, slices.Contains(wide, any(nothing)), true, wide)
-	equal(t, anyMatch(wide, `--affected`), false, wide)
-	equal(t, reasonsOf(0), []any{}, "the full run clears it")
+	equal(t, written()["affected_from"], strings.TrimSpace(support.Git(t, root, "rev-parse", "main")), "it measured from the change's base")
+	equal(t, wide.json["reasons"], []any{}, "the tested tree")
+	equal(t, slices.Contains(wide.json["notes"].([]any), any(selected)), true, wide.json["notes"])
+
+	// From the branch's own last commit, not the change's base: it saw nothing.
+	other := checkOf(1, "--affected", "HEAD")
+	equal(t, slices.Contains(other.json["reasons"].([]any), any(nothing)), true, other.json["reasons"])
+	equal(t, anyMatch(other.json["notes"], "ran no test here"), false, other.json["notes"])
+
+	equal(t, checkOf(0).json["reasons"], []any{}, "the full run clears it")
 }
 
 // T145 E1 (L1174): a wide run of a project whose pytest-testmon record is

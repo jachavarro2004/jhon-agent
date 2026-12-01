@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { after } from "node:test";
 import { activityLine, applyThreadEvent, createTaskRegistry, executionsResult, runsExecutions, type AgentRun, type JobRecord, type TaskRecord, type ThreadItem } from "../lib/background-tasks.ts";
-import { formatTaskDuration, registerBackgroundTasks } from "../lib/background-tasks-tools.ts";
+import { formatTaskDuration, registerBackgroundTasks, taskOutcome } from "../lib/background-tasks-tools.ts";
 import { isStandaloneSleep, type JobExecOperations } from "../lib/background-tasks.ts";
 import { TASKS_EVENT } from "../lib/events.ts";
 import type { AgentDef, ChildResult } from "../lib/agents.ts";
@@ -432,6 +432,24 @@ test("the executions result: records named once each; an unreadable or incomplet
 	assert.deepEqual(executionsResult(write("r5", noList)), { records: [noList], failed: false, failures: 0, total: 0 });
 	assert.equal(executionsResult(write("r6", "\n  \n")), undefined);
 	assert.equal(executionsResult(join(dir, "no-report")), undefined);
+});
+
+test("T278: a member's run is read from its entry of the primary's record, never as the primary's own run", () => {
+	const dir = scratch("jhon-exec-");
+	const write = (name: string, body: unknown) => { const p = join(dir, name); writeFileSync(p, typeof body === "string" ? body : JSON.stringify(body)); return p; };
+	// A member's first run: the primary has no run of its own (executions null, not complete).
+	const record = write("execution-record.json", { executions: null, complete: false, repos: { lib: { complete: true, passed: true, executions: [{ status: "pass" }, { status: "pass" }] }, web: { complete: true, passed: false, executions: [{ status: "fail" }] } } });
+	const result = executionsResult(write("r1", `${record}\trepos.lib\n`));
+	assert.deepEqual(result, { records: [`${record} (repos.lib)`], failed: false, failures: 0, total: 2 });
+	const job = { kind: "job", status: "exited", exitCode: 0, executions: result } as unknown as TaskRecord;
+	assert.equal(taskOutcome(job), "exited with code 0");
+	// A failing entry, and an entry the record does not hold, fail it.
+	assert.deepEqual(executionsResult(write("r2", `${record}\trepos.web\n`)), { records: [`${record} (repos.web)`], failed: true, failures: 1, total: 1 });
+	assert.deepEqual(executionsResult(write("r3", `${record}\trepos.api\n`)), { records: [`${record} (repos.api)`], failed: true, failures: 0, total: 0 });
+	// A plain line still judges the primary's own run, whatever entries the record holds.
+	const both = write("both.json", { complete: true, executions: [{ status: "pass" }], repos: { web: { complete: true, executions: [{ status: "fail" }] } } });
+	assert.deepEqual(executionsResult(write("r4", `${both}\n`)), { records: [both], failed: false, failures: 0, total: 1 });
+	assert.deepEqual(executionsResult(write("r5", `${record}\n`)), { records: [record], failed: true, failures: 0, total: 0 });
 });
 
 test("a job whose log cannot be written still runs, keeps its tail and settles", async () => {
