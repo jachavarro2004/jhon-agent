@@ -29,7 +29,8 @@ type Tested struct {
 	Full  bool
 	Paths []string
 	// Note is what a tested tree is said with: NothingSelected for a run
-	// that selected no test (selectedNothing), else "".
+	// that selected no test (selectedNothing), NoTestableProject for a full
+	// run that found no project with tests (noTestable), else "".
 	Note string
 }
 
@@ -80,7 +81,7 @@ func testedTree(root, change string, run *execution.LastRun, tree string) Tested
 }
 
 func testedTreeBy(diff treeDiffer, root, change string, run *execution.LastRun, tree string) Tested {
-	nothing := selectedNothing(root, run)
+	nothing, note := nothingToTest(root, run)
 	switch {
 	case run == nil:
 		return Tested{Why: "the change has no recorded test run"}
@@ -105,7 +106,7 @@ func testedTreeBy(diff treeDiffer, root, change string, run *execution.LastRun, 
 	}
 	if len(paths) == 0 {
 		if nothing {
-			return Tested{Note: NothingSelected}
+			return Tested{Note: note}
 		}
 		return Tested{}
 	}

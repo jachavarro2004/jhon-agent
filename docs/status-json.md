@@ -111,7 +111,27 @@ such default branch differs from it, a run of a change that edits the LDD
 config, `<layout>/config.yaml`, since its base, committed or not, a
 record with no `affected_from`) is refused, and the
 refusal names the full run, `jhon executions run <change>`, which clears
-it. A base that does not resolve, a diff git cannot read and a selection
+it, but for a full run whose record says why it ran nothing (T316). A full
+run with nothing to run records `unknown_projects`, the projects
+discovery marks `unknown` that left it nothing (the refusal names
+`test_command_override`), or, when discovery found no project with tests
+(no test command, no code check, none unknown), `no_testable_project`:
+`{base, at_base, exempt}`, the change's base (the merge base with a
+default branch that is not HEAD itself), that base's projects with
+something to run or unknown, read from the base's tree as git holds it with
+its own LDD config and no program started on it (absent: none), and the
+run's own `structurally_exempt` projects (absent: no project at all), or
+`{base_unread, base_link, exempt}`, with why the base was not read (a link
+under a name discovery reads, counts or walks, a link where the base
+declares workspace members, its copy gone while it was read, a tree over
+256 MiB, what git could not give) and, when a link did it, that link's
+path.
+Such a record is the tested tree, with a note that no project with tests
+was found here nor at the base and how to declare a test command, when
+`at_base` is absent and `base` is the change's base now; otherwise the
+refusal names the projects the base has, or the base that moved or could
+not be read. Neither field is in status's JSON; an `--affected` or unit's
+run writes neither. A base that does not resolve, a diff git cannot read and a selection
 that fails write no record at all. A unit's run that selects nothing leaves the record
 as the last run wrote it; `tests.unit` appears here only for a unit's run.
 The record also keeps `after_working_tree`, the working tree taken again

@@ -236,6 +236,16 @@ type Record struct {
 	// (MeasuredFrom: the merge base of base and HEAD), the change's base when
 	// the run named it (T278); absent from any other run.
 	AffectedFrom string `json:"affected_from,omitempty"`
+	// NoTestableProject is a full run's word that it had nothing to run
+	// because discovery found no project with tests here (T316): written by
+	// a full run (no `--affected`, no `--repo`) with no project to run and
+	// none unknown (discover.Runnable), with the change's base read the same
+	// way; absent from any other run.
+	NoTestableProject *NoTestable `json:"no_testable_project,omitempty"`
+	// UnknownProjects are the projects discovery marks unknown (tests may
+	// exist, no command is certain) that left a full run with nothing to
+	// run (T316); absent from any other run.
+	UnknownProjects []string `json:"unknown_projects,omitempty"`
 	// LastPass is the change's last passing run before this one (LastPassOf).
 	LastPass *PassedRun `json:"last_pass,omitempty"`
 	// TurnedGreen is the tests turned green by editing only their test
@@ -417,6 +427,10 @@ type LastRun struct {
 	DataReach *DataReach `json:"-"`
 	// AffectedFrom is Record.AffectedFrom. Not in status's JSON.
 	AffectedFrom string `json:"-"`
+	// NoTestable is Record.NoTestableProject, and Unknown
+	// Record.UnknownProjects. Not in status's JSON.
+	NoTestable *NoTestable `json:"-"`
+	Unknown    []string    `json:"-"`
 }
 
 // DataReach is what a run's declared real-database tests reached (T272): of
@@ -431,6 +445,24 @@ type LastRun struct {
 type DataReach struct {
 	Checked bool     `json:"checked"`
 	Reached []string `json:"reached"`
+}
+
+// NoTestable is what a full run with no project with tests here read of
+// the change's base (T316): Base, the commit (the merge base with a default
+// branch that is not HEAD itself) whose tree, discovered the same way, the
+// run read, and AtBase, that tree's projects with something to run or
+// unknown (none: the base had no project with tests either); BaseUnread,
+// why the base was not read, when it was not (Base is then absent); Exempt,
+// the run's own structurally_exempt projects (none: no project at all),
+// which the note's fix names.
+type NoTestable struct {
+	Base       string   `json:"base,omitempty"`
+	AtBase     []string `json:"at_base,omitempty"`
+	BaseUnread string   `json:"base_unread,omitempty"`
+	// BaseLink is the link that left the base unread, when one did: no run
+	// reads that base again until the link or the tests change.
+	BaseLink string   `json:"base_link,omitempty"`
+	Exempt   []string `json:"exempt,omitempty"`
 }
 
 // Empty is a complete run that holds no execution: it selected no project,
@@ -521,6 +553,22 @@ func ParseLastRun(b []byte) (*LastRun, error) {
 		scope = Full
 	}
 	passedAll := complete && len(items) > 0 && len(failed) == 0
+	strs := func(v any) []string {
+		items, _ := v.([]any)
+		var out []string
+		for _, s := range items {
+			out = append(out, js.String(s))
+		}
+		return out
+	}
+	var none *NoTestable
+	if raw, ok := obj["no_testable_project"].(map[string]any); ok {
+		field := func(k string) string {
+			s, _ := raw[k].(string)
+			return s
+		}
+		none = &NoTestable{Base: field("base"), AtBase: strs(raw["at_base"]), BaseUnread: field("base_unread"), BaseLink: field("base_link"), Exempt: strs(raw["exempt"])}
+	}
 	var reach *DataReach
 	if raw, ok := obj["data_reach"].(map[string]any); ok {
 		reach = &DataReach{Checked: raw["checked"] == true}
@@ -547,6 +595,8 @@ func ParseLastRun(b []byte) (*LastRun, error) {
 
 		AfterWorkingTree: str("after_working_tree"),
 		AffectedFrom:     str("affected_from"),
+		NoTestable:       none,
+		Unknown:          strs(obj["unknown_projects"]),
 	}, nil
 }
 

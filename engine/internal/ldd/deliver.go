@@ -277,8 +277,10 @@ func checkDelivery(t deliverTarget, action string, artifact *string) (DeliverChe
 	}
 	testedHere := run != nil && now.Clean != true && here.Why == "" && large == nil
 	// A run that selected nothing from the change's base is the tested tree,
-	// with a note (T278 option B); any other run of nothing is refused below.
-	nothing := selectedNothing(root, run)
+	// with a note (T278 option B), as is a full run that found no project
+	// with tests here nor at the base (T316); any other run of nothing is
+	// refused below.
+	nothing, nothingNote := nothingToTest(root, run)
 	if now.Tree == vcs.CandidateUnknown() {
 		reasons = append(reasons, "HEAD's tree cannot be read: delivery needs a git repository with a commit")
 	} else if large != nil {
@@ -306,6 +308,10 @@ func checkDelivery(t deliverTarget, action string, artifact *string) (DeliverChe
 			why := fmt.Sprintf(": it ran no project; run %s (the full run), then `jhon deliver check`", typed.Code(t.rerun, t.change))
 			if len(run.Failed) > 0 {
 				why = ": " + strings.Join(run.Failed, ", ")
+			} else if _, said := noTestable(root, run, typed.Code(t.rerun, t.change)); said != "" {
+				// A full run whose record says why it ran nothing (T316):
+				// the reason names what clears it.
+				why = said
 			}
 			reasons = append(reasons, "the last test run did not pass"+why)
 		}
@@ -354,7 +360,7 @@ func checkDelivery(t deliverTarget, action string, artifact *string) (DeliverChe
 			notes = append(notes, "the last test run tested this tree before its commit: its run is the delivery evidence, with no re-run")
 		}
 		if nothing {
-			notes = append(notes, NothingSelected)
+			notes = append(notes, nothingNote)
 		} else if run.Scope != execution.Full {
 			notes = append(notes, fmt.Sprintf("the last test run had scope %s: only the affected projects ran", run.Scope))
 		}

@@ -169,9 +169,55 @@ a branch with no commit of its own yet) no run of nothing is taken, nor
 where the change edits the LDD config (`openspec/config.yaml` or
 `ldd/config.yaml`, where `executions_inert` and `test_command_override`
 are read, which the selection never reads as test input) since that base,
-committed or not. Any
-other last run that ran no project (a unit's, one from another base) is
-still cleared by the full run. A run that ran nothing neither makes nor
+committed or not. A repository where discovery finds no project with
+tests (no project with a test command, a code check, or a test or source
+file of its stack: no project at all, or each `structurally_exempt`) has
+nothing for the full run to run either (T316, the owner's rule "Entregar
+con una nota"): a complete full run, `jhon executions run <change>`,
+records `no_testable_project` with the change's base it read the same way:
+the base's files as git holds them (`git ls-tree`, `git cat-file`, in the
+repository), written to a private temporary folder and discovered there
+with the base's own LDD config, with no program started in it (not even
+git: a tree holding HEAD, refs/ and a config would be a repository to git).
+The base reads as a checkout of it would, without submodule contents, or
+it is unread and the run is refused: every folder is made, a submodule is
+an empty folder of its name, and a link is never written nor followed; a
+link whose name or a folder above it is one discovery reads, counts or
+walks (a manifest, a test file or folder, a stack's source file), one at
+the layout's own paths (`openspec`, `openspec/config.yaml`,
+`openspec/changes`, or ldd/'s), any link where the base declares
+workspace members, and a folder gone before discovery ends leave the base
+unread; a link under a folder discovery never enters (node_modules,
+vendor, build and the rest of its skip list) does not. A base unread
+because of a link is refused the same way at every run, so the refusal
+names the link and the two ways out: declare the tests (the lines the note
+gives) or replace the link in the default branch. The folder goes when the
+read ends, and on SIGINT, SIGTERM and SIGHUP once the writing stopped (the
+handler waits up to 5 s for the entry being written, then removes the
+copy until it is gone, up to 5 s more; one the run ignored from its start
+stays ignored), and a killed run's is removed by the next read when it is
+the same user's.
+When the base had no such project either, and is still the change's base,
+that run is the tested tree: the check, the commit that closes a slice and
+the merge take it with a note that says so and what to add for Jhon to run
+tests here, the one that works for this repository: with no project at all
+(test_command_override applies only to a project Jhon finds), a root
+package.json holding `{"private": true, "scripts": {"test": "<the command
+that runs them>"}}`, which the full run runs as `npm test`; for a
+`structurally_exempt` project with a package.json (where
+test_command_override is ignored), its `"scripts": {"test": …}`; for one
+with a pyproject.toml only, its tests under `tests/` and its line under
+test_command_override. A change
+that takes tests away (a manifest's test command, a test folder, a
+project, an override of the LDD config) leaves the base with a project to
+run, and is refused naming it: restore them, or the owner decides. A
+project discovery marks `unknown` (tests may exist, no command is certain)
+is never "no tests": the full run records it under `unknown_projects`, and
+the refusal names `test_command_override`. Where the change's base is HEAD
+itself, or the base moved since the run, the refusal says so and what
+clears it. An `--affected` run and a unit's never record either field.
+Any other last run that ran no project (a unit's, one from another base)
+is still cleared by the full run. A run that ran nothing neither makes nor
 hides a RED before GREEN: a change that alters behaviour still owes one.
 A ready `jhon deliver check` records itself in
 `$(git rev-parse --git-common-dir)/jhon/changes/<change>/delivery.json`,
