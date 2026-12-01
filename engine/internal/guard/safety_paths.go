@@ -29,6 +29,10 @@ type Finding struct {
 	// Fix is a sentence the refusal says after its class's, the form an
 	// agent writes instead (T228: a command word the shell computes).
 	Fix string
+	// Plain marks a refusal whose words are its own (an owner's act by a
+	// program that may be jhon under another name, T274a): the refusal
+	// does not call it destructive or irreversible.
+	Plain bool
 }
 
 const (

@@ -66,10 +66,14 @@ func SafetyGuard(args []string, io IO) int {
 	findings, writes := guard.ClassifyWrites(command, ctx)
 
 	var lines, alts, fixes []string
+	// A refusal whose words are its own (guard.Finding.Plain, T274a) is not
+	// called destructive: when every refusal is one, they are said alone.
+	plain := true
 	for _, f := range findings {
 		if f.Level != "deny" {
 			continue
 		}
+		plain = plain && f.Plain
 		if l := f.What + ": " + f.Why; !slices.Contains(lines, l) {
 			lines = append(lines, l)
 		}
@@ -79,6 +83,9 @@ func SafetyGuard(args []string, io IO) int {
 		if f.Fix != "" && !slices.Contains(fixes, f.Fix) {
 			fixes = append(fixes, f.Fix)
 		}
+	}
+	if len(lines) > 0 && plain {
+		return block("refused: " + strings.Join(lines, "; ") + ".")
 	}
 	if len(lines) > 0 {
 		instead := ""
@@ -101,7 +108,7 @@ func SafetyGuard(args []string, io IO) int {
 	var open []guard.Finding
 	var passed []modePass
 	for _, f := range findings {
-		if f.Level != "ask" || (slices.Contains(grant.Classes, f.Cls) && f.Root != guard.UnknownRoot && grant.Live(f.Root, f.Cls)) {
+		if f.Level != "ask" || (slices.Contains(grant.Classes, f.Cls) && f.Root != guard.UnknownRoot && granted(f.Root, f.Cls)) {
 			continue
 		}
 		if m, ok := modeFor(own, f.Root, f.Cls); ok {
@@ -113,7 +120,7 @@ func SafetyGuard(args []string, io IO) int {
 	// With the sandbox on, a write the line makes outside the working set
 	// opens its folder for the line when the owner covers it (T273b); one
 	// nothing covers is asked, or refused with the owner's commands.
-	var folders, by, whats []string
+	var folders, by, whats, askFolders []string
 	addFolder := func(f string) {
 		if !slices.Contains(folders, f) {
 			folders = append(folders, f)
@@ -144,8 +151,13 @@ func SafetyGuard(args []string, io IO) int {
 			if !slices.Contains(by, "the owner's yes for this session") {
 				by = append(by, "the owner's yes for this session")
 			}
+		case coveredByAlways:
+			if !slices.Contains(by, "the owner's outside-write always") {
+				by = append(by, "the owner's outside-write always")
+			}
 		default:
 			whats = append(whats, what)
+			askFolders = append(askFolders, o.folder)
 		}
 	}
 	if len(folders) > 0 {
@@ -160,7 +172,7 @@ func SafetyGuard(args []string, io IO) int {
 		return 0
 	}
 	if len(open) == 0 && canAsk(p) {
-		fmt.Fprintln(io.Out, askJSON("outside-write: "+strings.Join(whats, "; ")))
+		fmt.Fprintln(io.Out, askJSON("outside-write: "+strings.Join(whats, "; ")+alwaysFor(p, cwd, nil, askFolders)))
 		return 0
 	}
 	if len(open) == 0 {
@@ -190,7 +202,11 @@ func SafetyGuard(args []string, io IO) int {
 		if len(whats) > 0 {
 			parts = append(parts, "outside-write: "+strings.Join(whats, "; "))
 		}
-		fmt.Fprintln(io.Out, askJSON(strings.Join(parts, "; ")))
+		var asks []classAsk
+		for _, f := range open {
+			asks = append(asks, classAsk{f.Cls, f.Root})
+		}
+		fmt.Fprintln(io.Out, askJSON(strings.Join(parts, "; ")+alwaysFor(p, cwd, asks, askFolders)))
 		return 0
 	}
 	delete(sandboxOpened, openedKey(p.Str("cwd"), command))

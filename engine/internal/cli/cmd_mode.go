@@ -49,25 +49,49 @@ func modeUsageError(msg string) (int, error) {
 	return 2, nil
 }
 
+// modeOpts are what `jhon mode`'s options set.
+type modeOpts struct {
+	root       *string
+	json, help bool
+}
+
+// modeSet is what each option of grant.ModeOptions does, by its name,
+// given its value: the parser reaches an option only through the table and
+// this map (T274a), as parseGrant does through grantSet.
+var modeSet = map[string]func(o *modeOpts, v string){
+	"--help": func(o *modeOpts, _ string) { o.help = true },
+	"-h":     func(o *modeOpts, _ string) { o.help = true },
+	"--json": func(o *modeOpts, _ string) { o.json = true },
+	"--root": func(o *modeOpts, v string) { o.root = &v },
+}
+
 func runMode(argv []string) (int, error) {
-	var mode, root *string
-	asJSON := false
+	var mode *string
+	var opts modeOpts
 	for i := 0; i < len(argv); i++ {
 		a := argv[i]
-		switch {
-		case a == "--help" || a == "-h":
-			fmt.Print(modeUsage)
-			return 0, nil
-		case a == "--json":
-			asJSON = true
-		case a == "--root":
-			i++
-			if i >= len(argv) || strings.HasPrefix(argv[i], "-") {
-				return modeUsageError("--root requires a value")
+		if strings.HasPrefix(a, "-") {
+			// An option is one of grant.ModeOptions, which the guard reads too (T274a).
+			opt, isOpt := grant.OptionOf(grant.ModeOptions, a)
+			set := modeSet[opt.Name]
+			if !isOpt || set == nil {
+				return modeUsageError("unknown option: " + a)
 			}
-			root = &argv[i]
-		case strings.HasPrefix(a, "-"):
-			return modeUsageError("unknown option: " + a)
+			v := ""
+			if opt.Value {
+				i++
+				if i >= len(argv) || strings.HasPrefix(argv[i], "-") {
+					return modeUsageError(a + " requires a value")
+				}
+				v = argv[i]
+			}
+			if set(&opts, v); opts.help {
+				fmt.Print(modeUsage)
+				return 0, nil
+			}
+			continue
+		}
+		switch {
 		case mode != nil:
 			return modeUsageError("one mode at a time")
 		case !slices.Contains(grant.Modes, a):
@@ -77,8 +101,8 @@ func runMode(argv []string) (int, error) {
 		}
 	}
 	path := cwd()
-	if root != nil {
-		path = *root
+	if opts.root != nil {
+		path = *opts.root
 	}
 	top := grant.Root(project.Root(project.Resolve(cwd(), path)))
 	if top == "" {
@@ -94,14 +118,14 @@ func runMode(argv []string) (int, error) {
 		}
 	} else if taken, primary := workspace.ModeOf(top, top); primary != "" {
 		from = primary
-		if asJSON {
+		if opts.json {
 			rec = taken
 		} else {
 			fmt.Printf("%s for %s, from %s since %s: a member of its workspace with no mode of its own takes the primary's (`jhon mode <mode>` here gives it one of its own)\n", taken.Mode, top, primary, taken.Since)
 			return 0, nil
 		}
 	}
-	if asJSON {
+	if opts.json {
 		// since is null for a project whose owner never set a mode.
 		out := struct {
 			Mode  string  `json:"mode"`

@@ -82,10 +82,12 @@ internal/execution -> internal/ldd/layout
 internal/execution -> internal/project
 internal/execution -> internal/toml
 internal/execution -> internal/vcs
+internal/grant -> internal/boundedfile
 internal/grant -> internal/isodate
 internal/grant -> internal/js
 internal/grant -> internal/lazyre
 internal/grant -> internal/project
+internal/grant -> internal/typed
 internal/guard -> internal/boundedfile
 internal/guard -> internal/grant
 internal/guard -> internal/isodate

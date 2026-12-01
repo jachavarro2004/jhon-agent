@@ -61,6 +61,8 @@ func init() {
 	// guards' working set and `jhon settings set` ask the sandbox's own.
 	workspace.Fence = fence
 	settings.FolderFence = fence
+	// And for the folder an outside-write always names (T274a).
+	grant.AlwaysFence = fence
 }
 
 // fenceIn is the sandbox the fence judges a folder in, built once per

@@ -908,8 +908,10 @@ var (
 )
 
 // grant is one grant the owner ran with `! jhon grant`, or a class the
-// owner's mode (`jhon mode`) covered while it held: mode names it.
-type grant struct{ cls, root, until, at, mode string }
+// owner's mode (`jhon mode`) covered while it held: mode names it. folder
+// is an outside-write always's (T274a): it covers writes below that folder
+// alone, which liveGrant, judging a project's class, never reads as one.
+type grant struct{ cls, root, until, at, mode, folder string }
 
 // ownerGrants is the grants the owner ran with `! jhon grant`: those in the
 // main thread, from their recorded output (one grant of several classes
@@ -918,8 +920,9 @@ type grant struct{ cls, root, until, at, mode string }
 func ownerGrants(s *Session) []grant {
 	var out []grant
 	readTree(grantstore.HistoryFile())
+	readTree(grantstore.AlwaysHistoryFile())
 	for _, r := range grantstore.History() {
-		out = append(out, grant{r.Class, r.Root, r.ExpiresAt, r.GrantedAt, ""})
+		out = append(out, grant{r.Class, r.Root, r.ExpiresAt, r.GrantedAt, "", r.Folder})
 	}
 	// A yes once covers the call it answered, which runs right after it: a
 	// grant of its classes, for any project, for onceWindow from its answer.
@@ -933,7 +936,7 @@ func ownerGrants(s *Session) []grant {
 		}
 		until := isodate.Format(time.UnixMilli(int64(t) + onceWindow.Milliseconds()))
 		for _, c := range a.Classes {
-			out = append(out, grant{c, "", until, a.At, ""})
+			out = append(out, grant{c, "", until, a.At, "", ""})
 		}
 	}
 	for _, e := range s.Main.Entries {
@@ -946,7 +949,7 @@ func ownerGrants(s *Session) []grant {
 		}
 		for _, block := range bashStdout.FindAllStringSubmatch(strings.Join(append([]string{prompt}, e.Texts...), "\n"), -1) {
 			for _, m := range grantedRe.FindAllStringSubmatch(block[1], -1) {
-				out = append(out, grant{m[1], m[2], m[3], e.Timestamp, ""})
+				out = append(out, grant{m[1], m[2], m[3], e.Timestamp, "", ""})
 			}
 		}
 	}
@@ -988,7 +991,7 @@ func modeGrants() []grant {
 		}
 		for _, cls := range grantstore.Classes {
 			if grantstore.ModeCovers(c.Mode, cls) {
-				out = append(out, grant{cls, c.Root, until, c.At, c.Mode})
+				out = append(out, grant{cls, c.Root, until, c.At, c.Mode, ""})
 			}
 		}
 	}
@@ -1041,10 +1044,11 @@ const onceWindow = 2 * time.Minute
 
 // liveGrant is the owner's grant of one of classes live at `at` for the
 // project, or its worktrees, that cwd ("" for any) lies in; nil when none is.
+// A grant of one folder (an outside-write always) is none of them.
 func liveGrant(grants []grant, classes []string, at, cwd string) *grant {
 	t := dateParse(at)
 	for _, g := range grants {
-		if !slices.Contains(classes, g.cls) || !(dateParse(g.at) <= t && t < dateParse(g.until)) {
+		if g.folder != "" || !slices.Contains(classes, g.cls) || !(dateParse(g.at) <= t && t < dateParse(g.until)) {
 			continue
 		}
 		if cwd == "" || slices.ContainsFunc([]string{g.root, g.root + "-worktrees"}, func(r string) bool { return cwd == r || strings.HasPrefix(cwd, r+"/") }) {

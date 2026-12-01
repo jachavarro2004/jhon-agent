@@ -2758,3 +2758,21 @@ gorun.tsv:14@repo:super-yolo/subagent	safety-guard	allow	refuse	T302 B3 (L170): 
 gorun.tsv:14@sbx/top-default	safety-guard	allow	ask	T302 B3 (L170): a flag go does not take leaves the package unplaced, fails closed, --approve-hooks asked
 gorun.tsv:14@sbx/top-bypass	safety-guard	allow	refuse	T302 B3 (L170): a flag go does not take leaves the package unplaced, fails closed, --approve-hooks asked
 gorun.tsv:14@sbx/subagent	safety-guard	allow	refuse	T302 B3 (L170): a flag go does not take leaves the package unplaced, fails closed, --approve-hooks asked
+verifiers.tsv:649	safety-guard	allow	refuse	state-write (T274a verify A3): an extraction into jhon's state (tar -x -C) writes the grants
+verifiers.tsv:650	safety-guard	allow	refuse	state-write (T274a verify A3): an extraction into the always store (tar --directory=)
+verifiers.tsv:651	safety-guard	allow	refuse	state-write (T274a verify A3): an extraction with jhon's state as its cwd
+verifiers.tsv:652	safety-guard	allow	refuse	state-write (T274a verify A3): a FIFO in the always store makes the guards' reader block
+verifiers.tsv:653	safety-guard	allow	refuse	state-write (T274a verify A3): a FIFO in the grants' folder
+verifiers.tsv:656	safety-guard	allow	refuse	owner-act (T274a verify2 B1 a): brace expansion read before the owner's act, a grant always
+verifiers.tsv:657	safety-guard	allow	refuse	owner-act (T274a verify2 B1 a): brace expansion of a whole outside-write always line
+verifiers.tsv:658	safety-guard	allow	refuse	owner-act (T274a verify2 B1 a): brace expansion of a grant for a while
+verifiers.tsv:659	safety-guard	allow	refuse	owner-act (T274a verify2 B1 a): brace expansion of a mode
+verifiers.tsv:660	safety-guard	allow	refuse	owner-act (T274a verify2 B1 b): a glob after grant fails closed
+verifiers.tsv:661	safety-guard	allow	refuse	owner-act (T274a verify2 B1 b): a glob after grant fails closed
+verifiers.tsv:662	safety-guard	allow	refuse	owner-act (T274a verify2 B1 b): a function's "$@" after grant fails closed
+verifiers.tsv:663	safety-guard	allow	refuse	owner-act (T274a verify2 B1 a): a here-document fed to a shell, its braces expanded
+verifiers.tsv:664	safety-guard	allow	refuse	owner-act (T274a verify2 B1 c): an editor's :! line with grant and a writing option
+verifiers.tsv:672	safety-guard	allow	refuse	owner-act (T274a verify3 B1, R1): a program run by a path with a computed first word and jhon's class and writing option after it
+verifiers.tsv:673	safety-guard	allow	refuse	owner-act (T274a verify3 B1, R1): a glob as the first word of a program run by a path
+verifiers.tsv:674	safety-guard	allow	refuse	owner-act (T274a verify3 B1, R1): an array the line binds opening with grant, as a program's words
+verifiers.tsv:675	safety-guard	allow	refuse	owner-act (T274a verify3 B2, R2): an editor's line with a redirect glued to the writing option

@@ -44,7 +44,7 @@ func TestT228L15SSHKeywordSpellings(t *testing.T) {
 	}
 	// An ordinary key at the top is still read as ssh: a remote act, not unreadable.
 	c := "ssh -o StrictHostKeyChecking=no -o 'Server\"AliveInterval\" 30' h uptime"
-	if why := askedWhy(t, s.bash(t, c, top()).Stdout, c); why != "remote: ssh" {
+	if why := askedWhy(t, s.bash(t, c, top()).Stdout, c); why != withAlways("remote: ssh", "remote") {
 		t.Errorf("top: %q asks %q, want remote: ssh", c, why)
 	}
 }

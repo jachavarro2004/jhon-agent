@@ -264,6 +264,9 @@ export async function judge(toolName: string, input: Record<string, unknown>, ct
   if ("refuse" in call) return { block: true, reason: call.refuse };
   const payload = {
     hook_event_name: "PreToolUse", tool_name: call.tool_name, tool_input: call.tool_input, cwd: ctx.cwd,
+    // The call is pi's (T274a): its dialog shows the ask's scopes itself, so
+    // the ask carries no line for Claude Code's dialog (hook.RuntimeKey).
+    jhon_runtime: "pi",
     ...(ctx.child ? { agent_id: "pi-child" } : { permission_mode: ctx.interactive ? "default" : "dontAsk" }),
     ...(ctx.launchPrompt ? { launch_prompt: ctx.launchPrompt } : {}),
     // The session a folder's session grant names (grant.SessionGranted).

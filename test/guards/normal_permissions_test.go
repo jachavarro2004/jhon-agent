@@ -194,7 +194,7 @@ func TestNormalOneQuestionPerCommand(t *testing.T) {
 	o.cwd = feat
 	r := s.bash(t, "git push origin main && gh pr merge 1 --squash", o)
 	code(t, r, 0, "push and merge")
-	equalStr(t, askedWhy(t, r.Stdout, "push and merge"), "push: git push; gh-write: gh pr merge", "one question names both classes")
+	equalStr(t, askedWhy(t, r.Stdout, "push and merge"), withAlways("push: git push; gh-write: gh pr merge", "push gh-write"), "one question names both classes")
 	for _, sub := range normalSubAgents {
 		sub.cwd = feat
 		r := s.bash(t, "git push origin main && gh pr merge 1 --squash", sub)
@@ -203,7 +203,7 @@ func TestNormalOneQuestionPerCommand(t *testing.T) {
 	}
 	// The feature push passes; the merge alone is asked.
 	equalStr(t, askedWhy(t, s.bash(t, "git push -u origin feat && gh pr merge 1 --squash", o).Stdout, "feature push and merge"),
-		"gh-write: gh pr merge", "only the merge is asked")
+		withAlways("gh-write: gh pr merge", "gh-write"), "only the merge is asked")
 }
 
 // Rule 7: yolo and super-yolo pass what still asks; what passes in normal

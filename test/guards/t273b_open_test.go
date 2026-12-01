@@ -114,7 +114,7 @@ func TestT273bAnUncoveredOutsideWriteIsAskedOrRefused(t *testing.T) {
 	line := o.expand("echo x > <MEDIA>/a.txt")
 	r := o.call(t, env, line, false)
 	h := answer(t, r)
-	if r.Code != 0 || h["permissionDecision"] != "ask" || h["permissionDecisionReason"] != "outside-write: > "+o.media+"/a.txt writes outside the session's working set, into "+o.media {
+	if r.Code != 0 || h["permissionDecision"] != "ask" || h["permissionDecisionReason"] != withAlways("outside-write: > "+o.media+"/a.txt writes outside the session's working set, into "+o.media, o.media) {
 		t.Errorf("top level: %+v", r)
 	}
 	if got := opened(t, r); len(got) != 1 || got[0] != o.media {

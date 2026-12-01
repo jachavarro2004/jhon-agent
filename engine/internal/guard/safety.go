@@ -583,25 +583,44 @@ const (
 // tell. A program that computes its arguments or a state path at run time
 // is beyond any reading of its text; the modes' history records every
 // change as the owner's (by "owner"), which jhon audit reads.
+//
+// grant's and mode's options are their commands' own tables
+// (grant.GrantOptions, grant.ModeOptions), which the commands parse by, so
+// the reading cannot drift from them (T274a): every option of the table is
+// skipped with its value, in any order and as often as given, and a grant
+// line that gives an option only a grant or a revocation takes (--always,
+// --folder, --for, --session, --revoke) is the owner's act with no class
+// after it too (xargs may give the class).
 func ownerAct(words []string) string {
 	for i, w := range words {
 		if w != "mode" && w != "grant" && w != "ldd" && w != "workspace" {
 			continue
 		}
+		opts := []grant.Option{{Name: "--root", Value: true}, {Name: "--for", Value: true}, {Name: "--json"}}
+		switch w {
+		case "grant":
+			opts = grant.GrantOptions
+		case "mode":
+			// --for as main's reading skipped it: a refusal it gave stays.
+			opts = append(slices.Clone(grant.ModeOptions), grant.Option{Name: "--for", Value: true})
+		}
 	next:
 		for j := i + 1; j < len(words); j++ {
 			v := words[j]
+			o, isOpt := grant.OptionOf(opts, v)
 			switch {
-			case v == "--root" || v == "--for":
+			case w == "grant" && o.Writes:
+				return "grant"
+			case isOpt && o.Value:
 				j++
-			case v == "--json" || (w == "grant" && v == "--list"):
+			case isOpt:
 			case w == "mode" && slices.Contains(grant.Modes, v):
 				return "mode"
 			case w == "ldd" && (v == lddswitch.On || v == lddswitch.Off):
 				return "ldd"
 			case w == "workspace" && (v == "join" || v == "leave"):
 				return "workspace"
-			case w == "grant" && (slices.Contains(grant.Classes, v) || v == "--revoke"):
+			case w == "grant" && slices.Contains(grant.Classes, v):
 				return "grant"
 			default:
 				break next
@@ -609,21 +628,6 @@ func ownerAct(words []string) string {
 		}
 	}
 	return ""
-}
-
-// ownerActFinding is the refusal of an owner's act named by words, if any.
-func ownerActFinding(name string, words []string) []Finding {
-	switch ownerAct(words) {
-	case "mode":
-		return []Finding{deny(name+" mode", modeAct)}
-	case "grant":
-		return []Finding{deny(name+" grant", grantAct)}
-	case "ldd":
-		return []Finding{deny(name+" ldd", lddAct)}
-	case "workspace":
-		return []Finding{deny(name+" workspace", workspaceAct)}
-	}
-	return nil
 }
 
 // modeRead is whether `jhon mode <args>` only reads the mode: no mode named.
@@ -712,8 +716,9 @@ func judgeOne(p sh.Program, redirects []*sh.Redirect, ctx *Ctx, vars map[string]
 	}
 	// `mode <a mode>` and `grant <a class>` are the owner's, by any program.
 	// A program the guard cannot see (read from stdin, a preload, a
-	// variable) is judged by its visible words alone (L1311).
-	out = append(out, ownerActFinding(name, args)...)
+	// variable) is judged by its visible words alone (L1311), as the
+	// shell builds them (owneract.go, T274a).
+	out = append(out, ownerActFinding(p, name, argv[min(1, len(argv)):], ctx)...)
 	// zsh's GLOB_SUBST turned on (T228 L2).
 	if l := sh.GlobSubstOn(name, args); l != "" {
 		out = append(out, deny(l, globSubstWhy))
@@ -801,6 +806,10 @@ func judgeOne(p sh.Program, redirects []*sh.Redirect, ctx *Ctx, vars map[string]
 		out = append(out, jhonOwnFindings(p, jhonArgs, goRun, env, ctx, vars, st)...)
 	}
 	if goRun.any() {
+		// jhon's own words as the shell builds them (T274a, owneract.go).
+		if isJhon {
+			out = append(out, goRunActFinding(jhonArgs, ctx)...)
+		}
 		// The other jhon rules read jhon by its name, as on main (B7).
 		jhonArgs, isJhon = nil, false
 	}
@@ -1009,6 +1018,19 @@ func judgeOne(p sh.Program, redirects []*sh.Redirect, ctx *Ctx, vars map[string]
 		out = append(out, deny(name, "it overwrites a disk or a filesystem"))
 	}
 
+	// An extraction writes below each folder it lands in: the cwd and every
+	// -C/--directory; one that is protected (jhon's state, credentials, the
+	// framework, .git) is refused as a write there is (T274a A3).
+	if name == "tar" && tarExtracts(args) {
+		for _, d := range tarFolders(args, st.Dir) {
+			if a := pathOf(d, st.Dir, ctx, vars); a != "" {
+				if why := protectedWhy(followLinks(a, st), ctx); why != "" {
+					out = append(out, deny("tar -x into "+d, why))
+				}
+			}
+		}
+	}
+
 	// Shell writes: a device or a protected path is refused (judgeWrite).
 	// A link is judged where it is created, and only later writes go through it.
 	targets, links := writeTargets(name, args, ctx, vars, st)
@@ -1063,6 +1085,14 @@ func writeTargets(name string, args []string, ctx *Ctx, vars map[string]string, 
 		return labelled(ws([]string{"-m", "--mode", "--context"}, "m"), "mkdir "), nil
 	case "truncate":
 		return labelled(ws([]string{"-s", "--size", "-r", "--reference"}, "sr"), "truncate "), nil
+	case "mkfifo":
+		// A FIFO makes a later reader block (T274a A3, T301).
+		return labelled(ws([]string{"-m", "--mode"}, "m"), "mkfifo "), nil
+	case "mknod":
+		if ops := ws([]string{"-m", "--mode"}, "m"); len(ops) > 0 {
+			return labelled(ops[:1], "mknod "), nil
+		}
+		return nil, nil
 	case "sed":
 		if !hasInPlace(args) {
 			return nil, nil
@@ -1113,6 +1143,43 @@ func writeTargets(name string, args []string, ctx *Ctx, vars map[string]string, 
 		return append(labelled(writes, name+" "), labelled(sources, "mv (removes) ")...), links
 	}
 	return nil, nil
+}
+
+// tarExtracts is whether a tar line extracts: --extract or --get, -x in a
+// cluster of short options, or x in the old-style bundle that opens it
+// (`tar xzf a.tgz`).
+func tarExtracts(args []string) bool {
+	for i, a := range args {
+		switch {
+		case a == "--":
+			return false
+		case a == "--extract" || a == "--get":
+			return true
+		case strings.HasPrefix(a, "--"):
+		case strings.HasPrefix(a, "-") && strings.ContainsRune(a[1:], 'x'):
+			return true
+		case i == 0 && !strings.HasPrefix(a, "-") && strings.ContainsRune(a, 'x'):
+			return true
+		}
+	}
+	return false
+}
+
+// tarFolders are the folders an extraction writes below: cwd, where the
+// members before any -C land, and every -C, --directory folder.
+func tarFolders(args []string, cwd string) []string {
+	out := []string{cwd}
+	for i, a := range args {
+		switch {
+		case (a == "-C" || a == "--directory") && i+1 < len(args):
+			out = append(out, args[i+1])
+		case strings.HasPrefix(a, "--directory="):
+			out = append(out, strings.TrimPrefix(a, "--directory="))
+		case strings.HasPrefix(a, "-C") && len(a) > 2:
+			out = append(out, a[2:])
+		}
+	}
+	return out
 }
 
 // judgeProgramWordsIn is judgeProgramWords for words of p's own command
@@ -1630,7 +1697,7 @@ func judgeCode(p sh.Program, interp string, ctx *Ctx, vars map[string]string, di
 					}
 					if f.Level == "deny" {
 						g := deny(p.Name+" code running "+f.What, f.Why)
-						g.Cls, g.Alt = f.Cls, f.Alt
+						g.Cls, g.Alt, g.Plain = f.Cls, f.Alt, f.Plain
 						if strings.HasPrefix(f.What, "jhon ") {
 							g.Alt = strings.TrimPrefix(g.Alt+"; for code that runs it, give the program itself the scratch place on the line (`JHON_SETTINGS=$TMPDIR/s.toml "+p.Name+" …`, `HOME=$TMPDIR/h "+p.Name+" …`), which the code must not reset", "; ")
 						}
