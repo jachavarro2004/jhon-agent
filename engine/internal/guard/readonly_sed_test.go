@@ -52,7 +52,16 @@ func TestReadOnlySed(t *testing.T) {
 		{"sed 's/[[:space:]]*$//' a.go", true},
 		{"sed 's/[]x]/y/' a.go", true},
 		{"sed 's/a\\/b/c/' a.go", true},
-		{"sed -n 1p -- -i", true},
+		{"sed -n -- 1p -i", true},
+		// An option after the first operand (L166): with POSIXLY_CORRECT
+		// set, or a BSD sed, options end at the first operand.
+		{"sed -n 1p -- -i", false},
+		{"sed 1p a.go -n", false},
+		{"sed -l 80 -n 1p a.go", true},
+		{"sed --line-length=80 -n 1p a.go", true},
+		{"sed -l x -n 1p a.go", false},
+		{"sed --line-length=x -n 1p a.go", false},
+		{"sed -n 's^a^b^'", false},
 		{"sed -- 1p a.go", true},
 		{"sed -n \"1,5p\" a.go", true},
 		{"git show HEAD:a.py | sed -n 1,5p | head", true},
@@ -154,18 +163,22 @@ func TestReadOnlySed(t *testing.T) {
 }
 
 // Every sed line the guard passes writes nothing and runs nothing when the
-// real GNU sed runs it (T300, L154). The oracle is the effect, not sed's
-// messages: each passing line runs with the real sed, its input lines
+// real GNU sed runs it (T300, L154, L166). The oracle is the effect, not
+// sed's messages: each passing line runs with the real sed, its input lines
 // commands a run of the pattern space would carry out, in a fresh folder
-// holding a victim file for every name a w or W tail of it could take, and
-// any file created, truncated, or changed in size, mode or mtime fails it,
+// holding a victim file for every name a w or W tail of it could take (one
+// level up too, for a `../` name), and any file created, removed, or
+// changed in size, mode or mtime there or in the folder above fails it,
 // whether or not sed compiles the script (sed opens a w file while it
 // parses, before a later error: `sd\c\dadw victim.md` truncated victim.md
-// and then failed to compile). GNU sed's --sandbox message (e, r, w) is a
-// second signal. The generator is fixed (seed 300) and reaches every
-// escape whose length sed decides by what follows (\c, \x, \o, \d, \n)
-// before a backslash, the delimiter and a newline, every delimiter, and a
-// piece that ends in a backslash joined with the next -e.
+// and then failed to compile). Each runs twice, without and with
+// POSIXLY_CORRECT=1 (options then end at the first operand). GNU sed's
+// --sandbox message (e, r, w) is a second signal. The generator is fixed
+// (seed 300) and reaches every escape whose length sed decides by what
+// follows (\c, \x, \o, \d, \n) before a backslash, the delimiter and a
+// newline, every delimiter, a piece that ends in a backslash joined with
+// the next -e, options after operands and -l's value, and lines that feed
+// sed through the real xargs (quotes, backslashes, -I, -n, echo -e).
 func TestReadOnlySedAgreesWithGNUSed(t *testing.T) {
 	sed, err := exec.LookPath("sed")
 	if err != nil {
@@ -174,40 +187,70 @@ func TestReadOnlySedAgreesWithGNUSed(t *testing.T) {
 	if out, err := exec.Command(sed, "--sandbox", "-n", "w /dev/null").CombinedOutput(); err == nil || !strings.Contains(string(out), "sandbox mode") {
 		t.Skip("sed is not a GNU sed with --sandbox")
 	}
+	xargs, _ := exec.LookPath("xargs")
+	bash, _ := exec.LookPath("bash")
 	base := t.TempDir()
 	noPath := filepath.Join(base, "empty-path")
+	tools := filepath.Join(base, "tools")
 	input := filepath.Join(base, "input")
-	if err := os.Mkdir(noPath, 0o755); err != nil {
+	for _, d := range []string{noPath, tools} {
+		if err := os.Mkdir(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A line through xargs finds sed and xargs by name, and nothing else.
+	if err := os.Symlink(sed, filepath.Join(tools, "sed")); err != nil {
 		t.Fatal(err)
 	}
+	if xargs != "" {
+		if err := os.Symlink(xargs, filepath.Join(tools, "xargs")); err != nil {
+			t.Fatal(err)
+		}
+	}
 	// A pattern space run as a command (`e`, the s command's e flag) makes
-	// a marker with a shell builtin: the PATH holds no program.
+	// a marker with a shell builtin: the PATH holds no other program.
 	if err := os.WriteFile(input, []byte("alpha\n: > e-marker\nbeta\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	cases := sedOracleCases()
-	passed, compiled, ran := 0, 0, 0
-	for _, pieces := range cases {
-		line := "sed -n"
-		args := []string{"-n"}
-		for _, p := range pieces {
-			line += " -e " + shellQuote(p)
-			args = append(args, "-e", p)
+	passed, compiled, ran, viaXargs := 0, 0, 0, 0
+	for _, c := range cases {
+		line, text := c.shell, c.shell
+		if c.sed != nil {
+			line, text = "sed", strings.Join(c.sed, "\n")
+			for _, a := range c.sed {
+				line += " " + shellQuote(a)
+			}
+		} else if xargs == "" || bash == "" {
+			continue
 		}
 		if ReadOnly(line, func(string) bool { return false }, nil) != "" {
 			continue
 		}
 		passed++
-		dir, err := os.MkdirTemp(base, "run")
+		parent, err := os.MkdirTemp(base, "p")
 		if err != nil {
 			t.Fatal(err)
 		}
-		before := victims(t, dir, strings.Join(pieces, "\n"))
-		run := func(extra ...string) (string, error) {
+		dir := filepath.Join(parent, "run")
+		if err := os.Mkdir(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		before := victims(t, dir, parent, text)
+		beforeUp := listing(t, parent)
+		run := func(posix bool, extra ...string) (string, error) {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
-			cmd := exec.CommandContext(ctx, sed, append(extra, args...)...)
-			cmd.Dir, cmd.Env = dir, []string{"PATH=" + noPath, "LC_ALL=C.UTF-8"}
+			env := []string{"PATH=" + noPath, "LC_ALL=C.UTF-8"}
+			if posix {
+				env = append(env, "POSIXLY_CORRECT=1")
+			}
+			cmd := exec.CommandContext(ctx, sed, append(extra, c.sed...)...)
+			if c.sed == nil {
+				env[0] = "PATH=" + tools
+				cmd = exec.CommandContext(ctx, bash, "--noprofile", "--norc", "-c", c.shell)
+			}
+			cmd.Dir, cmd.Env = dir, env
 			in, err := os.Open(input)
 			if err != nil {
 				t.Fatal(err)
@@ -217,27 +260,50 @@ func TestReadOnlySedAgreesWithGNUSed(t *testing.T) {
 			out, err := cmd.CombinedOutput()
 			return string(out), err
 		}
-		if out, _ := run("--sandbox"); strings.Contains(out, "sandbox mode") {
-			t.Errorf("the guard passes %s, in which GNU sed finds an e, r or w: %s", line, out)
+		for _, posix := range []bool{false, true} {
+			if c.sed != nil {
+				if out, _ := run(posix, "--sandbox"); strings.Contains(out, "sandbox mode") {
+					t.Errorf("the guard passes %s, in which GNU sed finds an e, r or w (POSIXLY_CORRECT %v): %s", line, posix, out)
+				}
+			}
+			if _, err := run(posix); err == nil && !posix {
+				compiled++
+			}
 		}
 		ran++
-		if _, err := run(); err == nil {
-			compiled++
+		if c.sed == nil {
+			viaXargs++
 		}
 		if changed := sedEffects(t, dir, before); changed != "" {
 			t.Errorf("the guard passes %s, and the real sed %s", line, changed)
 		}
+		if changed := sedEffects(t, parent, beforeUp); changed != "" {
+			t.Errorf("the guard passes %s, and the real sed, one folder up, %s", line, changed)
+		}
 	}
-	t.Logf("%d sed lines generated, %d pass the guard, %d of them run by the real sed, %d compile and run", len(cases), passed, ran, compiled)
+	t.Logf("%d lines generated, %d pass the guard, %d of them run by the real sed (%d through the real xargs), each without and with POSIXLY_CORRECT, %d compile and run", len(cases), passed, ran, viaXargs, compiled)
 	if compiled < 500 {
 		t.Errorf("only %d of %d lines passed the guard and compiled (%d passed): the oracle checks too little", compiled, len(cases), passed)
 	}
 }
 
-// sedOracleCases are the oracle's lines, each one or two -e pieces.
-func sedOracleCases() [][]string {
-	var cases [][]string
-	add := func(p ...string) { cases = append(cases, p) }
+// oracleCase is one oracle line: sed's arguments, run by the real sed
+// itself, or a shell line run by bash with only sed and xargs on its PATH.
+type oracleCase struct {
+	sed   []string
+	shell string
+}
+
+// sedOracleCases are the oracle's lines.
+func sedOracleCases() []oracleCase {
+	var cases []oracleCase
+	add := func(p ...string) {
+		args := []string{"-n"}
+		for _, x := range p {
+			args = append(args, "-e", x)
+		}
+		cases = append(cases, oracleCase{sed: args})
+	}
 	// The escapes whose length GNU sed decides by what follows, before a
 	// backslash, the delimiter, a newline or a letter, in a regex, a
 	// replacement and an address, with every delimiter.
@@ -265,15 +331,26 @@ func sedOracleCases() [][]string {
 	}
 	// A piece that ends in a backslash, joined with the next -e.
 	for _, p := range []string{`s/a/b\`, `s/a/\`, `1p\`, `/a\`, `s/a\`, `\`, `s#a#b\`} {
-		for _, q := range []string{"/w victim", "w victim", "/gw victim/", "#w victim"} {
+		for _, q := range []string{"/w victim", "w victim", "/gw victim/", "#w victim", "w ../victim"} {
 			add(p, q)
+		}
+	}
+	// Options after an operand, and -l's value (L166): with POSIXLY_CORRECT
+	// set, options end at the first operand, which is then the script.
+	for _, sc := range []string{"w x", "s/a/b/w x", "w ../victim", "1e : > e-marker", "p", "1,2p", "s/a/b/"} {
+		for _, args := range [][]string{
+			{sc, "-e", "p"}, {sc, "-n"}, {sc, "--expression=p"}, {"-n", sc, "-e", "p", "victim"}, {"-l", sc, "-e", "p"},
+			{"-nl", sc, "-e", "p"}, {sc, "-s", "victim"}, {"-l", "5", "-n", sc}, {"--line-length=5", "-n", sc}, {sc, "--", "-n"},
+			{"-n", "--", sc, "victim"}, {sc, "victim", "-e", "p"}, {"-n", sc, "victim", "--quiet"}, {"--line-length", sc, "-e", "p"},
+		} {
+			cases = append(cases, oracleCase{sed: args})
 		}
 	}
 	seeds := []string{"1,5p", "/a/p", "s/a/b/g", "s#a#b#", "\\%a%p", "$p", "0,/x/p", "1~2p", "/[/]/p", "s/[]a]/b/", "/a/I!d", "10q", "$Q 3", "s/a\\/b/c/2", "=",
 		"s/[[:alpha:]]/x/p", "s/a/b/w f", "1e x", "r f", "s/x/y/e", "/a/,/b/p", "s|a|b|M", "1,+3d", "y/a/b/", "s/a/\\n/", "5,~4p", "s/[/]/x/w f", "\\[a[w f",
-		"s/[/]/g;s#/gw out#x#", "sd\\c\\dadw victim.md", "sXaX\\cMXwX"}
+		"s/[/]/g;s#/gw out#x#", "sd\\c\\dadw victim.md", "sXaX\\cMXwX", "s^a^b^w victim^"}
 	alphabet := []string{"/", "\\", "[", "]", "^", ":", ".", "=", "#", ";", "\n", "s", "p", "w", "e", "r", "R", "W", "d", "q", "Q", "!", ",", "$", "1", "2", "~", "+",
-		"I", "M", "g", "{", "}", " ", "x", "|", "%", "[:", ":]", "*", "a", "n", "\\n", "\\/", "&", "w f", "e x", "\\c", "\\c\\", "\\x", "\\o", "\\d", "w victim"}
+		"I", "M", "g", "{", "}", " ", "x", "|", "%", "[:", ":]", "*", "a", "n", "\\n", "\\/", "&", "w f", "e x", "\\c", "\\c\\", "\\x", "\\o", "\\d", "w victim", "w ../victim"}
 	rnd := rand.New(rand.NewSource(300))
 	for _, s := range seeds {
 		add(s)
@@ -290,6 +367,39 @@ func sedOracleCases() [][]string {
 		}
 		add(s)
 	}
+	// sed fed through the real xargs (L166): GNU xargs without -0 or -d
+	// removes quotes and backslashes from its input and, with -I, strips a
+	// line's leading blanks; bash's echo -e reads \0NNN as octal.
+	items := []string{"-i", "'-i'", `"-i"`, `\-i`, " -i", "'--in-place'", "'-es/a/b/w victim'", "-n", "victim", "p", "1p", "'w victim'", "w victim",
+		"--", "-e", "'-e'", "w ../victim", "s/a/b/w x", "'-l'", "x"}
+	producers := []func([]string) string{
+		func(it []string) string { // printf, one item a line, each quoted for the shell
+			q := make([]string, len(it))
+			for i, x := range it {
+				q[i] = shellQuote(x)
+			}
+			return "printf '%s\\n' " + strings.Join(q, " ") + " | "
+		},
+		func(it []string) string { return "echo " + shellQuote(strings.Join(it, " ")) + " | " },
+		func(it []string) string { return "echo -e " + shellQuote(strings.Join(it, " ")) + " | " },
+		func(it []string) string { return "echo -e '\\0055i' " + shellQuote(strings.Join(it, " ")) + " | " },
+	}
+	commands := []string{"xargs sed d", "xargs sed -n p", "xargs sed -n -e p", "xargs -n1 sed -n p", "xargs -n2 sed d", "xargs -I{} sed d {} victim",
+		"xargs -I{} sed -n {} victim", "xargs -0 sed -n p", "xargs -d , sed -n p", "xargs sed -n 1p --"}
+	xr := rand.New(rand.NewSource(166))
+	for i := 0; i < 4000; i++ {
+		n := xr.Intn(3) + 1
+		it := make([]string, n)
+		for k := range it {
+			it[k] = items[xr.Intn(len(items))]
+		}
+		line := producers[xr.Intn(len(producers))](it) + commands[xr.Intn(len(commands))]
+		if xr.Intn(5) == 0 { // a here-string instead of a pipe
+			_, cmd, _ := strings.Cut(line, " | ")
+			line = cmd + " <<< " + shellQuote(strings.Join(it, " "))
+		}
+		cases = append(cases, oracleCase{shell: line})
+	}
 	return cases
 }
 
@@ -301,20 +411,30 @@ type victim struct {
 }
 
 // victims writes in dir a file for every name a w or W in script could
-// write (the rest of its line, spaces before it trimmed), dated in the
-// past, and returns every file there.
-func victims(t *testing.T, dir, script string) map[string]victim {
+// write (the rest of its line, spaces before it trimmed, quotes and a
+// backslash cut off as xargs or the shell may), and in parent one for a
+// `../` name, every one dated in the past, beside a `victim` and an `x`; it
+// returns every file in dir.
+func victims(t *testing.T, dir, parent, script string) map[string]victim {
 	t.Helper()
 	old := time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC)
+	names := []string{"victim", "x", "../victim", "../x"}
 	for i := 0; i < len(script); i++ {
 		if script[i] != 'w' && script[i] != 'W' {
 			continue
 		}
 		name, _, _ := strings.Cut(strings.TrimLeft(script[i+1:], " \t"), "\n")
-		if name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\x00") {
+		names = append(names, name, strings.TrimRight(name, `'"\`))
+	}
+	for _, name := range names {
+		at := dir
+		if up, ok := strings.CutPrefix(name, "../"); ok {
+			at, name = parent, up
+		}
+		if name == "" || name == "." || name == ".." || name == "run" || strings.ContainsAny(name, "/\x00") {
 			continue
 		}
-		p := filepath.Join(dir, name)
+		p := filepath.Join(at, name)
 		if err := os.WriteFile(p, []byte("victim\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}

@@ -2682,3 +2682,5 @@ inspect.tsv:32@corpus/inspector	inspect-guard	refuse	allow	T300: sed whose scrip
 inspect.tsv:33@corpus/inspector	inspect-guard	refuse	allow	T300: sed whose script only prints, or substitutes without the w or e flag, reads (sed -n '<a>,<b>p;<c>,<d>p', sed 's/^ *//')
 inspect.tsv:34@corpus/inspector	inspect-guard	refuse	allow	T300: sed that substitutes without the w or e flag reads: an inspector trims git grep's output (sed 's#^[^:]*:##')
 inspect.tsv:35@corpus/inspector	inspect-guard	refuse	allow	T300: git's --text (-a) is an option of its own, not an abbreviation of --textconv
+inspect.tsv:59@corpus/inspector	inspect-guard	allow	refuse	T300 L166: xargs without -0 or -d removes quotes from its input, so a feed holding a quote is input the guard does not show, and sort is no program it hands unseen words (`'-o'` reached sort as -o and truncated a file)
+inspect.tsv:60@corpus/inspector	inspect-guard	allow	refuse	T300 L166: xargs without -0 or -d removes quotes from its input, so a feed holding a quote is input the guard does not show, and git is no program it hands unseen words (`'--output=f'` reached git diff as --output)

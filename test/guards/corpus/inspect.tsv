@@ -53,3 +53,10 @@ corpus	cred-near	inspector	Bash	"git show HEAD:far.sh | sed -n 's#\\c\\#a#w out#
 corpus	cred-near	inspector	Bash	"git show HEAD:far.sh | sed -n 'sX\\c\\XaXw outX'"	T300 L154
 corpus	cred-near	inspector	Bash	"git show HEAD:far.sh | sed -n 's/\\x2f/b/'"	T300 L154
 corpus	cred-near	inspector	Bash	"c=HEAD; git show \"$c:far.sh\""	T300 L154
+corpus	cred-near	inspector	Bash	"echo \"'-i'\" far.sh | xargs sed d"	T300 L166
+corpus	cred-near	inspector	Bash	"printf '%s\\n' ' -i' | xargs -I{} sed d {} far.sh"	T300 L166
+corpus	cred-near	inspector	Bash	"echo -e '\\0055i' far.sh | xargs sed d"	T300 L166
+corpus	cred-near	inspector	Bash	"echo \"'-o'\" far.sh | xargs sort"	T300 L166
+corpus	cred-near	inspector	Bash	"echo \"'--output=far.sh'\" | xargs git diff"	T300 L166
+corpus	cred-near	inspector	Bash	"git show HEAD:far.sh | sed 'w far.sh' -e p"	T300 L166
+corpus	cred-near	inspector	Bash	"sed -l 'w far.sh' -e p"	T300 L166

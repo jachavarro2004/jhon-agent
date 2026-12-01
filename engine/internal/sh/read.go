@@ -492,6 +492,12 @@ func outputOf(p *Command) *Feed {
 			k++
 		}
 		t := strings.Join(args[k:], " ")
+		// A backslash is read by echo -e, by bash's with xpg_echo, by
+		// zsh's and dash's always, each its own way (`\0055` is `-` to
+		// bash): such text is not read (T300 L166).
+		if strings.Contains(t, `\`) {
+			return &Feed{Opaque: "the output of echo with a backslash", Lost: true}
+		}
 		if esc {
 			t = AnsiC(t)
 		}
@@ -1054,6 +1060,12 @@ func readPrograms(w []string, name string, route, env []string, envv map[string]
 		}
 		cmd := w[k:]
 		out := []Program{self}
+		// Without -0 or -d, xargs removes quotes and backslashes from its
+		// input (`'-i'` reaches the command as -i): such a feed is not
+		// read as text (T300 L166).
+		if delim == "" && opts.Feed != nil && opts.Feed.Text != nil && strings.ContainsAny(*opts.Feed.Text, `'"\`) {
+			unseen = true
+		}
 		if !unseen && opts.Feed != nil && opts.Feed.Text != nil {
 			// The operands are visible: run the command with them, as xargs would.
 			// Every item is read, however many: the command line bounds them,
@@ -1067,8 +1079,12 @@ func readPrograms(w []string, name string, route, env []string, envv map[string]
 			var runs [][]string
 			switch {
 			case hasReplace:
-				// -I replaces a whole line.
+				// -I replaces a whole line, its leading blanks stripped
+				// unless -0 or -d splits the input (T300 L166).
 				for _, it := range lines {
+					if delim == "" {
+						it = strings.TrimLeft(it, " \t")
+					}
 					run := make([]string, len(cmd))
 					for i, x := range cmd {
 						run[i] = strings.ReplaceAll(x, replace, it)

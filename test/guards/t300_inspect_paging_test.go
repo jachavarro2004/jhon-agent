@@ -140,6 +140,12 @@ func TestT300EveryWritingOrRunningFormStaysRefused(t *testing.T) {
 		{"git show " + at + " | sed -n 's#\\c\\#a#w out#'", pageFix},
 		{"git show " + at + " | sed -n 'sX\\c\\XaXw outX'", pageFix},
 		{"git show " + at + " | sed -n 's/\\x2f/b/'", pageFix},
+		// xargs's input with a quote or a backslash is input the guard does
+		// not show (L166): an output option reached sort and git through it.
+		{"echo \"'-o'\" victim | xargs sort", ""},
+		{"echo \"'--output=victim'\" | xargs git diff", ""},
+		{"printf '%s\\n' ' -o victim' | xargs -I{} sort {}", ""},
+		{"echo -e '\\0055o' victim | xargs sort", ""},
 		{"git show " + at + " | sed -n 'W out.txt'", pageFix},
 		{"git show " + at + " | sed 's/.*/date/e'", pageFix},
 		{"git show " + at + " | sed '1e date'", pageFix},
@@ -230,6 +236,12 @@ func TestT300EveryFixARefusalNamesPassesWhenTyped(t *testing.T) {
 		"rev=" + c + "; git show \"$rev:svc/orders/handlers.py\"",
 		"base=" + c + "; git diff \"$base\" " + c,
 		"p=svc/orders/handlers.py; git diff " + c + " $p",
+		// An option after the first operand (L166): the fix is the line
+		// written options first.
+		"git show " + at + " | sed 'w x' -e p",
+		"sed 1,5p svc/orders/handlers.py -n",
+		"sed -n 1p -- svc/orders/handlers.py --quiet",
+		"git show " + at + " | sed 's/line/row/' -n",
 	} {
 		r := t300Pi(t, dir, refused)
 		if r.Code != 2 {
