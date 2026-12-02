@@ -211,21 +211,22 @@ func checkMemberDelivery(ctx context.Context, root, primary, name, change, actio
 			Scope: execution.Full, Complete: r.Complete, Dirty: r.Dirty(), Tree: r.WorkingTree,
 			WorkingTree: r.WorkingTree, AfterWorkingTree: r.AfterWorkingTree}
 	}
-	return checkDelivery(deliverTarget{ctx: ctx, root: root, home: primary, change: change, run: run, member: true,
+	return checkDelivery(deliverTarget{ctx: ctx, root: root, home: primary, change: change, run: run, member: true, name: name,
 		rerun: "jhon executions run " + typed.Change(change) + " --repo " + name, shown: execution.RecordFile(primary, change) + ", repos." + name}, action, artifact)
 }
 
 // deliverTarget is what a check reads: root, the repository delivered;
 // home, the one holding the change's folder (root, but for a member);
 // the run; the command that runs it again and the record as a message
-// names it; whether root is a workspace member; and the context its
-// working tree is read within (none: no end).
+// names it; whether root is a workspace member, and its name there; and
+// the context its working tree is read within (none: no end).
 type deliverTarget struct {
 	ctx                context.Context
 	root, home, change string
 	run                *execution.LastRun
 	rerun, shown       string
 	member             bool
+	name               string
 }
 
 func checkDelivery(t deliverTarget, action string, artifact *string) (DeliverCheck, error) {
@@ -483,8 +484,9 @@ func mergeDue(t deliverTarget, tier Level) []string {
 	}
 	var due []Due
 	if t.member {
-		// The change the check names, which the member's PR named by its branch.
-		due, _ = MemberDue(t.root, t.home, t.change, r)
+		// The change the check names, which the member's PR named by its
+		// branch; an archived one by its folder, whose record it reads.
+		due, _ = memberDue(t.root, t.name, t.home, t.change, r)
 	} else {
 		reads := NewReads()
 		due, _ = BranchDue(t.root, r, func() []Review { return BranchReviews(t.root, r, reads) }, reads)

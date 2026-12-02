@@ -126,10 +126,41 @@ change's name and base filled in.
 `jhon archive <change> <date>` moves a change with a folder into the
 archive only once its RED before GREEN is on record, the fact
 `jhon status <change> --json` reports as `tests.red_before_green`, a
-workspace member's (`jhon executions run <change> --repo <name>`, kept under
-`repos.<name>`) included: without it, it moves nothing, exits 1, and says
-how to record it (the failing test run through `jhon executions run`, then
-the passing one). The one exception is a change that alters no behaviour,
+workspace's members' (`jhon executions run <change> --repo <name>`, kept under
+`repos.<name>`) included and read per member: the primary's own RED before
+GREEN, or, without it, one of each member the change names (its slices'
+`Repo:` lines, its record) that owes one, each its own (a member's clears no
+other), as the member's merge check reads it. A member owes one when the
+diff of its branch of the change (the branch whose name names the change,
+a slash a dash, as its merge check maps it) alters behaviour by the
+member's own route, or when its change cannot be read (its folder gone, no
+repository, a shallow clone hiding its base, a diff or config Jhon cannot
+read: the safe side). A member that has not joined is read the same way:
+one that can be read and has no branch of the change, or whose diff alters
+no behaviour, owes none. That branch is read where it is: checked
+out, with its uncommitted work, as the route reads it; else its committed
+tree against its own base, with read-only git (rev-parse, merge-base, a
+diff of two commits, cat-file), nothing checked out or written in the
+member. A member with no branch of the change (merged and deleted, or never
+made) owes none for it. A member whose diff alters no behaviour (documents only, or
+nothing yet, such as a member back on its default branch after its merge)
+needs no RED and holds nothing; its own RED before GREEN counts only when no
+member owes one. An entry of the record that names no member the workspace
+lists holds and proves nothing, inside a workspace or outside one. Without
+it, it moves nothing, exits 1, and says how to record it (the failing test
+run through `jhon executions run`, then the passing one; for a member that
+lacks its own, `jhon executions run <change> --repo <name>`, naming the
+member; for a member that has not joined and whose folder is there, the
+owner's `jhon workspace join`, as `jhon executions run --repo` says there,
+then its run; for a member whose folder is gone, that the workspace lists it
+at a path where nothing is, and that its folder goes back to that path or
+its path under `workspace:` in the LDD config names where it is now (the
+join does not clear it); for a shallow clone, the `git fetch --unshallow`
+that brings its base; else that its change must be readable first, then its
+own run). When the record also holds `repos.<name>` entries that name no
+member of the workspace, the refusal and the status note add one sentence
+naming them: they count again once the LDD config lists them under
+`workspace:`. The one exception is a change that alters no behaviour,
 whose route records no tests by design: every file outside the layout's
 folder that differs from the default branch is a test or a document (what
 `jhon risk` reads as passive), and at least one does. It archives with
@@ -512,9 +543,12 @@ A joined member needs no LDD layout of its own: route-guard lets its edits
 and commits through, and judges its PR with the primary's record. The
 member's branch names the change (its name, a slash a dash: `feat/c1` is
 `feat-c1`), and a PR whose diff alters behaviour in the member, by the
-member's own route, opens once the primary's change has its RED before GREEN
-in `jhon executions` and, on the verified route, its independent
-verification (a missing light verify is a note). Linked delivery, the
+member's own route (a member whose diff alters none needs no RED), opens once the primary's change has its RED before GREEN
+in `jhon executions` for that member: the primary's own, or the member's own
+under `repos.<name>`, never another member's (T331, each member needs its
+own RED and then GREEN); and, on the verified route, its independent
+verification (a missing light verify is a note). `jhon deliver check
+<change> --action merge` in the member holds the same. Linked delivery, the
 primary's own PR for a change with members, is below.
 
 The change lives in the primary; its tests may run in every member (T57
@@ -572,10 +606,12 @@ its `--body-file` names (a note since T272; the merge check holds the
 members' readiness). A member with no hosted `origin` is noted with the
 command that shows it. A member's own PR keeps the rule above; a change
 with no member, a merge, and every repository outside a workspace are
-judged as before. A member's run is recorded while the change is active: for
-an archived change whose member is not ready, route-guard says to move it
-back from the archive and run it. Whether the members' PRs merged is not
-checked.
+judged as before. A member's run is recorded only while the change is
+active: an archived change is named by its own name, its members' RED
+before GREEN is read from its archived record, and for a member that is not
+ready route-guard says so, leaves the archive where it is and tells the
+agent to tell the owner what holds the member; it never says to move an
+archive back. Whether the members' PRs merged is not checked.
 
 Route-guard gives the members' check 6 s, well under the 10 s the shell
 waits for a guard (T268). When the check runs out of time, the owner is asked

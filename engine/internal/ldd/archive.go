@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
-	"github.com/jachavarro2004/jhon-agent/engine/internal/execution"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/lazyre"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd/layout"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
@@ -35,8 +34,8 @@ import (
 //
 // A change with no RED before GREEN on record is refused before anything
 // moves (T223): the fact `jhon status --json` reports as
-// tests.red_before_green (execution.RedBeforeGreenOnRecord, a workspace
-// member's included). Only a change that alters no behaviour is archived
+// tests.red_before_green (ChangeRedBeforeGreen, read per workspace member,
+// T331). Only a change that alters no behaviour is archived
 // without it, while its diff against the default branch is not empty
 // (noBehaviourApplied, as status reads it): its route records no tests by
 // design; an empty diff, after its merge, earns no exemption.
@@ -69,10 +68,10 @@ func Archive(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	if !execution.RedBeforeGreenOnRecord(root, change) {
+	if ok, lacking, stale := ChangeRedBeforeGreen(root, change); !ok {
 		g := gitReads{}
 		if !g.noBehaviourApplied(root, g.routeAt(root)) {
-			fmt.Fprintln(stderr, NoRedGreenRefusal(root, change))
+			fmt.Fprintln(stderr, noRedGreenRefusal(root, change, lacking, stale))
 			return 1
 		}
 		fmt.Fprintf(stdout, "no RED before GREEN needed: %s alters no behaviour (every file outside %s/ that differs from the default branch is a test or a document)\n", change, layout.For(root).Dir())
@@ -149,11 +148,28 @@ func Archive(args []string, stdout, stderr io.Writer) int {
 // NoRedGreenRefusal is why `jhon archive` refuses change in root: no RED
 // before GREEN on record, how to record it, and which change archives
 // without it.
-func NoRedGreenRefusal(root, change string) string {
+func NoRedGreenRefusal(root, change string) string { return noRedGreenRefusal(root, change, nil, nil) }
+
+// noRedGreenRefusal is NoRedGreenRefusal naming, as how to record it, the
+// run of each workspace member in lacking, which owes its own and has none
+// (T331, L288 S1).
+func noRedGreenRefusal(root, change string, lacking []LackingRed, stale []string) string {
+	hint := RedGreenHint(change)
+	if len(lacking) > 0 {
+		hint = memberRedGreenHint(change, lacking)
+	}
 	return "archive refused: " + change + " has no RED before GREEN on record (`tests.red_before_green` in " + typed.Code("jhon status "+typed.Change(change)+" --json", change) + " is not true); nothing was moved. " +
-		"Record it: " + RedGreenHint(change) + "; then archive again. " +
+		"Record it: " + hint + "; then archive again. " + withSpace(staleWords(root, stale)) +
 		"Only a change that alters no behaviour archives without it, while a file outside " + layout.For(root).Dir() + "/ differs from the default branch (before its merge): " +
 		"the standard and the verified route both keep the RED and GREEN runs of a change that alters behaviour (contracts/ldd.md, \"The record\")."
+}
+
+// withSpace is s and a space after it, "" for none.
+func withSpace(s string) string {
+	if s == "" {
+		return ""
+	}
+	return s + " "
 }
 
 // routeAt is the route of the change at root, as status reads it: only a

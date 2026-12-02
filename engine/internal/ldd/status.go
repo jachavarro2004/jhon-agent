@@ -1224,15 +1224,22 @@ func (g gitReads) derive(root, change, branch string, tdd StrictTdd, resolved di
 	if err != nil {
 		return Status{}, err
 	}
-	// A workspace member's RED before GREEN (repos.<name>) counts as the
-	// primary's (T223): tests says so, a member's run standing in when the
-	// primary has none of its own.
-	if member, name := execution.MemberRedBeforeGreen(root, change); member != nil {
+	// Workspace members' RED before GREEN (repos.<name>) count as the
+	// primary's (T223), read per member as `jhon archive` and a member's
+	// merge check read them (ChangeRedBeforeGreen, T331, L286, L288): tests
+	// says so, a member's run standing in when the primary has none of its
+	// own. lacking are the members that owe their own and have none.
+	memberRedGreen, lacking, stale := ChangeRedBeforeGreen(root, change)
+	if memberRedGreen {
 		if tests == nil {
-			tests = &execution.LastRun{Timestamp: member.Timestamp, Passed: member.Passed, Complete: member.Complete,
-				Scope: "repos." + name, Tree: member.WorkingTree, Dirty: member.Dirty(), Clean: !member.Dirty()}
+			if member, name := execution.MemberRedBeforeGreen(root, change); member != nil {
+				tests = &execution.LastRun{Timestamp: member.Timestamp, Passed: member.Passed, Complete: member.Complete,
+					Scope: "repos." + name, Tree: member.WorkingTree, Dirty: member.Dirty(), Clean: !member.Dirty()}
+			}
 		}
-		tests.RedBeforeGreen = true
+		if tests != nil {
+			tests.RedBeforeGreen = true
+		}
 	}
 	redGreen := tests != nil && tests.RedBeforeGreen
 	behaviour := route == nil || route.Behaviour
@@ -1305,6 +1312,12 @@ func (g gitReads) derive(root, change, branch string, tdd StrictTdd, resolved di
 		hint := RedGreenHint(change)
 		if small {
 			hint = SmallRedGreen
+		}
+		if len(lacking) > 0 {
+			hint = memberRedGreenHint(change, lacking)
+		}
+		if s := staleWords(root, stale); s != "" {
+			hint += ". " + s
 		}
 		notes = append(notes, "no RED before GREEN on record for "+change+": "+hint)
 	}

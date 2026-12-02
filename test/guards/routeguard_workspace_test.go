@@ -94,7 +94,9 @@ func TestRouteGuardPrimaryPRWaitsForMembersOfAnArchivedChange(t *testing.T) {
 	}
 	r := call("gh pr create --title c --body 'core work'")
 	r.Stderr = noted(t, r, "an archived change whose member never ran")
-	matches(t, r.Stderr, "(?:^|; )delivery note \\(not a refusal; the call ran\\): the change c \\(archived, "+archived+"\\) delivers in members of the workspace too, one PR per repository, the primary's last: member lib is not ready \\(no recorded test run: run jhon executions run c --repo lib \\(.*\\)\\): a member's run is recorded while the change is active: move "+archived+" back to openspec/changes/c/, run `jhon executions run c --repo lib`, open the member's PR, then the primary's\\.", "names the archive and the way back")
+	// T331 (L273 F7): an archive is never moved back; the note says no run
+	// can be recorded now and leaves it to the owner.
+	matches(t, r.Stderr, "(?:^|; )delivery note \\(not a refusal; the call ran\\): the change c \\(archived, "+archived+"\\) delivers in members of the workspace too, one PR per repository, the primary's last: member lib is not ready \\(no recorded test run: run jhon executions run c --repo lib \\(.*\\)\\): open the member's PR, then the primary's\\. The change is archived, and a member's run is recorded only while its change is active: leave "+archived+" where it is, and tell the owner what holds member lib\\.", "names the archive, which stays where it is")
 	if strings.Contains(r.Stderr, "jhon executions run archive/") {
 		t.Errorf("the inner reason names the archived folder for the run: %q", r.Stderr)
 	}
@@ -155,8 +157,7 @@ func TestRouteGuardPrimaryPRWaitsForMembersOfAChangeJhonArchived(t *testing.T) {
 }
 
 // L1346: a member that has not joined is named with the owner's join once,
-// as the first step of the way to its PR, an archived change's way back
-// included.
+// as the first step of the way to its PR, an archived change's included.
 func TestRouteGuardPrimaryPRNamesAnUnjoinedMembersJoinOnce(t *testing.T) {
 	t.Parallel()
 	w := newWorkspace(t, "openspec/config.yaml")
@@ -197,8 +198,7 @@ func TestRouteGuardPrimaryPRNamesAnUnjoinedMembersJoinOnce(t *testing.T) {
 	r = call()
 	r.Stderr = noted(t, r, "an archived change whose member has not joined")
 	matches(t, r.Stderr, "(?:^|; )delivery note \\(not a refusal; the call ran\\): the change c \\(archived, "+archived+"\\) delivers in members of the workspace too, one PR per repository, the primary's last: "+
-		strings.Replace(unjoined, "\\): ", "\\): a member's run is recorded while the change is active: ", 1)+
-		"move "+archived+" back to openspec/changes/c/, run `jhon executions run c --repo lib`, open the member's PR, then the primary's\\.", "the way back starts with the join")
+		unjoined+"open the member's PR, then the primary's\\. The change is archived, and a member's run is recorded only while its change is active: leave "+archived+" where it is, and tell the owner what holds member lib\\.", "the join comes first, and the archive stays where it is")
 	once(r)
 }
 
