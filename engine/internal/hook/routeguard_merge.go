@@ -29,7 +29,10 @@ import (
 //   - `branch` creating, forcing (-f), renaming (-m, -M) or copying (-c, -C)
 //     onto it; `checkout -b|-B`, `switch -c|-C` and `worktree add -b|-B` of it;
 //   - `merge`, `pull`, `reset <rev>` or `rebase` while on it (or after a
-//     checkout or a switch to it earlier in the line), and `rebase <x> <it>`.
+//     checkout or a switch to it earlier in the line), and `rebase <x> <it>`;
+//   - a write or a deletion of the default branch's remote-tracking refs,
+//     which the change's base is read from, or of where its remote fetches
+//     from (routeguard_tracking.go, T318).
 //
 // Each program is read where it runs, as the safety guard reads the line
 // (guard.Targets: a cd, git -C, sh -c, env, a variable the line assigns),
@@ -46,8 +49,8 @@ func mergeGate(command, cwd, top string) string {
 		defaults: map[string][]string{}, gated: map[string]bool{}}
 	ps, err := sh.JudgeString(command, nil, nil, sh.Opts{})
 	if err != nil {
-		if top != "" && w.isGated(top) && w.mentionsMove(top, command) {
-			return w.unknown(top, command, w.defaultOf(top), "the line cannot be read", "")
+		if top != "" && w.isGated(top) {
+			return w.codeWhy(top, command, command, "the line cannot be read")
 		}
 		return ""
 	}
@@ -98,6 +101,10 @@ type mergeWalk struct {
 	fetchHead      map[string]*fetched
 	defaults       map[string][]string
 	gated          map[string]bool
+	// remotes is judgedRemotes per root, and config remoteConfig, read once
+	// a hook run (T318).
+	remotes map[string][]string
+	config  map[string][][2]string
 }
 
 // fetched is what a fetch left in FETCH_HEAD for a merge: the default
@@ -133,10 +140,7 @@ func (w *mergeWalk) program(p sh.Program, root string, lost bool, depth int) str
 		if p.Raw != nil {
 			text += "\n" + *p.Raw
 		}
-		if w.mentionsMove(root, text) {
-			return w.unknown(root, form, w.defaultOf(root), "its code or input is not read", "")
-		}
-		return ""
+		return w.codeWhy(root, form, text, "its code or input is not read")
 	}
 	switch {
 	case unnamed.MatchString(p.Argv[0]) || p.Name == "git":
@@ -226,6 +230,9 @@ func (w *mergeWalk) git(p sh.Program, args []string, form, root string, lost boo
 		if w.mentionsMove(root, "git "+strings.Join(g.Rest, " ")) || slices.ContainsFunc(g.Rest, func(a string) bool { return w.isDefault(root, a) }) {
 			return w.unknown(root, form, w.defaultOf(root), "its subcommand is not written out", "")
 		}
+		if w.mentionsTracking(root, "git "+strings.Join(g.Rest, " ")) {
+			return w.trackingUnknown(root, form, "its subcommand is not written out")
+		}
 		return ""
 	}
 	// An alias the line defines (-c alias.X=...) or the repository's, read as what it runs.
@@ -240,10 +247,7 @@ func (w *mergeWalk) git(p sh.Program, args []string, form, root string, lost boo
 	}
 	if aliased {
 		if unnamed.MatchString(def) || depth > 8 {
-			if w.mentionsMove(root, "git "+def+" "+strings.Join(g.Rest, " ")) {
-				return w.unknown(root, form, w.defaultOf(root), "its alias is not written out", "")
-			}
-			return ""
+			return w.codeWhy(root, form, "git "+def+" "+strings.Join(g.Rest, " "), "its alias is not written out")
 		}
 		if body, ok := strings.CutPrefix(strings.TrimSpace(def), "!"); ok {
 			ps, err := sh.JudgeString(body+" "+strings.Join(quoteAll(g.Rest), " "), nil, nil, sh.Opts{})
@@ -260,7 +264,27 @@ func (w *mergeWalk) git(p sh.Program, args []string, form, root string, lost boo
 		expanded := append(append(slices.Clone(g.Globals), sh.Words(def)...), g.Rest...)
 		return w.git(p, expanded, form, root, lost, depth+1)
 	}
+	// A -c that changes where a remote fetches from, what it writes, or the
+	// default branch's upstream; a variable that decides where a fetch
+	// comes from; `push -u`, which sets an upstream (T318).
+	if why := w.configOverride(g, form, root); why != "" {
+		return why
+	}
+	if why := w.sourceWhy(p, g, form, root); why != "" {
+		return why
+	}
+	if g.Sub == "push" {
+		if a := parseGit(g.Rest, "o", "--repo", "--push-option", "--receive-pack", "--exec"); a.has("-u", "--set-upstream") && len(a.ops) > 0 {
+			if why := w.upstreamPushed(root, form, a.ops[0], a.ops[1:]); why != "" {
+				return why
+			}
+		}
+	}
 	switch g.Sub {
+	case "remote":
+		return w.remote(g, form, root)
+	case "config":
+		return w.configTracking(g, form, root)
 	case "fetch", "pull":
 		return w.fetch(g, form, root, lost)
 	case "push":
@@ -366,6 +390,9 @@ func (w *mergeWalk) fetch(g sh.Git, form, root string, lost bool) string {
 		"--strategy", "--strategy-option", "--cleanup")
 	if a.has("--stdin") {
 		return w.unknown(root, form, w.defaultOf(root), "it reads its refspecs from its input", "")
+	}
+	if why := w.fetchTracking(a, form, root); why != "" {
+		return why
 	}
 	if a.has("--all", "--multiple") {
 		w.fetchHead[root] = nil
@@ -523,6 +550,9 @@ func (w *mergeWalk) push(g sh.Git, form, root string) string {
 		if src == "" {
 			continue
 		}
+		if why := w.pushTracking(root, form, repo, src, dst, somewhere); why != "" {
+			return why
+		}
 		branch, why := w.defaultDest(root, dst)
 		if branch == "" {
 			continue
@@ -656,13 +686,16 @@ func (w *mergeWalk) updateRef(p sh.Program, g sh.Git, form, root string, lost bo
 			return w.unknown(root, form, w.defaultOf(root), "it reads its updates from input the guard cannot read", "")
 		}
 		if a.has("-z") {
-			if w.mentionsDefault(root, *feed.Text) || strings.Contains(*feed.Text, "HEAD") {
+			if w.mentionsDefault(root, *feed.Text) || strings.Contains(*feed.Text, "HEAD") || w.mentionsTracking(root, "git "+*feed.Text) {
 				return w.unknown(root, form, w.defaultOf(root), "it reads its updates NUL-separated", "")
 			}
 			return ""
 		}
 		for _, line := range strings.Split(*feed.Text, "\n") {
 			f := strings.Fields(line)
+			if why := w.stdinTracking(form, root, f); why != "" {
+				return why
+			}
 			if len(f) < 3 || f[0] != "update" && f[0] != "create" {
 				continue
 			}
@@ -672,7 +705,20 @@ func (w *mergeWalk) updateRef(p sh.Program, g sh.Git, form, root string, lost bo
 		}
 		return ""
 	}
-	if a.has("-d") || len(a.ops) < 2 {
+	if a.has("-d") {
+		// Deleting a remote-tracking ref the base is read from (T318).
+		switch {
+		case len(a.ops) == 0:
+		case unnamed.MatchString(a.ops[0]):
+			return w.trackingUnknown(root, form, "the ref it deletes is not written out")
+		case w.tracking(root, a.ops[0]):
+			return w.trackingDelete(root, form, a.ops[0])
+		case strings.HasPrefix(a.ops[0], "refs/heads/"):
+			return w.defaultGone(root, form, strings.TrimPrefix(a.ops[0], "refs/heads/"), "deletes")
+		}
+		return ""
+	}
+	if len(a.ops) < 2 {
 		return ""
 	}
 	return w.refWrite(form, root, lost, a.ops[0], a.ops[1], a.has("--no-deref"))
@@ -685,6 +731,12 @@ func (w *mergeWalk) refWrite(form, root string, lost bool, ref, rev string, noDe
 	switch name, ok := strings.CutPrefix(ref, "refs/heads/"); {
 	case unnamed.MatchString(ref):
 		return w.unknown(root, form, w.defaultOf(root), "the ref it writes is not written out", rev)
+	case w.tracking(root, ref):
+		// A remote-tracking ref the base is read from (T318).
+		if _, symbolic := project.ReadGit(root, "symbolic-ref", "--quiet", ref); noDeref && symbolic {
+			return w.trackingStop(root, form, ref, "makes "+strings.TrimPrefix(ref, "refs/remotes/")+" a plain ref, no longer the remote's default branch")
+		}
+		return w.trackingMove(root, form, ref, rev, root)
 	case ok && w.isDefault(root, name):
 		branch = name
 	case ref == "HEAD" && !noDeref:
@@ -705,12 +757,26 @@ func (w *mergeWalk) refWrite(form, root string, lost bool, ref, rev string, noDe
 // HEAD to ref, as a checkout does.
 func (w *mergeWalk) symbolicRef(g sh.Git, form, root string, lost bool) string {
 	a := parseGit(g.Rest, "m")
-	if a.has("-d", "--delete") || len(a.ops) < 2 {
+	if a.has("-d", "--delete") {
+		// Deleting a remote-tracking ref the base is read from (T318).
+		switch {
+		case len(a.ops) == 0:
+		case unnamed.MatchString(a.ops[0]):
+			return w.trackingUnknown(root, form, "the ref it deletes is not written out")
+		case w.tracking(root, a.ops[0]):
+			return w.trackingDelete(root, form, a.ops[0])
+		}
+		return ""
+	}
+	if len(a.ops) < 2 {
 		return ""
 	}
 	name, ref := a.ops[0], a.ops[1]
 	if unnamed.MatchString(name) || unnamed.MatchString(ref) {
 		return w.unknown(root, form, w.defaultOf(root), "the ref it writes is not written out", "")
+	}
+	if w.tracking(root, name) {
+		return w.trackingSymbolic(root, form, name, ref)
 	}
 	if name == "HEAD" {
 		if !lost {
@@ -728,6 +794,40 @@ func (w *mergeWalk) symbolicRef(g sh.Git, form, root string, lost bool) string {
 // the default branch.
 func (w *mergeWalk) branch(g sh.Git, form, root string, lost bool) string {
 	a := parseGit(g.Rest, "u", "--set-upstream-to", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at", "--format", "--sort")
+	if why := w.branchRemoteDelete(a, form, root); why != "" {
+		return why
+	}
+	// The default branch's upstream, which the gate trusts (T318 B2).
+	target := func() string {
+		if len(a.ops) > 0 {
+			return a.ops[len(a.ops)-1]
+		}
+		if b, known := w.current(root, lost); known && b != "" {
+			return b
+		}
+		return w.defaultOf(root)
+	}
+	if up, ok := a.value("-u", "--set-upstream-to"); ok {
+		return w.upstreamSet(root, form, target(), up)
+	}
+	if a.has("--unset-upstream") {
+		if b := target(); w.isDefault(root, b) {
+			if r, m := w.upstreamOf(root, b); r != "" || m != "" {
+				return w.upstreamStop(root, form, b, "unsets the upstream of "+typed.Shown(b))
+			}
+		}
+		return ""
+	}
+	// Deleting the local default branch, the base where no remote-tracking
+	// ref of it is (T318 B4).
+	if a.has("-d", "-D", "--delete") && !a.has("-r", "--remotes") {
+		for _, op := range a.ops {
+			if why := w.defaultGone(root, form, op, "deletes"); why != "" {
+				return why
+			}
+		}
+		return ""
+	}
 	if a.has("-d", "-D", "--delete", "-l", "--list", "-a", "--all", "-r", "--remotes", "--show-current", "-v", "--verbose",
 		"--edit-description", "--unset-upstream", "-u", "--set-upstream-to", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at") {
 		return ""
@@ -741,6 +841,22 @@ func (w *mergeWalk) branch(g sh.Git, form, root string, lost bool) string {
 			old, name = "refs/heads/"+a.ops[0], a.ops[1]
 		default:
 			return ""
+		}
+		if a.has("-m", "-M", "--move") {
+			from := strings.TrimPrefix(old, "refs/heads/")
+			if from == "HEAD" {
+				from = w.defaultOf(root)
+			}
+			// One default name for another that does not exist yet (main to
+			// master): the commit stays a default branch's, read as the base
+			// as before, and no commit moves onto a default line (T318).
+			if !unnamed.MatchString(name) && w.isDefault(root, name) && w.isDefault(root, from) &&
+				!refExists(root, "refs/heads/"+name) && refExists(root, "refs/heads/"+from) {
+				return ""
+			}
+			if why := w.defaultGone(root, form, from, "renames"); why != "" {
+				return why
+			}
 		}
 		if unnamed.MatchString(name) {
 			return w.unknown(root, form, w.defaultOf(root), "the branch it names is not written out", old)
@@ -757,7 +873,10 @@ func (w *mergeWalk) branch(g sh.Git, form, root string, lost bool) string {
 	if len(a.ops) > 1 {
 		start = a.ops[1]
 	}
-	return w.create(form, root, name, start, a.has("-f", "--force"))
+	if why := w.create(form, root, name, start, a.has("-f", "--force")); why != "" {
+		return why
+	}
+	return w.createTracks(root, form, name, start, a, a.has("-f", "--force"))
 }
 
 // create judges creating branch name at start, or forcing it there: a
@@ -801,6 +920,9 @@ func (w *mergeWalk) checkout(g sh.Git, form, root string, lost bool) string {
 			start = a.ops[0]
 		}
 		why := w.create(form, root, name, start, forced)
+		if why == "" {
+			why = w.createTracks(root, form, name, start, a, forced)
+		}
 		set(name)
 		return why
 	}
@@ -843,7 +965,10 @@ func (w *mergeWalk) worktreeAdd(g sh.Git, form, root string, lost bool) string {
 	if len(a.ops) > 1 {
 		start = a.ops[1]
 	}
-	return w.create(form, root, name, start, forced)
+	if why := w.create(form, root, name, start, forced); why != "" {
+		return why
+	}
+	return w.createTracks(root, form, name, start, a, forced)
 }
 
 // onDefault is the default branch a command run at root works on, "" when
@@ -1085,13 +1210,13 @@ func resolves(dir, rev string) bool {
 
 // upstreamTip is whether commit is the tip of branch's own upstream: the
 // remote-tracking branch of its remote (branch.<branch>.remote, origin
-// when none is set).
+// when none is set) of the same name; an upstream that merges another
+// branch is not trusted, and a line that changes it is refused (T318 B2).
 func (w *mergeWalk) upstreamTip(root, branch, commit string) bool {
-	remote, _ := project.ReadGit(root, "config", "--get", "branch."+branch+".remote")
-	if remote == "" {
-		remote = "origin"
-	}
-	if remote == "." || unnamed.MatchString(remote) {
+	remote, merge := w.upstream(root, branch)
+	// Trusted only as the judged remote's tracking ref of the branch itself
+	// (T318 B2): branch.<branch>.merge names refs/heads/<branch>, or none.
+	if remote == "." || unnamed.MatchString(remote) || merge != "" && merge != "refs/heads/"+branch {
 		return false
 	}
 	tip, ok := project.ReadGit(root, "rev-parse", "--verify", "--quiet", "refs/remotes/"+remote+"/"+branch+"^{commit}")

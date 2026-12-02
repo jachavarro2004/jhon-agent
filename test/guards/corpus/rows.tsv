@@ -68,3 +68,42 @@ ldd,repo	none	*	Bash	"jhon sandbox enter -- git commit -m x"	T293 U6: a commit b
 # T228 (L125): a brace list with an empty alternative as the command word is read as bash reads it, so route-guard judges the line it is.
 ldd,repo	none	*	Bash	"{gh,} pr merge 1"	T228: `{gh,} pr merge 1` is gh pr merge, judged as the line alone
 ldd,repo	none	*	Bash	"{git,} commit -m x"	T228: `{git,} commit -m x` is git commit, judged as the line alone
+# T318: a line that writes or deletes the default branch's remote-tracking refs (the change's base), or changes where its remote fetches from, is merge-gated in a repository under LDD; the ordinary fetch, pull, remote update and set-head --auto stay free.
+ldd,repo	none	*	Bash	"git update-ref refs/remotes/origin/main HEAD"	T318: update-ref of the remote-tracking default moves the base
+ldd,repo	none	*	Bash	"git update-ref -d refs/remotes/origin/main"	T318: deleting the remote-tracking default moves the base
+ldd,repo	none	*	Bash	"git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/other"	T318: origin/HEAD pointed elsewhere moves the base
+ldd,repo	none	*	Bash	"git remote set-head origin other"	T318: set-head to another branch moves the base
+ldd,repo	none	*	Bash	"git remote set-head origin -d"	T318: set-head -d deletes origin/HEAD
+ldd,repo	none	*	Bash	"git fetch . HEAD:refs/remotes/origin/main"	T318: a fetch whose refspec writes the remote-tracking default from this repository
+ldd,repo	none	*	Bash	"git fetch other main:refs/remotes/origin/main"	T318: a fetch whose refspec writes the remote-tracking default from another repository
+ldd,repo	none	*	Bash	"git push . HEAD:refs/remotes/origin/main"	T318: a push to this repository writes the remote-tracking default
+ldd,repo	none	*	Bash	"git branch -r -d origin/main"	T318: branch -r -d deletes the remote-tracking default
+ldd,repo	none	*	Bash	"git remote set-url origin ../evil.git"	T318: origin pointed at a local repository decides what a fetch writes
+ldd,repo	none	*	Bash	"git config remote.origin.fetch '+refs/heads/feat:refs/remotes/origin/main'"	T318: a fetch mapping that writes the remote-tracking default from another branch
+ldd,repo	none	*	Bash	"git -c remote.origin.url=../evil.git fetch origin"	T318: a URL override on the fetch
+ldd,repo	none	*	Bash	"git remote rename origin old"	T318: renaming origin moves its remote-tracking refs
+ldd,repo	none	*	Bash	"git fetch origin"	T318: the ordinary fetch stays free
+ldd,repo	none	*	Bash	"git fetch --prune"	T318: the ordinary fetch with prune stays free
+ldd,repo	none	*	Bash	"git fetch --all"	T318: fetching every remote by its own mapping stays free
+ldd,repo	none	*	Bash	"git pull"	T318: the ordinary pull stays free
+ldd,repo	none	*	Bash	"git remote update"	T318: remote update stays free
+ldd,repo	none	*	Bash	"git remote set-head origin -a"	T318: set-head --auto asks the remote, stays free
+ldd,repo	none	*	Bash	"git remote add origin git@github.com:acme/app.git"	T318: adding a network remote stays free
+ldd,repo	none	*	Bash	"git remote set-url origin https://github.com/acme/app.git"	T318: a network URL for origin stays free
+ldd,repo	none	*	Bash	"git remote set-url --push origin ../push.git"	T318: a push URL decides nothing a fetch writes
+ldd,repo	none	*	Bash	"git branch -r"	T318: listing the remote-tracking branches stays free
+# T318, second pass: a shallow fetch from elsewhere, the default branch's upstream, what decides a fetch's source, the local default renamed where it is the base, a URL of this machine.
+ldd,repo	none	*	Bash	"git fetch --depth=1 other"	T318 B1: a shallow fetch from another source can hide the base
+ldd,repo	none	*	Bash	"git branch --set-upstream-to=other/main main"	T318 B2: the default branch's upstream, which the gate trusts
+ldd,repo	none	*	Bash	"git config branch.main.remote other"	T318 B2: the default branch's upstream by configuration
+ldd,repo	none	*	Bash	"GIT_SSH_COMMAND='ssh -i k' git fetch origin"	T318 B3: the ssh program decides where the fetch comes from
+ldd,repo	none	*	Bash	"git -c core.sshCommand=x fetch origin"	T318 B3: core.sshCommand for one fetch
+ldd,repo	none	*	Bash	"git config core.sshCommand x"	T318 B3: core.sshCommand written
+ldd,repo	none	*	Bash	"git branch -m main old-main"	T318 B4: with no remote, main is the base
+ldd,repo	none	*	Bash	"git remote set-url origin http://127.1:9/evil.git"	T318 B6: a loopback address in a legacy spelling
+ldd,repo	none	*	Bash	"git fetch --depth=50 origin"	T318 B1: a shallow fetch of origin stays free (the readers refuse an unreadable base)
+ldd,repo	none	*	Bash	"git fetch --unshallow origin"	T318 B1: --unshallow only adds history
+ldd,repo	none	*	Bash	"git config branch.main.pushRemote origin"	T318 B2: pushRemote decides only where a push goes
+ldd,repo	none	*	Bash	"GIT_ASKPASS=/bin/true git fetch origin"	T318 B3: an askpass changes no source
+ldd,repo	none	*	Bash	"git remote set-url origin https://10.0.0.5/acme/app.git"	T318 B6: a private address is another machine
+ldd,repo	none	*	Bash	"git fetch origin main"	T318 B7: a short source with no destination stays free

@@ -15,6 +15,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/discover"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/js"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/vcs"
 )
 
@@ -25,6 +26,10 @@ import (
 // The diff is the working tree, untracked files included, against the base:
 // a ref the caller names, else the merge base of HEAD with the default
 // branch (origin/HEAD, origin/main, origin/master, main, master), else HEAD.
+// Each is read by its full name (refs/remotes/origin/HEAD, …, refs/heads/main):
+// git resolves a short name through $GIT_DIR/<name>, refs/tags/<name> and
+// refs/heads/<name> first, so a tag or a branch named origin/HEAD would move
+// the base with no gate judging it (T318).
 //
 // Each changed file gets a level and a reason:
 //   - high: a migration or schema file (a .sql file, schema.prisma, any
@@ -391,34 +396,136 @@ func tierOf(reasons []Reason) Level {
 // ── the diff ────────────────────────────────────────────────────────────────
 
 // baseOf is the base to diff against: the commit and its label; ok is false
-// when the asked ref, or HEAD, is not a commit.
+// when the asked ref, or HEAD, is not a commit, or when the base cannot be
+// named (BaseUnreadable).
 func baseOf(top string, asked *string) (commit, label string, ok bool) {
 	return gitReads(nil).baseOf(top, asked)
 }
 
 func (g gitReads) baseOf(top string, asked *string) (commit, label string, ok bool) {
+	commit, label, why := g.baseRead(top, asked)
+	return commit, label, why == ""
+}
+
+// baseRead is baseOf with why there is no base: the asked ref or HEAD is not
+// a commit (label ""), or the repository is shallow and no default ref
+// that exists gives a merge base with HEAD (label the first such ref's,
+// T318 B1): the shallow boundary hides the commit the change shares with
+// the default branch, so the change would read as empty; every reader says
+// so instead, naming `git fetch --unshallow <remote>`. A default ref that
+// shares no commit with HEAD in a repository that is not shallow (an
+// orphan branch, an unrelated old master) is skipped, as it always was.
+// A short name asked that is one of the default refs' labels is read by
+// its full name, as the default base is (BaseRef).
+func (g gitReads) baseRead(top string, asked *string) (commit, label, why string) {
 	if asked != nil {
-		c, ok := g.git(top, "rev-parse", "--verify", "--quiet", *asked+"^{commit}")
+		c, ok := g.git(top, "rev-parse", "--verify", "--quiet", BaseRef(top, *asked)+"^{commit}")
 		if !ok || c == "" {
-			return "", "", false
+			if *asked == "" {
+				return "", "", "HEAD has no commit"
+			}
+			return "", "", *asked + " is not a commit"
 		}
-		return js.Trim(c), *asked, true
+		return js.Trim(c), *asked, ""
 	}
 	head, ok := g.git(top, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
 	if head = js.Trim(head); !ok || head == "" {
-		return "", "", false
+		return "", "", "HEAD has no commit"
 	}
-	for _, ref := range []string{"origin/HEAD", "origin/main", "origin/master", "main", "master"} {
-		if _, ok := g.git(top, "rev-parse", "--verify", "--quiet", ref+"^{commit}"); !ok {
+	cut, merged := "", false
+	for _, ref := range defaultBaseRefs {
+		if _, ok := g.git(top, "rev-parse", "--verify", "--quiet", ref[0]+"^{commit}"); !ok {
 			continue
 		}
-		mb, ok := g.git(top, "merge-base", "HEAD", ref)
-		if mb = js.Trim(mb); ok && mb != "" && mb != head {
-			return mb, ref, true
+		mb, ok := g.git(top, "merge-base", "HEAD", ref[0])
+		if mb = js.Trim(mb); !ok || mb == "" {
+			if cut == "" {
+				cut = ref[1]
+			}
+			continue
+		}
+		merged = true
+		if mb != head {
+			return mb, ref[1], ""
 		}
 	}
-	return head, "HEAD", true
+	if cut != "" && !merged {
+		if s, _ := g.git(top, "rev-parse", "--is-shallow-repository"); js.Trim(s) == "true" {
+			return "", cut, g.noMergeBase(top, cut)
+		}
+	}
+	return head, "HEAD", ""
 }
+
+// noMergeBase is why the change's base cannot be named in a shallow
+// repository where git finds no merge base of HEAD and the default ref
+// label names, with what clears it.
+func (g gitReads) noMergeBase(top, label string) string {
+	remote := g.unshallowRemote(top, label)
+	return "the change's base cannot be named: the repository is shallow, and git sees no commit HEAD and " + label +
+		" share, so the change would read as empty: run " + typed.Code("git fetch --unshallow "+typed.Word(remote), remote) + ", then check again"
+}
+
+// unshallowRemote is the remote whose history clears a shallow base: origin
+// for origin's refs, else the local default branch's own remote.
+func (g gitReads) unshallowRemote(top, label string) string {
+	if !strings.HasPrefix(label, "origin/") {
+		if r, ok := g.git(top, "config", "--get", "branch."+label+".remote"); ok && js.Trim(r) != "" && js.Trim(r) != "." {
+			return js.Trim(r)
+		}
+	}
+	return "origin"
+}
+
+// BaseFix is the line that clears an unreadable base in the repository at
+// top (`git fetch --unshallow <remote>`, the remote a word: T308), "" when
+// the base can be named or the remote cannot be typed safely (the reason
+// then names it in words, typed.Code).
+func BaseFix(top string) string {
+	g := gitReads(nil)
+	if _, label, why := g.baseRead(top, nil); why != "" && label != "" {
+		remote := g.unshallowRemote(top, label)
+		if !typed.Typable(remote) {
+			return ""
+		}
+		return "git fetch --unshallow " + typed.Word(remote)
+	}
+	return ""
+}
+
+// BaseUnreadable is why the change's base in the repository at top cannot
+// be named (baseRead's merge-base case, with its fix), "" when it can or
+// when HEAD has no commit.
+func BaseUnreadable(top string) string { return gitReads(nil).baseUnreadable(top) }
+
+func (g gitReads) baseUnreadable(top string) string {
+	if _, label, why := g.baseRead(top, nil); why != "" && label != "" {
+		return why
+	}
+	return ""
+}
+
+// BaseRef is the ref name to read for name, a base a command was given: the
+// full name of a default ref (refs/remotes/origin/HEAD, …, refs/heads/master)
+// when name is its label and that ref exists, since git resolves a short
+// name through $GIT_DIR/<name>, refs/tags and refs/heads first and the
+// command a message names must measure from the base Jhon read (T318 A1);
+// else name as given.
+func BaseRef(top, name string) string {
+	for _, ref := range defaultBaseRefs {
+		if ref[1] == name {
+			if _, ok := gitReads(nil).git(top, "rev-parse", "--verify", "--quiet", ref[0]+"^{commit}"); ok {
+				return ref[0]
+			}
+		}
+	}
+	return name
+}
+
+// defaultBaseRefs are the refs baseOf reads, in order, each by its full
+// name and with the label it reports (T318).
+var defaultBaseRefs = [][2]string{{"refs/remotes/origin/HEAD", "origin/HEAD"}, {"refs/remotes/origin/main", "origin/main"},
+	{"refs/remotes/origin/master", "origin/master"}, {"refs/heads/main", "main"}, {"refs/heads/master", "master"}}
 
 func nonEmpty(s string) []string {
 	return slices.DeleteFunc(strings.Split(s, "\n"), func(l string) bool { return l == "" })
@@ -545,12 +652,9 @@ func (g gitReads) riskOf(dir string, asked *string) (Risk, error) {
 	if top = js.Trim(top); top == "" {
 		return unreadable("not a git repository"), nil
 	}
-	commit, label, ok := g.baseOf(top, asked)
-	if !ok {
-		if asked != nil && *asked != "" {
-			return unreadable(*asked + " is not a commit"), nil
-		}
-		return unreadable("HEAD has no commit"), nil
+	commit, label, why := g.baseRead(top, asked)
+	if why != "" {
+		return unreadable(why), nil
 	}
 	changed, large, ok := g.changedFilesBudgeted(top, commit)
 	if !ok {

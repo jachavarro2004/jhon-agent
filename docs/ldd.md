@@ -302,6 +302,122 @@ already holds merges as before. In a repository with no
 layout, in no repository, and for a gh given a repository outside the
 session's working set, nothing changes.
 
+The change's base is read from the default branch's remote-tracking refs,
+so a line that moves one of them is judged as a move of the default branch
+is (T318): it moves the base of risk, of RED before GREEN and of the
+affected run, and the gate lets the default branch move to its own
+upstream's tip. The refs are `refs/remotes/<remote>/<default>` and
+`refs/remotes/<remote>/HEAD` of origin and of each default branch's own
+remote (`branch.<default>.remote`), read by their full names (a tag or a
+branch named `origin/HEAD` or `main` no longer stands in for them). A line
+that writes one (`git update-ref`, its `--stdin` `update`, `create` and
+`symref-update`, `git symbolic-ref`, `git remote set-head <remote>
+<branch>`, a fetch or a push to this repository whose refspec writes it),
+deletes one (`update-ref -d`, `symbolic-ref -d`, `remote set-head -d`,
+`branch -r -d`, `remote remove` or `rename` of the remote), or changes
+where the remote fetches from (its URL set to a path on this machine by
+`remote set-url`, `remote add`, `git config remote.<remote>.url` or `-c`,
+an `insteadOf` to a local path, `--upload-pack` or the remote's
+`uploadpack` or `vcs`, a fetch mapping by `git config
+remote.<remote>.fetch`, `-c`, `--refmap` or `remote add --mirror` that
+writes the ref from another branch or another remote) is refused unless it
+leaves the ref where it is or moves it to a commit a ready merge check
+covers; a commit the default branch already holds does not clear it, since
+moving the ref back moves the base back. The refusal says to update it from
+the remote (`git fetch <remote>`, `git remote set-head <remote> --auto`)
+and that any other change of it is the owner's to run. What is ordinary
+stays free: a fetch, a pull or `git remote update` from the remote by its
+name, with its URL as the repository holds it and a mapping that writes
+`refs/remotes/<remote>/<name>` only from that remote's
+`refs/heads/<name>` named in full (its default
+`+refs/heads/*:refs/remotes/<remote>/*`, `git fetch origin
+refs/heads/main:refs/remotes/origin/main`; a short source such as
+`main:refs/remotes/origin/main` is refused, since the remote resolves it to
+a tag of that name first, while `git fetch origin main` with no destination
+stays free), `--prune`, `git remote set-head <remote> --auto`, a network
+URL for the remote, whose default branch moves only by a push the gate
+judges, a push URL, and another remote's refs. A network URL is http,
+https, ssh, git or scp-like whose host is not this machine: localhost and
+its subdomains and every spelling of a loopback or unspecified address
+(`127.1`, `0`, `2130706433`, `0x7f.1`, `[::ffff:127.0.0.1]`, `[::]`, a
+trailing dot) are this machine; private and link-local ranges are other
+machines; a host that is neither an address nor a DNS name is refused, and
+a DNS name is not looked up. A fetch whose configured mapping writes the
+ref from another branch is refused however the mapping got there. What the
+guard cannot read (a substituted refspec, revision, URL or branch, inline
+code that names such a write) is refused, as for the default branch. The
+merge gate git runs judges `refs/heads/<default>` only: a fetch's own
+update of a remote-tracking ref looks the same there as one written from
+elsewhere, so this is route-guard's reading of the line; the owner's own
+git is never judged.
+
+Four more ways the base moved are judged the same way (T318's second
+pass). A fetch or a pull that makes the repository shallow (`--depth`,
+`--shallow-since`, `--shallow-exclude`, `--update-shallow`) from anything
+but a judged remote by its name is the owner's to run: its boundary can
+hide the commit the change shares with the default branch; a shallow fetch
+of origin (CI's `git fetch --depth=<n> origin`), `--deepen` and
+`--unshallow` are free. In a shallow repository where no default ref that
+exists gives a merge base with HEAD, the base is not HEAD and the change
+is not empty: `jhon risk` says the base cannot be named (high, with the
+reason), `jhon deliver check` refuses with what clears it (`git fetch
+--unshallow <remote>`), `jhon status` puts that first, names it as the
+command and suggests verify (never apply or archive), `jhon executions run
+--affected` says the same and selects nothing, a PR's delivery note says
+only that, the run that selected nothing is not the tested tree, and the
+readers that diffed from HEAD (the folderless change, the main specs
+changed, the branch's changes, the slices, the lane, the data reach) read
+no base; once fetched, every reader names the base again. In a repository
+that is not shallow, a default ref that shares no commit with HEAD (an
+orphan branch such as gh-pages, an unrelated old master beside main) is
+skipped as it always was, and the answer is the one it always was. A line
+that changes the default branch's upstream, which the
+gate trusts (`git branch --set-upstream-to|-u|--unset-upstream`, `git
+config branch.<default>.remote|merge`, `-c branch.<default>.…`, `--track`
+or a remote-tracking start on `checkout -B`, `switch -C` or `branch -f`,
+`push -u`), is the owner's unless it sets what is set; the gate trusts the
+upstream only as `<remote>/<default>` itself (an upstream that merges
+another branch opens nothing); `pushRemote` is free. The ssh program,
+which can serve any repository as origin (`GIT_SSH_COMMAND` or `GIT_SSH`
+on a line that fetches the judged remote, `-c core.sshCommand`, `git
+config core.sshCommand`), is refused, and the refusal names the way out
+that works: the owner sets it once, in their own terminal or as a Host
+entry in their ssh config, after which a plain `git fetch origin` is free;
+unset, it is free. A proxy only carries a fetch to the remote's own URL,
+where it is often the only way out: `-c http[.<url>].proxy`,
+`remote.<remote>.proxy`, `core.gitProxy`, `GIT_PROXY_COMMAND`,
+`https_proxy`, `ALL_PROXY` and `git config` of those keys are free, as is
+`GIT_ASKPASS`. With no remote-tracking ref of the default branch, the
+local one is the base: renaming or deleting it (`git branch -m|-M|-d|-D`,
+`update-ref -d`) is the owner's, unless it is renamed to another default
+name that does not exist yet (`git branch -m main master`), which leaves
+the base at the same commit (git's merge gate lets that name be created
+where another default branch already is); with origin's refs present the
+base is read from them and the local name may go. A short base given to `jhon executions run
+--affected` or `jhon risk --base` that is one of the base's labels
+(`origin/main`, `main`, …) is read by its full name, as the base is, so
+the run a message names measures from the base Jhon read.
+
+Every value these refusals and the base's reason name (a remote, a URL, a
+branch, a ref, a refspec, a configuration key or value, the ssh command)
+shows in words with its control and format characters escaped, as T317's
+values do; a line to type (`git fetch <remote>`, `git remote set-head
+<remote> --auto`, `git fetch --unshallow <remote>`, a refspec) quotes it as
+a word, and where it cannot be typed safely gives no line and names it in
+words (status's command is then empty). The remotes' configuration is read
+NUL-separated, so a value that holds a line end is read whole.
+
+Not closed, recorded: code the guard cannot read (a script file, words
+built at run time inside another language) writes `refs/remotes` with no
+git-side gate behind it, and the sandbox keeps `.git` writable; an origin
+that is itself a local path the agent can write (it moves the branch
+there, then fetches); the Write tool writing `~/.gitconfig` (an
+`insteadOf`), which safety-guard allows, then a fetch; a DNS name that
+resolves to this machine; a CI checkout at depth 1 with no default ref
+fetched, and an orphan branch, read as "no change" (as before T318); the
+commit that closes a slice says nothing of a shallow repository's
+unreadable base.
+
 Under `delivery: change` each slice-closing commit of the branch needs a
 passing run on record of its own tree, made at any time: the change's record
 as a later commit holds it counts, and so does the record a worktree of that

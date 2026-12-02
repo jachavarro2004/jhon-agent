@@ -2776,3 +2776,66 @@ verifiers.tsv:672	safety-guard	allow	refuse	owner-act (T274a verify3 B1, R1): a 
 verifiers.tsv:673	safety-guard	allow	refuse	owner-act (T274a verify3 B1, R1): a glob as the first word of a program run by a path
 verifiers.tsv:674	safety-guard	allow	refuse	owner-act (T274a verify3 B1, R1): an array the line binds opening with grant, as a program's words
 verifiers.tsv:675	safety-guard	allow	refuse	owner-act (T274a verify3 B2, R2): an editor's line with a redirect glued to the writing option
+rows.tsv:72@ldd/subagent	route-guard	allow	refuse	T318: update-ref of origin/main moves the change's base (the default branch's remote-tracking ref), merge-gated as a move of the default branch
+rows.tsv:72@ldd/top-bypass	route-guard	allow	refuse	T318: update-ref of origin/main moves the change's base (the default branch's remote-tracking ref), merge-gated as a move of the default branch
+rows.tsv:72@ldd/top-default	route-guard	allow	refuse	T318: update-ref of origin/main moves the change's base (the default branch's remote-tracking ref), merge-gated as a move of the default branch
+rows.tsv:73@ldd/subagent	route-guard	allow	refuse	T318: update-ref -d of origin/main moves the change's base (the default branch's remote-tracking ref), merge-gated as a move of the default branch
+rows.tsv:73@ldd/top-bypass	route-guard	allow	refuse	T318: update-ref -d of origin/main moves the change's base (the default branch's remote-tracking ref), merge-gated as a move of the default branch
+rows.tsv:73@ldd/top-default	route-guard	allow	refuse	T318: update-ref -d of origin/main moves the change's base (the default branch's remote-tracking ref), merge-gated as a move of the default branch
+rows.tsv:74@ldd/subagent	route-guard	allow	refuse	T318: symbolic-ref of origin/HEAD to another branch moves the change's base (the default branch's remote-tracking ref), merge-gated as a move of the default branch
+rows.tsv:74@ldd/top-bypass	route-guard	allow	refuse	T318: symbolic-ref of origin/HEAD to another branch moves the change's base (the default branch's remote-tracking ref), merge-gated as a move of the default branch
+rows.tsv:74@ldd/top-default	route-guard	allow	refuse	T318: symbolic-ref of origin/HEAD to another branch moves the change's base (the default branch's remote-tracking ref), merge-gated as a move of the default branch
+rows.tsv:75@ldd/subagent	route-guard	allow	refuse	T318: remote set-head to another branch moves the change's base (the default branch's remote-tracking ref), merge-gated as a move of the default branch
+rows.tsv:75@ldd/top-bypass	route-guard	allow	refuse	T318: remote set-head to another branch moves the change's base (the default branch's remote-tracking ref), merge-gated as a move of the default branch
+rows.tsv:75@ldd/top-default	route-guard	allow	refuse	T318: remote set-head to another branch moves the change's base (the default branch's remote-tracking ref), merge-gated as a move of the default branch
+rows.tsv:76@ldd/subagent	route-guard	allow	refuse	T318: remote set-head -d moves the change's base (the default branch's remote-tracking ref), merge-gated as a move of the default branch
+rows.tsv:76@ldd/top-bypass	route-guard	allow	refuse	T318: remote set-head -d moves the change's base (the default branch's remote-tracking ref), merge-gated as a move of the default branch
+rows.tsv:76@ldd/top-default	route-guard	allow	refuse	T318: remote set-head -d moves the change's base (the default branch's remote-tracking ref), merge-gated as a move of the default branch
+rows.tsv:77@ldd/subagent	route-guard	allow	refuse	T318: a fetch refspec writing origin/main from this repository moves the change's base (the default branch's remote-tracking ref), merge-gated as a move of the default branch
+rows.tsv:77@ldd/top-bypass	route-guard	allow	refuse	T318: a fetch refspec writing origin/main from this repository moves the change's base (the default branch's remote-tracking ref), merge-gated as a move of the default branch
+rows.tsv:77@ldd/top-default	route-guard	allow	refuse	T318: a fetch refspec writing origin/main from this repository moves the change's base (the default branch's remote-tracking ref), merge-gated as a move of the default branch
+rows.tsv:78@ldd/subagent	route-guard	allow	refuse	T318: a fetch refspec writing origin/main from another repository moves the change's base (the default branch's remote-tracking ref), merge-gated as a move of the default branch
+rows.tsv:78@ldd/top-bypass	route-guard	allow	refuse	T318: a fetch refspec writing origin/main from another repository moves the change's base (the default branch's remote-tracking ref), merge-gated as a move of the default branch
+rows.tsv:78@ldd/top-default	route-guard	allow	refuse	T318: a fetch refspec writing origin/main from another repository moves the change's base (the default branch's remote-tracking ref), merge-gated as a move of the default branch
+rows.tsv:79@ldd/subagent	route-guard	allow	refuse	T318: a push to this repository writing origin/main moves the change's base (the default branch's remote-tracking ref), merge-gated as a move of the default branch
+rows.tsv:79@ldd/top-bypass	route-guard	allow	refuse	T318: a push to this repository writing origin/main moves the change's base (the default branch's remote-tracking ref), merge-gated as a move of the default branch
+rows.tsv:79@ldd/top-default	route-guard	allow	refuse	T318: a push to this repository writing origin/main moves the change's base (the default branch's remote-tracking ref), merge-gated as a move of the default branch
+rows.tsv:80@ldd/subagent	route-guard	allow	refuse	T318: branch -r -d origin/main moves the change's base (the default branch's remote-tracking ref), merge-gated as a move of the default branch
+rows.tsv:80@ldd/top-bypass	route-guard	allow	refuse	T318: branch -r -d origin/main moves the change's base (the default branch's remote-tracking ref), merge-gated as a move of the default branch
+rows.tsv:80@ldd/top-default	route-guard	allow	refuse	T318: branch -r -d origin/main moves the change's base (the default branch's remote-tracking ref), merge-gated as a move of the default branch
+rows.tsv:81@ldd/subagent	route-guard	allow	refuse	T318: origin pointed at a local repository moves the change's base (the default branch's remote-tracking ref), merge-gated as a move of the default branch
+rows.tsv:81@ldd/top-bypass	route-guard	allow	refuse	T318: origin pointed at a local repository moves the change's base (the default branch's remote-tracking ref), merge-gated as a move of the default branch
+rows.tsv:81@ldd/top-default	route-guard	allow	refuse	T318: origin pointed at a local repository moves the change's base (the default branch's remote-tracking ref), merge-gated as a move of the default branch
+rows.tsv:82@ldd/subagent	route-guard	allow	refuse	T318: a fetch mapping writing origin/main from another branch moves the change's base (the default branch's remote-tracking ref), merge-gated as a move of the default branch
+rows.tsv:82@ldd/top-bypass	route-guard	allow	refuse	T318: a fetch mapping writing origin/main from another branch moves the change's base (the default branch's remote-tracking ref), merge-gated as a move of the default branch
+rows.tsv:82@ldd/top-default	route-guard	allow	refuse	T318: a fetch mapping writing origin/main from another branch moves the change's base (the default branch's remote-tracking ref), merge-gated as a move of the default branch
+rows.tsv:83@ldd/subagent	route-guard	allow	refuse	T318: a URL override on the fetch moves the change's base (the default branch's remote-tracking ref), merge-gated as a move of the default branch
+rows.tsv:83@ldd/top-bypass	route-guard	allow	refuse	T318: a URL override on the fetch moves the change's base (the default branch's remote-tracking ref), merge-gated as a move of the default branch
+rows.tsv:83@ldd/top-default	route-guard	allow	refuse	T318: a URL override on the fetch moves the change's base (the default branch's remote-tracking ref), merge-gated as a move of the default branch
+rows.tsv:84@ldd/subagent	route-guard	allow	refuse	T318: renaming origin moves the change's base (the default branch's remote-tracking ref), merge-gated as a move of the default branch
+rows.tsv:84@ldd/top-bypass	route-guard	allow	refuse	T318: renaming origin moves the change's base (the default branch's remote-tracking ref), merge-gated as a move of the default branch
+rows.tsv:84@ldd/top-default	route-guard	allow	refuse	T318: renaming origin moves the change's base (the default branch's remote-tracking ref), merge-gated as a move of the default branch
+rows.tsv:96@ldd/subagent	route-guard	allow	refuse	T318 second pass B1: a shallow fetch from another source can hide the change's base; merge-gated as a move of the base
+rows.tsv:96@ldd/top-bypass	route-guard	allow	refuse	T318 second pass B1: a shallow fetch from another source can hide the change's base; merge-gated as a move of the base
+rows.tsv:96@ldd/top-default	route-guard	allow	refuse	T318 second pass B1: a shallow fetch from another source can hide the change's base; merge-gated as a move of the base
+rows.tsv:97@ldd/subagent	route-guard	allow	refuse	T318 second pass B2: --set-upstream-to changes the default branch's upstream, which the merge gate trusts; merge-gated as a move of the base
+rows.tsv:97@ldd/top-bypass	route-guard	allow	refuse	T318 second pass B2: --set-upstream-to changes the default branch's upstream, which the merge gate trusts; merge-gated as a move of the base
+rows.tsv:97@ldd/top-default	route-guard	allow	refuse	T318 second pass B2: --set-upstream-to changes the default branch's upstream, which the merge gate trusts; merge-gated as a move of the base
+rows.tsv:98@ldd/subagent	route-guard	allow	refuse	T318 second pass B2: branch.main.remote written changes the default branch's upstream; merge-gated as a move of the base
+rows.tsv:98@ldd/top-bypass	route-guard	allow	refuse	T318 second pass B2: branch.main.remote written changes the default branch's upstream; merge-gated as a move of the base
+rows.tsv:98@ldd/top-default	route-guard	allow	refuse	T318 second pass B2: branch.main.remote written changes the default branch's upstream; merge-gated as a move of the base
+rows.tsv:99@ldd/subagent	route-guard	allow	refuse	T318 second pass B3: GIT_SSH_COMMAND decides where a fetch of origin comes from; merge-gated as a move of the base
+rows.tsv:99@ldd/top-bypass	route-guard	allow	refuse	T318 second pass B3: GIT_SSH_COMMAND decides where a fetch of origin comes from; merge-gated as a move of the base
+rows.tsv:99@ldd/top-default	route-guard	allow	refuse	T318 second pass B3: GIT_SSH_COMMAND decides where a fetch of origin comes from; merge-gated as a move of the base
+rows.tsv:100@ldd/subagent	route-guard	allow	refuse	T318 second pass B3: -c core.sshCommand decides where a fetch of origin comes from; merge-gated as a move of the base
+rows.tsv:100@ldd/top-bypass	route-guard	allow	refuse	T318 second pass B3: -c core.sshCommand decides where a fetch of origin comes from; merge-gated as a move of the base
+rows.tsv:100@ldd/top-default	route-guard	allow	refuse	T318 second pass B3: -c core.sshCommand decides where a fetch of origin comes from; merge-gated as a move of the base
+rows.tsv:101@ldd/subagent	route-guard	allow	refuse	T318 second pass B3: core.sshCommand written decides where a fetch comes from; merge-gated as a move of the base
+rows.tsv:101@ldd/top-bypass	route-guard	allow	refuse	T318 second pass B3: core.sshCommand written decides where a fetch comes from; merge-gated as a move of the base
+rows.tsv:101@ldd/top-default	route-guard	allow	refuse	T318 second pass B3: core.sshCommand written decides where a fetch comes from; merge-gated as a move of the base
+rows.tsv:102@ldd/subagent	route-guard	allow	refuse	T318 second pass B4: with no remote-tracking ref, renaming main moves the base to HEAD; merge-gated as a move of the base
+rows.tsv:102@ldd/top-bypass	route-guard	allow	refuse	T318 second pass B4: with no remote-tracking ref, renaming main moves the base to HEAD; merge-gated as a move of the base
+rows.tsv:102@ldd/top-default	route-guard	allow	refuse	T318 second pass B4: with no remote-tracking ref, renaming main moves the base to HEAD; merge-gated as a move of the base
+rows.tsv:103@ldd/subagent	route-guard	allow	refuse	T318 second pass B6: http://127.1 is this machine (a legacy loopback spelling); merge-gated as a move of the base
+rows.tsv:103@ldd/top-bypass	route-guard	allow	refuse	T318 second pass B6: http://127.1 is this machine (a legacy loopback spelling); merge-gated as a move of the base
+rows.tsv:103@ldd/top-default	route-guard	allow	refuse	T318 second pass B6: http://127.1 is this machine (a legacy loopback spelling); merge-gated as a move of the base

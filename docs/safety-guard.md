@@ -710,7 +710,11 @@ with one rule from git's repository layout:
   --continue` runs.
 - History: `HEAD`, `refs/` and `packed-refs` written by hand (git's own
   update runs the merge gate, a file write goes around it), and `shallow`
-  and `info/grafts`, which change the commits git sees.
+  and `info/grafts`, which change the commits git sees. This covers the
+  remote-tracking refs a change's base is read from, written by hand
+  (`.git/refs/remotes/origin/main`, `origin/HEAD`, or `packed-refs` edited
+  after `git pack-refs`, which alone moves no ref); git's own writes of them
+  are route-guard's merge gate's (T318, docs/ldd.md).
 - A removal besides: a git folder itself (the repository's, a linked
   worktree's `worktrees/` and `worktrees/<name>`, anything under
   `modules/`, whose folders the guard cannot tell apart), and `objects/`,

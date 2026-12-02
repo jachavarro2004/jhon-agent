@@ -463,10 +463,16 @@ func runExecutions(argv []string) (int, error) {
 			changed, outside, msg, since, sinceShown, nxBase = m.files, m.outside, m.errMsg, m.since, m.shown, m.commit
 			scopeReasons = append(scopeReasons, why)
 		} else {
-			changed, outside, msg = execution.ChangedSince(root, *base)
-			sinceShown, nxBase = *base, *base
+			// A default ref's label (origin/main, main, …) is read by its full
+			// name, as the change's base is (ldd.BaseRef, T318 A1): the run a
+			// message names measures from the base Jhon read.
+			ref := ldd.BaseRef(top, *base)
+			changed, outside, msg = execution.ChangedSince(root, ref)
+			// The full name only resolves: a message keeps the label typed (T318 B4).
+			msg = strings.ReplaceAll(msg, "'"+ref+"'", "'"+*base+"'")
+			sinceShown, nxBase = *base, ref
 			if msg == "" {
-				affectedFrom, _ = execution.MeasuredFrom(root, *base)
+				affectedFrom, _ = execution.MeasuredFrom(root, ref)
 			}
 		}
 		if msg != "" {
@@ -485,7 +491,7 @@ func runExecutions(argv []string) (int, error) {
 		for _, span := range dependentSpans(s.Selected) {
 			n := fmt.Sprintf("%s, which changed since %s, brings %d projects into the selection only as its dependents (%s)", span.project, sinceShown, len(span.dependents), listShort(span.dependents))
 			if base != nil {
-				if start, ok := ldd.SliceBase(root, change); ok && !isAncestor(top, start, revParse(top, *base)) {
+				if start, ok := ldd.SliceBase(root, change); ok && !isAncestor(top, start, revParse(top, ldd.BaseRef(top, *base))) {
 					n += "; a slice's run measures from the commit the slice started from: `--affected " + start[:min(12, len(start))] + "`"
 				}
 			}
@@ -1499,6 +1505,12 @@ type measured struct {
 // closed slice is the change's base (ldd.ChangeBase).
 func unitSince(root, top, change, workingTree string) (m measured, note string) {
 	const unit = "a unit's run (--affected with no base): "
+	// A base the reader cannot name (a shallow repository, T318 B3) is said
+	// as every reader says it, and nothing is selected.
+	if why := ldd.BaseUnreadable(top); why != "" {
+		m.errMsg = why
+		return m, unit + why
+	}
 	commit, label, ok := ldd.ChangeBase(top)
 	if !ok {
 		commit, label = "HEAD", "HEAD"

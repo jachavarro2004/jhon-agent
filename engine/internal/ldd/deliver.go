@@ -281,6 +281,11 @@ func checkDelivery(t deliverTarget, action string, artifact *string) (DeliverChe
 	// with tests here nor at the base (T316); any other run of nothing is
 	// refused below.
 	nothing, nothingNote := nothingToTest(root, run)
+	// A base git cannot name (a shallow repository, unrelated histories)
+	// is not HEAD: the change is not empty, it is unjudged (T318 B1).
+	if why := BaseUnreadable(root); why != "" {
+		reasons = append(reasons, why)
+	}
 	if now.Tree == vcs.CandidateUnknown() {
 		reasons = append(reasons, "HEAD's tree cannot be read: delivery needs a git repository with a commit")
 	} else if large != nil {

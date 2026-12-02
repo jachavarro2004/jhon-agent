@@ -180,13 +180,22 @@ func gateUpdate(root, branch, value string, updates [][3]string) string {
 	if remote == "" {
 		remote = "origin"
 	}
+	// The upstream is trusted only as the remote's tracking ref of the branch
+	// itself: branch.<branch>.merge names refs/heads/<branch>, or none (T318 B2).
+	merge, _ := project.ReadGit(root, "config", "--get", "branch."+branch+".merge")
+	trusted := remote != "." && (merge == "" || merge == "refs/heads/"+branch)
 	tracking := "refs/remotes/" + remote + "/" + branch
 	switch {
 	case commit == cur:
 		return ""
 	case cur != "" && project.ReadGitCmd(root, "merge-base", "--is-ancestor", commit, cur).Run() == nil:
 		return ""
-	case remote != "." && upstreamAt(root, tracking, commit, updates):
+	case cur == "" && heldByAnotherDefault(root, branch, commit):
+		// A default name created where another default branch already is
+		// (`git branch -m main master`): no commit moves onto a default line
+		// and the base stays where it was (T318).
+		return ""
+	case trusted && upstreamAt(root, tracking, commit, updates):
 		return ""
 	case ldd.MergeChecked(root, commit):
 		return ""
@@ -202,6 +211,21 @@ func gateUpdate(root, branch, value string, updates [][3]string) string {
 	}
 	return "this moves the default branch " + branch + " to " + commit[:min(12, len(commit))] +
 		", and no ready merge check of that commit is on record: " + s4Instruction(change)
+}
+
+// heldByAnotherDefault is whether commit is, or is behind, the tip of a
+// default branch of root other than branch.
+func heldByAnotherDefault(root, branch, commit string) bool {
+	for _, d := range ldd.DefaultBranches(root) {
+		if d == branch {
+			continue
+		}
+		tip, ok := project.ReadGit(root, "rev-parse", "--verify", "--quiet", "refs/heads/"+d+"^{commit}")
+		if ok && tip != "" && (tip == commit || project.ReadGitCmd(root, "merge-base", "--is-ancestor", commit, tip).Run() == nil) {
+			return true
+		}
+	}
+	return false
 }
 
 // s4Instruction is what to do, in route-guard's words (S4).
