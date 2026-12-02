@@ -3,13 +3,18 @@ package ldd
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/execution"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/js"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/lazyre"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd/layout"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/workspace"
 )
 
 // Delivery discipline as notes (T272, odd/tasks/phase2-guards.md S5): a
@@ -176,24 +181,236 @@ func BranchReviews(top string, r Route, reads *Reads) []Review {
 // independent verification. light is the change a standard-route PR's
 // advisory names when no light verify of it is on record.
 func MemberDue(member, primary, branch string, r Route) (due []Due, light string) {
-	if !r.Behaviour {
+	return memberDue(member, workspace.Of(member).Name, primary, strings.ReplaceAll(branch, "/", "-"), r)
+}
+
+// memberDue is MemberDue for change, the primary's change by the name its
+// record is read under: an archived one's folder under the changes
+// directory (archive/<date>-<change>, ArchivedChange), which the words
+// name by the change's own name (T331, L273 F7). Its RED before GREEN is
+// the one `jhon status` and `jhon archive` read, for this member, name:
+// the primary's own or the member's own, never a sibling's
+// (execution.RedBeforeGreenOnRecord, T331 F6, L286).
+func memberDue(member, name, primary, change string, r Route) (due []Due, light string) {
+	if !memberOwesRedGreen(r) {
 		return nil, ""
 	}
-	change := strings.ReplaceAll(branch, "/", "-")
 	lead := "this change alters behaviour in " + member + ", a member of the workspace of " + primary + ", and "
 	route := " Route: " + r.String() + "."
 	if change == "" {
 		return []Due{{DueMemberBranch, "<change>", lead + "the member is on no branch, so it names no change of the primary: check out the branch named after the primary's change." + route}}, ""
 	}
-	lead += "the primary's change " + change + ", which the member's branch names, "
-	if !execution.RedBeforeGreen(primary, change) {
-		due = append(due, Due{DueRedGreen, change, lead + "has no RED before GREEN on record (LDD, contracts/ldd.md, TDD always): " + RedGreenHint(change) + " in " + primary + ". " + KeepTheWork + route})
+	shown := ownChangeName(change)
+	lead += "the primary's change " + shown + ", which the member's branch names, "
+	if ok, _ := execution.RedBeforeGreenOnRecord(primary, change, []string{name}, nil); !ok {
+		due = append(due, Due{DueRedGreen, shown, lead + "has no RED before GREEN on record (LDD, contracts/ldd.md, TDD always): " + RedGreenHint(shown) + " in " + primary + ". " + KeepTheWork + route})
 	}
 	switch {
 	case r.Level == RouteStandard && !execution.LightVerified(primary, change):
-		light = change
+		light = shown
 	case r.Level == RouteVerified && IndependentVerification(primary, change) == nil:
-		due = append(due, Due{DueVerify, change, lead + "has no independent verification on record: the route is verified (" + strings.Join(r.Reasons, "; ") + "): launch the `jhon-checker` agent and record its verify-report.md (`verdict: pass`) for " + change + " in " + primary + " (contracts/ldd.md, \"Delivery\")." + route})
+		due = append(due, Due{DueVerify, shown, lead + "has no independent verification on record: the route is verified (" + strings.Join(r.Reasons, "; ") + "): launch the `jhon-checker` agent and record its verify-report.md (`verdict: pass`) for " + shown + " in " + primary + " (contracts/ldd.md, \"Delivery\")." + route})
 	}
 	return due, light
+}
+
+// memberOwesRedGreen is whether a member on its route r owes a RED before
+// GREEN of its own: its diff alters behaviour. The one decision a member's
+// merge check (memberDue) and the change's reading as a whole
+// (ChangeRedBeforeGreen) share (T331, L288): a member whose diff alters no
+// behaviour owes none and holds nothing.
+func memberOwesRedGreen(r Route) bool { return r.Behaviour }
+
+// LackingRed is a workspace member that owes its own RED before GREEN and
+// has none: its name, and when its change could not be read (it owes one
+// then, the safe side) why, said with what clears it (T331, L290 F3).
+type LackingRed struct {
+	Name string
+	// Unread is why its change could not be read, "" when it could.
+	Unread string
+}
+
+// ChangeRedBeforeGreen is whether change in root, a workspace's primary or
+// any repository, has its RED before GREEN on record as a whole, as `jhon
+// status` (tests.red_before_green) and `jhon archive` read it: the
+// primary's own, or each of the change's declared members (ChangeMembers)
+// that owes one (memberOwesRedGreen, on the route of the member's branch of
+// change, memberRouteOf; one whose change cannot be read owes one) has its
+// own, and one does; a member that owes none counts by its own only when no
+// member owes one (execution.RedBeforeGreenOnRecord). lacking are the
+// members that owe one and have none.
+func ChangeRedBeforeGreen(root, change string) (ok bool, lacking []LackingRed, stale []string) {
+	var need, may []string
+	ws := workspace.Of(root)
+	unread := map[string]string{}
+	listed := map[string]bool{}
+	for _, l := range ChangeMembers(root, change, ws) {
+		listed[l.Name] = true
+		r, has, err := memberRouteOf(l.Path, change)
+		switch {
+		case !l.Joined:
+			unread[l.Name] = notJoinedWords(root, l, ws.Primary, change, err == nil && !r.unread())
+			if err != nil || !has || r.unread() || memberOwesRedGreen(r) {
+				need = append(need, l.Name)
+			} else {
+				may = append(may, l.Name)
+			}
+		case err != nil:
+			unread[l.Name] = unreadWords(l, change, err.Error())
+			need = append(need, l.Name)
+		case !has:
+			// No branch of the change: it owes none for it (as on its
+			// default branch).
+			may = append(may, l.Name)
+		case r.unread():
+			unread[l.Name] = unreadWords(l, change, r.unreadWhy())
+			need = append(need, l.Name)
+		case memberOwesRedGreen(r):
+			need = append(need, l.Name)
+		default:
+			may = append(may, l.Name)
+		}
+	}
+	ok, names := execution.RedBeforeGreenOnRecord(root, change, need, may)
+	for _, n := range names {
+		lacking = append(lacking, LackingRed{n, unread[n]})
+	}
+	if !ok {
+		for n := range execution.ReposOf(root, change) {
+			if !listed[n] {
+				stale = append(stale, n)
+			}
+		}
+		slices.Sort(stale)
+	}
+	return ok, lacking, stale
+}
+
+// notJoinedWords is what is said of l, a member of primary's workspace that
+// has not joined and owes a RED before GREEN for change (T331, L293): a
+// folder that is gone is said as such, with what brings it back (the
+// owner's join would not: it joins a folder that is there); else what
+// `jhon executions run --repo` answers there (NotJoined), then, for one
+// whose change can be read, its run once it has joined.
+func notJoinedWords(root string, l workspace.Listed, primary, change string, readable bool) string {
+	if _, err := os.Lstat(l.Path); errors.Is(err, os.ErrNotExist) {
+		return "workspace member " + typed.Shown(l.Name) + " is listed at " + typed.Shown(l.Path) + ", and nothing is there: move its folder back to that path, or write the path where it is now as " +
+			typed.Shown(l.Name) + "'s under `workspace:` in " + typed.Shown(layout.For(root).Config()) + "; then its change can be read, and until then it owes a RED before GREEN of its own"
+	}
+	if !readable {
+		return l.NotJoined(primary) + "; until then its change cannot be read, and it owes a RED before GREEN of its own"
+	}
+	return l.NotJoined(primary) + "; it alters behaviour and has no RED before GREEN of its own: once it has joined, run " + typed.Code("jhon executions run "+typed.Change(change)+" --repo "+l.Name, change) + " while its new test fails (RED), then again once it passes (GREEN)"
+}
+
+// staleWords is the sentence a refusal of change in root adds for stale,
+// the record's repos.<name> entries that name no member of the change's
+// workspace (T331, L293): they count again once the workspace lists them.
+func staleWords(root string, stale []string) string {
+	if len(stale) == 0 {
+		return ""
+	}
+	names, entries := make([]string, len(stale)), make([]string, len(stale))
+	for i, n := range stale {
+		names[i], entries[i] = typed.Shown(n), "repos."+typed.Shown(n)
+	}
+	config := typed.Shown(layout.For(root).Config())
+	if len(stale) == 1 {
+		return "The record also holds the runs of " + names[0] + " (" + entries[0] + "), no member of the workspace now: once " + config + " lists " + names[0] + " under `workspace:` again, its own runs count."
+	}
+	return "The record also holds the runs of " + strings.Join(names, ", ") + " (" + strings.Join(entries, ", ") + "), no members of the workspace now: once " + config + " lists them under `workspace:` again, their own runs count."
+}
+
+// memberRouteOf is the route member path's change, change, is judged on
+// (T331, L290 F2): its branch of change, a branch whose name names it
+// (execution.ChangeOfBranch, as its merge check maps it). When that branch
+// is checked out, RouteOf, its uncommitted work included, as before; when
+// another is, that branch's committed tree against its own base
+// (branchRisk: read-only git, nothing checked out); has is false when the
+// member has no branch of change (merged and deleted, or never made), which
+// owes none for it. A repository Jhon cannot read is read by RouteOf, whose
+// risk says why.
+func memberRouteOf(path, change string) (r Route, has bool, err error) {
+	g := gitReads(nil)
+	top, _ := g.git(path, "rev-parse", "--show-toplevel")
+	current, _ := g.git(path, "branch", "--show-current")
+	if js.Trim(top) == "" || execution.ChangeOfBranch(js.Trim(current)) == change {
+		r, err := RouteOf(path)
+		return r, true, err
+	}
+	refs, _ := g.git(path, "for-each-ref", "--format=%(refname:strip=2)", "refs/heads/")
+	for _, branch := range nonEmpty(refs) {
+		if execution.ChangeOfBranch(branch) != change {
+			continue
+		}
+		risk, err := g.branchRisk(path, branch)
+		if err != nil {
+			return Route{}, true, err
+		}
+		b := Route{Behaviour: behaviourOf(js.Trim(top), risk.Reasons), risk: risk.Reasons}
+		// Of several branches naming change, one that owes, or cannot be
+		// read, decides.
+		if !has || b.unread() || memberOwesRedGreen(b) {
+			r = b
+		}
+		has = true
+	}
+	return r, has, nil
+}
+
+// unreadWords is why member l's change, change, could not be read (why, as
+// its route gives it), with what clears it: the fetch that brings a base a
+// shallow clone hides (noMergeBase's own words); else that its change must
+// be readable first, then its own run.
+func unreadWords(l workspace.Listed, change, why string) string {
+	words := "member " + typed.Shown(l.Name) + " owes a RED before GREEN of its own, and its change could not be read in " + typed.Shown(l.Path) + ": " + why
+	if strings.HasPrefix(why, baseUnnamed) {
+		return words
+	}
+	return words + ": make it readable first, then run " + typed.Code("jhon executions run "+typed.Change(change)+" --repo "+l.Name, change) + " while its new test fails (RED), then again once it passes (GREEN)"
+}
+
+// unread is whether r's change could not be read: its diff (a folder that
+// is gone, not a repository, a base it cannot name).
+func (r Route) unread() bool { return r.unreadWhy() != "" }
+
+// unreadWhy is why r's change could not be read, "" when it could.
+func (r Route) unreadWhy() string {
+	for _, x := range r.risk {
+		if why, ok := strings.CutPrefix(x.Why, diffUnread+": "); ok {
+			return why
+		}
+	}
+	return ""
+}
+
+// memberRedGreenHint is how members, which owe a RED before GREEN of their
+// own and have none, record it for change: each one's own run, or for one
+// whose change could not be read, why and what clears it.
+func memberRedGreenHint(change string, members []LackingRed) string {
+	var out []string
+	for _, m := range members {
+		if m.Unread != "" {
+			out = append(out, m.Unread)
+			continue
+		}
+		out = append(out, "member "+m.Name+" alters behaviour and has no RED before GREEN of its own: run "+typed.Code("jhon executions run "+typed.Change(change)+" --repo "+m.Name, change)+" while its new test fails (RED), then again once it passes (GREEN)")
+	}
+	return strings.Join(out, "; ")
+}
+
+// archivedFolder is an archived change's folder under the changes
+// directory, <...>/<date>-<change>.
+var archivedFolder = lazyre.New(`(?:^|/)\d{4}-\d{2}-\d{2}-([^/]+)$`)
+
+// ownChangeName is the change's own name: change itself, or for an archived
+// change's folder (ArchivedChange) the name after its date.
+func ownChangeName(change string) string {
+	if !strings.ContainsAny(change, `/\`) {
+		return change
+	}
+	if m := archivedFolder.FindStringSubmatch(filepath.ToSlash(change)); m != nil {
+		return m[1]
+	}
+	return change
 }

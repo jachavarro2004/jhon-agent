@@ -94,7 +94,9 @@ func membersRefusal(top, cwd, command string, reads *ldd.Reads) (why, late strin
 			// A member's run is recorded under the active name, c, not
 			// the archived folder the check read it from.
 			why = strings.ReplaceAll(why, "jhon executions run "+typed.Change(ch.id)+" ", "jhon executions run "+typed.Change(c)+" ")
-			return lead + "member " + m.Name + " is not ready (" + why + "): a member's run is recorded while the change is active: " + steps + "move " + typed.Shown(ch.archive) + " back to " + lay.ChangeDir(c) + "/, run " + typed.Code("jhon executions run "+typed.Change(c)+" --repo "+m.Name, c) + ", open the member's PR, then the primary's.", ""
+			// An archive is never moved back (T331, L273 F7): the note says
+			// that no run can be recorded now and leaves it to the owner.
+			return lead + "member " + m.Name + " is not ready (" + why + "): " + steps + "open the member's PR, then the primary's. The change is archived, and a member's run is recorded only while its change is active: leave " + typed.Shown(ch.archive) + " where it is, and tell the owner what holds member " + m.Name + ".", ""
 		}
 		for _, m := range ms {
 			repo := originRepo(m.Path)

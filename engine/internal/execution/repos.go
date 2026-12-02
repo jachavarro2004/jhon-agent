@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 )
@@ -73,15 +74,36 @@ func MemberRedBeforeGreen(root, change string) (*RepoRun, string) {
 	return best, name
 }
 
-// RedBeforeGreenOnRecord is whether change has a RED before GREEN on
-// record: its own (RedBeforeGreen), or a workspace member's in its record
-// (repos.<name>, T223), which counts the same way for archive and status.
-func RedBeforeGreenOnRecord(root, change string) bool {
+// RedBeforeGreenOnRecord is whether root's record of change holds a RED
+// before GREEN, read per member (T331, the owner's L286: each member needs
+// its own RED and then GREEN, and a sibling's clears no one): the one
+// reading `jhon status`, `jhon archive` and a member's merge check share.
+// The primary's own (RedBeforeGreen) counts for the change and for every
+// member, as it did before T331. Without it, each member of need must have
+// its own (repos.<name>, T223), and one of them, or else one of may, does;
+// lacking are the members of need that have none. need is the members whose
+// own the caller demands (a member's merge check: that member; the change as
+// a whole: its members whose diff alters behaviour, ldd's decision); may is
+// members that owe none, whose own still counts. An entry of the record
+// that names neither holds and proves nothing.
+func RedBeforeGreenOnRecord(root, change string, need, may []string) (ok bool, lacking []string) {
 	if RedBeforeGreen(root, change) {
-		return true
+		return true, nil
 	}
-	r, _ := MemberRedBeforeGreen(root, change)
-	return r != nil
+	repos := ReposOf(root, change)
+	own := func(name string) bool {
+		r, has := repos[name]
+		return has && r.RedBeforeGreen()
+	}
+	for _, n := range need {
+		if !own(n) {
+			lacking = append(lacking, n)
+		}
+	}
+	if len(lacking) > 0 {
+		return false, lacking
+	}
+	return len(need) > 0 || slices.ContainsFunc(may, own), nil
 }
 
 // Dirty is whether the tree the run tested changed while it ran.

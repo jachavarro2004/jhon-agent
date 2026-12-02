@@ -206,6 +206,12 @@ func membersOf(primary string, mainOf func(string) string) (members []Listed, no
 	return members, notes, true
 }
 
+// NotJoined is what is said of l, a member of primary's workspace that has
+// not joined (its folder gone included): the owner's join, run in it.
+func (l Listed) NotJoined(primary string) string {
+	return fmt.Sprintf("workspace member %s (%s) has not joined: the owner runs %s in it", l.Name, l.Path, typed.Code("jhon workspace join "+typed.Word(primary), primary))
+}
+
 // Of is the workspace of the repository root is in: primary when its main
 // worktree's LDD config has `workspace:`, member when its pointer names a
 // primary that lists it, none otherwise (with the reason, and a note when a
@@ -224,7 +230,7 @@ func of(main string, mainOf func(string) string) Info {
 			case l.top == "":
 				notes = append(notes, fmt.Sprintf("workspace member %s: %s is not the top of a git repository; not followed", l.Name, l.Path))
 			case !l.Joined:
-				notes = append(notes, fmt.Sprintf("workspace member %s (%s) has not joined: the owner runs %s in it", l.Name, l.Path, typed.Code("jhon workspace join "+typed.Word(main), main)))
+				notes = append(notes, l.NotJoined(main))
 			}
 		}
 		return Info{Role: Primary, Primary: main, Members: members, Notes: notes}

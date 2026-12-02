@@ -57,7 +57,7 @@ func runRepoExecutions(root, change, name string, minutes float64, json bool) (i
 		fmt.Fprint(wordsErr, shownf("jhon executions: the workspace of %s lists no member %s (members: %s)\n", info.Primary, name, strings.Join(names, ", ")))
 		return 2, nil
 	case !member.Joined:
-		fmt.Fprint(wordsErr, shownf("jhon executions: workspace member %s (%s) has not joined: the owner runs %s in it\n", name, member.Path, typed.Code("jhon workspace join "+typed.Word(info.Primary), info.Primary)))
+		fmt.Fprint(wordsErr, shownf("jhon executions: %s\n", member.NotJoined(info.Primary)))
 		return 2, nil
 	}
 	primary := info.Primary

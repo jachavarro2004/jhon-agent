@@ -100,6 +100,13 @@ func RouteOf(dir string) (Route, error) {
 	return gitReads{}.routeOf(dir)
 }
 
+// behaviourOf is whether a change in the repository at top whose risk
+// reasons are reasons alters behaviour: one of them is above passive, on a
+// file outside what the layout ignores.
+func behaviourOf(top string, reasons []Reason) bool {
+	return slices.ContainsFunc(reasons, func(x Reason) bool { return x.Level != Passive && !layout.For(top).Ignored(x.File) })
+}
+
 func (g gitReads) routeOf(dir string) (Route, error) {
 	risk, err := g.riskOf(dir, nil)
 	if err != nil {
@@ -119,7 +126,7 @@ func (g gitReads) routeOf(dir string) (Route, error) {
 	if n, err := strconv.Atoi(contract.Scalar(config, "route_verified_lines")); err == nil && n > 0 {
 		r.VerifiedLines = n
 	}
-	r.Behaviour = slices.ContainsFunc(risk.Reasons, func(x Reason) bool { return x.Level != Passive && !layout.For(top).Ignored(x.File) })
+	r.Behaviour = behaviourOf(top, risk.Reasons)
 	if n, err := strconv.Atoi(contract.Scalar(config, "route_design_lines")); err == nil && n > 0 {
 		r.DesignLines = n
 	}

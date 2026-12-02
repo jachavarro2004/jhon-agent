@@ -1,0 +1,529 @@
+// T331 (S5, S9, L273 F6): one reading of a workspace member's RED before
+// GREEN. A workspace whose primary holds no code of the change and whose
+// member holds all of it records a failing then a passing run of the member
+// on the primary's record (`jhon executions run c --repo lib`): `jhon status
+// c --json` in the primary reports tests.red_before_green, and `jhon deliver
+// check c --action merge` in the member agrees with it.
+
+package ldd
+
+import (
+	"encoding/json"
+	"maps"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/jachavarro2004/jhon-agent/test/support"
+)
+
+// memberOnlyFixture is workspaceFixture's primary app (change c) and a
+// member lib with no LDD layout of its own, as a workspace's member often
+// is: its test command is the one its Go module infers, and its branch,
+// named after the primary's change, names no change of its own.
+func memberOnlyFixture(t *testing.T) wsFixture {
+	t.Helper()
+	f, _ := membersFixture(t, "lib")
+	return f
+}
+
+// membersFixture is memberOnlyFixture with the members names, each such a
+// Go module at ../<name>, joined; f.lib is the first, and paths each one's.
+func membersFixture(t *testing.T, names ...string) (f wsFixture, paths map[string]string) {
+	t.Helper()
+	dir := temp(t)
+	f = wsFixture{app: filepath.Join(dir, "app"), env: support.Env("XDG_STATE_HOME=" + filepath.Join(dir, "state"))}
+	paths = map[string]string{}
+	listed := ""
+	for _, n := range names {
+		paths[n] = filepath.Join(dir, n)
+		listed += "  " + n + ": ../" + n + "\n"
+	}
+	f.lib = paths[names[0]]
+	for _, p := range append([]string{f.app}, slices.Sorted(maps.Values(paths))...) {
+		if err := os.MkdirAll(p, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		support.GitRepo(t, p)
+	}
+	support.Write(t, f.app, map[string]string{
+		"p/go.mod": "module example.com/p\n", "p/p.go": "package p\n",
+		"ldd/config.yaml":        "test_command_override:\n  p: \"true\"\nworkspace:\n" + listed,
+		"ldd/changes/c/tasks.md": wsTasks,
+	})
+	commit(t, f.app, "app")
+	for _, n := range names {
+		support.Write(t, paths[n], map[string]string{"a/go.mod": "module example.com/a\n\ngo 1.21\n", "a/a.go": "package a\n\nconst V = 1\n"})
+		commit(t, paths[n], n)
+		r := support.Jhon(t, paths[n], f.env, "workspace", "join", f.app)
+		equal(t, r.Code, 0, r.Out())
+	}
+	return f, paths
+}
+
+// The member's new test, which fails while V is 1, and its fix.
+const (
+	memberTest = "package a\n\nimport \"testing\"\n\nfunc TestV(t *testing.T) {\n\tif V != 2 {\n\t\tt.Fatal(V)\n\t}\n}\n"
+	memberFix  = "package a\n\nconst V = 2\n"
+)
+
+func TestMemberMergeCheckReadsTheMembersRedBeforeGreenAsStatusDoes(t *testing.T) {
+	t.Parallel()
+	f := memberOnlyFixture(t)
+	// The member's branch, named after the primary's change, holds all of
+	// the change's code; the primary holds none of it.
+	support.Git(t, f.lib, "checkout", "-q", "-b", "c")
+
+	// RED: the member's new test fails on the code before the fix.
+	support.Write(t, f.lib, map[string]string{"a/a_test.go": memberTest})
+	r := f.run(t, f.app, "executions", "run", "c", "--repo", "lib")
+	equal(t, r.Code, 1, "the member's RED", r.Out())
+	// GREEN: the fix, committed, passes on the member's committed tree.
+	support.Write(t, f.lib, map[string]string{"a/a.go": memberFix})
+	commit(t, f.lib, "fix")
+	r = f.run(t, f.app, "executions", "run", "c", "--repo", "lib")
+	equal(t, r.Code, 0, "the member's GREEN", r.Out())
+
+	s := statusOf(t, f, f.app)
+	tests, _ := s["tests"].(map[string]any)
+	if tests == nil {
+		t.Fatalf("status reports no tests: %v", s)
+	}
+	equal(t, tests["red_before_green"], true, "status in the primary")
+	equal(t, tests["scope"], "repos.lib", "status names the member's run")
+
+	r = f.run(t, f.lib, "deliver", "check", "c", "--action", "merge", "--json")
+	c := object(t, r.Stdout)
+	reasons, _ := json.Marshal(c["reasons"])
+	noMatch(t, string(reasons), "RED before GREEN", "the member's merge check agrees with status")
+	equal(t, c["tested_tree"], headTree(t, f.lib), "the tested tree is HEAD's")
+	equal(t, c["ready"], true, "the member's merge check", string(reasons))
+	equal(t, r.Code, 0, r.Out())
+
+	// The text form says the same.
+	r = f.run(t, f.lib, "deliver", "check", "c", "--action", "merge")
+	equal(t, r.Code, 0, r.Out())
+	match(t, r.Stdout, `(?m)^merge  ready$`)
+}
+
+// PRESERVE (T331): outside a workspace the merge check reads the change's
+// own record as before: its RED then GREEN clears it, its GREEN alone does
+// not.
+func TestMergeCheckOfARepositoryOutsideAWorkspaceReadsItsOwnRecord(t *testing.T) {
+	t.Parallel()
+	branch := func(t *testing.T) string {
+		t.Helper()
+		root := workspace(t, "a", "grep -q good one.go", "b", "true", "c", "true", "d", "true")
+		support.GitRepo(t, root)
+		support.Git(t, root, "checkout", "-q", "-B", "main")
+		gitCommit(t, root, "base")
+		support.Git(t, root, "checkout", "-q", "-b", "c1")
+		return root
+	}
+
+	root := branch(t)
+	support.Write(t, root, map[string]string{"a/one.go": "package a // bad\n", "a/one_test.go": "package a\n"})
+	equal(t, jhonGit(t, root, "executions", "run", "c1").Code, 1, "the RED")
+	support.Write(t, root, map[string]string{"a/one.go": "package a // good\n"})
+	equal(t, jhonGit(t, root, "executions", "run", "c1").Code, 0, "the GREEN")
+	gitCommit(t, root, "c1")
+	r := jhonGit(t, root, "deliver", "check", "c1", "--action", "merge")
+	equal(t, r.Code, 0, "RED then GREEN on its own record: "+r.Stdout)
+	match(t, r.Stdout, `(?m)^merge  ready$`)
+
+	green := branch(t)
+	support.Write(t, green, map[string]string{"a/one.go": "package a // good\n", "a/one_test.go": "package a\n"})
+	equal(t, jhonGit(t, green, "executions", "run", "c1").Code, 0, "a GREEN with no RED")
+	gitCommit(t, green, "c1")
+	r = jhonGit(t, green, "deliver", "check", "c1", "--action", "merge")
+	equal(t, r.Code, 1, "GREEN alone: "+r.Stdout)
+	match(t, r.Stdout, regexp.QuoteMeta("this change alters behaviour, and its RED before GREEN is not on record (LDD, contracts/ldd.md, TDD always)"), "the reason")
+	if strings.Contains(r.Stdout, "merge  ready") {
+		t.Errorf("GREEN alone is not ready: %s", r.Stdout)
+	}
+}
+
+// siblingsFixture is membersFixture's lib and lib2, each on branch c: lib2
+// records its RED then its GREEN on the primary's record; lib commits its
+// test and its fix together and records one passing run, no RED.
+func siblingsFixture(t *testing.T) (f wsFixture, lib2 string) {
+	t.Helper()
+	f, paths := membersFixture(t, "lib", "lib2")
+	lib2 = paths["lib2"]
+	for _, p := range []string{f.lib, lib2} {
+		support.Git(t, p, "checkout", "-q", "-b", "c")
+	}
+	support.Write(t, lib2, map[string]string{"a/a_test.go": memberTest})
+	equal(t, f.run(t, f.app, "executions", "run", "c", "--repo", "lib2").Code, 1, "lib2's RED")
+	support.Write(t, lib2, map[string]string{"a/a.go": memberFix})
+	commit(t, lib2, "fix")
+	equal(t, f.run(t, f.app, "executions", "run", "c", "--repo", "lib2").Code, 0, "lib2's GREEN")
+	support.Write(t, f.lib, map[string]string{"a/a_test.go": memberTest, "a/a.go": memberFix})
+	commit(t, f.lib, "test and fix")
+	equal(t, f.run(t, f.app, "executions", "run", "c", "--repo", "lib").Code, 0, "lib's GREEN alone")
+	return f, lib2
+}
+
+// T331 (L285 W, L286, the owner's "Por miembro"): each member needs its own
+// RED and then GREEN on the primary's record; a sibling's clears no one.
+func TestMemberWithGreenOnlyIsNotClearedBySiblingsRedGreen(t *testing.T) {
+	t.Parallel()
+	f, lib2 := siblingsFixture(t)
+
+	r := f.run(t, f.lib, "deliver", "check", "c", "--action", "merge")
+	equal(t, r.Code, 1, "lib, GREEN alone", r.Out())
+	match(t, r.Stdout, `the primary's change c, which the member's branch names, has no RED before GREEN on record`, "lib's reason")
+	noMatch(t, r.Stdout, `(?m)^merge  ready$`)
+
+	r = f.run(t, lib2, "deliver", "check", "c", "--action", "merge")
+	equal(t, r.Code, 0, "lib2, its own RED then GREEN", r.Out())
+	match(t, r.Stdout, `(?m)^merge  ready$`)
+}
+
+// T331 (L286): status reads the change's RED before GREEN per member: one
+// member's does not stand for another member with GREEN alone on record;
+// once that member records its own, it does.
+func TestStatusReadsAWorkspaceChangesRedBeforeGreenPerMember(t *testing.T) {
+	t.Parallel()
+	f, _ := siblingsFixture(t)
+	redGreen := func() any {
+		t.Helper()
+		tests, _ := statusOf(t, f, f.app)["tests"].(map[string]any)
+		if tests == nil {
+			return nil
+		}
+		return tests["red_before_green"]
+	}
+	equal(t, redGreen() == true, false, "lib has GREEN alone")
+
+	// lib's own RED, then its GREEN on the committed tree.
+	support.Write(t, f.lib, map[string]string{"a/a.go": "package a\n\nconst V = 1\n"})
+	equal(t, f.run(t, f.app, "executions", "run", "c", "--repo", "lib").Code, 1, "lib's RED")
+	support.Write(t, f.lib, map[string]string{"a/a.go": memberFix})
+	equal(t, f.run(t, f.app, "executions", "run", "c", "--repo", "lib").Code, 0, "lib's GREEN")
+	equal(t, redGreen(), true, "each member has its own")
+}
+
+// T331 (L286): `jhon archive` reads the change's RED before GREEN as status
+// does, per member.
+func TestArchiveReadsAWorkspaceChangesRedBeforeGreenPerMember(t *testing.T) {
+	t.Parallel()
+	f, _ := siblingsFixture(t)
+	r := f.run(t, f.app, "archive", "c", "2026-11-18")
+	equal(t, r.Code, 1, "lib has GREEN alone", r.Out())
+	equal(t, r.Stderr, memberRefusal("c", "ldd", "member lib alters behaviour and has no RED before GREEN of its own: run `jhon executions run c --repo lib` while its new test fails (RED), then again once it passes (GREEN)"))
+	equal(t, exists(filepath.Join(f.app, "ldd/changes/c/tasks.md")), true, "nothing was moved")
+
+	support.Write(t, f.lib, map[string]string{"a/a.go": "package a\n\nconst V = 1\n"})
+	equal(t, f.run(t, f.app, "executions", "run", "c", "--repo", "lib").Code, 1, "lib's RED")
+	support.Write(t, f.lib, map[string]string{"a/a.go": memberFix})
+	equal(t, f.run(t, f.app, "executions", "run", "c", "--repo", "lib").Code, 0, "lib's GREEN")
+	r = f.run(t, f.app, "archive", "c", "2026-11-18")
+	equal(t, r.Code, 0, "each member has its own", r.Out())
+}
+
+// redGreenMember records member name's RED then GREEN from the primary: its
+// new test fails, then its fix, committed with the test, passes.
+func redGreenMember(t *testing.T, f wsFixture, dir, name string) {
+	t.Helper()
+	support.Git(t, dir, "checkout", "-q", "-b", "c")
+	support.Write(t, dir, map[string]string{"a/a_test.go": memberTest})
+	equal(t, f.run(t, f.app, "executions", "run", "c", "--repo", name).Code, 1, name+"'s RED")
+	support.Write(t, dir, map[string]string{"a/a.go": memberFix})
+	commit(t, dir, "fix")
+	equal(t, f.run(t, f.app, "executions", "run", "c", "--repo", name).Code, 0, name+"'s GREEN")
+}
+
+// greenMember records member name's one passing run on branch c, its test
+// and its fix committed together: GREEN alone.
+func greenMember(t *testing.T, f wsFixture, dir, name string) {
+	t.Helper()
+	support.Git(t, dir, "checkout", "-q", "-b", "c")
+	support.Write(t, dir, map[string]string{"a/a_test.go": memberTest, "a/a.go": memberFix})
+	commit(t, dir, "test and fix")
+	equal(t, f.run(t, f.app, "executions", "run", "c", "--repo", name).Code, 0, name+"'s GREEN alone")
+}
+
+// docsMember records member name's one passing run on branch c, whose diff
+// is a README.md alone: it alters no behaviour.
+func docsMember(t *testing.T, f wsFixture, dir, name string) {
+	t.Helper()
+	support.Git(t, dir, "checkout", "-q", "-b", "c")
+	support.Write(t, dir, map[string]string{"README.md": "# " + name + "\n"})
+	commit(t, dir, "docs")
+	equal(t, f.run(t, f.app, "executions", "run", "c", "--repo", name).Code, 0, name+"'s run")
+}
+
+// primaryRedGreen is tests.red_before_green in the primary's status of c.
+func primaryRedGreen(t *testing.T, f wsFixture) any {
+	t.Helper()
+	tests, _ := statusOf(t, f, f.app)["tests"].(map[string]any)
+	if tests == nil {
+		return nil
+	}
+	return tests["red_before_green"]
+}
+
+// T331 (L288 B1): a member whose diff alters no behaviour owes no RED, as
+// its merge check says, and holds nothing for the change as a whole.
+func TestDocsOnlyMemberRunDoesNotHoldTheArchive(t *testing.T) {
+	t.Parallel()
+	f, paths := membersFixture(t, "lib", "lib2")
+	redGreenMember(t, f, paths["lib"], "lib")
+	docsMember(t, f, paths["lib2"], "lib2")
+
+	r := f.run(t, paths["lib2"], "deliver", "check", "c", "--action", "merge")
+	equal(t, r.Code, 0, "lib2's merge check", r.Out())
+	equal(t, primaryRedGreen(t, f), true, "status")
+	r = f.run(t, f.app, "archive", "c", "2026-11-18")
+	equal(t, r.Code, 0, "archive", r.Out())
+}
+
+// T331 (L288 B1), the counterpart: a docs-only member proves nothing, so it
+// opens nothing: with lib's GREEN alone, or with only docs-only members'
+// runs and none of the primary's, the change has no RED before GREEN.
+func TestDocsOnlyMemberRunDoesNotOpenTheGate(t *testing.T) {
+	t.Parallel()
+	f, paths := membersFixture(t, "lib", "lib2")
+	greenMember(t, f, paths["lib"], "lib")
+	docsMember(t, f, paths["lib2"], "lib2")
+	equal(t, primaryRedGreen(t, f) == true, false, "status with lib's GREEN alone")
+	r := f.run(t, f.app, "archive", "c", "2026-11-18")
+	equal(t, r.Code, 1, "archive with lib's GREEN alone", r.Out())
+	r = f.run(t, f.lib, "deliver", "check", "c", "--action", "merge")
+	equal(t, r.Code, 1, "lib's merge check", r.Out())
+
+	// Only docs-only members ran, the primary did not: as on HEAD, refused.
+	g, gpaths := membersFixture(t, "lib", "lib2")
+	docsMember(t, g, gpaths["lib"], "lib")
+	docsMember(t, g, gpaths["lib2"], "lib2")
+	equal(t, primaryRedGreen(t, g) == true, false, "status with docs-only members alone")
+	r = g.run(t, g.app, "archive", "c", "2026-11-18")
+	equal(t, r.Code, 1, "archive with docs-only members alone", r.Out())
+	equal(t, r.Stderr, refusal("c", "ldd"))
+}
+
+// T331 (L288 B1): an entry of the record that names no declared member (one
+// the workspace no longer lists) holds nothing.
+func TestStaleEntryOfAnUndeclaredMemberHoldsNothing(t *testing.T) {
+	t.Parallel()
+	f, paths := membersFixture(t, "lib", "old")
+	redGreenMember(t, f, paths["lib"], "lib")
+	greenMember(t, f, paths["old"], "old")
+	// The workspace no longer lists old; its entry stays in the record.
+	support.Write(t, f.app, map[string]string{"ldd/config.yaml": "test_command_override:\n  p: \"true\"\nworkspace:\n  lib: ../lib\n"})
+	commit(t, f.app, "old leaves")
+	equal(t, primaryRedGreen(t, f), true, "status")
+	r := f.run(t, f.app, "archive", "c", "2026-11-18")
+	equal(t, r.Code, 0, "archive", r.Out())
+}
+
+// T331 (L288 S1, S11): when a member is what lacks its RED before GREEN,
+// the archive refusal and the status note name it and its own run.
+func TestMissingMemberRedGreenNamesTheMembersRun(t *testing.T) {
+	t.Parallel()
+	f, _ := siblingsFixture(t)
+	support.Write(t, f.app, map[string]string{"ldd/changes/c/tasks.md": strings.ReplaceAll(wsTasks, "- [ ]", "- [x]")})
+	commit(t, f.app, "tasks done")
+	hint := "member lib alters behaviour and has no RED before GREEN of its own: run `jhon executions run c --repo lib` while its new test fails (RED), then again once it passes (GREEN)"
+
+	r := f.run(t, f.app, "archive", "c", "2026-11-18")
+	equal(t, r.Code, 1, r.Out())
+	equal(t, r.Stderr, memberRefusal("c", "ldd", hint))
+
+	notes, _ := json.Marshal(statusOf(t, f, f.app)["notes"])
+	match(t, string(notes), regexp.QuoteMeta(`"no RED before GREEN on record for c: `+hint+`"`), "the status note")
+}
+
+// memberRefusal is `jhon archive`'s refusal of change, its record under
+// dir/, when a workspace member lacks its own RED before GREEN: hint names
+// the member and its run.
+func memberRefusal(change, dir, hint string) string {
+	return "archive refused: " + change + " has no RED before GREEN on record (`tests.red_before_green` in `jhon status " + change + " --json` is not true); nothing was moved. " +
+		"Record it: " + hint + "; then archive again. " +
+		"Only a change that alters no behaviour archives without it, while a file outside " + dir + "/ differs from the default branch (before its merge): " +
+		"the standard and the verified route both keep the RED and GREEN runs of a change that alters behaviour (contracts/ldd.md, \"The record\").\n"
+}
+
+// T331: a member whose change cannot be read owes its own RED before GREEN
+// (the safe side), and the words say it could not be read, not that it
+// alters behaviour, still naming its run.
+func TestUnreadMemberOwesItsRedGreenAndIsNamedAsUnread(t *testing.T) {
+	t.Parallel()
+	f, paths := membersFixture(t, "lib", "lib2")
+	redGreenMember(t, f, paths["lib2"], "lib2")
+	// lib, which the change's slice names, is no longer where the workspace lists it.
+	if err := os.Rename(paths["lib"], paths["lib"]+"-moved"); err != nil {
+		t.Fatal(err)
+	}
+	// `jhon executions run c --repo lib` answers as on HEAD.
+	r := f.run(t, f.app, "executions", "run", "c", "--repo", "lib")
+	equal(t, r.Code, 2, r.Out())
+	equal(t, r.Stderr, "jhon executions: workspace member lib ("+paths["lib"]+") has not joined: the owner runs `jhon workspace join "+f.app+"` in it\n", "the run's own answer")
+	// The join would not bring the folder back: the words say what does.
+	hint := "workspace member lib is listed at " + paths["lib"] + ", and nothing is there: move its folder back to that path, or write the path where it is now as lib's under `workspace:` in ldd/config.yaml; then its change can be read, and until then it owes a RED before GREEN of its own"
+	r = f.run(t, f.app, "archive", "c", "2026-11-18")
+	equal(t, r.Code, 1, r.Out())
+	equal(t, r.Stderr, memberRefusal("c", "ldd", hint))
+	equal(t, primaryRedGreen(t, f) == true, false, "status")
+}
+
+// T331 (L290 F2): what a member owes for change c is read from its branch
+// of c, not from another change's branch it has checked out since.
+func TestMemberOnAnotherChangesBranchIsReadForThisChange(t *testing.T) {
+	t.Parallel()
+	f, paths := membersFixture(t, "lib", "lib2")
+	docsMember(t, f, paths["lib"], "lib")
+	redGreenMember(t, f, paths["lib2"], "lib2")
+	// lib goes on to change d, with code, from its default branch.
+	support.Git(t, paths["lib"], "checkout", "-q", "main")
+	support.Git(t, paths["lib"], "checkout", "-q", "-b", "d")
+	support.Write(t, paths["lib"], map[string]string{"a/a.go": "package a\n\nconst V = 3\n"})
+	commit(t, paths["lib"], "d's code")
+
+	equal(t, primaryRedGreen(t, f), true, "status")
+	r := f.run(t, f.app, "archive", "c", "2026-11-18")
+	equal(t, r.Code, 0, "archive", r.Out())
+}
+
+// T331 (L290 F2), the counterpart: lib's branch of c alters behaviour with
+// GREEN alone; lib then checks out another branch, d, with nothing on it:
+// c's archive still names lib, and lib's own merge check of c holds.
+func TestMemberOnAnotherBranchStillOwesForItsChangesBranch(t *testing.T) {
+	t.Parallel()
+	f, paths := membersFixture(t, "lib", "lib2")
+	greenMember(t, f, paths["lib"], "lib")
+	redGreenMember(t, f, paths["lib2"], "lib2")
+	r := f.run(t, paths["lib"], "deliver", "check", "c", "--action", "merge")
+	equal(t, r.Code, 1, "lib's merge check on c", r.Out())
+	support.Git(t, paths["lib"], "checkout", "-q", "main")
+	support.Git(t, paths["lib"], "checkout", "-q", "-b", "d")
+
+	equal(t, primaryRedGreen(t, f) == true, false, "status")
+	r = f.run(t, f.app, "archive", "c", "2026-11-18")
+	equal(t, r.Code, 1, "archive", r.Out())
+	equal(t, r.Stderr, memberRefusal("c", "ldd", "member lib alters behaviour and has no RED before GREEN of its own: run `jhon executions run c --repo lib` while its new test fails (RED), then again once it passes (GREEN)"))
+	r = f.run(t, paths["lib"], "deliver", "check", "c", "--action", "merge")
+	equal(t, r.Code, 1, "lib's merge check of c from d", r.Out())
+}
+
+// T331 (L290 F3 ii): a member whose change's base cannot be named (a
+// shallow clone that holds no commit its branch shares with the default
+// branch) is named with the fetch that brings the base, not with a run.
+func TestShallowMemberIsNamedWithTheFetchThatBringsItsBase(t *testing.T) {
+	t.Parallel()
+	f, paths := membersFixture(t, "lib", "lib2")
+	redGreenMember(t, f, paths["lib2"], "lib2")
+	lib := paths["lib"]
+	// lib's history: branch c with code off main, and main moved on.
+	support.Git(t, lib, "checkout", "-q", "-b", "c")
+	support.Write(t, lib, map[string]string{"a/a.go": memberFix, "a/a_test.go": memberTest})
+	commit(t, lib, "c")
+	support.Git(t, lib, "checkout", "-q", "main")
+	support.Write(t, lib, map[string]string{"README.md": "# lib\n"})
+	commit(t, lib, "main moves")
+	// lib becomes a shallow clone of that history, on c, at the same path
+	// (its workspace pointer stays).
+	if err := os.Rename(lib, lib+"-src"); err != nil {
+		t.Fatal(err)
+	}
+	support.Git(t, filepath.Dir(lib), "clone", "-q", "--depth", "1", "--no-single-branch", "file://"+lib+"-src", "lib")
+	support.Git(t, lib, "checkout", "-q", "c")
+
+	hint := "member lib owes a RED before GREEN of its own, and its change could not be read in " + lib + ": the change's base cannot be named: the repository is shallow, and git sees no commit HEAD and origin/HEAD share, so the change would read as empty: run `git fetch --unshallow origin`, then check again"
+	r := f.run(t, f.app, "archive", "c", "2026-11-18")
+	equal(t, r.Code, 1, r.Out())
+	equal(t, r.Stderr, memberRefusal("c", "ldd", hint))
+}
+
+// T331 (L290): outside a workspace a record's repos.<name> entry, left by
+// a workspace the repository no longer has, counts for nothing: its own
+// GREEN alone is no RED before GREEN (HEAD counted the entry's).
+func TestStaleMemberEntryOutsideAWorkspaceCountsForNothing(t *testing.T) {
+	t.Parallel()
+	f, paths := membersFixture(t, "x")
+	redGreenMember(t, f, paths["x"], "x")
+	support.Write(t, f.app, map[string]string{"ldd/config.yaml": "test_command_override:\n  p: \"true\"\n"})
+	commit(t, f.app, "no workspace")
+	equal(t, f.run(t, f.app, "executions", "run", "c").Code, 0, "the primary's GREEN alone")
+
+	equal(t, primaryRedGreen(t, f) == true, false, "status")
+	r := f.run(t, f.app, "archive", "c", "2026-11-18")
+	equal(t, r.Code, 1, "archive", r.Out())
+	equal(t, r.Stderr, strings.Replace(refusal("c", "ldd"), "; then archive again. ", "; then archive again. "+staleSentence+" ", 1))
+}
+
+// staleSentence is what the archive refusal adds for the entry repos.x of
+// a member the workspace does not list.
+const staleSentence = "The record also holds the runs of x (repos.x), no member of the workspace now: once ldd/config.yaml lists x under `workspace:` again, its own runs count."
+
+// T331 (L293): a stale entry is named in a workspace too, beside the
+// member that lacks its own RED before GREEN.
+func TestStaleEntryInAWorkspaceIsNamedWhenTheChangeHasNone(t *testing.T) {
+	t.Parallel()
+	f, paths := membersFixture(t, "lib", "x")
+	greenMember(t, f, paths["lib"], "lib")
+	redGreenMember(t, f, paths["x"], "x")
+	support.Write(t, f.app, map[string]string{"ldd/config.yaml": "test_command_override:\n  p: \"true\"\nworkspace:\n  lib: ../lib\n"})
+	commit(t, f.app, "x leaves")
+	r := f.run(t, f.app, "archive", "c", "2026-11-18")
+	equal(t, r.Code, 1, r.Out())
+	want := memberRefusal("c", "ldd", "member lib alters behaviour and has no RED before GREEN of its own: run `jhon executions run c --repo lib` while its new test fails (RED), then again once it passes (GREEN)")
+	equal(t, r.Stderr, strings.Replace(want, "; then archive again. ", "; then archive again. "+staleSentence+" ", 1))
+}
+
+// T331 (L293): a member whose folder is there and that has not joined
+// keeps the join sentence; it alters behaviour, so its run follows the
+// join.
+func TestUnjoinedMemberWithItsFolderKeepsTheJoinSentence(t *testing.T) {
+	t.Parallel()
+	f, paths := membersFixture(t, "lib", "lib2")
+	greenMember(t, f, paths["lib"], "lib")
+	redGreenMember(t, f, paths["lib2"], "lib2")
+	equal(t, f.run(t, paths["lib"], "workspace", "leave").Code, 0, "lib leaves")
+	r := f.run(t, f.app, "archive", "c", "2026-11-18")
+	equal(t, r.Code, 1, r.Out())
+	equal(t, r.Stderr, memberRefusal("c", "ldd", "workspace member lib ("+paths["lib"]+") has not joined: the owner runs `jhon workspace join "+f.app+"` in it; it alters behaviour and has no RED before GREEN of its own: once it has joined, run `jhon executions run c --repo lib` while its new test fails (RED), then again once it passes (GREEN)"))
+}
+
+// T331 (L293, pin): a tag named like the change's branch does not steer
+// the reading: lib's branch c is read by refs/heads/c, its code with GREEN
+// alone, though a tag c points at main.
+func TestTagNamedLikeTheChangesBranchDoesNotSteerTheReading(t *testing.T) {
+	t.Parallel()
+	f, paths := membersFixture(t, "lib", "lib2")
+	greenMember(t, f, paths["lib"], "lib")
+	redGreenMember(t, f, paths["lib2"], "lib2")
+	support.Git(t, paths["lib"], "checkout", "-q", "main")
+	support.Git(t, paths["lib"], "tag", "c", "main")
+	r := f.run(t, f.app, "archive", "c", "2026-11-18")
+	equal(t, r.Code, 1, "archive", r.Out())
+}
+
+// T331 (L293, pin): reading a member's branch of the change never runs the
+// member's diff programs (diff.external, a textconv, a diff driver).
+func TestMembersDiffProgramsNeverRun(t *testing.T) {
+	t.Parallel()
+	f, paths := membersFixture(t, "lib", "lib2")
+	lib := paths["lib"]
+	greenMember(t, f, lib, "lib")
+	redGreenMember(t, f, paths["lib2"], "lib2")
+	dir := temp(t)
+	marker := filepath.Join(dir, "ran")
+	script := filepath.Join(dir, "diff.sh")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\ntouch '"+marker+"'\ncat \"$1\" 2>/dev/null\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	support.Write(t, lib, map[string]string{".gitattributes": "*.go diff=x\n"})
+	commit(t, lib, "attributes")
+	for _, kv := range [][2]string{{"diff.external", script}, {"diff.x.textconv", script}, {"diff.x.command", script}} {
+		support.Git(t, lib, "config", kv[0], kv[1])
+	}
+	support.Git(t, lib, "checkout", "-q", "main")
+	r := f.run(t, f.app, "archive", "c", "2026-11-18")
+	equal(t, r.Code, 1, "archive", r.Out())
+	equal(t, exists(marker), false, "a diff program ran")
+}

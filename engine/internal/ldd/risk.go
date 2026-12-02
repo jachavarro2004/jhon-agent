@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -418,6 +419,13 @@ func (g gitReads) baseOf(top string, asked *string) (commit, label string, ok bo
 // A short name asked that is one of the default refs' labels is read by
 // its full name, as the default base is (BaseRef).
 func (g gitReads) baseRead(top string, asked *string) (commit, label, why string) {
+	return g.baseReadAt(top, "HEAD", asked)
+}
+
+// baseReadAt is baseRead for the commit tip names (HEAD, or a branch's full
+// ref that is not checked out, T331), read with rev-parse and merge-base
+// alone.
+func (g gitReads) baseReadAt(top, tip string, asked *string) (commit, label, why string) {
 	if asked != nil {
 		c, ok := g.git(top, "rev-parse", "--verify", "--quiet", BaseRef(top, *asked)+"^{commit}")
 		if !ok || c == "" {
@@ -428,16 +436,16 @@ func (g gitReads) baseRead(top string, asked *string) (commit, label, why string
 		}
 		return js.Trim(c), *asked, ""
 	}
-	head, ok := g.git(top, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+	head, ok := g.git(top, "rev-parse", "--verify", "--quiet", tip+"^{commit}")
 	if head = js.Trim(head); !ok || head == "" {
-		return "", "", "HEAD has no commit"
+		return "", "", tipName(tip) + " has no commit"
 	}
 	cut, merged := "", false
 	for _, ref := range defaultBaseRefs {
 		if _, ok := g.git(top, "rev-parse", "--verify", "--quiet", ref[0]+"^{commit}"); !ok {
 			continue
 		}
-		mb, ok := g.git(top, "merge-base", "HEAD", ref[0])
+		mb, ok := g.git(top, "merge-base", tip, ref[0])
 		if mb = js.Trim(mb); !ok || mb == "" {
 			if cut == "" {
 				cut = ref[1]
@@ -451,18 +459,24 @@ func (g gitReads) baseRead(top string, asked *string) (commit, label, why string
 	}
 	if cut != "" && !merged {
 		if s, _ := g.git(top, "rev-parse", "--is-shallow-repository"); js.Trim(s) == "true" {
-			return "", cut, g.noMergeBase(top, cut)
+			return "", cut, g.noMergeBase(top, tipName(tip), cut)
 		}
 	}
-	return head, "HEAD", ""
+	return head, tipName(tip), ""
 }
 
+// tipName is how a message names tip: HEAD, or a branch by its name.
+func tipName(tip string) string { return strings.TrimPrefix(tip, "refs/heads/") }
+
+// baseUnnamed begins why a change's base cannot be named (noMergeBase).
+const baseUnnamed = "the change's base cannot be named"
+
 // noMergeBase is why the change's base cannot be named in a shallow
-// repository where git finds no merge base of HEAD and the default ref
-// label names, with what clears it.
-func (g gitReads) noMergeBase(top, label string) string {
+// repository where git finds no merge base of tip (HEAD) and the default
+// ref label names, with what clears it.
+func (g gitReads) noMergeBase(top, tip, label string) string {
 	remote := g.unshallowRemote(top, label)
-	return "the change's base cannot be named: the repository is shallow, and git sees no commit HEAD and " + label +
+	return baseUnnamed + ": the repository is shallow, and git sees no commit " + tip + " and " + label +
 		" share, so the change would read as empty: run " + typed.Code("git fetch --unshallow "+typed.Word(remote), remote) + ", then check again"
 }
 
@@ -548,6 +562,31 @@ func (g gitReads) changedFilesBudgeted(top, base string) (out []Changed, large *
 	if !ok1 || !ok2 || !ok3 {
 		return nil, nil, false
 	}
+	out = changedOf(names, patch)
+	others := slices.DeleteFunc(nonEmpty(untracked), layout.ToolData)
+	if large = vcs.UntrackedOverBudget(top, others); large != nil {
+		return out, large, true
+	}
+	for _, f := range others {
+		p := filepath.Join(top, f)
+		text := ""
+		// Unreadable, or larger than 1 MiB: no content rule. Nor a binary
+		// file, as git tells one (a NUL in its first 8000 bytes): a tracked
+		// one's diff adds no line either (T268: the content rules read the
+		// owner's untracked build output at about 1 MB/s).
+		if st, err := os.Stat(p); err == nil && st.Size() <= 1024*1024 {
+			if b, err := boundedfile.ReadFile(p); err == nil && bytes.IndexByte(b[:min(len(b), 8000)], 0) < 0 {
+				text = string(b)
+			}
+		}
+		out = append(out, Changed{f, text})
+	}
+	return out, nil, true
+}
+
+// changedOf is the files names lists, but for a tool's own data, each with
+// the lines patch (`git diff -U0`) adds to it.
+func changedOf(names, patch string) []Changed {
 	// One builder per file (T301): appending to a string made a file of
 	// a million added lines (a planted LDD config of 1 MiB) take minutes.
 	added := map[string]*strings.Builder{}
@@ -568,7 +607,7 @@ func (g gitReads) changedFilesBudgeted(top, base string) (out []Changed, large *
 			added[cur].WriteByte('\n')
 		}
 	}
-	out = []Changed{}
+	out := []Changed{}
 	for _, f := range nonEmpty(names) {
 		if !layout.ToolData(f) {
 			text := ""
@@ -578,25 +617,7 @@ func (g gitReads) changedFilesBudgeted(top, base string) (out []Changed, large *
 			out = append(out, Changed{f, text})
 		}
 	}
-	others := slices.DeleteFunc(nonEmpty(untracked), layout.ToolData)
-	if large = vcs.UntrackedOverBudget(top, others); large != nil {
-		return out, large, true
-	}
-	for _, f := range others {
-		p := filepath.Join(top, f)
-		text := ""
-		// Unreadable, or larger than 1 MiB: no content rule. Nor a binary
-		// file, as git tells one (a NUL in its first 8000 bytes): a tracked
-		// one's diff adds no line either (T268: the content rules read the
-		// owner's untracked build output at about 1 MB/s).
-		if st, err := os.Stat(p); err == nil && st.Size() <= 1024*1024 {
-			if b, err := boundedfile.ReadFile(p); err == nil && bytes.IndexByte(b[:min(len(b), 8000)], 0) < 0 {
-				text = string(b)
-			}
-		}
-		out = append(out, Changed{f, text})
-	}
-	return out, nil, true
+	return out
 }
 
 // readWhole is a changed file's whole text in the working tree: none (ok
@@ -639,13 +660,16 @@ func RiskOf(dir string, asked *string) (Risk, error) {
 	return gitReads(nil).riskOf(dir, asked)
 }
 
+// diffUnread begins the reason of a change whose diff cannot be read.
+const diffUnread = "the diff cannot be read"
+
 func (g gitReads) riskOf(dir string, asked *string) (Risk, error) {
 	unreadable := func(why string) Risk {
 		base := ""
 		if asked != nil {
 			base = *asked
 		}
-		reasons := []Reason{{High, "", "the diff cannot be read: " + why}}
+		reasons := []Reason{{High, "", diffUnread + ": " + why}}
 		return Risk{Tier: High, Base: base, Reasons: reasons, Facets: facetsOf(nil, reasons)}
 	}
 	top, _ := g.git(dir, "rev-parse", "--show-toplevel")
@@ -678,4 +702,57 @@ func (g gitReads) riskOf(dir string, asked *string) (Risk, error) {
 		reasons = append(reasons, note)
 	}
 	return Risk{Tier: tierOf(reasons), Base: label, Reasons: reasons, Facets: facetsOf(changed, reasons)}, nil
+}
+
+// branchRisk is riskOf for the committed tree of branch, a branch of the
+// repository holding dir that is not checked out (T331), against its own
+// base (baseReadAt). It is read with git's plumbing alone (rev-parse,
+// merge-base, a diff of two commits, cat-file of a blob): nothing is
+// checked out, written or added in the repository, and its working tree is
+// not read but for its risk rules (rulesOf), as the checked-out one's are.
+func (g gitReads) branchRisk(dir, branch string) (Risk, error) {
+	tip := "refs/heads/" + branch
+	unreadable := func(why string) Risk {
+		reasons := []Reason{{High, "", diffUnread + ": " + why}}
+		return Risk{Tier: High, Reasons: reasons, Facets: facetsOf(nil, reasons)}
+	}
+	top, _ := g.git(dir, "rev-parse", "--show-toplevel")
+	if top = js.Trim(top); top == "" {
+		return unreadable("not a git repository"), nil
+	}
+	commit, label, why := g.baseReadAt(top, tip, nil)
+	if why != "" {
+		return unreadable(why), nil
+	}
+	names, ok1 := g.git(top, append([]string{"diff", "--name-only", "--no-renames", commit, tip}, notToolData()...)...)
+	patch, ok2 := g.git(top, append([]string{"diff", "-U0", "--no-renames", commit, tip}, notToolData()...)...)
+	if !ok1 || !ok2 {
+		return unreadable("git diff failed"), nil
+	}
+	changed := changedOf(names, patch)
+	reasons := []Reason{{Passive, "", "no change"}}
+	if len(changed) > 0 {
+		rules, err := rulesOf(top)
+		if err != nil {
+			return Risk{}, err
+		}
+		reasons = classify(changed, rules, func(c Changed) ([]byte, bool) { return g.blobAt(top, tip, c.File) })
+	}
+	return Risk{Tier: tierOf(reasons), Base: label, Reasons: reasons, Facets: facetsOf(changed, reasons)}, nil
+}
+
+// blobAt is file's whole text in tip's tree, as readWhole reads it in the
+// working tree: none (ok false) when it is no blob there, larger than 1
+// MiB, or unreadable.
+func (g gitReads) blobAt(top, tip, file string) ([]byte, bool) {
+	obj := tip + ":" + file
+	if kind, ok := g.git(top, "cat-file", "-t", obj); !ok || js.Trim(kind) != "blob" {
+		return nil, false
+	}
+	size, ok := g.git(top, "cat-file", "-s", obj)
+	if n, err := strconv.Atoi(js.Trim(size)); !ok || err != nil || n > 1024*1024 {
+		return nil, false
+	}
+	b, ok := g.git(top, "cat-file", "blob", obj)
+	return []byte(b), ok
 }
