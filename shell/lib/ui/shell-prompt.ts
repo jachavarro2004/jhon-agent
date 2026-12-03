@@ -140,7 +140,7 @@ export function renderWorkingLine(width: number, input: WorkingLineInput, theme:
 		left.push([` ${IDLE_LABEL}`, (t) => theme.fg("muted", t)]);
 	} else {
 		const word = ascii ? WORKING_WORD_ASCII : WORKING_WORD;
-		left.push([" ", (t) => t], [word, (t) => italic(input.animate ? scanWorkingText(t, input.tick, theme.fg) : theme.fg("accent", t))]);
+		left.push([" ", (t) => t], [word, (t) => italic(input.animate ? scanWorkingText(t, input.tick, (role, text) => theme.fg(role, text)) : theme.fg("accent", t))]);
 		if (input.wait) left.push([`  ${fold(input.wait)}`, (t) => theme.fg("dim", t)]);
 		else {
 			left.push([`  ${fold(`${input.activity || DEFAULT_ACTIVITY} · `)}`, (t) => theme.fg("dim", t)]);

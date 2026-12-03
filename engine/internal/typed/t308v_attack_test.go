@@ -86,7 +86,10 @@ func vRun(t *testing.T, bin string, args []string, line, stdin string, env []str
 	}
 	var eb bytes.Buffer
 	cmd.Stderr = &eb
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	// Its own session, so no controlling terminal: an interactive bash that finds one and is
+	// not its foreground group stops itself (SIGTTIN) until it is, which under `jhon sync` in
+	// the owner's terminal was the whole 60 s. The session's leader is its group's too.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = 2 * time.Second
 	err = cmd.Run()

@@ -303,10 +303,13 @@ export class ChangesView {
 		if (problem !== NO_EDITOR) this.reload();
 	}
 
+	/** The theme's fg, called on the theme: pi's reads its own fields, and taken off it bare it throws. */
+	private readonly fg = (role: string, text: string): string => this.deps.theme.fg(role, text);
+
 	render(width: number): string[] {
 		const w = Math.max(20, Math.floor(width));
 		const h = Math.max(6, this.deps.rows());
-		const { fg } = this.deps.theme;
+		const fg = this.fg;
 		const bold = (text: string) => (this.deps.theme.bold ? this.deps.theme.bold(text) : text);
 		const fit = (text: string, cells: number) => {
 			const cut = visibleWidth(text) > cells ? clip(text, cells, { ascii: this.deps.ascii ?? false }) : text;
@@ -341,7 +344,7 @@ export class ChangesView {
 	}
 
 	private itemRow(item: Item, chosen: boolean, cells: number): string {
-		const { fg } = this.deps.theme;
+		const fg = this.fg;
 		const mark = chosen ? fg("accent", this.deps.ascii ? ">" : "▸") : " ";
 		if (!item.file) {
 			const folded = this.folded.has(item.tree.root);
@@ -361,7 +364,7 @@ export class ChangesView {
 	}
 
 	private diffRows(item: Item | undefined, cells: number, body: number): string[] {
-		const { fg } = this.deps.theme;
+		const fg = this.fg;
 		if (!item) return [];
 		if (!item.file) {
 			return [fg("text", clean(item.tree.name)), fg("dim", clean(item.tree.root)), fg("muted", this.text(`${item.tree.files.length} files · ${this.lines(item.tree.added, item.tree.removed)}`))];

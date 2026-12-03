@@ -134,3 +134,13 @@ test("what the agent does: thinking, then writing, the tool that runs last, and 
 	activity.start();
 	assert.equal(activity.current(), "thinking", "a new turn forgets the last one's tools");
 });
+
+// pi's theme is an object whose fg reads its own fields: the moving light paints through it, never with fg taken off it.
+test("the animated working line paints with a theme whose fg reads its own fields", () => {
+	class OwnFieldsTheme {
+		private readonly open = "<";
+		fg(role: string, text: string): string { return `${this.open}${role}>${text}</${role}>`; }
+	}
+	const line = renderWorkingLine(80, { state: PROMPT_STATE.WORKING, tick: 3, animate: true, elapsedMs: 0 }, new OwnFieldsTheme());
+	assert.match(line, /<borderAccent>W<\/borderAccent><accent>o<\/accent>/);
+});
