@@ -45,7 +45,7 @@ const SNAPSHOT: ChangesSnapshot = {
 	]),
 };
 
-function view(options: { snapshot?: ChangesSnapshot; open?: (file: string, line: number) => string | undefined; rows?: number; diff?: (root: string, file: ChangedPath) => Promise<FileDiff>; load?: () => Promise<ChangesSnapshot> } = {}) {
+function view(options: { snapshot?: ChangesSnapshot; open?: (file: string, line: number) => string | undefined; rows?: number; diff?: (root: string, file: ChangedPath) => Promise<FileDiff>; load?: () => Promise<ChangesSnapshot>; theme?: { fg(role: string, text: string): string } } = {}) {
 	let loads = 0;
 	const opened: Array<[string, number]> = [];
 	let closed = false;
@@ -58,7 +58,7 @@ function view(options: { snapshot?: ChangesSnapshot; open?: (file: string, line:
 		return read;
 	};
 	const v = new ChangesView({
-		theme: plain,
+		theme: options.theme ?? plain,
 		rows: () => options.rows ?? 20,
 		load: () => tracked((async () => { loads++; return options.load ? options.load() : options.snapshot ?? SNAPSHOT; })()),
 		open: options.open ?? ((file, line) => { opened.push([file, line]); return undefined; }),
@@ -314,3 +314,16 @@ test("after the editor exits, non-zero included, the view reads git again; with 
 	assert.equal(none.loads(), 1, "no editor ran: nothing to read again");
 });
 
+
+// pi's theme is an object whose fg reads its own fields: a view that takes fg off it and calls it bare ends the session.
+test("the view paints with a theme whose fg reads its own fields", async () => {
+	class OwnFieldsTheme {
+		private readonly marks = new Map([["accent", "*"]]);
+		fg(role: string, text: string): string { return (this.marks.get(role) ?? "") + text; }
+	}
+	const c = view({ theme: new OwnFieldsTheme() });
+	await c.settle();
+	assert.ok(c.v.render(100).some((row) => row.includes("lib/bars.ts")), c.v.render(100).join("\n"));
+	await c.press("d");
+	assert.ok(c.v.render(100).length > 0);
+});
