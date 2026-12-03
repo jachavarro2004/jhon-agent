@@ -193,8 +193,16 @@ func TestAlwaysFolderHoldsTheHardLine(t *testing.T) {
 			t.Errorf("AlwaysFolder(%s) = %v; want %q", dir, err, want)
 		}
 	}
+	// /var/tmp is no system folder for this rule. Where the test's own home is under it (`jhon sync`
+	// keeps Go's temporary folder there), it holds the home folder, and that is the refusal.
 	if _, err := os.Stat("/var/tmp"); err == nil {
-		if _, err := AlwaysFolder("/var/tmp"); err != nil {
+		_, err := AlwaysFolder("/var/tmp")
+		home := os.Getenv("HOME")
+		if rel, rerr := filepath.Rel("/var/tmp", home); rerr == nil && rel != "." && !strings.HasPrefix(rel, "..") {
+			if want := "/var/tmp takes no outside-write always: it holds the home folder (" + home + "); answer its ask once or for this session instead"; err == nil || err.Error() != want {
+				t.Errorf("AlwaysFolder(/var/tmp) with the home under it = %v; want %q", err, want)
+			}
+		} else if err != nil {
 			t.Errorf("/var/tmp: %v", err)
 		}
 	}
