@@ -38,6 +38,11 @@ import (
 // cov says the project runs pytest-cov (PytestCov): testmon refuses to run
 // beside it when branch coverage is on, so the run passes `--no-cov`; a
 // selected run's coverage would be partial anyway.
+//
+// Every worktree's environment keeps its own part of the one record (T336):
+// the run names pytest-testmon's environment by its packages and Python
+// (EnvOption), so a checkout whose packages differ never makes pytest-testmon
+// throw away the tests another checkout recorded.
 func Precise(command, top, projectPath string, cov bool) (string, bool) {
 	words := strings.Fields(command)
 	if top == "" || len(words) < 3 || words[0] != "uv" || words[1] != "run" || !slices.Contains(words[2:], "pytest") {
@@ -51,7 +56,7 @@ func Precise(command, top, projectPath string, cov bool) (string, bool) {
 func underTestmon(command, top, data, flag string, cov bool) string {
 	rest := uvRun.ReplaceAllString(command, "")
 	// testmon does not create its record's directory.
-	out := "mkdir -p " + shq(filepath.Dir(data)) + " && TESTMON_DATAFILE=" + shq(data) + " uv run --with pytest-testmon " + rest + " " + flag + " --rootdir=" + shq(top)
+	out := "mkdir -p " + shq(filepath.Dir(data)) + " && TESTMON_DATAFILE=" + shq(data) + " uv run --with pytest-testmon " + rest + " " + flag + " --rootdir=" + shq(top) + EnvOption
 	if cov {
 		out += " --no-cov"
 	}
@@ -156,7 +161,7 @@ func FinishBuild(data string, code *int, w *Watch) (kept bool, refused string) {
 // the record holds then; a kept record clears FirstRunCut.
 func CutBuild(data string, w *Watch) (kept Counts, ok bool, refused string) {
 	defer endBuild(data)
-	return keepCut(BuildFile(data), data, "", w)
+	return keepCut(BuildFile(data), data, "", w, "")
 }
 
 // BuildLock is the lock this process holds on data's first-run file
@@ -249,8 +254,10 @@ func TestmonRecord(data string) string {
 // last there are.
 const testmonReach = `import sqlite3, sys
 c = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)
-files = sys.argv[2:]
-last = "select t.id, t.duration, t.failed from test_execution t join (select max(id) id from test_execution group by test_name) l on l.id = t.id"
+` + testmonEnvRows + `
+te = rows(c, sys.argv[2])
+files = sys.argv[3:]
+last = "select t.id, t.duration, t.failed from " + te + " t join (select max(id) id from " + te + " group by test_name) l on l.id = t.id"
 rows = c.execute(last).fetchall()
 tests = {r[0]: r[1] for r in rows}
 failed = {r[0] for r in rows if r[2]}
@@ -328,11 +335,12 @@ func minutes(s float64) string {
 	return fmt.Sprintf("%d min", int(s/60+0.5))
 }
 
-// TestmonReach is what the record at data says a run would select when
-// files (relative to the record's rootdir, the repository's top level)
-// changed; ok is false when python3 cannot read the record.
-func TestmonReach(data string, files []string) (Reach, bool) {
-	out, found, err := queryRecord(testmonReach, data, files...)
+// TestmonReach is what the record at data says a run in the environment env
+// would select when files (relative to the record's rootdir, the
+// repository's top level) changed: env's tests only, every test when env is
+// "" (Env); ok is false when python3 cannot read the record.
+func TestmonReach(data, env string, files []string) (Reach, bool) {
+	out, found, err := queryRecord(testmonReach, data, append([]string{env}, files...)...)
 	if !found || err != nil {
 		return Reach{}, false
 	}

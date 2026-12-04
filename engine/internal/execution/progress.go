@@ -167,6 +167,9 @@ type pytestState struct {
 	RecordedLeft   float64 `json:"recorded_left"`
 	UnrecordedLeft int     `json:"unrecorded_left"`
 	Spent          float64 `json:"spent"`
+	// Environment is the name of pytest-testmon's environment for the run
+	// (T336), "" when it has none.
+	Environment string `json:"environment"`
 }
 
 // Progress is where one command of a run is, for its progress lines: how
@@ -179,6 +182,7 @@ type Progress struct {
 	line    []byte
 	last    string
 	pytest  *pytestState
+	env     string
 }
 
 // NewProgress is the progress of a command starting now.
@@ -217,17 +221,30 @@ func (p *Progress) Plugin() bool {
 	return p.pytest != nil
 }
 
+// Environment is the name of pytest-testmon's environment the plugin said
+// the run used, when it is one Jhon's runs give (EnvOption): "" otherwise.
+func (p *Progress) Environment() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.env
+}
+
 // read takes the plugin's lines from r until it ends.
 func (p *Progress) read(r io.Reader) {
 	s := bufio.NewScanner(r)
 	s.Buffer(make([]byte, 0, 4096), 64<<10)
 	for s.Scan() {
 		var st pytestState
-		if json.Unmarshal(s.Bytes(), &st) != nil || st.Collected == nil {
+		if json.Unmarshal(s.Bytes(), &st) != nil {
 			continue
 		}
 		p.mu.Lock()
-		p.pytest = &st
+		if envName.MatchString(st.Environment) {
+			p.env = st.Environment
+		}
+		if st.Collected != nil {
+			p.pytest = &st
+		}
 		p.mu.Unlock()
 	}
 }

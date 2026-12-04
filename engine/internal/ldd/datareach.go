@@ -127,6 +127,8 @@ func reachedBy(top, change string, tests, touched []string) (reached map[string]
 			Kind    string `json:"kind"`
 			Command string `json:"command"`
 			Status  string `json:"status"`
+			// The environment whose tests the run's are (T336).
+			Env string `json:"testmon_environment"`
 		} `json:"executions"`
 	}
 	reached = map[string]bool{}
@@ -138,7 +140,7 @@ func reachedBy(top, change string, tests, touched []string) (reached map[string]
 		if e.Kind != "" || execution.TestmonRecord(data) != execution.RecordUsable {
 			continue
 		}
-		reach, ok := execution.TestmonReachers(data, touched)
+		reach, ok := execution.TestmonReachers(data, e.Env, touched)
 		if !ok {
 			continue
 		}

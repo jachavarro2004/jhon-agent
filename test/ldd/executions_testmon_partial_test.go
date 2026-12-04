@@ -4,7 +4,9 @@
 // environment emptied, which a run narrowed to a few modules then rebuilt)
 // runs most of the suite on every run, past a deadline that cuts it before
 // the record is written. The run says so before the project starts, runs
-// it as a wide one, and names the commands that let it end once.
+// it as a wide one, and names the commands that let it end once; with no
+// test module touched it runs under pytest-testmon under the first-run
+// deadline (T336 E5), never an empty run that passes.
 package ldd
 
 import (
@@ -56,19 +58,25 @@ func TestExecutionsRunsWideARecordThatHoldsFewOfTheModules(t *testing.T) {
 	support.Git(t, p.root, "commit", "-qam", "a change no recorded test reaches")
 	partialRecord(t, p.data, false)
 
+	// No test module of it changed: never an empty run that passes (T336
+	// E5, L338), pytest-testmon runs what the record holds none of, once,
+	// under the first-run deadline, and completes the record.
 	command, tests, notes := p.plan(t, "--affected", "base")
-	equal(t, command, "", "nothing of lib runs here")
-	equal(t, tests, "none")
-	match(t, notes, `(?m)^lib: `+regexp.QuoteMeta(partialWhy)+`; no test module of it changed, so none runs here, and the rest is left to the PR's CI, whose green checks test the delivery$`)
+	equal(t, command, p.narrowed(), "pytest-testmon over lib")
+	equal(t, tests, "testmon")
+	match(t, notes, `(?m)^lib: `+regexp.QuoteMeta(partialWhy)+`; no test module of it changed, so pytest-testmon runs what its record holds stale and every test of the modules it holds none of, under the first-run deadline of 180 min, once, to complete the record, and the rest is left to the PR's CI, whose green checks test the delivery$`)
+	noMatch(t, notes, `new to it, or never run to the end`)
 	human := p.jhon(t, nil, "executions", "run", "c1", "--affected", "base", "--dry-run")
 	equal(t, human.Code, 0, human.Out())
 	match(t, human.Stdout, `(?m)^note  lib: `+regexp.QuoteMeta(partialWhy)+`;`)
+	match(t, human.Stdout, `(?m)^would run  lib: .*; deadline 180 min\)$`)
 
-	// The run says it before anything runs, and runs nothing of lib.
+	// The run says it before it starts, and runs pytest-testmon once.
 	r := p.jhon(t, nil, "executions", "run", "c1", "--affected", "base", "--json")
 	equal(t, r.Code, 0, r.Out())
 	match(t, strings.Join(notesOf(t, r.Stdout), "\n"), `(?m)^lib: `+regexp.QuoteMeta(partialWhy)+`;`)
-	equal(t, p.calls(t), []string{}, "pytest-testmon did not run the whole suite")
+	equal(t, p.calls(t), []string{p.data + ".run|run --with pytest-testmon --extra dev pytest --testmon --rootdir=" + p.root + envArgs}, "pytest-testmon ran once")
+	partialRecord(t, p.data, false)
 
 	// A run that names its deadline runs it under pytest-testmon, said.
 	command, tests, notes = p.plan(t, "--affected", "base", "--timeout", "90")

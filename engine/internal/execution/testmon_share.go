@@ -568,7 +568,7 @@ func sweep(dir string) {
 		case lock != nil:
 			if m := cutRun.FindStringSubmatch(filepath.Base(file)); m != nil {
 				data := filepath.Join(dir, m[1])
-				if c, ok, _ := keepCut(file, data, "", nil); ok {
+				if c, ok, _ := keepCut(file, data, "", nil, ""); ok {
 					adopted.Store(data, c)
 				}
 			}
@@ -634,22 +634,28 @@ func (c Counts) Total() int { return c.Ran + c.Pending }
 // Partial is a record a cut run kept: tests it finished and tests it never ran.
 func (c Counts) Partial() bool { return c.Ran > 0 && c.Pending > 0 }
 
-// testmonCounts prints a sound record's tests that ran and that did not;
-// it exits 3 for a file sqlite finds damaged.
+// testmonCounts prints a sound record's tests that ran and that did not, of
+// the environment argv 2 names (every test when ""); it exits 3 for a file
+// sqlite finds damaged.
 const testmonCounts = `import sqlite3, sys
 c = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)
 if c.execute("pragma quick_check").fetchone()[0] != "ok":
     sys.exit(3)
-print(*c.execute("select count(duration), count(*) - count(duration) from test_execution").fetchone())`
+` + testmonEnvRows + `
+print(*c.execute("select count(duration), count(*) - count(duration) from " + rows(c, sys.argv[2])).fetchone())`
 
-// TestmonCounts is what the record at data holds (Counts); ok is false when
-// there is none, python3 cannot read it, or it is no sound pytest-testmon
-// record.
+// TestmonCounts is what the record at data holds (Counts), every
+// environment's tests together; ok is false when there is none, python3
+// cannot read it, or it is no sound pytest-testmon record.
 //
 // The record is read outside the sandbox from the cache a sandboxed command
 // can write: anything planted at it is none (sqliteFile, T312).
-func TestmonCounts(data string) (Counts, bool) {
-	out, found, err := queryRecord(testmonCounts, data)
+func TestmonCounts(data string) (Counts, bool) { return TestmonCountsIn(data, "") }
+
+// TestmonCountsIn is TestmonCounts of the tests of the environment env only
+// (T336): none when the record holds none of it.
+func TestmonCountsIn(data, env string) (Counts, bool) {
+	out, found, err := queryRecord(testmonCounts, data, env)
 	if !found || err != nil {
 		return Counts{}, false
 	}
@@ -673,25 +679,27 @@ func TestmonCounts(data string) (Counts, bool) {
 // watched to its end). A test it holds as not run yet is selected by the
 // next run, so a kept file never lets a test that did not run count as
 // run. kept is what the record holds then; file is left in place when not
-// kept, for its caller to drop.
-func keepCut(file, data, root string, w *Watch) (kept Counts, ok bool, refused string) {
+// kept, for its caller to drop. With env (the environment the run used,
+// T336) the tests counted are that environment's: a cut run of an
+// environment new to the record is worth more than none, and the other
+// environments' tests are kept as the record holds them (mergeEnvironments).
+func keepCut(file, data, root string, w *Watch, env string) (kept Counts, ok bool, refused string) {
 	if refused = w.Refusal(); refused != "" {
 		return Counts{}, false, refused
 	}
 	if !regularRun(file) {
 		return Counts{}, false, ""
 	}
-	c, sound := TestmonCounts(file)
+	c, sound := TestmonCountsIn(file, env)
 	if !sound || c.Ran == 0 {
 		return Counts{}, false, ""
 	}
-	had, ok := TestmonCounts(data)
+	had, ok := TestmonCountsIn(data, env)
 	if ok && had.Ran >= c.Ran {
 		return Counts{}, false, ""
 	}
-	if ok && had.Pending > 0 {
-		keepNotRun(data, file, root)
-		if now, sound := TestmonCounts(file); sound {
+	if ok && (mergeEnvironments(data, file, root, env) || had.Pending > 0 && keepNotRun(data, file, root)) {
+		if now, sound := TestmonCountsIn(file, env); sound {
 			c = now
 		}
 	}
@@ -738,15 +746,16 @@ func Planted(data string) []string {
 // from not run to run, never away while its test still exists: when root
 // (the record's rootdir) is given, a test whose module or function is gone
 // from it is let go (T299 B2).
-func keepNotRun(shared, copy, root string) {
+func keepNotRun(shared, copy, root string) bool {
 	// Both are in the cache a sandboxed command can write: neither is read
 	// nor written through anything planted there (sqliteFile, T312).
 	s, ok1 := sqliteFile(shared)
 	c, ok2 := sqliteFile(copy)
 	if !ok1 || !ok2 {
-		return
+		return false
 	}
-	_, _ = recordPython(testmonKeepNotRun, s, c, root)
+	_, err := recordPython(testmonKeepNotRun, s, c, root)
+	return err == nil
 }
 
 // testmonKeepNotRun copies the not-run rows of a record (argv 1) that a run
@@ -796,6 +805,13 @@ type Private struct {
 	had  bool
 	size int64
 	mod  time.Time
+	// envs are the environments the copy held when the run started, a
+	// record from before T336's `default` renamed to its packages' name
+	// (adoptDefault), which adopted says; env is the one the run used
+	// (Used), "" when not known.
+	envs    []string
+	adopted bool
+	env     string
 }
 
 // CheckOut copies the shared record at data to a private file beside it,
@@ -816,11 +832,29 @@ func CheckOutIn(data, root string) (*Private, error) {
 		return nil, err
 	}
 	p := &Private{data: data, file: file, lock: lock, root: root}
+	if project.Exists(file) {
+		p.envs, p.adopted = adoptDefault(file)
+	}
 	if st, err := os.Stat(file); err == nil {
 		p.had, p.size, p.mod = true, st.Size(), st.ModTime()
 	}
 	return p, nil
 }
+
+// Used says which environment the run used (Progress.Environment), "" when
+// not known: what is kept of the run is then judged by that environment's
+// tests (T336).
+func (p *Private) Used(env string) { p.env = env }
+
+// NewEnvironment is whether the run used an environment the record held no
+// tests of when it started: pytest-testmon ran every test it collected.
+func (p *Private) NewEnvironment() bool {
+	return p.env != "" && !slices.Contains(p.envs, p.env)
+}
+
+// Adopted is whether the record from before T336 (its environment named
+// `default`) was taken as the environment of its packages for this run.
+func (p *Private) Adopted() bool { return p.adopted }
 
 // File is the private copy.
 func (p *Private) File() string { return p.file }
@@ -830,19 +864,21 @@ func (p *Private) File() string { return p.file }
 func (p *Private) Lock() *os.File { return p.lock }
 
 // Cut ends a run on the copy that did not end (its deadline, a stop) and
-// whose output w watched: when the shared record is a partial one (a cut
-// run's, Counts.Partial), the copy, which went on from it, replaces it when
-// it is worth more (keepCut), so a run that goes on from a cut is never lost
-// to a cut of its own (T299); otherwise, and when it is not worth more, it is
-// dropped and the shared record left as it was, as for any run that did not
-// end (Finish).
+// whose output w watched: when the shared record holds the run's environment
+// partially (a cut run's, Counts.Partial) or not at all (an environment new
+// to it, T336), the copy, which went on from it, replaces it when it is worth
+// more (keepCut), so a run that goes on from a cut, or a first run of an
+// environment, is never lost to a cut of its own (T299); otherwise, and when
+// it is not worth more, it is dropped and the shared record left as it was,
+// as for any run that did not end (Finish).
 func (p *Private) Cut(w *Watch) (kept Counts, ok bool, refused string) {
 	defer let(p.lock, p.file)
 	defer drop(p.file)
-	if had, sound := TestmonCounts(p.data); !sound || !had.Partial() || !p.changed() {
+	had, sound := TestmonCountsIn(p.data, p.env)
+	if !sound || !p.changed() || !had.Partial() && !(p.env != "" && had.Total() == 0) {
 		return Counts{}, false, ""
 	}
-	return keepCut(p.file, p.data, p.root, w)
+	return keepCut(p.file, p.data, p.root, w, p.env)
 }
 
 // Command is a command that names the shared record (Precise) told to write
@@ -851,8 +887,12 @@ func (p *Private) Command(command string) string {
 	return strings.ReplaceAll(command, "TESTMON_DATAFILE="+shq(p.data)+" ", "TESTMON_DATAFILE="+shq(p.file)+" ")
 }
 
-// changed is whether the run wrote the copy.
+// changed is whether the run wrote the copy, or it adopted the record's
+// environment from before T336 (adoptDefault), which the record keeps.
 func (p *Private) changed() bool {
+	if p.adopted {
+		return true
+	}
 	st, err := os.Stat(p.file)
 	if err != nil {
 		return false
@@ -883,10 +923,13 @@ func (p *Private) Finish(code *int, w *Watch) (published bool, refused string) {
 	if !p.changed() {
 		return false, ""
 	}
-	// Over a partial record, the copy keeps what the record holds as not
-	// run that pytest-testmon forgot in this run (T299 B2).
-	if had, sound := TestmonCounts(p.data); sound && had.Pending > 0 {
-		keepNotRun(p.data, p.file, p.root)
+	// The copy keeps every environment's tests the record holds that this
+	// run did not run, and over a partial record, what the record holds as
+	// not run that pytest-testmon forgot in this run (T299 B2, T336).
+	if !mergeEnvironments(p.data, p.file, p.root, p.env) {
+		if had, sound := TestmonCounts(p.data); sound && had.Pending > 0 {
+			keepNotRun(p.data, p.file, p.root)
+		}
 	}
 	return publish(p.file, p.data), ""
 }
@@ -897,6 +940,10 @@ func Forget(data string) (removed bool) {
 	removed = project.Exists(data)
 	drop(data)
 	os.Remove(cutFile(data))
+	os.Remove(prunedFile(data))
+	for _, f := range memoryFiles(data) {
+		os.Remove(f)
+	}
 	return removed
 }
 

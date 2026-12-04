@@ -147,7 +147,7 @@ func TestExecutionsACutFirstRunKeepsWhatItRan(t *testing.T) {
 	calls := len(p.calls(t))
 	r = p.jhon(t, []string{"FAKE_UV_RECORD=" + p.partialRecord(t, 5), "FAKE_UV_SLEEP=30"}, "executions", "prime", "--timeout", cutMinutes)
 	equal(t, r.Code, 1, r.Out())
-	equal(t, p.calls(t)[calls:], []string{p.data + ".run|run --with pytest-testmon --extra dev pytest --testmon --rootdir=" + p.root})
+	equal(t, p.calls(t)[calls:], []string{p.data + ".run|run --with pytest-testmon --extra dev pytest --testmon --rootdir=" + p.root + envArgs})
 	equal(t, private(r.Stdout), "jhon executions prime: each first run's deadline is "+cutMinutes+" min (--timeout sets another)\n"+
 		"... lib: its pytest-testmon record is partial: a cut run kept the record of 2 of 8 tests; this run goes on from there: pytest-testmon runs the 6 it never ran, and any test a change since reaches\n"+
 		"==> lib: "+p.narrowed()+"\n"+

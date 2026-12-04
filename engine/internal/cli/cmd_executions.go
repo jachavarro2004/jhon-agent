@@ -442,10 +442,15 @@ func runExecutions(argv []string) (int, error) {
 	// has to end once for the record to narrow (a first run, or one that
 	// runs again the tests the record marks failed): with no --timeout, its
 	// deadline is execution.FirstRunMinutes. notes are said before it starts.
+	// stamp is what the checkout's environment is made of
+	// (execution.EnvStamp), which remembers the environment its run used, and
+	// newEnv a run in an environment new to the record, said before it.
 	type step struct {
 		kind, command, build, data string
 		long                       bool
 		notes                      []string
+		stamp                      string
+		newEnv                     bool
 	}
 	var testable, all []string
 	steps := map[string][]step{}
@@ -598,6 +603,9 @@ func runExecutions(argv []string) (int, error) {
 	// record from before), or in a dry run, which writes nothing, the one it
 	// would read (execution.TestmonReadable) (T256).
 	reads := map[string]string{}
+	// envs is the pytest-testmon environment whose tests each project's
+	// record is read for (execution.CurrentEnv): "" reads every test (T336).
+	envs := map[string]string{}
 	// wide is why the run of p is wide, "" when it is not; byReach is whether
 	// its usable record says so, and so can still narrow the touched modules.
 	wide := func(p string) (why string, byReach bool) {
@@ -705,11 +713,26 @@ func runExecutions(argv []string) (int, error) {
 			reads[p] = read
 			states[p] = execution.TestmonRecord(read)
 			steps[p][i].data = data
+			steps[p][i].stamp = execution.EnvStamp(root, top, p, s.command)
 			if states[p] == execution.RecordUsable {
-				if c, ok := execution.TestmonCounts(read); ok && c.Partial() {
+				env := execution.CurrentEnv(execution.TestmonPath(top, p), steps[p][i].stamp, top)
+				// A checkout whose environment the record holds no test of
+				// runs every test once, recorded beside the other
+				// environments' (T336): as a first run, never a wide one.
+				if _, cut := execution.FirstRunCut(data); env.New && !cut {
+					steps[p][i].command, steps[p][i].newEnv, steps[p][i].long = c, true, !explicit
+					states[p] = newEnvironment
+					firstRuns[p], firstNotes[p] = newEnvironmentOf(root, p, env, !explicit)
+					steps[p][i].notes = append(steps[p][i].notes, firstNotes[p])
+					narrowed[p] = "testmon"
+					precise = append(precise, p)
+					continue
+				}
+				envs[p] = env.Name
+				if c, ok := execution.TestmonCountsIn(read, env.Name); ok && c.Partial() {
 					cutRec[p] = c
 				}
-				if r, ok := execution.TestmonReach(read, changedPy); ok {
+				if r, ok := execution.TestmonReach(read, env.Name, changedPy); ok {
 					reaches[p] = r
 					// A record that marks most tests failed runs them all,
 					// whatever changed (T255, L1725): said, with its cause and
@@ -727,7 +750,7 @@ func runExecutions(argv []string) (int, error) {
 				// not: what it never ran is said by its counts (cutRec), not by
 				// its modules.
 				if _, isCut := cutRec[p]; !isCut {
-					if u, ok := execution.TestmonUnheld(top, root, p, read, testable, execution.OwnTests(root, p, changed)); ok && u.Named() {
+					if u, ok := execution.TestmonUnheld(top, root, p, read, env.Name, testable, execution.OwnTests(root, p, changed)); ok && u.Named() {
 						unheld[p] = u
 						if u.Wide() && !explicit {
 							partial[p] = u
@@ -769,7 +792,7 @@ func runExecutions(argv []string) (int, error) {
 				if byReach {
 					var unheld []string
 					var read bool
-					held, unheld, read = heldModules(top, root, p, reads[p], touch, slices.Concat(readers, execution.AlwaysTests(root, p, always, nil)))
+					held, unheld, read = heldModules(top, root, p, reads[p], envs[p], touch, slices.Concat(readers, execution.AlwaysTests(root, p, always, nil)))
 					if len(held) > 0 {
 						ran += "; pytest-testmon narrows " + strconv.Itoa(len(held)) + " of them to the tests its record marks affected: " + listShort(held)
 					}
@@ -816,16 +839,26 @@ func runExecutions(argv []string) (int, error) {
 					// with a usable record and no module to run runs what the
 					// record holds stale, which may be nothing, and is then an
 					// execution on record. A unit's run never runs half the suite.
-					// Not with a record that holds most of its tests none: that
-					// run is the whole suite again (partial).
+					// With a record that holds most of its tests none, that run
+					// is about the whole suite (partial): a run from a base runs
+					// it under the first-run deadline, so it ends once and
+					// completes the record, never an empty run that passes (T336
+					// E5); a unit's run runs none of it, and its note says why
+					// and what to run.
 					_, half := partial[p]
-					if !unit && states[p] == execution.RecordUsable && !half {
+					if !unit && states[p] == execution.RecordUsable {
 						steps[p][i].command = c
 						ran = "no test module of it changed, so pytest-testmon runs what its record holds stale"
+						if half {
+							steps[p][i].long = true
+							ran = fmt.Sprintf("no test module of it changed, so pytest-testmon runs what its record holds stale and every test of the modules it holds none of, under the first-run deadline of %d min, once, to complete the record", execution.FirstRunMinutes)
+						}
 						narrowed[p], modules[p] = "testmon", 0
 						precise = append(precise, p)
 						failedOnly(p, i)
-						unheldSaid(p, i)
+						if !half {
+							unheldSaid(p, i)
+						}
 					}
 				}
 				scopeReasons = append(scopeReasons, fmt.Sprintf("%s: %s; %s, and the rest is left to the PR's CI, whose green checks test the delivery", p, why, ran))
@@ -1189,6 +1222,13 @@ func runExecutions(argv []string) (int, error) {
 			r := execution.RunOne(command, filepath.Join(root, p), execution.Run{Stdout: out, Stderr: errOut, Deadline: execution.Deadline(stepMinutes), Signals: sig, Capture: io.MultiWriter(tail, watch), Progress: progress, Hold: hold})
 			stopProgress()
 			close(finished)
+			// The environment the run used, as Jhon's plugin said it: what is
+			// kept of the run is that environment's, and the next run of a
+			// checkout like this one reads its tests (T336).
+			env := progress.Environment()
+			if private != nil {
+				private.Used(env)
+			}
 			// A run its deadline or a signal cut keeps what pytest-testmon
 			// recorded of it when that is worth keeping (T299).
 			cutShort := r.StartError == "" && (r.Interrupted != nil || r.Code == nil)
@@ -1227,6 +1267,17 @@ func runExecutions(argv []string) (int, error) {
 					}
 					keptNote = cutKept(p, how, end.kept)
 				}
+			}
+			// Remembered once what the run kept is: its pruning judged this
+			// checkout's last use by the memory before it.
+			if s.stamp != "" {
+				execution.Remember(cmp.Or(s.data, s.build), s.stamp, top, env)
+			}
+			if private != nil && private.NewEnvironment() && !s.newEnv {
+				keptNote = strings.TrimPrefix(keptNote+"; ", "; ") + newEnvironmentRan(p)
+			}
+			if private != nil && private.Adopted() {
+				keptNote = strings.TrimPrefix(keptNote+"; ", "; ") + adoptedDefault(p)
 			}
 			if keptNote != "" {
 				show("... " + keptNote)
@@ -1280,7 +1331,7 @@ func runExecutions(argv []string) (int, error) {
 			}
 			mu.Lock()
 			e := execution.Execution{Project: p, Kind: s.kind, Command: s.command, Cwd: p,
-				ExitCode: r.Code, Status: status, DurationMs: time.Since(started).Milliseconds()}
+				ExitCode: r.Code, Status: status, DurationMs: time.Since(started).Milliseconds(), TestmonEnvironment: env}
 			if status != execution.Pass {
 				e.OutputTail = tail.String()
 				e.FailedTests = execution.FailedTests(e.OutputTail)
@@ -1679,6 +1730,7 @@ func testmonNotes(states map[string]string, projects []string, first map[string]
 		{execution.RecordUsable, "tests narrowed by pytest-testmon to those whose executed code changed: "},
 		{execution.RecordNone, ""},
 		{execution.RecordUnusable, ""},
+		{newEnvironment, ""},
 		{execution.RecordUnknown, "pytest-testmon's record could not be read (python3 is needed), so how far it narrows is unknown: "},
 	} {
 		if n.note == "" {
@@ -1715,7 +1767,44 @@ func firstRunOf(root, projectPath, state string, long bool) (firstRunJSON, strin
 	if state == execution.RecordUnusable {
 		return f, projectPath + ": pytest-testmon's record of it holds no file fingerprints (a run crashed while writing it), so all its tests run once" + count + " and repair it" + deadline + "; later runs are narrowed"
 	}
+	if state == newEnvironment {
+		return f, projectPath + ": first run for this checkout's environment: " + newEnvironmentCause + ", so all its tests run once" + count + " and are recorded beside the other environments'" + deadline + "; later runs are narrowed"
+	}
 	return f, projectPath + ": pytest-testmon has no record of it yet, so all its tests run once" + count + " and become its record" + deadline + "; later runs are narrowed"
+}
+
+// newEnvironment is the state of a project whose pytest-testmon record holds
+// tests of other environments only (execution.CurrentEnv, T336).
+const newEnvironment = "new-environment"
+
+// newEnvironmentSaid is what a run whole for a new environment is (T336 E5),
+// and newEnvironmentCause why Jhon expects it before the run.
+const (
+	newEnvironmentSaid  = "first run for this checkout's environment: its packages differ from the ones the record knew"
+	newEnvironmentCause = "its packages differ from the ones the record knew (its uv.lock, .python-version or test command are new to the record)"
+)
+
+// newEnvironmentOf is firstRunOf for a checkout whose environment the record
+// holds no test of (env.New): when a run pruned it, the note says so and why
+// (T336), instead of a lock or a command new to the record.
+func newEnvironmentOf(root, p string, env execution.Env, long bool) (firstRunJSON, string) {
+	f, n := firstRunOf(root, p, newEnvironment, long)
+	if env.Dropped != "" {
+		n = strings.Replace(n, newEnvironmentCause, "its record was dropped, since "+env.Dropped, 1)
+	}
+	return f, n
+}
+
+// newEnvironmentRan says, after the run, that p's run used an environment
+// its record held no test of, which Jhon did not know before it.
+func newEnvironmentRan(p string) string {
+	return p + ": " + newEnvironmentSaid + ", so pytest-testmon ran all the tests it collected; they are recorded beside the other environments' and later runs are narrowed"
+}
+
+// adoptedDefault says p's record from before environments were named (T336
+// E7) is now the environment of the packages it recorded.
+func adoptedDefault(p string) string {
+	return p + ": its pytest-testmon record from before environments were named (`default`) is kept as the environment of the packages it recorded: a checkout with those packages narrows from it, one with other packages runs all its tests once, beside it"
 }
 
 // plural is n things.
@@ -1866,7 +1955,7 @@ func lastRuns(root string, projects []string) string {
 // of whole (a document's reader, executions_always) runs whole and is in
 // neither. read is false when python3 could not read the record (no
 // python3, an unreadable file): every module then runs whole.
-func heldModules(top, root, projectPath, data string, touch, whole []string) (held, unheld []string, read bool) {
+func heldModules(top, root, projectPath, data, env string, touch, whole []string) (held, unheld []string, read bool) {
 	var byTop []string
 	at := map[string]string{}
 	for _, m := range touch {
@@ -1881,7 +1970,7 @@ func heldModules(top, root, projectPath, data string, touch, whole []string) (he
 		rel = filepath.ToSlash(rel)
 		byTop, at[rel] = append(byTop, rel), m
 	}
-	in, ok := execution.TestmonHeld(data, byTop)
+	in, ok := execution.TestmonHeld(data, env, byTop)
 	for _, rel := range byTop {
 		if ok && slices.Contains(in, rel) {
 			held = append(held, at[rel])

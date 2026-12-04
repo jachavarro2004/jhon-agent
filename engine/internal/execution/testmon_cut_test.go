@@ -261,16 +261,20 @@ c.commit()`, data}, names...)...).CombinedOutput(); err != nil {
 func TestARunOverAPartialRecordKeepsWhatItHoldsAsNotRun(t *testing.T) {
 	dir := tempDir(t)
 	root := filepath.Join(dir, "repo")
-	src := "def test_0(): pass\n"
-	for i := 1; i < 8; i++ {
-		if i != 7 {
-			src += fmt.Sprintf("def test_%d(): pass\n", i)
-		}
-	}
-	// test_7 no longer exists in the repository: it may go.
-	write(t, filepath.Join(root, "lib/tests/test_a.py"), src)
+	// test_0 to test_3 are test_a's, the module the run collected; test_4 to
+	// test_6 are test_b's, which it did not collect (T336: pytest-testmon
+	// forgets a not-run test of a module it did not collect); test_7 no
+	// longer exists in the repository: it may go.
+	write(t, filepath.Join(root, "lib/tests/test_a.py"), "def test_0(): pass\ndef test_1(): pass\ndef test_2(): pass\ndef test_3(): pass\n")
+	write(t, filepath.Join(root, "lib/tests/test_b.py"), "def test_4(): pass\ndef test_5(): pass\ndef test_6(): pass\n")
 	data := filepath.Join(dir, "0123456789abcdef.db")
 	testmonFake(t, data, 2, 6)
+	if out, err := exec.Command("python3", "-I", "-c", `import sqlite3, sys
+c = sqlite3.connect(sys.argv[1])
+c.execute("update test_execution set test_name = replace(test_name, 'test_a.py', 'test_b.py') where id >= 4")
+c.commit()`, data).CombinedOutput(); err != nil {
+		t.Fatal(err, string(out))
+	}
 	p, err := CheckOutIn(data, root)
 	if err != nil {
 		t.Fatal(err)
@@ -288,7 +292,11 @@ func TestARunOverAPartialRecordKeepsWhatItHoldsAsNotRun(t *testing.T) {
 		if i >= 4 {
 			st = "notrun"
 		}
-		want[fmt.Sprintf("lib/tests/test_a.py::test_%d", i)] = st
+		module := "test_a"
+		if i >= 4 {
+			module = "test_b"
+		}
+		want[fmt.Sprintf("lib/tests/%s.py::test_%d", module, i)] = st
 	}
 	if got := testmonRows(t, data); !reflect.DeepEqual(got, want) {
 		t.Errorf("the record holds %v, want %v", got, want)
@@ -296,7 +304,8 @@ func TestARunOverAPartialRecordKeepsWhatItHoldsAsNotRun(t *testing.T) {
 	if c := counts(t, data); c != (Counts{4, 3}) || !c.Partial() {
 		t.Errorf("%+v", c)
 	}
-	// Over a whole record a run's copy is the record, as before.
+	// Over a whole record a run's copy is the record, as before: of a module
+	// it collected, the run's own rows are the truth (T336).
 	testmonFake(t, filepath.Join(dir, "whole", "x.db"), 8, 0)
 	q, err := CheckOutIn(filepath.Join(dir, "whole", "x.db"), root)
 	if err != nil {

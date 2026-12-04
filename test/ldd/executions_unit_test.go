@@ -33,10 +33,14 @@ import (
 // of FAKE_UV_SLEEP seconds, and pytest's exit code, FAKE_UV_EXIT, or
 // FAKE_UV_EXIT_WHOLE when set for a call outside pytest-testmon. With
 // FAKE_UV_SAY_FAILED set, a call that fails names a failed test in each
-// module it was given, as pytest's summary does.
+// module it was given, as pytest's summary does. With FAKE_UV_ENV set it says
+// on the pipe of Jhon's pytest plugin, as the plugin does, that the run's
+// pytest-testmon environment is that one (T336); with FAKE_UV_RECORD empty
+// it leaves the record it was given as it is.
 const fakeUvScript = `#!/bin/sh
 printf '%s|%s\n' "${TESTMON_DATAFILE-}" "$*" >> "$FAKE_UV_LOG"
-if [ -n "${TESTMON_DATAFILE-}" ]; then cp "$FAKE_UV_RECORD" "$TESTMON_DATAFILE"; fi
+if [ -n "${FAKE_UV_ENV-}" ] && [ -n "${JHON_PYTEST_FD-}" ]; then printf '{"collected":1,"done":0,"module":"","recorded_left":0,"unrecorded_left":0,"spent":0,"environment":"%s"}\n' "$FAKE_UV_ENV" >&3; fi
+if [ -n "${TESTMON_DATAFILE-}" ] && [ -n "${FAKE_UV_RECORD-}" ]; then cp "$FAKE_UV_RECORD" "$TESTMON_DATAFILE"; fi
 if [ -n "${FAKE_UV_SAY-}" ]; then printf '%b\n' "$FAKE_UV_SAY"; fi
 if [ -n "${FAKE_UV_READY-}" ]; then echo $$ > "$FAKE_UV_READY"; fi
 if [ -n "${FAKE_UV_WAIT-}" ]; then while [ ! -e "$FAKE_UV_WAIT" ]; do sleep 0.05; done; fi
@@ -159,14 +163,23 @@ func (p *pytestProject) plan(t *testing.T, args ...string) (command, tests, note
 	return command, tests, strings.Join(out.Notes, "\n")
 }
 
+// envExpression is the environment expression every pytest-testmon command
+// Jhon builds names (T336): envOption as the command says it, envArgs as uv
+// is given it.
+const (
+	envExpression = `(lambda c, v: __import__("hashlib").sha256((getattr(c, "drop_patch_version", str)(getattr(c, "get_system_packages", str)()) + " python %d.%d.%d" % tuple(v[:3])).encode()).hexdigest()[:12])(__import__("testmon.common").common, __import__("sys").version_info)`
+	envOption     = " -o 'environment_expression=" + envExpression + "'"
+	envArgs       = " -o environment_expression=" + envExpression
+)
+
 // collecting is lib's whole test command under pytest-testmon with selection
 // off, writing beside the record; narrowed is its command once it has one.
 func (p *pytestProject) collecting() string {
-	return "mkdir -p '" + filepath.Dir(p.data) + "' && TESTMON_DATAFILE='" + p.data + ".building' uv run --with pytest-testmon --extra dev pytest --testmon-noselect --rootdir='" + p.root + "'"
+	return "mkdir -p '" + filepath.Dir(p.data) + "' && TESTMON_DATAFILE='" + p.data + ".building' uv run --with pytest-testmon --extra dev pytest --testmon-noselect --rootdir='" + p.root + "'" + envOption
 }
 
 func (p *pytestProject) narrowed() string {
-	return "mkdir -p '" + filepath.Dir(p.data) + "' && TESTMON_DATAFILE='" + p.data + "' uv run --with pytest-testmon --extra dev pytest --testmon --rootdir='" + p.root + "'"
+	return "mkdir -p '" + filepath.Dir(p.data) + "' && TESTMON_DATAFILE='" + p.data + "' uv run --with pytest-testmon --extra dev pytest --testmon --rootdir='" + p.root + "'" + envOption
 }
 
 const firstRunNote = `lib: pytest-testmon has no record of it yet, so all its tests run once (1 test function in 1 module) and become its record, under the first-run deadline of 180 min; later runs are narrowed`
@@ -200,7 +213,7 @@ func TestExecutionsFirstRunBuildsTheTestmonRecord(t *testing.T) {
 
 			r := p.jhon(t, []string{"FAKE_UV_EXIT=" + c.exit}, "executions", "run", "c1", "--affected", "base", "--json")
 			equal(t, r.Code, c.code, r.Stderr)
-			equal(t, p.calls(t), []string{p.data + ".building|run --with pytest-testmon --extra dev pytest --testmon-noselect --rootdir=" + p.root},
+			equal(t, p.calls(t), []string{p.data + ".building|run --with pytest-testmon --extra dev pytest --testmon-noselect --rootdir=" + p.root + envArgs},
 				"uv ran once, whole, told to write beside the record")
 			match(t, strings.Join(notesOf(t, r.Stdout), "\n"), regexp.QuoteMeta(firstRunNote))
 			equal(t, exists(p.data), c.kept, "the record")
@@ -271,7 +284,7 @@ func TestExecutionsPrimeBuildsTheMissingRecords(t *testing.T) {
 	p := newPytestProject(t)
 	r := p.jhon(t, nil, "executions", "prime", "--timeout", "5")
 	equal(t, r.Code, 0, r.Out())
-	equal(t, p.calls(t), []string{p.data + ".building|run --with pytest-testmon --extra dev pytest --testmon-noselect --rootdir=" + p.root})
+	equal(t, p.calls(t), []string{p.data + ".building|run --with pytest-testmon --extra dev pytest --testmon-noselect --rootdir=" + p.root + envArgs})
 	equal(t, private(r.Stdout), "jhon executions prime: each first run's deadline is 5 min (--timeout sets another)\n==> lib: "+p.collecting()+"\n<== lib: exit 0; its pytest-testmon record is kept\njhon executions prime: 1 of 1 record(s) built\n")
 	equal(t, exists(p.data), true, "the record")
 	equal(t, exists(filepath.Join(p.root, record)), false, "prime writes no execution record")
@@ -519,7 +532,7 @@ func TestExecutionsWideRunWithNoTestModuleRunsUnderTestmon(t *testing.T) {
 	before := len(p.calls(t))
 	r := p.jhon(t, nil, "executions", "run", "c1", "--affected", "slice", "--json")
 	equal(t, r.Code, 0, r.Stderr)
-	equal(t, p.calls(t)[before:], []string{p.data + ".run|run --with pytest-testmon --extra dev pytest --testmon --rootdir=" + p.root}, "uv ran once, under pytest-testmon, on a private copy of the record")
+	equal(t, p.calls(t)[before:], []string{p.data + ".run|run --with pytest-testmon --extra dev pytest --testmon --rootdir=" + p.root + envArgs}, "uv ran once, under pytest-testmon, on a private copy of the record")
 	var status any
 	for _, e := range testRuns(readRecord(t, p.root)) {
 		if e["project"] == "lib" {
@@ -746,7 +759,7 @@ c.commit()`
 	equal(t, r.Code, 0, r.Out())
 	equal(t, p.calls(t), []string{
 		"|run --extra dev pytest tests/test_new.py",
-		p.data + ".run|run --with pytest-testmon --extra dev pytest --testmon --rootdir=" + p.root + " tests/test_util.py",
+		p.data + ".run|run --with pytest-testmon --extra dev pytest --testmon --rootdir=" + p.root + envArgs + " tests/test_util.py",
 	}, "uv ran the new module whole, then the touched one under pytest-testmon")
 
 	// A file pytest-testmon does not track: the touched modules run whole.
@@ -811,7 +824,7 @@ func TestExecutionsWideRunRunsBothPartsWhenTheWholePartFails(t *testing.T) {
 			equal(t, r.Code, 1, r.Out())
 			equal(t, p.calls(t), []string{
 				"|run --extra dev pytest tests/test_new.py",
-				p.data + ".run|run --with pytest-testmon --extra dev pytest --testmon --rootdir=" + p.root + " tests/test_util.py",
+				p.data + ".run|run --with pytest-testmon --extra dev pytest --testmon --rootdir=" + p.root + envArgs + " tests/test_util.py",
 			}, "both parts ran")
 			var lib map[string]any
 			for _, e := range executions(readRecord(t, p.root)) {

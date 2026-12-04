@@ -14,8 +14,10 @@ its device and inode). Then it:
   teardown, and at the session's end: the tests
   collected and finished, the module of the last one started, the seconds
   the tests left took when pytest-testmon recorded them in an earlier run
-  (read once, before any test of this run finished) and how many it has no
-  duration of, and the seconds the finished ones took. No thread: a process
+  (read once, before any test of this run finished, of the run's
+  environment) and how many it has no duration of, the seconds the finished
+  ones took, and the name of pytest-testmon's environment for the run (T336),
+  said even when nothing was selected. No thread: a process
   that forks stays single-threaded;
 - turns the first SIGTERM or SIGINT into the KeyboardInterrupt pytest ends a
   session on: at once in a test's setup or call (pytest-testmon writes the
@@ -70,7 +72,7 @@ if _raw is not None:
     except (ValueError, OSError):
         _fd = None
 
-_state = {"collected": None, "done": 0, "module": "", "recorded_left": 0.0, "unrecorded_left": 0, "spent": 0.0}
+_state = {"collected": None, "done": 0, "module": "", "recorded_left": 0.0, "unrecorded_left": 0, "spent": 0.0, "environment": ""}
 _left = {}
 _spent = {}
 
@@ -87,8 +89,8 @@ def _send():
             _fd = None
             return
         os.write(_fd, (
-            '{"collected":%s,"done":%d,"module":%s,"recorded_left":%r,"unrecorded_left":%d,"spent":%r}\n'
-            % ("null" if _state["collected"] is None else "%d" % _state["collected"], _state["done"], json.dumps(_state["module"]), float(_state["recorded_left"]), _state["unrecorded_left"], float(_state["spent"]))
+            '{"collected":%s,"done":%d,"module":%s,"recorded_left":%r,"unrecorded_left":%d,"spent":%r,"environment":%s}\n'
+            % ("null" if _state["collected"] is None else "%d" % _state["collected"], _state["done"], json.dumps(_state["module"]), float(_state["recorded_left"]), _state["unrecorded_left"], float(_state["spent"]), json.dumps(_state["environment"][:64]))
         ).encode())
     except BlockingIOError:
         pass
@@ -101,8 +103,9 @@ def _send():
         _fd = None
 
 
-def _recorded():
-    """Each test's last recorded duration in pytest-testmon's record, by node id."""
+def _recorded(environment):
+    """Each test's last recorded duration in pytest-testmon's record, by node
+    id, in the run's environment (T336)."""
     path = os.environ.get("TESTMON_DATAFILE")
     if not path or not os.path.exists(path):
         return {}
@@ -111,15 +114,26 @@ def _recorded():
 
         c = sqlite3.connect("file:" + path + "?mode=ro", uri=True, timeout=1)
         try:
-            return dict(c.execute("select test_name, duration from test_execution where duration is not null order by id"))
+            try:
+                return dict(c.execute("select test_name, duration from test_execution where duration is not null and environment_id in (select id from environment where environment_name = ?) order by id", (environment,)))
+            except sqlite3.OperationalError:
+                return dict(c.execute("select test_name, duration from test_execution where duration is not null order by id"))
         finally:
             c.close()
     except Exception:
         return {}
 
 
+def _environment(config):
+    """The name of pytest-testmon's environment for this run, "" without one."""
+    try:
+        return str(config.testmon_data.environment or "")
+    except Exception:
+        return ""
+
+
 def _collected(ids):
-    recorded = _recorded()
+    recorded = _recorded(_state["environment"])
     for i in ids:
         _left[i] = recorded.get(i)
     _state["collected"] = len(ids)
@@ -163,13 +177,21 @@ def pytest_configure(config):
 
 
 def pytest_collection_finish(session):
-    if _fd is not None and session.items:
+    if _fd is None:
+        return
+    _state["environment"] = _environment(session.config)
+    if session.items:
         _collected([item.nodeid for item in session.items])
+    else:
+        # Nothing selected (or xdist's controller, which collects nothing):
+        # the environment is said all the same.
+        _send()
 
 
 @pytest.hookimpl(optionalhook=True)
 def pytest_xdist_node_collection_finished(node, ids):
     if _fd is not None and _state["collected"] is None:
+        _state["environment"] = _environment(getattr(node, "config", None))
         _collected(list(ids))
 
 

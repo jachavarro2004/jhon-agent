@@ -133,6 +133,9 @@ type Execution struct {
 	// run outside jhon to find it.
 	OutputTail  string   `json:"output_tail,omitempty"`
 	FailedTests []string `json:"failed_tests,omitempty"`
+	// TestmonEnvironment is the pytest-testmon environment a run of the
+	// project's tests used (T336): whose tests in the record are this run's.
+	TestmonEnvironment string `json:"testmon_environment,omitempty"`
 }
 
 // TailBytes is how much of a run's output a record keeps.

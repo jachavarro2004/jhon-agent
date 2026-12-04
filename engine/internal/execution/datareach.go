@@ -14,10 +14,12 @@ import (
 // each file some test's last execution ran and the names of those tests.
 const testmonReachers = `import sqlite3, sys, json
 c = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)
-files = sys.argv[2:]
+` + testmonEnvRows + `
+te = rows(c, sys.argv[2])
+files = sys.argv[3:]
 out = {}
 if files:
-    q = "select f.filename, t.test_name from test_execution t join (select max(id) id from test_execution group by test_name) l on l.id = t.id join test_execution_file_fp x on x.test_execution_id = t.id join file_fp f on f.id = x.fingerprint_id where f.filename in (" + ",".join("?" * len(files)) + ") order by f.filename, t.test_name"
+    q = "select f.filename, t.test_name from " + te + " t join (select max(id) id from " + te + " group by test_name) l on l.id = t.id join test_execution_file_fp x on x.test_execution_id = t.id join file_fp f on f.id = x.fingerprint_id where f.filename in (" + ",".join("?" * len(files)) + ") order by f.filename, t.test_name"
     for f, name in c.execute(q, files):
         if name not in out.setdefault(f, []):
             out[f].append(name)
@@ -26,11 +28,11 @@ print(json.dumps(out))`
 // TestmonReachers is, for each of files (relative to the record's rootdir,
 // the repository's top level) that a test of the record at data ran in its
 // last execution, the names of those tests (`<path>::<test>`): by file, as
-// TestmonReach counts them. ok is false when there is no record or python3
-// cannot read it.
-func TestmonReachers(data string, files []string) (map[string][]string, bool) {
+// TestmonReach counts them, in the environment env (every test's when ""). ok
+// is false when there is no record or python3 cannot read it.
+func TestmonReachers(data, env string, files []string) (map[string][]string, bool) {
 	// Anything planted at the record in the cache is none (T312).
-	out, found, err := queryRecord(testmonReachers, data, files...)
+	out, found, err := queryRecord(testmonReachers, data, append([]string{env}, files...)...)
 	if !found || err != nil {
 		return nil, false
 	}
@@ -45,17 +47,19 @@ func TestmonReachers(data string, files []string) (map[string][]string, bool) {
 // record that it holds a test of (`<module>::<test>`).
 const testmonHeld = `import sqlite3, sys, json
 c = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)
-held = {r[0] for r in c.execute("select distinct substr(test_name, 1, instr(test_name, '::') - 1) from test_execution where instr(test_name, '::') > 0")}
-print(json.dumps([m for m in sys.argv[2:] if m in held]))`
+` + testmonEnvRows + `
+held = {r[0] for r in c.execute("select distinct substr(test_name, 1, instr(test_name, '::') - 1) from " + rows(c, sys.argv[2]) + " where instr(test_name, '::') > 0")}
+print(json.dumps([m for m in sys.argv[3:] if m in held]))`
 
 // TestmonHeld is those of modules (test modules relative to the record's
 // rootdir, the repository's top level) that the record at data holds a test
 // of, in their order: what pytest-testmon can narrow, since a test it holds
-// no record of (a new module's) it runs whatever changed. ok is false when
-// there is no record or python3 cannot read it.
-func TestmonHeld(data string, modules []string) ([]string, bool) {
+// no record of (a new module's) it runs whatever changed. Only the tests of
+// the environment env count (every test when ""). ok is false when there is
+// no record or python3 cannot read it.
+func TestmonHeld(data, env string, modules []string) ([]string, bool) {
 	// Anything planted at the record in the cache is none (T312).
-	out, found, err := queryRecord(testmonHeld, data, modules...)
+	out, found, err := queryRecord(testmonHeld, data, append([]string{env}, modules...)...)
 	if !found || err != nil {
 		return nil, false
 	}
@@ -101,10 +105,11 @@ func (u Unheld) Named() bool { return u.Tests >= EnvFailureMin }
 // a test command of their own) left to them, and touched (relative to the
 // project: the change's own, new to the record as a matter of course) left
 // out. A module pytest never collects is never one pytest-testmon runs, so
-// it is never counted (T291, L75 B3). ok is false when the record or the
+// it is never counted (T291, L75 B3). Only the tests of the environment env
+// count (every test when ""). ok is false when the record or the
 // configuration cannot be read: nothing is then counted, and the run is
 // narrowed by pytest-testmon as before.
-func TestmonUnheld(top, root, projectPath, data string, candidates, touched []string) (Unheld, bool) {
+func TestmonUnheld(top, root, projectPath, data, env string, candidates, touched []string) (Unheld, bool) {
 	var u Unheld
 	var byTop []string
 	at, tests := map[string]string{}, map[string]int{}
@@ -136,7 +141,7 @@ func TestmonUnheld(top, root, projectPath, data string, candidates, touched []st
 	if !read {
 		return Unheld{}, false
 	}
-	held, ok := TestmonHeld(data, byTop)
+	held, ok := TestmonHeld(data, env, byTop)
 	if !ok {
 		return Unheld{}, false
 	}

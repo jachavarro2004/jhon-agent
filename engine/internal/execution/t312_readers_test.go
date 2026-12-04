@@ -32,9 +32,9 @@ var recordReaders = []struct {
 }{
 	{"TestmonCounts", func(d string) string { return fmt.Sprint(TestmonCounts(d)) }},
 	{"TestmonRecord", func(d string) string { return TestmonRecord(d) }},
-	{"TestmonReach", func(d string) string { return fmt.Sprint(TestmonReach(d, []string{"lib/tests/test_a.py"})) }},
-	{"TestmonReachers", func(d string) string { return fmt.Sprint(TestmonReachers(d, []string{"lib/tests/test_a.py"})) }},
-	{"TestmonHeld", func(d string) string { return fmt.Sprint(TestmonHeld(d, []string{"lib/tests/test_a.py"})) }},
+	{"TestmonReach", func(d string) string { return fmt.Sprint(TestmonReach(d, "", []string{"lib/tests/test_a.py"})) }},
+	{"TestmonReachers", func(d string) string { return fmt.Sprint(TestmonReachers(d, "", []string{"lib/tests/test_a.py"})) }},
+	{"TestmonHeld", func(d string) string { return fmt.Sprint(TestmonHeld(d, "", []string{"lib/tests/test_a.py"})) }},
 }
 
 // within runs read in a bounded time: ok is false when it waited past it;
@@ -265,19 +265,27 @@ func TestT312OrdinaryRecordsReadAsBefore(t *testing.T) {
 		if s := TestmonRecord(data); s != RecordUsable {
 			t.Errorf("TestmonRecord(%s) = %s", filepath.Base(data), s)
 		}
-		if r, ok := TestmonReach(data, []string{"lib/tests/test_a.py"}); !ok || r.Tests != 5 || r.Total != 5 || r.Pending != 2 {
+		if r, ok := TestmonReach(data, "", []string{"lib/tests/test_a.py"}); !ok || r.Tests != 5 || r.Total != 5 || r.Pending != 2 {
 			t.Errorf("TestmonReach(%s) = %+v, %v", filepath.Base(data), r, ok)
 		}
-		if m, ok := TestmonReachers(data, []string{"lib/tests/test_a.py"}); !ok || len(m["lib/tests/test_a.py"]) != 5 {
+		if m, ok := TestmonReachers(data, "", []string{"lib/tests/test_a.py"}); !ok || len(m["lib/tests/test_a.py"]) != 5 {
 			t.Errorf("TestmonReachers(%s) = %v, %v", filepath.Base(data), m, ok)
 		}
-		if h, ok := TestmonHeld(data, []string{"lib/tests/test_a.py", "lib/tests/test_b.py"}); !ok || fmt.Sprint(h) != "[lib/tests/test_a.py]" {
+		if h, ok := TestmonHeld(data, "", []string{"lib/tests/test_a.py", "lib/tests/test_b.py"}); !ok || fmt.Sprint(h) != "[lib/tests/test_a.py]" {
 			t.Errorf("TestmonHeld(%s) = %v, %v", filepath.Base(data), h, ok)
 		}
 	}
 	MarkFirstRunCut(plain, "hit its 20 min deadline")
 	if why, cut := FirstRunCut(plain); !cut || why != "hit its 20 min deadline" {
 		t.Errorf("FirstRunCut = %q, %v", why, cut)
+	}
+	// A record whose environment is named is copied byte for byte (one
+	// named `default`, from before T336, is adopted in the copy: adoptDefault).
+	if out, err := exec.Command("python3", "-I", "-c", `import sqlite3, sys
+c = sqlite3.connect(sys.argv[1])
+c.execute("update environment set environment_name = '0123456789ab'")
+c.commit()`, plain).CombinedOutput(); err != nil {
+		t.Fatal(err, string(out))
 	}
 	p, err := CheckOut(plain)
 	if err != nil {
