@@ -121,7 +121,10 @@ before its first behaviour-changing edit:
 2. Write the record the change needs (below).
 3. Write the test first and run it through `jhon executions run <change>
    --affected <base>` while it fails (RED); make the change; then once it
-   passes (GREEN), unit runs between ("Test runs"). TDD always.
+   passes (GREEN), unit runs between ("Test runs"). TDD always. In a
+   workspace member the run is recorded from the primary: `jhon
+   executions run <change> --repo <name>` (a member with its own LDD
+   folder and change records its own).
 
 A change's record holds only what it needs:
 

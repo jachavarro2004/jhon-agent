@@ -28,6 +28,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/telemetry"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/vcs"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/workspace"
 )
 
 // `jhon executions run [<change>] [--affected [<base>]] [--timeout <minutes>]
@@ -79,6 +80,31 @@ func activeChange(root, change string) bool {
 	}
 	st, err := os.Stat(filepath.Join(root, execution.ChangesOf(root), change))
 	return err == nil && st.IsDir() || ldd.FolderlessChange(root) == change
+}
+
+// primarysChange is, for root a joined workspace member whose own run
+// would not take change (activeChange: a folder of its own, or its
+// folderless change; or the branch that names its folderless change, as
+// runExecutions reads it), the primary whose active change folder change
+// names, and the member's name; ok is false otherwise (T328).
+func primarysChange(root, change string) (primary, member string, ok bool) {
+	if change == "" || change == "archive" || strings.HasPrefix(change, ".") || changeSep.MatchString(change) {
+		return "", "", false
+	}
+	ws := workspace.Of(root)
+	if ws.Role != workspace.Member || ws.Name == "" || ws.Primary == "" {
+		return "", "", false
+	}
+	if activeChange(root, change) {
+		return "", "", false
+	}
+	if folderless, branch := ldd.FolderlessBranch(root); folderless != "" && change == branch {
+		return "", "", false
+	}
+	if st, err := os.Stat(filepath.Join(ws.Primary, execution.ChangesOf(ws.Primary), change)); err != nil || !st.IsDir() {
+		return "", "", false
+	}
+	return ws.Primary, ws.Name, true
 }
 
 // branchsChange is the change `jhon status` selects in root with none
@@ -371,6 +397,15 @@ func runExecutions(argv []string) (int, error) {
 			fmt.Fprintln(wordsOut, line)
 		}
 		change = selected
+	}
+	// In a workspace member, the primary's change is recorded from the
+	// primary (T328): the member's own run is named, unless the member
+	// has that change itself (L289).
+	if named {
+		if primary, member, ok := primarysChange(root, change); ok {
+			fmt.Fprint(wordsErr, shownf("jhon executions: %s is a change of the workspace's primary %s, and this is its member %s: %s, from %s; nothing was run or recorded\n", change, primary, member, ldd.MemberRunHint(change, member), primary))
+			return 2, nil
+		}
 	}
 	// A folderless change is named by its branch (ldd.FolderlessChange), so
 	// that branch's name, slash and all, is taken as the change's name; a

@@ -565,6 +565,26 @@ workspace, a name the primary does not list, a member that has not joined
 and a change the primary does not have are refused (exit 2), with nothing
 written. A record with no member's run has no `repos` key.
 
+A member's words name that run (T328): its merge check's reason for a
+missing RED before GREEN names `jhon executions run <change> --repo <name>`
+while its new test fails (RED), then again once it passes (GREEN), from the
+primary, never `--affected <base>` in the primary, which holds no code of
+the change; its delivery reasons name the same run; and `jhon status` in a
+member with no change names the primary's change, a branch named after it
+and that run (`command`: `git switch -c <change>, then from the primary
+jhon executions run <change> --repo <name>`), or, on a branch named after
+an active change of the primary's, that change's run (`command`: `from the
+primary jhon executions run <change> --repo <name>`). `jhon executions run
+<change>` started in a joined member for a change of the primary's refuses
+(exit 2) with that line, `jhon executions: <change> is a change of the
+workspace's primary <primary>, and this is its member <name>: run …, from
+<primary>; nothing was run or recorded`, plain, `--affected`, `--dry-run`
+and `--json` alike, where it said that `<changes>/<change>/` does not
+exist. A member with its own LDD folder and a change of that name, or on
+the branch of its own folderless change, records its own run, as before; a
+member that has not joined is no member here, and is read as any
+repository.
+
 A slice of tasks.md names the repository it is in with a `Repo: <name>`
 line under its heading, written as a `Delivers:` line is; `jhon status`
 shows it in the slices line (`next Slice 2: lib (0/1 checked, repo lib)`)

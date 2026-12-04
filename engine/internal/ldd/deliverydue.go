@@ -53,6 +53,18 @@ const (
 // v0-1-release L1663): the step is added, never redone by a revert.
 const KeepTheWork = "Keep the work as it is: never undo, restore or stash code to redo a step; if the new test passes at once, tell the owner."
 
+// memberRunHint is how workspace member name records its RED and then its
+// GREEN for change: its own run, recorded in the primary's record (T314,
+// T328): the one line memberDue, memberRedGreenHint and a run started in
+// the member for the primary's change name.
+func memberRunHint(change, name string) string {
+	return "run " + typed.Code("jhon executions run "+typed.Change(change)+" --repo "+typed.Word(name), change, name) + " while its new test fails (RED), then again once it passes (GREEN)"
+}
+
+// MemberRunHint is memberRunHint: what a run started in workspace member
+// name for the primary's change says (T328).
+func MemberRunHint(change, name string) string { return memberRunHint(change, name) }
+
 // BranchDue is what the branch checked out at top still owes before its
 // merge, every step: under `delivery: change` a slice not done; docs/ the
 // change makes stale (docs_with_code); for a change that alters behaviour
@@ -203,7 +215,7 @@ func memberDue(member, name, primary, change string, r Route) (due []Due, light 
 	shown := ownChangeName(change)
 	lead += "the primary's change " + shown + ", which the member's branch names, "
 	if ok, _ := execution.RedBeforeGreenOnRecord(primary, change, []string{name}, nil); !ok {
-		due = append(due, Due{DueRedGreen, shown, lead + "has no RED before GREEN on record (LDD, contracts/ldd.md, TDD always): " + RedGreenHint(shown) + " in " + primary + ". " + KeepTheWork + route})
+		due = append(due, Due{DueRedGreen, shown, lead + "has no RED before GREEN on record (LDD, contracts/ldd.md, TDD always): " + memberRunHint(shown, name) + ", from " + primary + ". " + KeepTheWork + route})
 	}
 	switch {
 	case r.Level == RouteStandard && !execution.LightVerified(primary, change):
@@ -300,7 +312,7 @@ func notJoinedWords(root string, l workspace.Listed, primary, change string, rea
 	if !readable {
 		return l.NotJoined(primary) + "; until then its change cannot be read, and it owes a RED before GREEN of its own"
 	}
-	return l.NotJoined(primary) + "; it alters behaviour and has no RED before GREEN of its own: once it has joined, run " + typed.Code("jhon executions run "+typed.Change(change)+" --repo "+l.Name, change) + " while its new test fails (RED), then again once it passes (GREEN)"
+	return l.NotJoined(primary) + "; it alters behaviour and has no RED before GREEN of its own: once it has joined, " + memberRunHint(change, l.Name)
 }
 
 // staleWords is the sentence a refusal of change in root adds for stale,
@@ -367,7 +379,7 @@ func unreadWords(l workspace.Listed, change, why string) string {
 	if strings.HasPrefix(why, baseUnnamed) {
 		return words
 	}
-	return words + ": make it readable first, then run " + typed.Code("jhon executions run "+typed.Change(change)+" --repo "+l.Name, change) + " while its new test fails (RED), then again once it passes (GREEN)"
+	return words + ": make it readable first, then " + memberRunHint(change, l.Name)
 }
 
 // unread is whether r's change could not be read: its diff (a folder that
@@ -394,7 +406,7 @@ func memberRedGreenHint(change string, members []LackingRed) string {
 			out = append(out, m.Unread)
 			continue
 		}
-		out = append(out, "member "+m.Name+" alters behaviour and has no RED before GREEN of its own: run "+typed.Code("jhon executions run "+typed.Change(change)+" --repo "+m.Name, change)+" while its new test fails (RED), then again once it passes (GREEN)")
+		out = append(out, "member "+m.Name+" alters behaviour and has no RED before GREEN of its own: "+memberRunHint(change, m.Name))
 	}
 	return strings.Join(out, "; ")
 }
