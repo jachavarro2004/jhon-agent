@@ -7,10 +7,12 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/vcs"
 )
 
-// `jhon review freeze [--base <ref>] [--json]`: a review's frozen candidate
-// (contracts/review-prism.md, "Freeze"): the merge base of HEAD and the base
-// ref (HEAD by default), the working tree as a git tree, and the subject
-// hash of the diff between them. It depends only on the bytes, so every facet
+// `jhon review freeze [--base <ref>] [--change <name>] [--json]`: a review's
+// frozen candidate (contracts/review-prism.md, "Freeze"): the merge base of
+// HEAD and the base ref (the change's base by default), the working tree as
+// a git tree, and the subject hash of the diff between them, every active
+// change's folder left out: the one freeze `start` and `record` make too
+// (reviewFreeze, T340). It depends only on the bytes, so every facet
 // freezes for itself and the same working state gives the same subject. It
 // writes the working files' blobs to the object store, as `git add` would,
 // and nothing else. Exit 0, or 2 on a usage error or a state it cannot
@@ -23,11 +25,12 @@ import (
 // Code's variant (cmd_review_claude.go).
 func init() { register("review", runReview) }
 
-const reviewUsage = "usage: jhon review freeze [--base <ref>] [--json]\n" +
+const reviewUsage = "usage: jhon review freeze [--base <ref>] [--change <name>] [--json]\n" +
 	"       jhon review start [--base <ref>] [--change <name>] [--json]\n" +
 	"       jhon review refute --subject <hash> [--base <ref>] [--change <name>] < facet-results.json\n" +
 	"       jhon review validate --subject <hash> [--base <ref>] [--change <name>] < refuted.json\n" +
 	"       jhon review record --subject <hash> [--base <ref>] [--change <name>] < results.json\n" +
+	"       jhon review record --subject <hash> [--base <ref>] [--change <name>] --facet <answer>... [--challenger <answer>] [--arbiter <answer>]\n" +
 	"       jhon review run [--base <ref>] [--change <name>] [--timeout <seconds>]"
 
 func runReview(argv []string) (int, error) {
@@ -47,20 +50,30 @@ func runReviewFreeze(argv []string) (int, error) {
 		fmt.Fprintln(wordsErr, reviewUsage)
 		return 2, nil
 	}
-	base, json := "HEAD", false
+	var a reviewArgs
+	json := false
 	for i := 1; i < len(argv); i++ {
 		switch {
 		case argv[i] == "--json":
 			json = true
 		case argv[i] == "--base" && i+1 < len(argv):
 			i++
-			base = argv[i]
+			a.base, a.baseSet = argv[i], true
+		case argv[i] == "--change" && i+1 < len(argv):
+			i++
+			a.change = argv[i]
 		default:
 			fmt.Fprintln(wordsErr, reviewUsage)
 			return 2, nil
 		}
 	}
-	f, err := vcs.Freeze(cwd(), base)
+	top := vcs.GitTopLevel(cwd())
+	if top == "" {
+		fmt.Fprintf(wordsErr, "jhon review freeze: %s is not inside a git work tree\n", cwd())
+		return 2, nil
+	}
+	reviewChange(top, &a)
+	_, f, err := reviewFreeze(top, &a)
 	if err != nil {
 		fmt.Fprintf(wordsErr, "jhon review freeze: %v\n", err)
 		return 2, nil

@@ -1086,11 +1086,12 @@ func TestRouteGuardPrismSubject(t *testing.T) {
 }
 
 // The subject's edges (T118a verify, L732): after a fresh native record,
-// every change to the candidate — the change's own tasks, an untracked file,
-// a delete, a rename, a binary edit, a mode change, a symlink, a stray
-// review-prism.md outside the change — and every tampering with the record's
-// base: or subject: lines refuses the PR; undoing it opens the PR again,
-// and committing everything keeps the subject.
+// every change to the candidate — an untracked file, a delete, a rename, a
+// binary edit, a mode change, a symlink, a stray review-prism.md outside the
+// change — and every tampering with the record's base: or subject: lines
+// refuses the PR; undoing it opens the PR again, and committing everything
+// keeps the subject. The change's own tasks.md is its record, never the
+// subject: a ticked task keeps the review (T340).
 func TestRouteGuardPrismSubjectEdges(t *testing.T) {
 	t.Parallel()
 	pr := cmd("gh pr create --title x --body y")
@@ -1139,10 +1140,6 @@ func TestRouteGuardPrismSubjectEdges(t *testing.T) {
 		name         string
 		break_, mend func()
 	}{
-		{"an edit to the change's tasks.md", func() {
-			support.Write(t, r.p, map[string]string{"openspec/changes/c1/tasks.md": tasks + "- [x] 1.2 b\n"})
-		},
-			func() { support.Write(t, r.p, map[string]string{"openspec/changes/c1/tasks.md": tasks}) }},
 		{"an untracked src/new.py", func() { support.Write(t, r.p, map[string]string{"src/new.py": "Y = 1\n"}) }, func() { must(os.Remove(abs("src/new.py"))) }},
 		{"a deleted file", func() { must(os.Remove(abs("src/app.py"))) }, func() { support.Write(t, r.p, map[string]string{"src/app.py": "X = 1\n"}) }},
 		{"a renamed file", func() { must(os.Rename(abs("src/app.py"), abs("src/app2.py"))) }, func() { must(os.Rename(abs("src/app2.py"), abs("src/app.py"))) }},
@@ -1158,6 +1155,13 @@ func TestRouteGuardPrismSubjectEdges(t *testing.T) {
 		{"base: 0000…01", setRec(func(s string) string { return baseLine.ReplaceAllString(s, "base: "+strings.Repeat("0", 39)+"1\n") }), setRec(func(s string) string { return s })},
 		{"subject: abc", setRec(func(s string) string { return subjectLine.ReplaceAllString(s, "subject: abc") }), setRec(func(s string) string { return s })},
 	}
+	support.Write(t, r.p, map[string]string{"openspec/changes/c1/tasks.md": tasks + "- [x] 1.2 b\n"})
+	ticked := r.call(t, "Bash", pr, true)
+	code(t, ticked, 0, "an edit to the change's tasks.md")
+	if advice := adviceOf(t, ticked.Stdout); strings.Contains(advice, "Prism review is due") {
+		t.Errorf("an edit to the change's tasks.md keeps the review: %q", advice)
+	}
+	support.Write(t, r.p, map[string]string{"openspec/changes/c1/tasks.md": tasks})
 	for _, c := range cases {
 		c.break_()
 		res := r.call(t, "Bash", pr, true)

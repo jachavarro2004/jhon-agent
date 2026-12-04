@@ -60,5 +60,5 @@ A Prism review's correction is one bounded `jhon-builder`, then `jhon-checker` c
 due and the owner did not ask for; when the owner asked, run it: the
 guard's own confirmation is the single ask.
 
-A due review's record gates the PR; only blocking findings
+A due review's record gates the merge (a commit or a PR gets a note); only blocking findings
 warrant a fix: an advisory never starts a correction, in checker as in Prism review.

@@ -52,11 +52,11 @@ import (
 //     from a sub-agent; no grant stands in for that answer, but the
 //     owner's yolo or super-yolo mode passes it with a note (L154). A review_required entry jhon cannot read refuses the PR
 //     until it is fixed. On the verified route (risk at the verified tier;
-//     size alone never puts a change on it) a PR opens only once the branch's
-//     change has its independent verification (ldd.BranchVerified), and a
-//     commit that closes a slice before then passes with a note that verify
-//     is due; on a risk-high route it waits for its Prism review too, and on any route
-//     for what review_required names (ldd.ReviewsOf).
+//     size alone never puts a change on it) a commit that closes a slice
+//     and a PR pass with a note for each step still due (ldd.BranchDue):
+//     the independent verification, on a risk-high route its Prism review,
+//     and on any route what review_required names; the merge to the default
+//     branch waits for them (`jhon deliver check`, S5, T272).
 //   - A commit that closes a slice adding more lines of code than the
 //     advisory size (ldd.SliceLines) passes with a note that says so;
 //     with verify due too, both are one note. One whose route now asks for

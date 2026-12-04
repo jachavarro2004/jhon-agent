@@ -383,8 +383,9 @@ check records it in its `delivery.json` (an earlier jhon's in the change's
 folder counts too), and a later slice whose own diff reads
 lower is checked at the highest tier the change delivered.
 
-On a change whose risk reaches the verified tier, Prism review is due too: the route
-guard opens its PR only once the change carries `review-prism.md` naming the
+On a change whose risk reaches the verified tier, Prism review is due too: a
+commit or a PR proceeds with a note, and the merge to the default branch
+waits until the change carries `review-prism.md` naming the
 facets it ran (`facets: safety, behavior`, at least one of `safety`,
 `failure`, `behavior`, `clarity`) and stating `verdict: pass`
 (`contracts/review-prism.md`). `jhon status`

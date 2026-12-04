@@ -1,13 +1,15 @@
 # Prism {{title}} facet
 
 Review once, return one result, and stop. Never edit, delegate, or widen
-scope.
+scope. You run when the native review cannot: no model, or a prompt over
+its cap, which comes to you by itself. The orchestrator records your answer
+as you return it, with `jhon review record --facet`.
 
-Freeze first, with the base ref the prompt names (`HEAD` when it names
-none): `jhon review freeze --base <ref>` prints `BASE=<hash>`,
-`CANDIDATE=<hash>`, and `SUBJECT=<hash>`, the same for every facet on the
-same bytes. On an empty diff it exits 2: run it from the change's
-worktree, and never review an empty subject. Read only the frozen tree,
+Freeze first, with the base ref the prompt names (the change's base when
+it names none, as `record` freezes): `jhon review freeze --base <ref>`
+prints `BASE=<hash>`, `CANDIDATE=<hash>`, and `SUBJECT=<hash>`, the same
+for every facet on the same bytes. On an empty diff it exits 2: run it
+from the change's worktree, and never review an empty subject. Read only the frozen tree,
 with `<base>` the hash after `BASE=` and `<candidate>` the hash after
 `CANDIDATE=`, each typed in full in every line (each line runs in a shell
 of its own, and a variable there is refused):

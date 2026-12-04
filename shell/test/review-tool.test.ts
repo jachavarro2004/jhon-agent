@@ -216,15 +216,32 @@ test("a role with no model in the engine's output, or one the registry cannot re
 	assert.equal(r3.details.status, "fallback");
 });
 
-test("a facet prompt refused for size returns the engine's split-the-slice reason, with no completion", async () => {
-	const why = "jhon review start: the safety facet prompt is ~120000 tokens, over the 100000-token cap: split the slice and review each part";
-	const { bin, dir } = fakeJhon({ start: { err: why, code: 1 } });
+// T340 (L334): over the cap, start names the facet agents: the review is theirs, by itself.
+test("a facet prompt over the cap: the fallback, with the subject, the base and the record command, and no completion", async () => {
+	const why = "the safety facet prompt is ~120000 tokens, over the 100000-token cap: the facet agents review this";
+	const { bin, dir } = fakeJhon({ start: { out: { subject: SUBJECT, base: "b0", candidate: "c1", fallback: why, facets_due: ["safety", "clarity"] } } });
 	const c = fakeCompleter(happyAnswers());
 	const r = await runReview({}, { bin, cwd: dir, completer: c });
+	assert.deepEqual(calls(dir), ["review start --json"]);
 	assert.equal(c.log.length, 0);
-	assert.equal(r.details.status, "refused");
-	assert.ok(r.text.includes(why));
-	assert.match(r.text, /split the slice/);
+	assert.equal(r.details.status, "fallback");
+	assert.match(r.text, /^jhon_review could not run natively: the safety facet prompt is ~120000 tokens, over the 100000-token cap: the facet agents review this\.$/m);
+	assert.match(r.text, /launch the prism-safety and prism-clarity agents, then the prism-challenger and prism-arbiter agents, as the Prism contract's fallback says/);
+	assert.match(r.text, /^Each freezes with `jhon review freeze --base b0` \(subject abc123\); record their answers with `jhon review record --subject abc123 --base b0 --facet <answer> \.\.\. --challenger <answer> --arbiter <answer>`\.$/m);
+	assert.doesNotMatch(r.text, /split/);
+});
+
+test("a challenger prompt over the cap: the challenger agent answers, on the findings so far, and record is not called", async () => {
+	const why = "the challenger prompt is ~120000 tokens, over the 100000-token cap: the prism-challenger agent answers instead";
+	const { bin, dir } = fakeJhon({ start: { out: START }, refute: { out: { subject: SUBJECT, base: "b0", candidate: "c1", fallback: why } }, record: { out: RECORD } });
+	const c = fakeCompleter(happyAnswers());
+	const r = await runReview({}, { bin, cwd: dir, completer: c });
+	assert.deepEqual(c.log.map((x) => x.routingKey), ["prism-safety", "prism-clarity"]);
+	assert.equal(r.details.status, "fallback");
+	assert.match(r.text, /^jhon_review could not run natively: the challenger prompt is ~120000 tokens, over the 100000-token cap: the prism-challenger agent answers instead\.$/m);
+	assert.match(r.text, /launch the prism-challenger agent, then the prism-arbiter agent, on the findings below/);
+	assert.match(r.text, /^- CRITICAL safety-1 a\.ts:3 — the guard never runs$/m);
+	assert.ok(!existsSync(join(dir, "record.stdin")));
 });
 
 test("the result stays bounded however many findings stand", async () => {
