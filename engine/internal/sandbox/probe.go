@@ -61,20 +61,29 @@ func ThisHost() Host {
 // namespaces, off at 0; a kernel without one has no such switch.
 var userNamespaceSwitches = []string{"/proc/sys/user/max_user_namespaces", "/proc/sys/kernel/unprivileged_userns_clone"}
 
-// find is the bubblewrap the sandbox of in starts with: the first executable
-// bwrap in a PATH folder that lies outside every area a sandboxed command
-// may write (writable), the project included, and that is not a link into
-// one. A PATH lookup would take the first on PATH, and a folder a command
-// may write can sit before /usr/bin there: a bwrap planted in it would run
-// outside the sandbox, and the program never (L888, F1). refused is the
-// first PATH folder whose bwrap was passed over for that.
-func find(h Host, in Input) (path, refused string) {
+// find is the bubblewrap the sandbox of in starts with (TrustedProgram).
+func find(h Host, in Input) (path, refused string) { return TrustedProgram(h, in, Program) }
+
+// TrustedProgram is the program name Jhon runs outside the sandbox of in:
+// the first executable name in a PATH folder that lies outside every area a
+// sandboxed command may write (writable), the project included, and that is
+// not a link into one, at its real path. A PATH lookup would take the first
+// on PATH, and a folder a command may write can sit before /usr/bin there:
+// a program planted in it would run outside the sandbox (L888, F1; python3,
+// which reads the testmon records, T324); and outside every area the
+// sandbox of each of also may write (the projects whose records Jhon reads,
+// L364). refused is the first PATH folder whose program was passed over for
+// that; path is "" when none is trusted.
+func TrustedProgram(h Host, in Input, name string, also ...Input) (path, refused string) {
 	open := writable(in)
+	for _, a := range also {
+		open = append(open, writable(a)...)
+	}
 	for _, dir := range in.Path {
 		if !filepath.IsAbs(dir) {
 			continue
 		}
-		file, isDir, ok := in.Stat(filepath.Join(dir, Program))
+		file, isDir, ok := in.Stat(filepath.Join(dir, name))
 		if !ok || isDir {
 			continue
 		}

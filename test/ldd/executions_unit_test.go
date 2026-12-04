@@ -861,16 +861,15 @@ func TestExecutionsWideRunSaysWhenTheTestmonRecordCannotBeRead(t *testing.T) {
 	t.Parallel()
 	p := newPytestProject(t)
 	p.wideRecord(t)
-	python, err := exec.LookPath("python3")
-	if err != nil {
-		t.Skip("python3 reads the record")
-	}
 	// python3 reads the record's reach, but fails the query of the tests it
-	// holds (execution.TestmonHeld), as an unreadable record would.
-	bin := filepath.Join(filepath.Dir(p.log), "bin")
-	support.Write(t, bin, map[string]string{"python3": "#!/bin/sh\ncase \"$*\" in *'select distinct substr(test_name'*) exit 1;; esac\nexec '" + python + "' \"$@\"\n"})
-	if err := os.Chmod(filepath.Join(bin, "python3"), 0o755); err != nil {
-		t.Fatal(err)
+	// holds (execution.TestmonHeld), as an unreadable record would: a test's
+	// module name that is no UTF-8 cannot be read back. (A python3 put first
+	// on PATH to fail that query is one Jhon no longer runs, T324.)
+	if out, err := exec.Command("python3", "-I", "-c", `import sqlite3, sys
+c = sqlite3.connect(sys.argv[1])
+c.execute("update test_execution set test_name = cast(? as text) where id = 3", (b"lib/tests/test_other\xff.py::test_z",))
+c.commit()`, p.data).CombinedOutput(); err != nil {
+		t.Fatal(err, string(out))
 	}
 	command, tests, notes := p.plan(t, "--affected", "base")
 	equal(t, command, "uv run --extra dev pytest 'tests/test_new.py' 'tests/test_util.py'", "both modules whole")

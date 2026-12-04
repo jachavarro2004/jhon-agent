@@ -13,5 +13,10 @@ func groupKill(cmd *exec.Cmd, stalled func()) {
 	}
 }
 
+// GroupKill is groupKill for a process that is no git read: its whole
+// group is killed when its context ends first (the python3 that reads a
+// testmon record, T324).
+func GroupKill(cmd *exec.Cmd) { groupKill(cmd, func() {}) }
+
 // EndGitReads does nothing where there is no /proc to list them.
 func EndGitReads() {}

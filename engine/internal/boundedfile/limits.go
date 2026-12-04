@@ -52,6 +52,17 @@ const (
 	// room for a far larger project's record, and still a bound on what a
 	// planted sparse file makes sqlite read and a run's copy hold.
 	TestmonRecordLimit = 1 << 30
+	// RecordOutputLimit: what the python3 that reads or merges a record
+	// prints (execution, T324); an output past it is none, as an
+	// unreadable record's. The largest honest output is the tests that ran
+	// each touched file (TestmonReachers), every name once per file: the
+	// largest record measured (17 MB, above) names each of its tests in
+	// one row of its own beside that test's fingerprints, so 16 MiB holds
+	// every name such a record can hold for at least one touched file, and
+	// for many in a record of real tests (a name of about 100 bytes, each
+	// test with many fingerprint rows). A view in a planted record printed
+	// 20 MB from 8 KiB (L253).
+	RecordOutputLimit = 16 << 20
 	// CutMarkerLimit: a first run's cut marker (execution), one line Jhon
 	// writes ("hit its 20 min deadline"); a larger file is none of Jhon's.
 	CutMarkerLimit = 4 << 10
