@@ -115,7 +115,7 @@ func TestReadOnlySed(t *testing.T) {
 		{"sed -n 1p a.go > out", false},
 		{"ls | xargs sed -n 1p", false},
 		{"find . -exec sed -n 1p {} +", false},
-		{"awk '{print}' a.go", false},
+		{"awk '{next}' a.go", false},
 		{"gawk 'NR<5' a.go", false},
 		{"less a.go", false},
 		{"more a.go", false},

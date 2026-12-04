@@ -2111,11 +2111,26 @@ Glob tool, or hand the line to the agent that launched you).
   created or changed there or one folder up, whether or not sed compiles
   it; GNU sed's own `--sandbox` (which refuses e, r and w) is a second
   signal.
-- `awk` (`gawk`, `mawk`, `nawk`) and the pagers (`less`, `more`, `most`)
-  stay refused: proving an awk program print-only needs its grammar (`>`
-  is a comparison or a redirection, `|` a regex or a pipe to a command,
-  `getline`, `system()`), and a pager runs commands from its keys. Their
-  refusal, and every refusal of a sed line, names the safe form: page with
+- `awk` for inspection (T329): `awk [-F ,|-F :] 'program' [file ...]`
+  by its bare name, not through `xargs`, `find -exec` or another launcher.
+  The single-quoted program is exactly one of these forms, with optional
+  spaces or tabs at token boundaries:
+  - `{print}` or `{print $1, $2}`: `print` alone or with a comma-separated
+    list of literal field references (`$` followed by 1–3 ASCII digits).
+    One trailing semicolon inside the braces is optional.
+  - `NR>=100 && NR<=400`: one or two comparisons of `NR` to a 1–9 digit
+    ASCII decimal using `==`, `<`, `<=`, `>` or `>=`, joined only by `&&`.
+    The implicit action prints the matching record to stdout.
+
+  Without files it reads stdin. Files are literal relative paths with an
+  optional leading `./`; components use ASCII letters, digits, `.`, `_`,
+  or `-`, excluding `.` and `..`. An option-looking operand, any other
+  option, awk assignment, shell expansion, or other program is refused.
+  Neither grammar executes another command, opens a program-supplied
+  file, or writes outside stdout. Every input file still goes through the
+  existing credential check, including symlink targets. This is not a
+  general awk parser. `gawk`, `mawk`, `nawk` and the pagers (`less`, `more`,
+  `most`) stay refused. For an unsupported awk, sed or pager form, page with
   `sed -n '<from>,<to>p'`, head or tail, and filter with grep, cut or sort.
 - `git`: `-C`, `--git-dir`, `--work-tree`, `--no-pager` and the pathspec
   globals; the reading subcommands (log, show, diff, grep, blame, ls-files,
