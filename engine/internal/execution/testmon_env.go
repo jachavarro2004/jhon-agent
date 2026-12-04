@@ -353,7 +353,7 @@ func adoptDefault(file string) (envs []string, adopted bool) {
 // environments the policy (argv 5, prunePolicy) lets go. It prints 1, then
 // each environment it dropped and why (age, count), or 0 when either file
 // names no environment (a record from before environments).
-const testmonMerge = `import hashlib, json, os, re, sqlite3, sys
+var testmonMerge = `import hashlib, json, os, re, sqlite3, sys
 ` + envNameOf + `
 shared, copy, root, current, policy = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], json.loads(sys.argv[5])
 c = sqlite3.connect("file:" + copy, uri=True)
@@ -365,16 +365,7 @@ try:
 except sqlite3.OperationalError:
     print(0)
     sys.exit(0)
-def exists(name):
-    if not root:
-        return True
-    module, _, rest = name.partition("::")
-    try:
-        text = open(os.path.join(root, module), encoding="utf-8", errors="replace").read()
-    except OSError:
-        return False
-    func = re.sub(r"\[.*$", "", rest.split("::")[-1])
-    return re.search(r"def\s+" + re.escape(func) + r"\s*\(", text) is not None
+` + testmonExists + `
 c.execute("create temp table lost (sid integer primary key, env integer)")
 pruned = False
 dropped = []
@@ -415,7 +406,8 @@ if pruned:
 c.close()
 print(1)
 for d in dropped:
-    print(d)`
+    print(d)
+report()`
 
 // The environments a record keeps (T336 E6): at most EnvKeep, the ones a
 // checkout used last, and none no checkout used for EnvAge, the run's own
@@ -480,8 +472,9 @@ func othersHold(data, own string) bool {
 // mergeEnvironments runs testmonMerge on a run's copy of the record shared,
 // root the record's rootdir ("" when not known) and env the environment the
 // run used ("" when not known); false when either names no environment, or
-// python3 could not run it.
-func mergeEnvironments(shared, copy, root, env string) bool {
+// python3 could not run it. What it did not read of the modules the record
+// names goes into u (testmonExists).
+func mergeEnvironments(shared, copy, root, env string, u *unread) bool {
 	// Both are in the cache a sandboxed command can write (sqliteFile, T312).
 	s, ok1 := sqliteFile(shared)
 	c, ok2 := sqliteFile(copy)
@@ -490,8 +483,11 @@ func mergeEnvironments(shared, copy, root, env string) bool {
 	}
 	mem := memories(shared)
 	out, err := recordPython(testmonMerge, s, c, root, env, prunePolicy(shared, copy, env))
-	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
-	if err != nil || lines[0] != "1" {
+	if err != nil {
+		return false
+	}
+	lines := strings.Split(strings.TrimSpace(string(u.take(out))), "\n")
+	if lines[0] != "1" {
 		return false
 	}
 	if len(lines) > 1 {

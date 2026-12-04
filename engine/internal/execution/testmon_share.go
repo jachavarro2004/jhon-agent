@@ -1,11 +1,13 @@
 package execution
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -24,6 +26,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/lazyre"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 )
 
 // FirstRunMinutes is the deadline of a run that has to end once for
@@ -87,6 +90,7 @@ func repoOf(top string) string {
 // once to build its own. Outside git it is the folder's own. It writes
 // nothing: TestmonData is the record a run uses.
 func TestmonPath(top, projectPath string) string {
+	readsOf(top)
 	common := ""
 	if top != "" {
 		common = repoOf(top)
@@ -296,17 +300,116 @@ func regular(path string) bool {
 // recordTimeout bounds a python3 that reads or merges a record (T312):
 // what Jhon judged before it is a regular file, but a sandboxed command can
 // put a FIFO in its place between that judgement and sqlite's open of the
-// name, which would make it wait for ever.
-const recordTimeout = 2 * time.Minute
+// name, which would make it wait for ever. A test shortens it.
+var recordTimeout = 2 * time.Minute
+
+// PythonFor is the python3 that may read or merge, outside the sandbox, the
+// records of the projects whose top levels are tops: "" when none may
+// (T324). The composition root sets it to the first on PATH outside every
+// folder the sandbox of any of them, or of the folder Jhon started in, may
+// write (L364: a run with --root from elsewhere, a member's run with
+// --repo). A test of this package runs the one on PATH.
+var PythonFor = func(tops []string) string { return "python3" }
+
+// The top levels of the projects whose records this process named
+// (TestmonPath), and the python3 found for each set of them (python).
+var (
+	pythonMu    sync.Mutex
+	pythonTops  []string
+	pythonFound = map[string]string{}
+)
+
+// readsOf notes that this process reads the records of the project whose
+// top level is top: every record path is named from its top level first
+// (TestmonPath), so no record is read before its project's folders are
+// refused to python3.
+func readsOf(top string) {
+	pythonMu.Lock()
+	defer pythonMu.Unlock()
+	if !slices.Contains(pythonTops, top) {
+		pythonTops = append(pythonTops, top)
+	}
+}
+
+// python is PythonFor of the projects this process reads records of, found
+// once for each set of them.
+func python() string {
+	pythonMu.Lock()
+	defer pythonMu.Unlock()
+	key := strings.Join(pythonTops, "\x00")
+	p, ok := pythonFound[key]
+	if !ok {
+		p = PythonFor(slices.Clone(pythonTops))
+		pythonFound[key] = p
+	}
+	return p
+}
+
+// errOutputOver is a python3 child's output past
+// boundedfile.RecordOutputLimit: none is read.
+var errOutputOver = errors.New("python3's output is over its limit")
+
+// fileLimit starts every record script (T324): no file the child writes
+// (a run's copy, sqlite's temporary files) grows past
+// boundedfile.TestmonRecordLimit. A write past it fails (CPython ignores
+// SIGXFSZ), and so does the script.
+var fileLimit = `try:
+    import resource
+    _limit, _hard = ` + strconv.Itoa(boundedfile.TestmonRecordLimit) + `, resource.getrlimit(resource.RLIMIT_FSIZE)[1]
+    if _hard != resource.RLIM_INFINITY and _hard < _limit:
+        _limit = _hard
+    resource.setrlimit(resource.RLIMIT_FSIZE, (_limit, _limit))
+except (ImportError, ValueError, OSError):
+    pass
+`
 
 // recordPython runs python3 -I -c script with args, within recordTimeout,
-// and is its standard output.
+// and is its standard output. The child is bounded for every script, since
+// what it reads is the sandbox's to write (T324): its whole process group
+// is killed at the timeout, an output past boundedfile.RecordOutputLimit
+// ends it and is an error (never a part of it read), and each file it
+// writes is within fileLimit's. Its temporary files are sqlite's, in Jhon's
+// TMPDIR, which sqlite removes from the folder as it opens them: none
+// outlives the child, killed or not, and a jhon killed meanwhile leaves
+// nothing there (no folder of the call's own, L362). With no python3 Jhon
+// may run (python) it fails as a missing python3 does.
 func recordPython(script string, args ...string) ([]byte, error) {
+	python := python()
+	if python == "" {
+		return nil, &exec.Error{Name: "python3", Err: exec.ErrNotFound}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), recordTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "python3", append([]string{"-I", "-c", script}, args...)...)
+	cmd := exec.CommandContext(ctx, python, append([]string{"-I", "-c", fileLimit + script}, args...)...)
+	project.GroupKill(cmd)
+	out := &capped{limit: boundedfile.RecordOutputLimit, over: cancel}
+	cmd.Stdout = out
 	cmd.WaitDelay = 5 * time.Second
-	return cmd.Output()
+	err := cmd.Run()
+	if out.exceeded {
+		return nil, errOutputOver
+	}
+	return out.b.Bytes(), err
+}
+
+// capped keeps a child's output up to limit bytes; a write past it keeps
+// nothing more, fails, and calls over, which ends the child.
+type capped struct {
+	b        bytes.Buffer
+	limit    int
+	exceeded bool
+	over     func()
+}
+
+func (c *capped) Write(p []byte) (int, error) {
+	if c.exceeded || c.b.Len()+len(p) > c.limit {
+		if !c.exceeded {
+			c.exceeded = true
+			c.over()
+		}
+		return 0, errOutputOver
+	}
+	return c.b.Write(p)
 }
 
 // openRecord opens path, a file in the records' folder, for reading outside
@@ -568,7 +671,7 @@ func sweep(dir string) {
 		case lock != nil:
 			if m := cutRun.FindStringSubmatch(filepath.Base(file)); m != nil {
 				data := filepath.Join(dir, m[1])
-				if c, ok, _ := keepCut(file, data, "", nil, ""); ok {
+				if c, ok, _ := keepCut(file, data, "", nil, "", nil); ok {
 					adopted.Store(data, c)
 				}
 			}
@@ -683,7 +786,8 @@ func TestmonCountsIn(data, env string) (Counts, bool) {
 // T336) the tests counted are that environment's: a cut run of an
 // environment new to the record is worth more than none, and the other
 // environments' tests are kept as the record holds them (mergeEnvironments).
-func keepCut(file, data, root string, w *Watch, env string) (kept Counts, ok bool, refused string) {
+// What it did not read of the modules the record names goes into u.
+func keepCut(file, data, root string, w *Watch, env string, u *unread) (kept Counts, ok bool, refused string) {
 	if refused = w.Refusal(); refused != "" {
 		return Counts{}, false, refused
 	}
@@ -698,7 +802,7 @@ func keepCut(file, data, root string, w *Watch, env string) (kept Counts, ok boo
 	if ok && had.Ran >= c.Ran {
 		return Counts{}, false, ""
 	}
-	if ok && (mergeEnvironments(data, file, root, env) || had.Pending > 0 && keepNotRun(data, file, root)) {
+	if ok && (mergeEnvironments(data, file, root, env, u) || had.Pending > 0 && keepNotRun(data, file, root, u)) {
 		if now, sound := TestmonCountsIn(file, env); sound {
 			c = now
 		}
@@ -745,8 +849,9 @@ func Planted(data string) []string {
 // that module holds no test that ran), as they were: not run. A row goes
 // from not run to run, never away while its test still exists: when root
 // (the record's rootdir) is given, a test whose module or function is gone
-// from it is let go (T299 B2).
-func keepNotRun(shared, copy, root string) bool {
+// from it is let go (T299 B2), and so is one whose module it does not read
+// (testmonExists), which goes into u.
+func keepNotRun(shared, copy, root string, u *unread) bool {
 	// Both are in the cache a sandboxed command can write: neither is read
 	// nor written through anything planted there (sqliteFile, T312).
 	s, ok1 := sqliteFile(shared)
@@ -754,14 +859,125 @@ func keepNotRun(shared, copy, root string) bool {
 	if !ok1 || !ok2 {
 		return false
 	}
-	_, err := recordPython(testmonKeepNotRun, s, c, root)
+	out, err := recordPython(testmonKeepNotRun, s, c, root)
+	if err == nil {
+		u.take(out)
+	}
 	return err == nil
+}
+
+// testmonExists is what keepNotRun's and testmonMerge's scripts share
+// (T324): exists(name) is whether the test name (`<module>::<test>`) is
+// still defined under the rootdir root (always, when root is ""). The
+// module's name is the record's, which a sandboxed command can write, so
+// the module is reached from a descriptor of root, opened once (root itself
+// may be a link), one component at a time, none followed if it is a link
+// (L364): a folder without waiting for one that is none, the module without
+// waiting, read only as a regular file within
+// boundedfile.ReaderModuleLimit. A name with an empty, `.` or `..`
+// component (an absolute one too) opens nothing. So nothing outside the
+// project is opened, whatever a sandboxed command swaps meanwhile, and a
+// link inside the project, to a folder or a module inside it, is not
+// followed either. A component that is not there is no test, as before;
+// any other module is not read, its test is not kept (pytest-testmon runs a
+// test it holds no record of, as new), and report() says how many and the
+// first, always as the script's last line: `unread\t<how many>\t<the
+// first, as JSON>` (unread.take).
+var testmonExists = `import json, stat
+LIMIT = ` + strconv.Itoa(boundedfile.ReaderModuleLimit) + `
+FOLLOW_NONE = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+unread = []
+top = []
+def refuse(module):
+    if module not in unread:
+        unread.append(module)
+def module_text(module):
+    parts = module.split("/")
+    if any(p in ("", ".", "..") for p in parts):
+        return refuse(module)
+    fds = []
+    try:
+        if not top:
+            top.append(os.open(root, os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_CLOEXEC", 0)))
+        for p in parts[:-1]:
+            fds.append(os.open(p, FOLLOW_NONE | os.O_DIRECTORY, dir_fd=(fds or top)[-1]))
+        fds.append(os.open(parts[-1], FOLLOW_NONE | getattr(os, "O_NONBLOCK", 0), dir_fd=(fds or top)[-1]))
+        if not stat.S_ISREG(os.fstat(fds[-1]).st_mode):
+            return refuse(module)
+        data = b""
+        while len(data) <= LIMIT:
+            chunk = os.read(fds[-1], LIMIT + 1 - len(data))
+            if not chunk:
+                break
+            data += chunk
+        if len(data) > LIMIT:
+            return refuse(module)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError):
+        return refuse(module)
+    finally:
+        for fd in fds:
+            os.close(fd)
+    return data.decode("utf-8", "replace")
+def exists(name):
+    if not root:
+        return True
+    module, _, rest = name.partition("::")
+    text = module_text(module)
+    if text is None:
+        return False
+    func = re.sub(r"\[.*$", "", rest.split("::")[-1])
+    return re.search(r"def\s+" + re.escape(func) + r"\s*\(", text) is not None
+def report():
+    print("unread\t%d\t%s" % (len(unread), json.dumps(unread[0] if unread else "")))
+`
+
+// unread is what the end of a run did not read of the test modules its
+// record names (testmonExists): how many, and the first.
+type unread struct {
+	n     int
+	first string
+}
+
+// unreadLine is testmonExists's report as it prints it.
+var unreadLine = lazyre.New(`^unread\t([0-9]{1,9})\t("(?:[^"\\]|\\.)*")$`)
+
+// take adds to u what a script's output says it did not read, and is the
+// output without that report. Only the output's last line is the report:
+// testmonExists prints it last, always, so a line before it (an
+// environment's name the merge prints, which the record chooses) is never
+// one. A nil u takes nothing.
+func (u *unread) take(out []byte) []byte {
+	text := strings.TrimRight(string(out), "\n")
+	rest, last, _ := cutLast(text, "\n")
+	m := unreadLine.FindStringSubmatch(last)
+	if m == nil {
+		return out
+	}
+	var first string
+	if n, err := strconv.Atoi(m[1]); u != nil && err == nil && n > 0 && json.Unmarshal([]byte(m[2]), &first) == nil {
+		if u.n == 0 {
+			u.first = first
+		}
+		u.n += n
+	}
+	return []byte(rest)
+}
+
+// cutLast is s cut around its last sep: what comes before and after it; with
+// no sep, before is "" and after is s.
+func cutLast(s, sep string) (before, after string, found bool) {
+	if i := strings.LastIndex(s, sep); i >= 0 {
+		return s[:i], s[i+len(sep):], true
+	}
+	return "", s, false
 }
 
 // testmonKeepNotRun copies the not-run rows of a record (argv 1) that a run
 // file (argv 2) lost into it, in the run file's environment; argv 3 is the
 // rootdir whose files say a test still exists, or "".
-const testmonKeepNotRun = `import os, re, sqlite3, sys
+var testmonKeepNotRun = `import os, re, sqlite3, sys
 shared, copy, root = sys.argv[1], sys.argv[2], sys.argv[3]
 s = sqlite3.connect("file:" + shared + "?mode=ro", uri=True)
 c = sqlite3.connect(copy)
@@ -769,16 +985,7 @@ names = {r[0] for r in c.execute("select test_name from test_execution")}
 env = c.execute("select environment_id from test_execution order by id desc limit 1").fetchone()
 if env is None:
     env = s.execute("select environment_id from test_execution order by id desc limit 1").fetchone()
-def exists(name):
-    if not root:
-        return True
-    module, _, rest = name.partition("::")
-    try:
-        text = open(os.path.join(root, module), encoding="utf-8", errors="replace").read()
-    except OSError:
-        return False
-    func = re.sub(r"\[.*$", "", rest.split("::")[-1])
-    return re.search(r"def\s+" + re.escape(func) + r"\s*\(", text) is not None
+` + testmonExists + `
 with c:
     for tid, name in s.execute("select id, test_name from test_execution where duration is null").fetchall():
         if name in names or env is None or not exists(name):
@@ -788,7 +995,8 @@ with c:
             row = c.execute("select id from file_fp where filename = ? and fsha is ? and method_checksums = ?", (filename, fsha, checksums)).fetchone()
             fp = row[0] if row else c.execute("insert into file_fp (filename, method_checksums, mtime, fsha) values (?, ?, ?, ?)", (filename, checksums, mtime, fsha)).lastrowid
             c.execute("insert or ignore into test_execution_file_fp values (?, ?)", (new, fp))
-c.close()`
+c.close()
+report()`
 
 // Private is a run's own copy of the shared record (T255): the run never
 // writes the shared record in place, so two runs at once (two worktrees)
@@ -801,6 +1009,9 @@ type Private struct {
 	root string
 	// lock is the lock this process holds on file (hold).
 	lock *os.File
+	// unread is what the run's end did not read of the modules the record
+	// names (testmonExists, T324).
+	unread unread
 	// had is whether the copy started from a record, of size and mtime.
 	had  bool
 	size int64
@@ -852,6 +1063,19 @@ func (p *Private) NewEnvironment() bool {
 	return p.env != "" && !slices.Contains(p.envs, p.env)
 }
 
+// Unread is how many test modules the record named that the run's end did
+// not read (outside the project, reached through a link, not a regular
+// file, or over the limit, T324), whose tests it did not keep, and the
+// first, clipped and as a terminal shows it (typed.Shown): the record is
+// the sandbox's to write.
+func (p *Private) Unread() (int, string) {
+	return p.unread.n, typed.Shown(shorten(p.unread.first, unreadShown))
+}
+
+// unreadShown is how much of the first module's name Unread shows: the
+// record chooses it, and one name could otherwise print megabytes.
+const unreadShown = 120
+
 // Adopted is whether the record from before T336 (its environment named
 // `default`) was taken as the environment of its packages for this run.
 func (p *Private) Adopted() bool { return p.adopted }
@@ -878,7 +1102,7 @@ func (p *Private) Cut(w *Watch) (kept Counts, ok bool, refused string) {
 	if !sound || !p.changed() || !had.Partial() && !(p.env != "" && had.Total() == 0) {
 		return Counts{}, false, ""
 	}
-	return keepCut(p.file, p.data, p.root, w, p.env)
+	return keepCut(p.file, p.data, p.root, w, p.env, &p.unread)
 }
 
 // Command is a command that names the shared record (Precise) told to write
@@ -926,9 +1150,9 @@ func (p *Private) Finish(code *int, w *Watch) (published bool, refused string) {
 	// The copy keeps every environment's tests the record holds that this
 	// run did not run, and over a partial record, what the record holds as
 	// not run that pytest-testmon forgot in this run (T299 B2, T336).
-	if !mergeEnvironments(p.data, p.file, p.root, p.env) {
+	if !mergeEnvironments(p.data, p.file, p.root, p.env, &p.unread) {
 		if had, sound := TestmonCounts(p.data); sound && had.Pending > 0 {
-			keepNotRun(p.data, p.file, p.root)
+			keepNotRun(p.data, p.file, p.root, &p.unread)
 		}
 	}
 	return publish(p.file, p.data), ""

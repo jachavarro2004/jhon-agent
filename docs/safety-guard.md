@@ -185,6 +185,26 @@ regular files or absent. Anything else planted there (a link to another file or 
 folder) is no record: the reader says what it says when there is none.
 python3's sqlite3 opens the record by its real path after that check.
 
+What a record holds is the sandbox's to write too (T324). A run that ends
+over a partial record opens each not-run test's module to see whether the
+test still exists. The module is reached from the project's top level one
+folder at a time, none followed if it is a link (a folder swapped for a
+link meanwhile is refused at the link), and read only as a regular file,
+without waiting, within 1 MiB; a name that is absolute or holds an empty,
+`.` or `..` part opens nothing. So nothing outside the project is opened,
+and a link inside the project is not followed either: a test module, or a
+folder of tests, the project reaches through a link of its own is not read.
+Such a test is not kept (pytest-testmon runs a test it holds no record of,
+as new), and the run's note names the first such module, clipped. The
+python3 that reads or merges a record is the first on PATH outside every
+folder the sandbox of the folder Jhon started in, or of any project whose
+record it reads (`--root`, a member's `--repo`), may write, found as
+bubblewrap is; with none, a record reads as one python3 cannot read. Its output is capped at 16 MiB (more is
+no record, never a part of it), its whole process group is killed at the
+2-minute cap, and no file it writes grows past 1 GiB. Its temporary
+files are sqlite's, in Jhon's temporary folder, which sqlite removes from
+the folder as it opens them: nothing is left there after it, killed or not.
+
 ### What stays open (T301)
 
 - A process a git of Jhon's starts that leaves its process group (a
@@ -206,6 +226,9 @@ python3's sqlite3 opens the record by its real path after that check.
   (then the record counts as unreadable) or read another record. Jhon's
   writes in the records' folder (the run's locks and copies, publishing a
   record, the sweep) still follow a link put in place of the folder itself.
+- git, which Jhon runs outside the sandbox by its bare name, is still the
+  first on PATH: only python3 is found outside the folders a sandboxed
+  command may write (T324).
 - `jhon sync` and `jhon publish` run git on the owner's source checkout
   with no deadline: a FIFO planted in that checkout's `.git` holds them
   until the owner stops them.

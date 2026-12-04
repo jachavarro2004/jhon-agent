@@ -25,11 +25,31 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/js"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/sandbox"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/telemetry"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/vcs"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/workspace"
 )
+
+// The python3 that reads the pytest-testmon records outside the sandbox is
+// the first on PATH outside every folder a sandboxed command may write
+// (sandbox.TrustedProgram, as bubblewrap is found): the sandbox of the
+// folder Jhon started in and of each project whose records it reads (tops,
+// L364), found once a process for each set of them; none such reads every
+// record as one python3 cannot read (T324).
+func init() {
+	execution.PythonFor = func(tops []string) string {
+		var also []sandbox.Input
+		for _, top := range tops {
+			if filepath.IsAbs(top) {
+				also = append(also, sandboxInputAt(top, top))
+			}
+		}
+		file, _ := sandbox.TrustedProgram(sandbox.ThisHost(), sandboxInput(""), "python3", also...)
+		return file
+	}
+}
 
 // `jhon executions run [<change>] [--affected [<base>]] [--timeout <minutes>]
 // [--dry-run] [--json] [--root <project>]`: with no change named, the one
@@ -1279,6 +1299,9 @@ func runExecutions(argv []string) (int, error) {
 			if private != nil && private.Adopted() {
 				keptNote = strings.TrimPrefix(keptNote+"; ", "; ") + adoptedDefault(p)
 			}
+			if n := unreadNote(p, private); n != "" {
+				keptNote = strings.TrimPrefix(keptNote+"; ", "; ") + n
+			}
 			if keptNote != "" {
 				show("... " + keptNote)
 				mu.Lock()
@@ -1805,6 +1828,20 @@ func newEnvironmentRan(p string) string {
 // E7) is now the environment of the packages it recorded.
 func adoptedDefault(p string) string {
 	return p + ": its pytest-testmon record from before environments were named (`default`) is kept as the environment of the packages it recorded: a checkout with those packages narrows from it, one with other packages runs all its tests once, beside it"
+}
+
+// unreadNote says which test modules p's record named that the end of its
+// run did not read (outside the project, not a regular file, or over the
+// limit, T324), whose tests were not kept; "" when none.
+func unreadNote(p string, private *execution.Private) string {
+	if private == nil {
+		return ""
+	}
+	n, first := private.Unread()
+	if n == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%s: its pytest-testmon record named %s Jhon does not read (%s: outside the project, reached through a link, not a regular file, or over 1 MiB), so their tests were not kept and pytest-testmon runs them as new", p, plural(n, "test module"), first)
 }
 
 // plural is n things.
