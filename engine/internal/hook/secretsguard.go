@@ -29,7 +29,7 @@ func SecretsGuard(args []string, io IO) int {
 		return block("hook payload is not valid JSON")
 	}
 	if scoped && name == "" {
-		return block("--agent was given without an agent name; the render is broken")
+		return block("--agent was given without an agent name" + renderRepair)
 	}
 	if othersCall(scoped, name, p) {
 		return 0
@@ -67,14 +67,18 @@ func SecretsGuard(args []string, io IO) int {
 			n = input.Str("notebook_path")
 		}
 		if guard.HomeCredentialPath(n, cwd, false) {
-			return block(tool + " of " + n + ", in a home credentials directory.")
+			fix := "Ask the owner to apply the intended change in their own terminal without sharing credential values."
+			if tool == "Read" {
+				fix = "Use a non-secret project template or documentation. If you need to check credential setup, ask the owner to check it without sharing any values."
+			}
+			return block(tool + " of " + n + ", in a home credentials directory. " + fix)
 		}
 	case "Grep", "Glob":
 		if n := input.Str("path"); guard.HomeCredentialPath(n, cwd, true) {
 			if n == "" {
 				n = cwd
 			}
-			return block(tool + " searching " + n + ", which is or reaches into a home credentials directory.")
+			return block(tool + " searching " + n + ", which is or reaches into a home credentials directory. Narrow the search to a non-credential directory in the project. For credential setup, ask the owner to do it without sharing any values.")
 		}
 	}
 	if guard.ToolGlob(glob, input.Str("path"), cwd) {

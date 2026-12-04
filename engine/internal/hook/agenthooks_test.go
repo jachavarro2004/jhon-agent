@@ -108,6 +108,32 @@ func TestAgentHooks(t *testing.T) {
 	}
 }
 
+func TestAgentHooksRefusesABrokenRenderWithoutRepeatingItsCommand(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	dir := filepath.Join(home, ".claude", "agents")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "jhon-orchestrator.md")
+	broken := strings.Replace(agentFile, "'pre-tool' '--agent' 'jhon-orchestrator' 'safety-guard'", "'nope'", 1)
+	if err := os.WriteFile(file, []byte(broken), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	const payload = `{"hook_event_name":"PreToolUse","tool_name":"Bash","agent_type":"jhon-orchestrator","tool_input":{"command":"ls"}}`
+	const repair = "agent-hooks: a rendered agent hook is not a recognized Jhon hook; the render is broken. Ask the owner to run `jhon doctor`, then `jhon sync` in Jhon's source checkout to reinstall the generated hooks. Restart the session after repair.\n"
+	if code, out, errs := runAgentHooks(t, payload); code != 2 || out != "" || errs != repair {
+		t.Errorf("exit %d, stdout %q, stderr %q; want exit 2, no stdout, and %q", code, out, errs, repair)
+	}
+	if got, err := os.ReadFile(file); err != nil || string(got) != broken {
+		t.Errorf("the refused render was not left unchanged: %v", err)
+	}
+	// The existing matcher still leaves other tools alone.
+	if code, out, errs := runAgentHooks(t, strings.Replace(payload, `"Bash"`, `"Read"`, 1)); code != 0 || out != "" || errs != "" {
+		t.Errorf("unmatched tool: exit %d, stdout %q, stderr %q", code, out, errs)
+	}
+}
+
 func TestParts(t *testing.T) {
 	text := "# Top\nintro\n## A\n" + strings.Repeat("a\n", 40) + "## B\n" + strings.Repeat("b\n", 40) + "## C\nc\n"
 	parts := Parts(text, 100)

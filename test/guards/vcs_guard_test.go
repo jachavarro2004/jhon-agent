@@ -388,7 +388,9 @@ func TestVcsGuardSettings(t *testing.T) {
 				t.Errorf("sub-agent: %d", sub.code)
 			}
 			matches(t, sub.err, `(?s)^vcs-guard: .*settings`, "sub-agent")
-			matches(t, sub.err, "(?m)the owner edits the settings by hand in their own terminal, or with `!` in Claude Code\\.$", "the refusal names the owner's way, without a pronoun")
+			if want := "vcs-guard: Write of " + file + " changes Claude Code settings, which configure the guards; no agent writes them. Ask the owner to apply the intended change to that settings file in their own terminal. Describe the change without including settings values.\n"; sub.err != want {
+				t.Errorf("sub-agent stderr = %q; want %q", sub.err, want)
+			}
 			if c := e.write(t, file, writeOpts{tool: "Edit"}).code; c != 2 {
 				t.Errorf("Edit: %d", c)
 			}
@@ -396,7 +398,9 @@ func TestVcsGuardSettings(t *testing.T) {
 			if top.code != 0 {
 				t.Errorf("top: %d: %s", top.code, top.err)
 			}
-			matches(t, asked(top), `settings`, "top asked")
+			if want := "settings: Write of " + file + " changes Claude Code settings, which configure the guards. Approve this write only if you intend the settings change."; asked(top) != want || top.err != "" {
+				t.Errorf("top ask = %q, stderr = %q; want ask %q and no stderr", asked(top), top.err, want)
+			}
 			if c := e.write(t, file, writeOpts{top: true, mode: ptr("bypassPermissions")}).code; c != 2 {
 				t.Errorf("bypassPermissions cannot be asked: %d", c)
 			}

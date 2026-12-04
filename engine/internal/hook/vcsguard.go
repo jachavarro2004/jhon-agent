@@ -45,13 +45,13 @@ func VCSGuard(args []string, io IO) int {
 		return block("hook payload is not valid JSON")
 	}
 	if scoped && name == "" {
-		return block("--agent was given without an agent name")
+		return block("--agent was given without an agent name" + renderRepair)
 	}
 	if othersCall(scoped, name, p) {
 		return 0
 	}
 	if len(names) == 0 {
-		return block("no VCS directory names were given; the render is broken")
+		return block("no VCS directory names were given" + renderRepair)
 	}
 	tool, paths, isWrite := writes(p)
 	if !isWrite {
@@ -137,7 +137,7 @@ func vcsJudge(p Payload, tool, raw string, names []string) (vcsVerdict, string, 
 		found = hit(real)
 	}
 	if found != "" {
-		return vcsRefuse, fmt.Sprintf("%s is inside a VCS directory (%s); no one writes there through %s", raw, found, tool), none
+		return vcsRefuse, fmt.Sprintf("%s is inside a VCS directory (%s); no one writes there through %s. Ask the owner to make the intended change using the version control system's own tools, not a file tool.", raw, found, tool), none
 	}
 	if why := guard.GitWriteWhy(abs); why != "" && slices.Contains(names, ".git") {
 		return vcsRefuse, fmt.Sprintf("%s of %s: %s", tool, raw, why), none
@@ -151,9 +151,9 @@ func vcsJudge(p Payload, tool, raw string, names []string) (vcsVerdict, string, 
 			return vcsMode, "", modePass{m, "settings", why}
 		}
 		if canAsk(p) {
-			return vcsAsk, "settings: " + why, none
+			return vcsAsk, "settings: " + why + ". Approve this write only if you intend the settings change.", none
 		}
-		return vcsRefuse, why + "; no agent writes them. Stop and report this refusal verbatim; the owner edits the settings by hand in their own terminal, or with `!` in Claude Code.", none
+		return vcsRefuse, why + "; no agent writes them. Ask the owner to apply the intended change to that settings file in their own terminal. Describe the change without including settings values.", none
 	}
 
 	home := project.Realish(project.Home())

@@ -196,11 +196,11 @@ func TestRestoredCredentialReadsRefused(t *testing.T) {
 	f := newRestoredFixture(t)
 	env := filepath.Join(f.project, ".env")
 	why := " holds credentials, which the owner handles: no agent reads, edits, or deletes it. " +
-		"A template such as .env.example is read and edited like any file; ask the owner for a value the work needs"
+		"Use a template such as .env.example for the expected fields; ask the owner to configure the credential without sharing its value"
 	for _, top := range []bool{true, false} {
 		wantRefused(t, f.pre(t, top, f.project, "s1", "Read", map[string]any{"file_path": env}), "secrets-guard: Read of "+env+why+".\n", "Read .env")
 		wantRefused(t, f.pre(t, top, f.project, "s1", "Grep", map[string]any{"pattern": "x", "path": "~/.aws"}),
-			"secrets-guard: Grep searching ~/.aws, which is or reaches into a home credentials directory.\n", "Grep ~/.aws")
+			"secrets-guard: Grep searching ~/.aws, which is or reaches into a home credentials directory. Narrow the search to a non-credential directory in the project. For credential setup, ask the owner to do it without sharing any values.\n", "Grep ~/.aws")
 		wantRefused(t, f.pre(t, top, f.project, "s1", "Glob", map[string]any{"pattern": "**/*.pem"}),
 			"secrets-guard: Glob of `**/*.pem` matches a credentials file"+strings.TrimPrefix(why, " holds credentials")+".\n", "Glob **/*.pem")
 	}

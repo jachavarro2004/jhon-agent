@@ -45,6 +45,19 @@ func TestT271CredentialContentsRefusedInBash(t *testing.T) {
 	}
 }
 
+func TestT274cCredentialReadDoesNotAskForTheValue(t *testing.T) {
+	t.Parallel()
+	s := credFiles(t)
+	const want = "safety-guard: refused: cat .env: .env holds credentials, which the owner handles: no agent reads, edits, or deletes it. " +
+		"Use a template such as .env.example for the expected fields; ask the owner to configure the credential without sharing its value. " +
+		"This is destructive or irreversible, and never granted to an agent. Allowed instead: ask the owner to verify credential setup in their own terminal and report only whether it works. " +
+		"Stop. Describe the intended effect without copying the command or its arguments. If the effect is intended, the owner reviews and runs the operation in their own terminal.\n"
+	for _, o := range []sgOpts{top(), {}} {
+		wantRefused(t, s.bash(t, "cat .env", o), want, "credential read")
+		wantRan(t, s.bash(t, "cat .env.example", o), "credential template")
+	}
+}
+
 func TestT271CredentialExclusionsAndTemplatesPass(t *testing.T) {
 	t.Parallel()
 	s := credFiles(t)

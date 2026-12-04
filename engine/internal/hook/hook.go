@@ -184,6 +184,8 @@ func grantHint(cls string) string {
 	return cls + " needs the owner's authorization. Ask the owner; they grant it by running `! jhon grant " + cls + " [--for 30m]` in this project, or in pi, which has no `!`, from /jhon:grants in the shell."
 }
 
+const renderRepair = "; the render is broken. Ask the owner to run `jhon doctor`, then `jhon sync` in Jhon's source checkout to reinstall the generated hooks. Restart the session after repair."
+
 // askJSON is what a PreToolUse hook prints to have the user asked.
 func askJSON(reason string) string {
 	// The owner reads it in the ask: its controls escaped (T317), its line

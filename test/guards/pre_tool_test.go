@@ -160,15 +160,17 @@ func TestPreToolRefusesABrokenRender(t *testing.T) {
 	t.Parallel()
 	s := newSG(t)
 	payload := map[string]any{"tool_name": "Bash", "tool_input": cmd("ls"), "cwd": s.p}
-	for name, args := range map[string][]string{
-		"no owner":        {"safety-guard"},
-		"no guard":        {"--agent", "w"},
-		"an unknown word": {"--agent", "w", "safety-guard", "nonsense-guard"},
-		"args before any": {"--agent", "w", ".git", "vcs-guard"},
+	const repair = "; the render is broken. Ask the owner to run `jhon doctor`, then `jhon sync` in Jhon's source checkout to reinstall the generated hooks. Restart the session after repair.\n"
+	for _, c := range []struct {
+		reason string
+		args   []string
+	}{
+		{"no --agent <owner>", []string{"safety-guard"}},
+		{"no guard named", []string{"--agent", "w"}},
+		{"unknown guard in the rendered arguments", []string{"--agent", "w", "safety-guard", "nonsense-guard"}},
+		{"a rendered argument appears before any guard", []string{"--agent", "w", ".git", "vcs-guard"}},
 	} {
-		r := hook(t, s.env, "pre-tool", args, payload)
-		code(t, r, 2, name)
-		matches(t, r.Stderr, `^pre-tool: `, name)
+		wantRefused(t, hook(t, s.env, "pre-tool", c.args, payload), "pre-tool: "+c.reason+repair, c.reason)
 	}
 }
 

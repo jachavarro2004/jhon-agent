@@ -53,7 +53,7 @@ var preToolGuards = func() []preGuard {
 // record and the code map (launchInput), when either has something.
 func PreTool(args []string, io IO) int {
 	refuse := func(reason string) int {
-		fmt.Fprintf(io.Err, "pre-tool: %s; the render is broken\n", reason)
+		fmt.Fprintf(io.Err, "pre-tool: %s%s\n", reason, renderRepair)
 		return 2
 	}
 	// --matchers prints each guard and the tools it judges, one per line.
@@ -72,13 +72,13 @@ func PreTool(args []string, io IO) int {
 	for _, a := range rest {
 		if strings.HasSuffix(a, "-guard") && !strings.ContainsAny(a, "/ ") {
 			if !slices.ContainsFunc(preToolGuards, func(g preGuard) bool { return g.name == a }) {
-				return refuse("unknown guard " + a)
+				return refuse("unknown guard in the rendered arguments")
 			}
 			current, given[a] = a, []string{}
 			continue
 		}
 		if current == "" {
-			return refuse("argument " + a + " names no guard")
+			return refuse("a rendered argument appears before any guard")
 		}
 		given[current] = append(given[current], a)
 	}

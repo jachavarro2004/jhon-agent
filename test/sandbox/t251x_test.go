@@ -57,7 +57,7 @@ func TestT251XAFetchInARepositoryTheSandboxKeepsReadOnlyEndsWithItsReason(t *tes
 	support.Git(t, repo, "remote", "set-url", "origin", "ssh://example.invalid"+b.remote)
 	b.settings(t, "schema = 1\n\n[sandbox]\nallow_write = [\""+config+"\"]\n")
 	r := b.outside(t, b.proj, b.env, "git -C "+repo+" fetch origin")
-	want := "\n" + t251Kept + "the repository " + repo + " lies in the sandbox.allow_write folder " + config + ", which the sandbox does not open for writing there (jhon sandbox status says why), so it does not count as a project; fix: run the line yourself in a terminal\n"
+	want := "\n" + t251Kept + "the repository " + repo + " lies in the sandbox.allow_write folder " + config + ", which the sandbox does not open for writing there, so it does not count as a project; fix: run `jhon sandbox status` from the session's project to see why the folder stays read-only; if the operation belongs in that protected repository, the owner reviews and runs it in their own terminal\n"
 	if r.Code == 0 || exists(b.note) || !strings.HasSuffix(r.Stderr, want) {
 		t.Errorf("exit %d, ran outside %v, stderr %q; want a failure ending with %q", r.Code, exists(b.note), r.Stderr, want)
 	}
