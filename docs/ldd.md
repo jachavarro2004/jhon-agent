@@ -717,8 +717,9 @@ archive back. Whether the members' PRs merged is not checked.
 Route-guard gives the members' check 6 s, well under the 10 s the shell
 waits for a guard (T268). When the check runs out of time, the owner is asked
 at the top level, and a sub-agent's PR is refused. Either way the message
-names `jhon deliver check <change>` in each member it could not judge, and
-says not to retry the PR before then.
+says the PR may be opened once more (a first read of a large repository can
+be slow, and the second is usually not), and, if it is not judged again,
+names `jhon deliver check <change>` in each member it could not judge.
 
 ### A tool's own data is never project input
 

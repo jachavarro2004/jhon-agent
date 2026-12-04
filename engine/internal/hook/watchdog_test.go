@@ -45,8 +45,9 @@ func (s *syncBuffer) String() string {
 }
 
 // A guard pre-tool runs that never answers: past the deadline the run is
-// refused with exit 2, naming the guard, saying the call is refused, not to
-// repeat it, and what the owner runs.
+// refused with exit 2, naming the guard, saying the call is refused, that
+// it may be run once more, and what the owner runs if it is refused again
+// (T343).
 func TestWatchRefusesAGateThatNeverAnswersNamingTheGuard(t *testing.T) {
 	var errw syncBuffer
 	exited := watchedRun(t, "pre-tool", "200", &errw)
@@ -76,9 +77,9 @@ func TestWatchRefusesAGateThatNeverAnswersNamingTheGuard(t *testing.T) {
 	close(never)
 	<-done
 	want := "jhon: safety-guard (jhon hook pre-tool) did not answer in 200ms; the call is refused, as every call no guard judged is. " +
-		"Do not run the same call again: it would wait the same way. " +
-		"The owner runs `jhon doctor` (and `jhon deliver check <change>` for a PR) to find what is slow or blocked: " +
-		"its project section names a FIFO, a socket or a device where git or Jhon reads a file of the repository.\n"
+		"Run the same call once more: a first read of a large repository can be slow, and the second is usually not. " +
+		"If it is refused the same way again, do not run it a third time: the owner runs `jhon doctor` (and `jhon deliver check <change>` for a PR), " +
+		"which name what is slow or blocked (a FIFO, a socket or a device where git or Jhon reads a file of the repository).\n"
 	if got := errw.String(); got != want {
 		t.Errorf("stderr %q;\nwant %q", got, want)
 	}
@@ -238,8 +239,11 @@ func TestAnAnswerIsNotGivenWithTheRefusalOfAGitStall(t *testing.T) {
 	t.Cleanup(func() { gitStalls = old })
 	var out syncBuffer
 	code := Answer("safety-guard", nil, func(_ []string, x IO) int { x.Out.Write([]byte(`{"allow":true}`)); return 0 }, IO{strings.NewReader("{}"), &out, &errw}, nil)
-	if code != 2 || out.String() != "" || !strings.Contains(errw.String(), "could not read the repository: git status (in /p) did not answer in 5s") {
-		t.Errorf("Answer %d, stdout %q, stderr %q; want 2, nothing and the stall's refusal", code, out.String(), errw.String())
+	// T343: a stalled read says the call may be run once more, as the
+	// watchdog's refusal does.
+	want := "jhon: jhon hook safety-guard could not read the repository: git status (in /p) did not answer in 5s and was stopped; the call is refused, as every call no guard judged is. Run the same call once more: a first read of a large repository can be slow, and the second is usually not. If it is refused the same way again, do not run it a third time: the owner runs `jhon doctor` (and `jhon deliver check <change>` for a PR), which name what is slow or blocked (a FIFO, a socket or a device where git or Jhon reads a file of the repository).\n"
+	if code != 2 || out.String() != "" || errw.String() != want {
+		t.Errorf("Answer %d, stdout %q, stderr %q; want 2, nothing and the stall's refusal %q", code, out.String(), errw.String(), want)
 	}
 	select {
 	case c := <-exited:

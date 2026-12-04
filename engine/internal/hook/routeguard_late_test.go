@@ -67,8 +67,10 @@ func TestRouteGuardMembersCheckOutOfTimeAsksOrRefusesWithTheCheck(t *testing.T) 
 	}
 
 	memberCheckTime = 0
-	late := lead + "the delivery check of member lib did not finish in 0s, so this PR is not judged: run `jhon deliver check c` in " + lib +
-		", which says what holds it (most often a large untracked folder git does not ignore: build output, or a tool's data, which `jhon doctor` names); open the PR once it is ready. Do not retry the PR before that: it only waits again."
+	// T343: the PR may be opened once more; only then the member's check.
+	late := lead + "the delivery check of member lib did not finish in 0s, so this PR is not judged: open the PR once more (a first read of a large repository can be slow, and the second is usually not); " +
+		"if it is not judged again, run `jhon deliver check c` in " + lib +
+		", which says what holds it (most often a large untracked folder git does not ignore: build output, or a tool's data, which `jhon doctor` names), and open the PR once it is ready."
 	// A sub-agent, which nobody can ask: refused, with the check to run.
 	code, stdout, stderr = routeGuardPR(t, app, map[string]any{"agent_id": "a1"})
 	if code != 2 || stdout != "" || stderr != "route-guard: "+late+"\n" {

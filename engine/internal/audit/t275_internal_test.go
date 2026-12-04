@@ -151,6 +151,8 @@ func TestT275StopClassesAreThePhaseGatesOwn(t *testing.T) {
 		{"inspect-guard: shell syntax is not allowed here: |", "inspect-guard", "inspect shell syntax"},
 		{"route-guard: Prism review is due before delivery (c1)", "route-guard", "review due"},
 		{"jhon hook pre-tool did not answer in 10s; the call is refused. Do not run the same call again", "hook-timeout", "hook timeout"},
+		// T343: pi's words today, which say the call may be run once more.
+		{"jhon hook pre-tool did not answer in 10s; the call is refused. Run the same call once more: a first read of a large repository can be slow, and the second is usually not.", "hook-timeout", "hook timeout"},
 		{"  \nsafety-guard: refused: git push --force: it rewrites history", "safety-guard", "other"},
 		{"safety-guard: > src/report.txt: outside-write needs the owner's authorization. Ask the owner", "safety-guard", "owner's grant"},
 		{"jhon sandbox: bubblewrap refused the sandbox because a folder changed while it mounted it, so nothing was run; fix: run the command again", "sandbox", "did not start"},
