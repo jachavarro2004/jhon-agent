@@ -235,9 +235,10 @@ export async function runGuard(config: JhonPiConfig, guard: string, args: string
   const r = await runAsync(config.jhon, ["hook", guard, ...args], { input: JSON.stringify(payload), timeoutMs });
   // Killed on the timeout: whatever it printed is not a verdict.
   if (r.timedOut) {
-    // Never "try again" (T268, L1762): a check too slow for the timeout is
-    // as slow on the next call, and the owner's agent retried five times.
-    return { block: true, reason: `jhon hook ${guard} did not answer in ${timeoutMs / 1000}s; the call is refused. Do not run the same call again: run \`jhon doctor\` (and \`jhon deliver check <change>\` for a PR) to find what is slow.` };
+    // Once more, never a third time (T343, L368): a first read of a large
+    // repository can be slow and the second is usually not, while an open
+    // "try again" made the owner's agent retry five times (T268, L1762).
+    return { block: true, reason: `jhon hook ${guard} did not answer in ${timeoutMs / 1000}s; the call is refused. Run the same call once more: a first read of a large repository can be slow, and the second is usually not. If it is refused the same way again, do not run it a third time: the owner runs \`jhon doctor\` (and \`jhon deliver check <change>\` for a PR), which name what is slow or blocked.` };
   }
   if (r.status === 0) {
     const folders = r.stdout?.trim() ? alsoWriteOf(r.stdout) : [];

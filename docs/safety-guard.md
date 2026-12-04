@@ -28,12 +28,15 @@ now:
   run alone, and Claude Code's `jhon hook agent-hooks` on PreToolUse) that
   has not answered in 9 s prints "jhon: <guard> (jhon hook pre-tool) did
   not answer in 9s (<the git still running for it, if any> was still
-  running); the call is refused, as every call no guard judged is. Do not
-  run the same call again: it would wait the same way. The owner runs `jhon
-  doctor` (and `jhon deliver check <change>` for a PR) to find what is slow
-  or blocked: its project section names a FIFO, a socket or a device where
-  git or Jhon reads a file of the repository." on stderr and exits 2, the
-  refusal of both runtimes, with pi's own hint for a PR. The process ends,
+  running); the call is refused, as every call no guard judged is. Run the
+  same call once more: a first read of a large repository can be slow, and
+  the second is usually not. If it is refused the same way again, do not
+  run it a third time: the owner runs `jhon doctor` (and `jhon deliver
+  check <change>` for a PR), which name what is slow or blocked (a FIFO, a
+  socket or a device where git or Jhon reads a file of the repository)." on
+  stderr and exits 2, the refusal of both runtimes; pi's own refusal, past
+  its 10 s, says the same. Nothing is kept between the two runs (T343): the
+  call run once more is judged in full, as any call is. The process ends,
   a read blocked on a FIFO with it, and the processes it started (a git)
   are killed. The
   gating hooks answer in 67-103 ms (median) and 183-315 ms (p99) on a

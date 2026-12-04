@@ -168,8 +168,9 @@ func memberDeliveriesBy(deadline time.Time, top, change string, ws workspace.Inf
 }
 
 // lateNote is what route-guard says of a PR whose members' check of change
-// ran out of its time on slow: which members, the check to run in each,
-// and that the PR is not retried before it.
+// ran out of its time on slow: which members, that the PR may be opened
+// once more (T343: a first read of a large tree can be slow), and the check
+// to run in each if it is not judged again.
 func lateNote(change string, slow []workspace.Listed) string {
 	var names, runs []string
 	for _, l := range slow {
@@ -180,7 +181,7 @@ func lateNote(change string, slow []workspace.Listed) string {
 	if len(slow) > 1 {
 		member = "members " + strings.Join(names, ", ")
 	}
-	return fmt.Sprintf("the delivery check of %s did not finish in %s, so this PR is not judged: run %s, which says what holds it (most often a large untracked folder git does not ignore: build output, or a tool's data, which `jhon doctor` names); open the PR once it is ready. Do not retry the PR before that: it only waits again.",
+	return fmt.Sprintf("the delivery check of %s did not finish in %s, so this PR is not judged: open the PR once more (a first read of a large repository can be slow, and the second is usually not); if it is not judged again, run %s, which says what holds it (most often a large untracked folder git does not ignore: build output, or a tool's data, which `jhon doctor` names), and open the PR once it is ready.",
 		member, memberCheckTime, strings.Join(runs, ", then "))
 }
 
