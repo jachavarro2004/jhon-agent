@@ -83,6 +83,8 @@ func TestT271InspectReadOnlyLinesPass(t *testing.T) {
 		"date +%F",
 		// sed that only prints reads (T300; refused here before).
 		"sed -n p src/a.go",
+		// T329: printing each input record is a read, not a write.
+		"awk '{print}' a.txt",
 	} {
 		t.Run(strconv.Quote(command), func(t *testing.T) {
 			t.Parallel()
@@ -99,7 +101,7 @@ func TestT271InspectRefusesWhatCanWriteRunOrFetch(t *testing.T) {
 		"git diff > out.txt", "git diff 2>err.txt", "git diff | tee out.txt", "sort -o out.txt a.txt", "sort --output=out.txt a.txt",
 		"find src -delete", "find src -fprint out.txt", "find src -name x -exec rm {} +", "find src -execdir sh -c 'echo x' \\;", "find src -okdir rm {} \\;",
 		"uniq a.txt out.txt", "xxd a.bin out.hex", "tree -o out.txt", "file -C -m magic", "date -s 2020-01-01", "base64 -o out a",
-		"touch a", "mkdir d", "cp a b", "sed -i s/a/b/ a.txt", "awk '{print}' a.txt",
+		"touch a", "mkdir d", "cp a b", "sed -i s/a/b/ a.txt",
 		"git checkout .", "git branch newb", "git tag v9", "git config user.name x", "git stash drop", "git worktree add ../w",
 		"git reflog expire --all", "git -c core.pager=sh log", "git --exec-path=/x log", "git diff --output=f", "git diff --outp=f",
 		"git diff --ext-diff", "git show --textconv HEAD", "git grep -O alpha", "git grep --open-files-in-pager=sh alpha",

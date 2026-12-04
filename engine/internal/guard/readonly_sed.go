@@ -13,10 +13,7 @@ import (
 // list with that rule. Its script is read as GNU sed compiles it (a bracket
 // expression may hold the delimiter, a backslash takes the next character);
 // where the guard could read it otherwise (a bracket holding the delimiter
-// or a backslash, a newline in a field), it is refused. awk stays refused:
-// proving an awk program print-only needs its grammar (a `>` is a
-// comparison or a redirection, a `/` a division or a regex). A pager runs
-// commands from its keys.
+// or a backslash, a newline in a field), it is refused.
 
 // sedDelims are the delimiters of a regex or an s command the guard reads.
 const sedDelims = "/#|:,@%!_=+~.;-"
@@ -395,11 +392,7 @@ func sedScriptProblem(s string) string {
 	}
 }
 
-// Why awk and the pagers stay refused.
-const (
-	awkWhy   = "its program can write a file (print > f), run a command (print | cmd, system(), cmd | getline) or read another file, and the guard does not prove a program never does"
-	pagerWhy = "a pager runs commands and writes files from its keys"
-)
+const pagerWhy = "a pager runs commands and writes files from its keys"
 
 // refused is a rule that refuses a program whatever its words: the list
 // names it only to say why and give the safe form.

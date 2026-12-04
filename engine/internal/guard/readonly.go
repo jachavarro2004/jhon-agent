@@ -142,6 +142,9 @@ func roNode(n syntax.Node, src string, inEnv func(string) bool, forms [][]string
 		if name == "sed" {
 			return sedWords(x.Args[1:], text)
 		}
+		if name == "awk" {
+			return awkWords(x.Args[1:])
+		}
 		if optionPrograms[name] {
 			return injection(name, x.Args[1:], text)
 		}
@@ -404,9 +407,9 @@ var roRules = map[string]func(args []string, inEnv func(string) bool) string{
 	},
 	"xargs": func([]string, func(string) bool) string { return "" },
 	"git":   gitReadOnly,
-	// T300: sed pages through text; awk and the pagers are named for their safe form.
+	// T300/T329: limited sed and awk filters; the pagers stay refused.
 	"sed":  sedReadOnly,
-	"awk":  refused("awk", awkWhy),
+	"awk":  awkReadOnly,
 	"gawk": refused("gawk", awkWhy),
 	"mawk": refused("mawk", awkWhy),
 	"nawk": refused("nawk", awkWhy),
@@ -484,6 +487,10 @@ func roProgram(p sh.Program, inEnv func(string) bool, forms [][]string) string {
 	}
 	if plainReaders[name] {
 		return ""
+	}
+	if name == "awk" && len(p.Via) != 0 {
+		// Only a direct call has passed awkWords; do not trust args reconstructed by xargs.
+		return awkRefusal()
 	}
 	// A listed program keeps its rule whatever form names it.
 	if rule, ok := roRules[name]; ok {
