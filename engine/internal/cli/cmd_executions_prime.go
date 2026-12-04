@@ -187,6 +187,9 @@ func runExecutionsPrime(argv []string) (int, error) {
 		}
 		execution.Remember(b.data, b.stamp, top, env)
 		release()
+		if n := unreadNote(b.project, private); n != "" {
+			fmt.Fprint(wordsOut, "... "+n+"\n")
+		}
 		switch {
 		case r.Interrupted != nil:
 			sig := r.Interrupted.(syscall.Signal)
