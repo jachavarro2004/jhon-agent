@@ -124,13 +124,13 @@ names it; `jhon status` prints the exact next command (`command`), the
 change's name and base filled in.
 
 `jhon archive <change> <date>` moves a change with a folder into the
-archive only once its RED before GREEN is on record, the fact
-`jhon status <change> --json` reports as `tests.red_before_green`, a
-workspace's members' (`jhon executions run <change> --repo <name>`, kept under
-`repos.<name>`) included and read per member: the primary's own RED before
-GREEN, or, without it, one of each member the change names (its slices'
-`Repo:` lines, its record) that owes one, each its own (a member's clears no
-other), as the member's merge check reads it. A member owes one when the
+archive only once a RED before GREEN is on record: its own, or any
+workspace member's (`jhon executions run <change> --repo <name>`, kept under
+`repos.<name>`), as before T331. `jhon status <change> --json` reports
+`tests.red_before_green` read per member, as each member's merge check
+reads it: the primary's own RED before GREEN, or, without it, one of each
+member the change names (its slices' `Repo:` lines, its record) that owes
+one, each its own (a member's clears no other). A member owes one when the
 diff of its branch of the change (the branch whose name names the change,
 a slash a dash, as its merge check maps it) alters behaviour by the
 member's own route, or when its change cannot be read (its folder gone, no
@@ -146,30 +146,48 @@ made) owes none for it. A member whose diff alters no behaviour (documents only,
 nothing yet, such as a member back on its default branch after its merge)
 needs no RED and holds nothing; its own RED before GREEN counts only when no
 member owes one. An entry of the record that names no member the workspace
-lists holds and proves nothing, inside a workspace or outside one. Without
-it, it moves nothing, exits 1, and says how to record it (the failing test
-run through `jhon executions run`, then the passing one; for a member that
-lacks its own, `jhon executions run <change> --repo <name>`, naming the
-member; for a member that has not joined and whose folder is there, the
-owner's `jhon workspace join`, as `jhon executions run --repo` says there,
-then its run; for a member whose folder is gone, that the workspace lists it
-at a path where nothing is, and that its folder goes back to that path or
-its path under `workspace:` in the LDD config names where it is now (the
-join does not clear it); for a shallow clone, the `git fetch --unshallow`
-that brings its base; else that its change must be readable first, then its
-own run). When the record also holds `repos.<name>` entries that name no
-member of the workspace, the refusal and the status note add one sentence
-naming them: they count again once the LDD config lists them under
-`workspace:`. The one exception is a change that alters no behaviour,
+lists holds and proves nothing for status, inside a workspace or outside one.
+
+With no RED before GREEN on record at all, `jhon archive` moves nothing,
+exits 1, and says how to record it. With one that status's reading does
+not count, it archives (exit 0) and prints a delivery note after
+`readback: empty`, before the closing `One session per change…` notice
+(T337: only the merge refuses for a member's missing RED):
+
+```text
+delivery note (not a refusal; the call ran): c is archived, though `tests.red_before_green` in `jhon status c --json` was not true: member lib altered behaviour and had no RED before GREEN of its own. Nothing more can be recorded for an archived change: this note is what `jhon audit` counts.
+```
+
+The note states what was missing then and names no run, since an archived
+change records none: which member altered behaviour with no RED before
+GREEN of its own; which had not joined, or was listed at a path where
+nothing was; whose change could not be read, and why (for a shallow clone,
+that its base could not be named); or, when no member lacked one, that the
+change had no RED before GREEN of its own; and, beside any of these, which
+`repos.<name>` entries no workspace here listed. The refusal and the status note say the next step: the
+failing test run through `jhon executions run`, then the passing one; for a
+member that lacks its own, `jhon executions run <change> --repo <name>`,
+naming the member; for a member that has not joined and whose folder is
+there, the owner's `jhon workspace join`, as `jhon executions run --repo`
+says there, then its run; for a member whose folder is gone, that the
+workspace lists it at a path where nothing is, and that its folder goes
+back to that path or its path under `workspace:` in the LDD config names
+where it is now (the join does not clear it); for a shallow clone, the
+`git fetch --unshallow` that brings its base; else that its change must be
+readable first, then its own run. When the record also holds
+`repos.<name>` entries that name no member of the workspace, they add one
+sentence naming them: they count again once the LDD config lists them
+under `workspace:`. `jhon audit` counts the archive's notes by change (below). The one exception is a change that alters no behaviour,
 whose route records no tests by design: every file outside the layout's
 folder that differs from the default branch is a test or a document (what
 `jhon risk` reads as passive), and at least one does. It archives with
 `no RED before GREEN needed: <change> alters no behaviour (…)` as its first
 line. An empty diff earns no exemption: after the change is merged, or
 before anything is applied, it needs its RED before GREEN like any other.
-`jhon status` agrees: it suggests `archive` only where `jhon archive` takes
-the change; elsewhere it stays at `apply`, and its note and `command` name
-the runs. `jhon archive --help` prints its own help.
+`jhon status` suggests `archive` only where `jhon archive` takes the change
+and its own reading counts the RED before GREEN; elsewhere it stays at
+`apply`, and its note and `command` name the runs. `jhon archive --help`
+prints its own help.
 
 ## A small change
 
@@ -300,7 +318,17 @@ rule, the change, commit or pr, the session and the agent), and `jhon audit
 --all` counts them by rule (`delivery notes: 2 (red-green), 1 (record)`,
 `delivery_notes` with `--json`). A sub-agent gets the same notes. What stays
 a refusal: a commit or a PR in a repository with no layout (above), and the
-merge.
+merge. `jhon archive`'s note (above) is not in that log, which a sandboxed
+command cannot write: `jhon audit` reads it from the archive's output in the
+session's transcripts and counts it by change (`archive notes (an archive
+that ran though jhon status read no RED before GREEN): 1 (c)`,
+`archive_notes` with `--json`; for one session, only when there is one;
+`jhon audit --all`, from the cutoff on). An archive the owner runs in a
+terminal of their own is in no transcript and is not counted. Each
+`jhon archive <change>` of a call counts the note its output holds for that
+change, a heredoc's body left out; the count reads what the call printed,
+so a call that also prints an older note (a refused archive, then `cat` of
+an old log) is counted.
 
 The merge holds every step the notes name. `jhon deliver check <change>
 --action merge` is not ready without them, and every way of moving the
@@ -548,7 +576,9 @@ in `jhon executions` for that member: the primary's own, or the member's own
 under `repos.<name>`, never another member's (T331, each member needs its
 own RED and then GREEN); and, on the verified route, its independent
 verification (a missing light verify is a note). `jhon deliver check
-<change> --action merge` in the member holds the same. Linked delivery, the
+<change> --action merge` in the member holds the same, and is the one
+refusal of a member's missing RED (T337): `jhon status` reads it the same
+way and notes it, and `jhon archive` archives with a note (above). Linked delivery, the
 primary's own PR for a change with members, is below.
 
 The change lives in the primary; its tests may run in every member (T57

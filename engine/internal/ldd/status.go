@@ -1243,8 +1243,8 @@ func (g gitReads) derive(root, change, branch string, tdd StrictTdd, resolved di
 		return Status{}, err
 	}
 	// Workspace members' RED before GREEN (repos.<name>) count as the
-	// primary's (T223), read per member as `jhon archive` and a member's
-	// merge check read them (ChangeRedBeforeGreen, T331, L286, L288): tests
+	// primary's (T223), read per member as a member's merge check reads
+	// them (`jhon archive` notes what this lacks, T337) (ChangeRedBeforeGreen, T331, L286, L288): tests
 	// says so, a member's run standing in when the primary has none of its
 	// own. lacking are the members that owe their own and have none.
 	memberRedGreen, lacking, stale := ChangeRedBeforeGreen(root, change)

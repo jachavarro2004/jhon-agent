@@ -666,12 +666,15 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
   jhon archive <change-name> <YYYY-MM-DD>
                            move a change into openspec/changes/archive, with
                            git mv or a rename, and verify it (project root);
-                           it refuses a change with no RED before GREEN on
-                           record (tests.red_before_green in jhon status
-                           <change> --json), and moves nothing: run the new
-                           test failing through jhon executions run <change>
-                           (RED), then again once it passes (GREEN); a
-                           workspace member's (--repo <name>) counts too; only
+                           it refuses only a change with no RED before GREEN
+                           anywhere on its record, its own or any workspace
+                           member's (--repo <name>), and moves nothing: run
+                           the new test failing through jhon executions run
+                           <change> (RED), then again once it passes (GREEN);
+                           where tests.red_before_green in jhon status
+                           <change> --json is not true for a member's sake
+                           (read per member), it archives with a delivery
+                           note that states what was missing; only
                            a change that alters no behaviour archives without
                            it, while a file outside the layout's folder
                            differs from the default branch (before its merge)
@@ -1507,7 +1510,9 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            of pi sessions left out), per 100 tool results,
                            with the merges refused for no RED before GREEN;
                            the calls a mode let through, by class, from the
-                           modes' log; and how that count differs from the
+                           modes' log; the archives that ran with a delivery
+                           note, by change, from their output
+                           (archive_notes); and how that count differs from the
                            phase gate's (baseline: the stops as its own
                            classify counts them, its sessions as files, the
                            known differences); --draft: the findings repeated at
@@ -1555,6 +1560,9 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            subcommand words and its exit or what refused
                            it, never an option, a value or an argument
                            (--json: bridged, only when there is one);
+                           the archives that ran with a delivery note, by
+                           change (--json: archive_notes, only when there
+                           is one);
                            and what the guards did to its calls (friction,
                            T275): its tool results, each guard stop by the
                            phase gate's guard and class, each sandbox stop,

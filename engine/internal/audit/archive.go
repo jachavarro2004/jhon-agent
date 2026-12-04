@@ -1,11 +1,17 @@
 package audit
 
 import (
+	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
+	"time"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/isodate"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/js"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/lazyre"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd"
 )
 
 // archive-without-red (ldd/red-first, archive form, T56): `jhon archive
@@ -54,6 +60,78 @@ func summaryVerdict(out string) (shown, failed, empty bool) {
 	}
 	last := ms[len(ms)-1]
 	return true, last[1] == "fail", last[2] == "0"
+}
+
+// ArchiveNote is a `jhon archive <change>` that ran with its delivery note
+// (T337, L326 B4): a RED before GREEN on record that `jhon status` does not
+// count as tests.red_before_green (ldd.ArchiveNoted); At is its result's time.
+type ArchiveNote struct{ Change, At string }
+
+// archiveNotes are s's archives that ran with their note, read from the
+// output each `jhon archive` result shows, as checkArchiveWithoutRed reads
+// them; one that failed archived nothing. Each `jhon archive <change>` of a
+// call, a heredoc's body left out (it is data), counts the note its output
+// holds for that change (ldd.ArchiveNoted), once.
+func archiveNotes(s *Session) []ArchiveNote {
+	var out []ArchiveNote
+	for _, t := range s.transcripts() {
+		cmds := map[string]string{}
+		for _, e := range t.Entries {
+			for _, r := range e.ToolResults {
+				if r.IsError {
+					continue
+				}
+				counted := map[string]bool{}
+				for _, m := range archiveRun.FindAllStringSubmatch(unquoted(WithoutHeredocs(cmds[r.ID])), -1) {
+					if !counted[m[1]] && ldd.ArchiveNoted(r.Text+"\n"+r.Shown, m[1]) {
+						counted[m[1]] = true
+						out = append(out, ArchiveNote{m[1], e.Timestamp})
+					}
+				}
+			}
+			for _, u := range e.ToolUses {
+				if c, ok := strProp(u.Input, "command"); ok && (u.Name == "Bash" || u.Name == "bash") {
+					cmds[u.ID] = c
+				}
+			}
+		}
+	}
+	return out
+}
+
+// ArchiveNotesSince counts notes by change, those at or after since (the
+// zero time: every one).
+func ArchiveNotesSince(notes []ArchiveNote, since time.Time) map[string]int {
+	out := map[string]int{}
+	for _, n := range notes {
+		if t, ok := isodate.Parse(n.At); since.IsZero() || ok && !t.Before(since) {
+			out[n.Change]++
+		}
+	}
+	return out
+}
+
+// ArchiveNotesLine is the audit's line of archive notes by change, the
+// most first: "none" with none.
+func ArchiveNotesLine(byChange map[string]int) string {
+	keys := slices.SortedFunc(maps.Keys(byChange), func(a, b string) int { return cmp.Or(cmp.Compare(byChange[b], byChange[a]), cmp.Compare(a, b)) })
+	parts := []string{}
+	for _, k := range keys {
+		parts = append(parts, fmt.Sprintf("%d (%s)", byChange[k], k))
+	}
+	if len(parts) == 0 {
+		parts = []string{"none"}
+	}
+	return "archive notes (an archive that ran though jhon status read no RED before GREEN): " + strings.Join(parts, ", ")
+}
+
+// ArchiveNotesValue is the archive notes by change as --json prints them.
+func ArchiveNotesValue(byChange map[string]int) *js.Object {
+	var kv []any
+	for _, k := range slices.Sorted(maps.Keys(byChange)) {
+		kv = append(kv, k, float64(byChange[k]))
+	}
+	return js.Obj(kv...)
 }
 
 func checkArchiveWithoutRed(s *Session, emit emitFunc) {

@@ -200,7 +200,7 @@ func MemberDue(member, primary, branch string, r Route) (due []Due, light string
 // record is read under: an archived one's folder under the changes
 // directory (archive/<date>-<change>, ArchivedChange), which the words
 // name by the change's own name (T331, L273 F7). Its RED before GREEN is
-// the one `jhon status` and `jhon archive` read, for this member, name:
+// the one `jhon status` reads, for this member, name:
 // the primary's own or the member's own, never a sibling's
 // (execution.RedBeforeGreenOnRecord, T331 F6, L286).
 func memberDue(member, name, primary, change string, r Route) (due []Due, light string) {
@@ -240,11 +240,15 @@ type LackingRed struct {
 	Name string
 	// Unread is why its change could not be read, "" when it could.
 	Unread string
+	// Fact is what it lacked, as a fact with no step to take: what an
+	// archived change's note says (T337, L327); "" for its own RED before
+	// GREEN (memberRedGreenFact).
+	Fact string
 }
 
 // ChangeRedBeforeGreen is whether change in root, a workspace's primary or
 // any repository, has its RED before GREEN on record as a whole, as `jhon
-// status` (tests.red_before_green) and `jhon archive` read it: the
+// status` (tests.red_before_green) reads it and `jhon archive` notes it: the
 // primary's own, or each of the change's declared members (ChangeMembers)
 // that owes one (memberOwesRedGreen, on the route of the member's branch of
 // change, memberRouteOf; one whose change cannot be read owes one) has its
@@ -254,7 +258,7 @@ type LackingRed struct {
 func ChangeRedBeforeGreen(root, change string) (ok bool, lacking []LackingRed, stale []string) {
 	var need, may []string
 	ws := workspace.Of(root)
-	unread := map[string]string{}
+	unread, facts := map[string]string{}, map[string]string{}
 	listed := map[string]bool{}
 	for _, l := range ChangeMembers(root, change, ws) {
 		listed[l.Name] = true
@@ -262,20 +266,21 @@ func ChangeRedBeforeGreen(root, change string) (ok bool, lacking []LackingRed, s
 		switch {
 		case !l.Joined:
 			unread[l.Name] = notJoinedWords(root, l, ws.Primary, change, err == nil && !r.unread())
+			facts[l.Name] = notJoinedFact(l, err == nil && !r.unread())
 			if err != nil || !has || r.unread() || memberOwesRedGreen(r) {
 				need = append(need, l.Name)
 			} else {
 				may = append(may, l.Name)
 			}
 		case err != nil:
-			unread[l.Name] = unreadWords(l, change, err.Error())
+			unread[l.Name], facts[l.Name] = unreadWords(l, change, err.Error()), unreadFact(l, err.Error())
 			need = append(need, l.Name)
 		case !has:
 			// No branch of the change: it owes none for it (as on its
 			// default branch).
 			may = append(may, l.Name)
 		case r.unread():
-			unread[l.Name] = unreadWords(l, change, r.unreadWhy())
+			unread[l.Name], facts[l.Name] = unreadWords(l, change, r.unreadWhy()), unreadFact(l, r.unreadWhy())
 			need = append(need, l.Name)
 		case memberOwesRedGreen(r):
 			need = append(need, l.Name)
@@ -285,7 +290,7 @@ func ChangeRedBeforeGreen(root, change string) (ok bool, lacking []LackingRed, s
 	}
 	ok, names := execution.RedBeforeGreenOnRecord(root, change, need, may)
 	for _, n := range names {
-		lacking = append(lacking, LackingRed{n, unread[n]})
+		lacking = append(lacking, LackingRed{n, unread[n], facts[n]})
 	}
 	if !ok {
 		for n := range execution.ReposOf(root, change) {
@@ -315,6 +320,31 @@ func notJoinedWords(root string, l workspace.Listed, primary, change string, rea
 	return l.NotJoined(primary) + "; it alters behaviour and has no RED before GREEN of its own: once it has joined, " + memberRunHint(change, l.Name)
 }
 
+// notJoinedFact is notJoinedWords as a fact with no step to take (T337,
+// L327): l had not joined, or was not at its listed path.
+func notJoinedFact(l workspace.Listed, readable bool) string {
+	if _, err := os.Lstat(l.Path); errors.Is(err, os.ErrNotExist) {
+		return "workspace member " + typed.Shown(l.Name) + " was listed at " + typed.Shown(l.Path) + ", and nothing was there, so its change could not be read"
+	}
+	lead := "workspace member " + typed.Shown(l.Name) + " (" + typed.Shown(l.Path) + ") had not joined"
+	if !readable {
+		return lead + ", and its change could not be read"
+	}
+	return lead + "; it altered behaviour and had no RED before GREEN of its own"
+}
+
+// staleFact is staleWords as a fact with no step to take (T337, L327).
+func staleFact(stale []string) string {
+	names, entries := make([]string, len(stale)), make([]string, len(stale))
+	for i, n := range stale {
+		names[i], entries[i] = typed.Shown(n), "repos."+typed.Shown(n)
+	}
+	if len(stale) == 1 {
+		return "the record held the runs of " + names[0] + " (" + entries[0] + "), which no workspace here lists"
+	}
+	return "the record held the runs of " + strings.Join(names, ", ") + " (" + strings.Join(entries, ", ") + "), which no workspace here lists"
+}
+
 // staleWords is the sentence a refusal of change in root adds for stale,
 // the record's repos.<name> entries that name no member of the change's
 // workspace (T331, L293): they count again once the workspace lists them.
@@ -328,9 +358,9 @@ func staleWords(root string, stale []string) string {
 	}
 	config := typed.Shown(layout.For(root).Config())
 	if len(stale) == 1 {
-		return "The record also holds the runs of " + names[0] + " (" + entries[0] + "), no member of the workspace now: once " + config + " lists " + names[0] + " under `workspace:` again, its own runs count."
+		return "The record also holds the runs of " + names[0] + " (" + entries[0] + "), which no workspace here lists now: once " + config + " lists " + names[0] + " under `workspace:` again, its own runs count."
 	}
-	return "The record also holds the runs of " + strings.Join(names, ", ") + " (" + strings.Join(entries, ", ") + "), no members of the workspace now: once " + config + " lists them under `workspace:` again, their own runs count."
+	return "The record also holds the runs of " + strings.Join(names, ", ") + " (" + strings.Join(entries, ", ") + "), which no workspace here lists now: once " + config + " lists them under `workspace:` again, their own runs count."
 }
 
 // memberRouteOf is the route member path's change, change, is judged on
@@ -382,6 +412,15 @@ func unreadWords(l workspace.Listed, change, why string) string {
 	return words + ": make it readable first, then " + memberRunHint(change, l.Name)
 }
 
+// unreadFact is unreadWords as a fact with no step to take (T337, L327):
+// a shallow base is said by its cause, not by the fetch that clears it.
+func unreadFact(l workspace.Listed, why string) string {
+	if strings.HasPrefix(why, baseUnnamed) {
+		why = baseUnnamed + ": " + shallow
+	}
+	return "member " + typed.Shown(l.Name) + "'s change could not be read in " + typed.Shown(l.Path) + ": " + why
+}
+
 // unread is whether r's change could not be read: its diff (a folder that
 // is gone, not a repository, a base it cannot name).
 func (r Route) unread() bool { return r.unreadWhy() != "" }
@@ -409,6 +448,20 @@ func memberRedGreenHint(change string, members []LackingRed) string {
 		out = append(out, "member "+m.Name+" alters behaviour and has no RED before GREEN of its own: "+memberRunHint(change, m.Name))
 	}
 	return strings.Join(out, "; ")
+}
+
+// memberRedGreenFact is memberRedGreenHint as facts with no step to take,
+// what an archived change's note says of members (T337, L327).
+func memberRedGreenFact(members []LackingRed) []string {
+	var out []string
+	for _, m := range members {
+		if m.Fact != "" {
+			out = append(out, m.Fact)
+			continue
+		}
+		out = append(out, "member "+m.Name+" altered behaviour and had no RED before GREEN of its own")
+	}
+	return out
 }
 
 // archivedFolder is an archived change's folder under the changes

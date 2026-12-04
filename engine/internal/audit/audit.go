@@ -346,6 +346,8 @@ type Result struct {
 	// Friction is what the guards did to the session's calls: stops, asks,
 	// notes, timeouts and the calls a mode or a grant let through (friction.go, T275).
 	Friction *Friction
+	// ArchiveNotes are the session's archives that ran with their note (archive.go, T337).
+	ArchiveNotes []ArchiveNote
 }
 
 // Audit audits the session whose main transcript is mainPath. The checks
@@ -377,6 +379,7 @@ func Audit(mainPath string) *Result {
 	r.Dialogue = computeDialogue(s)
 	r.Integrations = computeIntegrations(s)
 	r.Bridged = bridgedCalls(s)
+	r.ArchiveNotes = archiveNotes(s)
 	facts := Facts(s)
 	r.Session = &facts
 	r.OK = !slices.ContainsFunc(r.Findings, func(f Finding) bool { return f.Severity == "violation" })

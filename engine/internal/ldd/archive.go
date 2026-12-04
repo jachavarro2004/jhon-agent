@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/execution"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/lazyre"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd/layout"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
@@ -16,6 +17,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 )
 
 // Archive is `jhon archive <change-name> <YYYY-MM-DD>`, run from the project
@@ -33,12 +35,14 @@ import (
 // destination must equal the snapshot (the readback).
 //
 // A change with no RED before GREEN on record is refused before anything
-// moves (T223): the fact `jhon status --json` reports as
-// tests.red_before_green (ChangeRedBeforeGreen, read per workspace member,
-// T331). Only a change that alters no behaviour is archived
+// moves (T223): neither its own nor any workspace member's (repos.<name>),
+// as before T331. Only a change that alters no behaviour is archived
 // without it, while its diff against the default branch is not empty
 // (noBehaviourApplied, as status reads it): its route records no tests by
-// design; an empty diff, after its merge, earns no exemption.
+// design; an empty diff, after its merge, earns no exemption. A change
+// with one on record that `jhon status --json` does not count as
+// tests.red_before_green (ChangeRedBeforeGreen, per member, T331) is
+// archived with a delivery note naming what it lacks (T337, S13).
 //
 // Exit status: 0 moved and verified; 1 refused or readback failed; 2 usage;
 // otherwise the status of the failed git command.
@@ -68,13 +72,16 @@ func Archive(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
+	note := ""
 	if ok, lacking, stale := ChangeRedBeforeGreen(root, change); !ok {
-		g := gitReads{}
-		if !g.noBehaviourApplied(root, g.routeAt(root)) {
+		if member, _ := execution.MemberRedBeforeGreen(root, change); execution.RedBeforeGreen(root, change) || member != nil {
+			note = archiveNote(change, lacking, stale)
+		} else if g := (gitReads{}); !g.noBehaviourApplied(root, g.routeAt(root)) {
 			fmt.Fprintln(stderr, noRedGreenRefusal(root, change, lacking, stale))
 			return 1
+		} else {
+			fmt.Fprintf(stdout, "no RED before GREEN needed: %s alters no behaviour (every file outside %s/ that differs from the default branch is a test or a document)\n", change, layout.For(root).Dir())
 		}
-		fmt.Fprintf(stdout, "no RED before GREEN needed: %s alters no behaviour (every file outside %s/ that differs from the default branch is a test or a document)\n", change, layout.For(root).Dir())
 	}
 
 	// Outside a work tree nothing can be tracked. Inside one, a failing
@@ -142,6 +149,9 @@ func Archive(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	fmt.Fprintln(stdout, "readback: empty")
+	if note != "" {
+		fmt.Fprintln(stdout, note)
+	}
 	return 0
 }
 
@@ -154,14 +164,47 @@ func NoRedGreenRefusal(root, change string) string { return noRedGreenRefusal(ro
 // run of each workspace member in lacking, which owes its own and has none
 // (T331, L288 S1).
 func noRedGreenRefusal(root, change string, lacking []LackingRed, stale []string) string {
-	hint := RedGreenHint(change)
-	if len(lacking) > 0 {
-		hint = memberRedGreenHint(change, lacking)
-	}
 	return "archive refused: " + change + " has no RED before GREEN on record (`tests.red_before_green` in " + typed.Code("jhon status "+typed.Change(change)+" --json", change) + " is not true); nothing was moved. " +
-		"Record it: " + hint + "; then archive again. " + withSpace(staleWords(root, stale)) +
+		"Record it: " + changeRedGreenHint(change, lacking) + "; then archive again. " + withSpace(staleWords(root, stale)) +
 		"Only a change that alters no behaviour archives without it, while a file outside " + layout.For(root).Dir() + "/ differs from the default branch (before its merge): " +
 		"the standard and the verified route both keep the RED and GREEN runs of a change that alters behaviour (contracts/ldd.md, \"The record\")."
+}
+
+// changeRedGreenHint is how change records the RED before GREEN it lacks:
+// the run of each member in lacking (T331), else its own.
+func changeRedGreenHint(change string, lacking []LackingRed) string {
+	if len(lacking) > 0 {
+		return memberRedGreenHint(change, lacking)
+	}
+	return RedGreenHint(change)
+}
+
+// DeliveryNotePrefix opens every delivery note: the call ran (T272).
+const DeliveryNotePrefix = "delivery note (not a refusal; the call ran): "
+
+// archivedThough follows the change's name in an archive's note.
+const archivedThough = " is archived, though `tests.red_before_green` in "
+
+// archiveNote is what `jhon archive` says when it archives change with a
+// RED before GREEN on record that tests.red_before_green does not count
+// (T337, L326 B2): what was missing then, as facts, and no step to take,
+// since an archived change records nothing more (L327).
+func archiveNote(change string, lacking []LackingRed, stale []string) string {
+	facts := memberRedGreenFact(lacking)
+	if len(facts) == 0 {
+		facts = []string{change + " had no RED before GREEN of its own"}
+	}
+	if len(stale) > 0 {
+		facts = append(facts, staleFact(stale))
+	}
+	return DeliveryNotePrefix + change + archivedThough + typed.Code("jhon status "+typed.Change(change)+" --json", change) + " was not true: " +
+		strings.Join(facts, "; ") + ". Nothing more can be recorded for an archived change: this note is what `jhon audit` counts."
+}
+
+// ArchiveNoted is whether out, what `jhon archive <change>` printed, holds
+// its delivery note (archiveNote): the audit's count (T337, L326 B4).
+func ArchiveNoted(out, change string) bool {
+	return strings.Contains(out, DeliveryNotePrefix+change+archivedThough)
 }
 
 // withSpace is s and a space after it, "" for none.

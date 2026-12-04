@@ -36,7 +36,7 @@ func TestArchiveHelpIsItsOwn(t *testing.T) {
 			t.Errorf("jhon %v printed the general help:\n%s", args, out)
 		}
 		flat := strings.Join(strings.Fields(out), " ")
-		if !strings.Contains(flat, "refuses a change with no RED before GREEN on record (tests.red_before_green in jhon status <change> --json)") {
+		if !strings.Contains(flat, "refuses only a change with no RED before GREEN anywhere on its record") || !strings.Contains(flat, "where tests.red_before_green in jhon status <change> --json is not true for a member's sake (read per member), it archives with a delivery note that states what was missing") {
 			t.Errorf("jhon %v does not say it refuses without RED before GREEN:\n%s", args, out)
 		}
 		if b, err := os.ReadFile(filepath.Join(change, "tasks.md")); err != nil || string(b) != "- [x] 1.1 done\n" {

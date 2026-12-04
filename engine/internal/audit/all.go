@@ -77,6 +77,9 @@ type Fleet struct {
 	// Friction is what the guards did to the calls of every session read,
 	// from the cutoff on, counted as the phase gate counts it (T275).
 	Friction FleetFriction
+	// ArchiveNotes counts by change the archives of every session read that
+	// ran with their note, from the cutoff on (T337).
+	ArchiveNotes map[string]int
 }
 
 // GuardStats is what one guard did: its refusals, the sessions they fell in,
@@ -320,6 +323,13 @@ func Aggregate(results []Audited, caps map[string]int, since time.Time) Fleet {
 		f.Guards = append(f.Guards, s)
 	}
 	f.LDD = MergeLDD(f.LDD)
+	var notes []ArchiveNote
+	for _, a := range results {
+		if a.Result != nil {
+			notes = append(notes, a.Result.ArchiveNotes...)
+		}
+	}
+	f.ArchiveNotes = ArchiveNotesSince(notes, since)
 	from := math.Inf(-1)
 	if !since.IsZero() {
 		from = float64(since.UnixMilli())
