@@ -91,11 +91,14 @@ type Friction struct {
 	// Routing counts writer mode's answers routing an edit to a builder
 	// (T289): no stop.
 	Routing int
-	Events  []FrictionEvent
+	// MergeNoRed counts the merges refused for a missing RED before GREEN
+	// (mergeRefusedNoRed, T328): no stop.
+	MergeNoRed int
+	Events     []FrictionEvent
 
 	runtime, entrypoint string
 	results             []frictionResult
-	routed              []frictionResult
+	routed, mergeNoRed  []frictionResult
 	// dupResults and dupStops are the results a session gives twice
 	// (counted once) and the stops among them; files its transcript files.
 	dupResults, dupStops, files int
@@ -137,6 +140,32 @@ var (
 	// to a builder (shell/lib/writer-guard.ts): routing, not a stop.
 	writerAnswer = regexp.MustCompile(`^jhon: writer mode: `)
 )
+
+// A merge check that refused the merge for a missing RED before GREEN, by
+// its own words (ldd's merge reasons): `merge  not ready` (or its JSON's
+// action merge, ready false) and a reason that the change's or a
+// member's RED before GREEN is not on record. The route-guard's merge
+// refusal never says why the check was not ready (T328, L324).
+var (
+	mergeNotReady = regexp.MustCompile(`(?m)` + js.LineStart + `merge` + space + `+not ready\b`)
+	noRedReason   = regexp.MustCompile(`no RED before GREEN on record|RED before GREEN is not on record|no RED before GREEN of its own|owes a RED before GREEN`)
+)
+
+// mergeRefusedNoRed is whether text is such a merge check.
+func mergeRefusedNoRed(text string) bool {
+	if !noRedReason.MatchString(text) {
+		return false
+	}
+	if mergeNotReady.MatchString(text) {
+		return true
+	}
+	j := jsonObject(text)
+	if j == nil {
+		return false
+	}
+	ready, ok := prop(j, "ready").(bool)
+	return ok && !ready && prop(j, "action") == "merge"
+}
 
 // hookWho is what a refusal says did not answer: `jhon hook <hook>` or
 // `<what judged> (jhon hook <hook>)` (hook.Who).
@@ -531,6 +560,9 @@ func readFriction(f *Friction, file string, main bool, seen map[string]bool) {
 		} else if writerAnswer.MatchString(strings.TrimSpace(text)) {
 			f.Routing++
 			f.routed = append(f.routed, frictionResult{id: id, at: at})
+		} else if mergeRefusedNoRed(text) {
+			f.MergeNoRed++
+			f.mergeNoRed = append(f.mergeNoRed, frictionResult{id: id, at: at})
 		}
 		if !pi {
 			return
@@ -640,8 +672,8 @@ type frictionRow struct {
 // FrictionCount is what friction sums: tool results and the events among
 // them, as the report states them.
 type FrictionCount struct {
-	ToolResults, Routing int
-	rows                 map[[3]string]int
+	ToolResults, Routing, MergeNoRed int
+	rows                             map[[3]string]int
 }
 
 func (c *FrictionCount) add(e FrictionEvent) {
@@ -653,7 +685,7 @@ func (c *FrictionCount) add(e FrictionEvent) {
 
 // Count is f's events and tool results, summed.
 func (f *Friction) Count() FrictionCount {
-	c := FrictionCount{ToolResults: f.ToolResults, Routing: f.Routing}
+	c := FrictionCount{ToolResults: f.ToolResults, Routing: f.Routing, MergeNoRed: f.MergeNoRed}
 	for _, e := range f.Events {
 		c.add(e)
 	}
@@ -706,7 +738,7 @@ func (c FrictionCount) Value() *js.Object {
 		rows = append(rows, js.Obj("kind", r.kind, "by", null(r.by), "class", r.class, "count", float64(r.n), "per_100", measure(per100(r.n, c.ToolResults))))
 	}
 	return js.Obj("counting", float64(FrictionCounting), "tool_results", float64(c.ToolResults), "stops", float64(total),
-		"per_100", measure(per100(total, c.ToolResults)), "routing", float64(c.Routing), "per_guard", guards, "per_class", classes, "rows", rows)
+		"per_100", measure(per100(total, c.ToolResults)), "routing", float64(c.Routing), "merges_refused_no_red", float64(c.MergeNoRed), "per_guard", guards, "per_class", classes, "rows", rows)
 }
 
 // HumanLines are the counts as the human output states them, each line
@@ -721,7 +753,7 @@ func (c FrictionCount) HumanLines(lead string) []string {
 	if c.Routing > 0 {
 		line += fmt.Sprintf("  writer routing %d", c.Routing)
 	}
-	out := []string{line}
+	out := []string{line, fmt.Sprintf("%smerges refused for no RED before GREEN %d", lead, c.MergeNoRed)}
 	for _, r := range c.Rows() {
 		rate := "-"
 		if x := per100(r.n, c.ToolResults); !math.IsNaN(x) {
@@ -885,6 +917,11 @@ func aggregateFriction(results []Audited, since float64) FleetFriction {
 		for _, r := range f.routed {
 			if from(r.at) && out == "" && copies[r.id] == "" {
 				ff.Count.Routing++
+			}
+		}
+		for _, r := range f.mergeNoRed {
+			if from(r.at) && out == "" && copies[r.id] == "" {
+				ff.Count.MergeNoRed++
 			}
 		}
 		for _, e := range f.Events {

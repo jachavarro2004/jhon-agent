@@ -6,7 +6,9 @@ and `~/.local/share/jhon/current/prose/contracts/ldd.md`: implement the
 tasks named, or every unchecked one, checking each off in any `tasks.md`; a remediation fixes only the verify report's blocking
 findings. Write each behaviour's test first and run it through
 `jhon executions run <change> --affected <base>` while it fails (RED),
-then once it passes (GREEN).
+then once it passes (GREEN). In a workspace member the run is recorded
+from the primary: `jhon executions run <change> --repo <name>` (a member
+with its own LDD folder and change records its own).
 `jhon status <change> --json` gives the tasks and test commands.
 
 The project's CLAUDE.md is loaded: before writing in a layer, read what it

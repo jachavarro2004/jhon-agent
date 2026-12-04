@@ -15,6 +15,9 @@ for the owner; a technical rework is not.
 - Write each behavior's test first and run it through
   `jhon executions run {change-name} --affected <base-ref>` while it fails
   (RED) for the expected reason; run it again once it passes (GREEN).
+  In a workspace member the run is recorded from the primary:
+  `jhon executions run {change-name} --repo <name>` (a member with its
+  own LDD folder and change records its own).
   Report a witness for each new test (`contracts/tdd.md`).
 - Match the project's patterns and conventions, and apply any `rules.apply`
   in `openspec/config.yaml`.

@@ -1504,7 +1504,8 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            calls since then (friction, T275), counted as the
                            phase gate counts it (each tool call once; Jhon's
                            own folders, scratch folders and the SDK's copies
-                           of pi sessions left out), per 100 tool results;
+                           of pi sessions left out), per 100 tool results,
+                           with the merges refused for no RED before GREEN;
                            the calls a mode let through, by class, from the
                            modes' log; and how that count differs from the
                            phase gate's (baseline: the stops as its own
@@ -1559,9 +1560,11 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            phase gate's guard and class, each sandbox stop,
                            each hook timeout by the guard it names, each
                            ask and each call the owner's mode or grant let
-                           through by class, and each guard's note by guard
-                           and class, never a stop; a stop is never counted
-                           as what worked; --context prints the
+                           through by class, each guard's note by guard
+                           and class, never a stop, and the merges refused
+                           for no RED before GREEN (a merge check not ready
+                           for it, merges_refused_no_red); a stop is never
+                           counted as what worked; --context prints the
                            context-use measurement; --html
                            prints the session as one self-contained page of the
                            dashboard component; --json and --view are cached in

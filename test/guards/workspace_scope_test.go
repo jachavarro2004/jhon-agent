@@ -166,7 +166,7 @@ func TestRouteGuardMemberPRUsesThePrimarysRecord(t *testing.T) {
 	res := call(w.lib, "Bash", pr)
 	res.Stderr = noted(t, res, "a member's PR with no record in the primary")
 	lead := "^delivery note \\(not a refusal; the call ran\\): this change alters behaviour in " + w.lib + ", a member of the workspace of " + w.app + ", and the primary's change feat-c1, which the member's branch names, "
-	matches(t, res.Stderr, lead+"has no RED before GREEN on record \\(LDD, contracts/ldd.md, TDD always\\): run `jhon executions run feat-c1 --affected <base>`", "the refusal names the primary's change")
+	matches(t, res.Stderr, lead+"has no RED before GREEN on record \\(LDD, contracts/ldd.md, TDD always\\): run `jhon executions run feat-c1 --repo lib` while its new test fails \\(RED\\), then again once it passes \\(GREEN\\), from "+w.app+"\\. ", "the refusal names the member's own run from the primary")
 	rec := ".git/jhon/changes/feat-c1/execution-record.json"
 	support.Write(t, w.app, map[string]string{rec: redGreenUnverified("")})
 	res = call(w.lib, "Bash", pr)

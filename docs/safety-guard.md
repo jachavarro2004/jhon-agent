@@ -399,6 +399,17 @@ well:
   modes' log (`allowed.jsonl`). A grant that covers a safety-guard ask
   passes with no note and no log line, so it is not counted yet.
 - **Writer routing**: pi's writer mode routing an edit to a builder, no stop.
+- **Merges refused for no RED before GREEN** (T328; `merges_refused_no_red`;
+  the human line `merges refused for no RED before GREEN <n>`, printed
+  always, 0 included): each result of a merge check, `jhon deliver check
+  <change> --action merge`, that says `merge  not ready` (or, with
+  `--json`, `"action": "merge"` and `"ready": false`) and gives as a reason
+  that the change's or a member's RED before GREEN is not on record. No
+  stop: the route-guard's refusal of the merge itself never says why the
+  check was not ready, and its class (`slice or delivery discipline`)
+  holds every delivery step, so the check's own words are what tell this
+  cause apart. A check run again counts again; a call given twice counts
+  once.
 
 A stop is never counted as what worked: `worked` said "<guard> stopped N
 call(s) and the agent went on" when the next call went through, a success

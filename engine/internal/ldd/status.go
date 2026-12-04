@@ -971,6 +971,24 @@ func selectStatus(root string, name *string) (Status, error) {
 		if state.State == vcs.None() {
 			return idle(true, v.startChange, NoGitStartNote(changesOf(root)), set, tdd, resolved, state), nil
 		}
+		// In a workspace member, a change is the primary's, and its runs
+		// are recorded from the primary (T328).
+		if ws := workspace.Of(root); ws.Role == workspace.Member && ws.Name != "" {
+			// On the branch of an active change of the primary's, that
+			// change's own run, not the branch to make.
+			if b, _ := g.git(root, "branch", "--show-current"); js.Trim(b) != "" {
+				c := execution.ChangeOfBranch(js.Trim(b))
+				if st, err := os.Stat(filepath.Join(ws.Primary, execution.ChangesOf(ws.Primary), c)); c != "archive" && !strings.HasPrefix(c, ".") && err == nil && st.IsDir() {
+					run := "jhon executions run " + typed.Change(c) + " --repo " + typed.Word(ws.Name)
+					s := idle(true, v.startChange, "on branch "+js.Trim(b)+" here, named after the primary's change "+c+" (its folder is in "+ws.Primary+"): its runs are recorded from the primary: "+typed.Code(run, c, ws.Name)+" while its new test fails (RED), then again once it passes (GREEN)", set, tdd, resolved, state)
+					s.Command = "from the primary " + run
+					return s, nil
+				}
+			}
+			s := idle(true, v.startChange, MemberStartNote(ws.Primary, ws.Name), set, tdd, resolved, state)
+			s.Command = MemberStart(ws.Name)
+			return s, nil
+		}
 		// On the default branch, the exact commands a small change starts
 		// with; start-change is no command (T146g G1).
 		s := idle(true, v.startChange, StartNote(changesOf(root)), set, tdd, resolved, state)
@@ -1490,6 +1508,22 @@ const SmallKeepsNo = "keeps no tasks.md, archive, light verify or todo list"
 // SmallStart is the commands a small change starts with on the default
 // branch (T146g G1): its own branch, then its run.
 const SmallStart = "git switch -c <name>, then jhon executions run"
+
+// MemberStart is SmallStart in name, a joined member of a workspace
+// (T328): a change there is the primary's, its branch named after it, and
+// its runs are the member's own, recorded from the primary.
+func MemberStart(name string) string {
+	return "git switch -c <change>, then from the primary jhon executions run <change> --repo " + typed.Word(name)
+}
+
+// MemberStartNote is StartNote in name, a joined member of primary's
+// workspace (T328): a change there is the primary's (its folder in the
+// primary), on a branch named after it, and its RED and GREEN are the
+// member's own runs, recorded in the primary's record from the primary.
+func MemberStartNote(primary, name string) string {
+	return "no active change here: in " + name + ", a member of the workspace of " + primary + ", a change is the primary's (its folder is in " + primary + "), on a branch of its own here named after it: `git switch -c <change>`; its runs are recorded from the primary: " +
+		typed.Code("jhon executions run <change> --repo "+typed.Word(name), name) + " while its new test fails (RED), then again once it passes (GREEN)"
+}
 
 // NoGitStartNote is what status says with no change in progress in a folder
 // that is no git repository: a change starts as its folder there, and a

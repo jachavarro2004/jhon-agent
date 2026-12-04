@@ -331,10 +331,16 @@ func checkDelivery(t deliverTarget, action string, artifact *string) (DeliverChe
 		// to its end (not Dirty, and after_working_tree equal to
 		// working_tree) is that evidence (T146d, T146e): a record an earlier
 		// binary wrote has no after_working_tree and is refused.
+		// The run of the whole change a reason names: the affected run from
+		// the base, or for a workspace member its own run (T314, T328).
+		wholeRun := typed.Code("jhon executions run "+typed.Change(change)+" --affected <base>", change)
+		if t.member {
+			wholeRun = typed.Code(t.rerun, change, t.name)
+		}
 		committed := false
 		evidence := (run.Passed || nothing) && run.Complete && !run.Clean && !run.Dirty && isSha(run.WorkingTree)
 		if evidence && !isSha(run.AfterWorkingTree) {
-			reasons = append(reasons, fmt.Sprintf("the last test run recorded no working tree at its end (an earlier jhon wrote its record), so it cannot show the tree it tested unchanged: run the tests again, %s, then `jhon deliver check`", typed.Code("jhon executions run "+typed.Change(change)+" --affected <base>", change)))
+			reasons = append(reasons, fmt.Sprintf("the last test run recorded no working tree at its end (an earlier jhon wrote its record), so it cannot show the tree it tested unchanged: run the tests again, %s, then `jhon deliver check`", wholeRun))
 		}
 		if evidence && now.Clean == true && isSha(now.Tree) && testedTreeBy(diff, root, change, run, now.Tree).Why == "" {
 			committed = true
@@ -359,7 +365,7 @@ func checkDelivery(t deliverTarget, action string, artifact *string) (DeliverChe
 		// A unit's run tested what changed since the last passing run, not the
 		// change. One of nothing has the full run named above, not this.
 		if run.Unit && !run.Empty() {
-			reasons = append(reasons, fmt.Sprintf("the last test run was a unit's (`--affected` with no base), which runs only what changed since the change's last passing run: run %s for the whole change, then `jhon deliver check`", typed.Code("jhon executions run "+typed.Change(change)+" --affected <base>", change)))
+			reasons = append(reasons, fmt.Sprintf("the last test run was a unit's (`--affected` with no base), which runs only what changed since the change's last passing run: run %s for the whole change, then `jhon deliver check`", wholeRun))
 		}
 		// The note is for a run delivery accepts: none refused it (T146e).
 		if committed && len(reasons) == before && !t.member {
