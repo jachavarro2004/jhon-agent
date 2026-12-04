@@ -1641,6 +1641,22 @@ owner then answers. The runtimes' own runs are never judged: the guards see
 the agent's line, and Claude Code's wrap and pi's shell build the run after
 (the same verdict either way: pi's run of a line adds nothing to it).
 
+## Inline Markdown in pull requests (T330)
+
+`gh pr create` and `gh pr edit` can use literal inline Markdown without
+losing outside-sandbox eligibility. Use ``--body 'Use `example` and $5'``
+(with the whole body in single quotes), or escape each dollar sign and
+backtick inside a double-quoted `--body`. The double-quoted form also
+works with `--body=`, including across lines. For the escaped form, put
+`--body` before other options if their argument boundaries aren't known;
+`gh pr edit` may start with a PR number.
+
+If the shell would interpret the body and that alone keeps the line
+inside, the delivery note suggests a literal single-quoted body without
+repeating the original. `--body-file` and its `-F` shorthand still run
+inside the sandbox. Other arguments, commands, and outside-sandbox
+checks are unchanged.
+
 ## Jhon's own commands and pi's views as ways around the guards (T293)
 
 - **pi's own git reads are neutral (U3).** pi runs on the host, and a

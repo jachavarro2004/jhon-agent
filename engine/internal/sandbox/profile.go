@@ -497,7 +497,9 @@ func dockerDelivers(args []string) bool {
 // parameter, a command substitution, a
 // glob, a $ or a backtick, unquoted (literal); a single-quoted word, and a
 // double-quoted one with no $ or backtick, reaches its program as written
-// and is judged by its text (T128h2, L1338). A deploy tool's arguments are
+// and is judged by its text (T128h2, L1338). In gh pr create/edit, a
+// double-quoted --body can also hold escaped dollars and backticks (T330).
+// A deploy tool's arguments are
 // not judged, so a pattern (* ? […]) or a brace in one of them, on a line
 // bash or sh runs, does not give work (T285, deployArgument): the line
 // runs outside with its patterns passed as written (OutsideArgv), and only
@@ -813,6 +815,14 @@ func literal(command string, zsh bool, tools []string) bool {
 		}
 		switch x := n.(type) {
 		case *syntax.CallExpr:
+			if body, attached := prBodyWord(x); body != nil && escapedPRBody(body, attached) {
+				for _, w := range x.Args {
+					if w != body {
+						syntax.Walk(w, visit)
+					}
+				}
+				return false
+			}
 			if zsh || deployCall(x, tools) == "" {
 				break
 			}
@@ -959,6 +969,7 @@ func DeliveryNoteAt(h Host, in Input, argv []string, kept *Problem) string {
 		// line with that folder's absolute path (withoutDotDot, L1740):
 		// kept inside for another reason, the note gives that one; else
 		// the line it gives runs outside.
+		bodyKept := false
 		for i, line := range lines {
 			fixed, dotted := withoutDotDot(line, in.Cwd)
 			lines[i] = fixed
@@ -969,6 +980,10 @@ func DeliveryNoteAt(h Host, in Input, argv []string, kept *Problem) string {
 			if dotted && ok && DeliveryNote([]string{argv[0], "-c", fixed}) != "" {
 				return escapeControls(keptNote + "the line's cd names its folder with a .. part, which a line outside the sandbox never takes (a cd through a link and back up lands elsewhere); fix: name the folder by its absolute path with no .. part, as in " + fixed)
 			}
+			bodyKept = bodyKept || !dotted && !ok && keptForPRBody(h, in, argv[0], line)
+		}
+		if bodyKept {
+			return prBodyNote
 		}
 		// A line that is alone already is kept inside for what it holds,
 		// not for its company (L1729).
