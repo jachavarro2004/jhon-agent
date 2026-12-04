@@ -555,7 +555,11 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            for the RED record and the slice's closing run only;
                            a uv-run pytest project is narrowed by
                            pytest-testmon, whose record every worktree of the
-                           repository shares (one per project; each run writes
+                           repository shares (one per project, each
+                           environment, by its packages and Python, keeping its
+                           own tests in it: a checkout whose packages are new to
+                           it runs every test once, under the first-run
+                           deadline, and says so; each run writes
                            a private copy, kept when pytest ran to its end and
                            its failures are not the test environment's: every
                            test failing, a service refusing the connection in
@@ -590,6 +594,10 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            pytest-testmon runs every test it holds as not run,
                            those it marks failed and those the change
                            reaches, under the run's deadline;
+                           one from a base whose record holds few of its
+                           modules and whose change touched no test module runs
+                           them under pytest-testmon, under the first-run
+                           deadline (a unit's run runs none and says so);
                            a first interrupt (Ctrl-C) gives pytest up to 30 s
                            to end its session and write what it ran (Jhon's
                            plugin replaces a conftest's own SIGTERM and SIGINT

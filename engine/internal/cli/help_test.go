@@ -238,6 +238,9 @@ func TestExecutionsHelpNamesTheInnerLoop(t *testing.T) {
 		"a first interrupt (Ctrl-C) gives pytest up to 30 s to end its session and write what it ran (Jhon's plugin replaces a conftest's own SIGTERM and SIGINT handlers for the run), a second ends the run at once;",
 		"while a command runs, a progress line goes to stderr after 30 s, then every 60 s: elapsed, and for pytest the tests finished of those collected, the module and an estimate (by the durations an earlier run recorded, else this run's pace; once every test finished, that pytest is ending its session), else the last output line;",
 		"and go on from a record a cut run kept: pytest-testmon runs the tests it never ran; a run cut again keeps what it ran and says so; progress lines and interrupts as for run;",
+		// T336: one record, an environment per set of packages; never an empty pass.
+		"whose record every worktree of the repository shares (one per project, each environment, by its packages and Python, keeping its own tests in it: a checkout whose packages are new to it runs every test once, under the first-run deadline, and says so;",
+		"one from a base whose record holds few of its modules and whose change touched no test module runs them under pytest-testmon, under the first-run deadline (a unit's run runs none and says so);",
 	} {
 		if !strings.Contains(flat, want) {
 			t.Errorf("jhon executions --help lacks %q", want)

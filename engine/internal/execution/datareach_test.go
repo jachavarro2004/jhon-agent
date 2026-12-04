@@ -25,12 +25,12 @@ c.commit()`
 	if out, err := exec.Command("python3", "-I", "-c", script, db).CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))
 	}
-	got, ok := TestmonReachers(db, []string{"app/repo/query.py", "app/repo/none.py"})
+	got, ok := TestmonReachers(db, "", []string{"app/repo/query.py", "app/repo/none.py"})
 	want := map[string][]string{"app/repo/query.py": {"t_db", "t_unit"}}
 	if !ok || !reflect.DeepEqual(got, want) {
 		t.Errorf("reachers: %v %v, want %v", got, ok, want)
 	}
-	if _, ok := TestmonReachers(filepath.Join(t.TempDir(), "none.db"), []string{"a.py"}); ok {
+	if _, ok := TestmonReachers(filepath.Join(t.TempDir(), "none.db"), "", []string{"a.py"}); ok {
 		t.Error("no record reads as one")
 	}
 }
@@ -51,11 +51,11 @@ c.commit()`
 	if out, err := exec.Command("python3", "-I", "-c", script, db).CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))
 	}
-	got, ok := TestmonHeld(db, []string{"lib/tests/test_util.py", "lib/tests/test_new.py", "lib/tests/test_other.py", "lib/tests/test_util_more.py"})
+	got, ok := TestmonHeld(db, "", []string{"lib/tests/test_util.py", "lib/tests/test_new.py", "lib/tests/test_other.py", "lib/tests/test_util_more.py"})
 	if want := []string{"lib/tests/test_util.py", "lib/tests/test_other.py"}; !ok || !reflect.DeepEqual(got, want) {
 		t.Errorf("held: %v %v, want %v", got, ok, want)
 	}
-	if _, ok := TestmonHeld(filepath.Join(t.TempDir(), "none.db"), []string{"a.py"}); ok {
+	if _, ok := TestmonHeld(filepath.Join(t.TempDir(), "none.db"), "", []string{"a.py"}); ok {
 		t.Error("no record reads as one")
 	}
 }

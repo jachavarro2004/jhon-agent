@@ -402,7 +402,7 @@ c.commit()`
 		{3, []string{"a.py"}, Reach{Tests: 2, Total: 10, Seconds: 2, AllTime: 10, Failed: 3, Passing: 1, Selects: 4, SelectSeconds: 4}, false, false},
 	} {
 		record(c.failed)
-		got, ok := TestmonReach(db, c.files)
+		got, ok := TestmonReach(db, "", c.files)
 		if !ok || got != c.want || got.MostlyFailed() != c.mostlyFailed || got.OnlyFailed() != c.onlyFailed {
 			t.Errorf("%d failed, %v changed: %+v %v (mostly %v, only %v), want %+v (mostly %v, only %v)", c.failed, c.files, got, ok,
 				got.MostlyFailed(), got.OnlyFailed(), c.want, c.mostlyFailed, c.onlyFailed)

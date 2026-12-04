@@ -143,7 +143,7 @@ func TestExecutionsASecondWorktreeNarrowsFromTheSharedRecord(t *testing.T) {
 	other := p.otherRecord(t, 0)
 	r := wt.jhon(t, []string{"FAKE_UV_RECORD=" + other}, "executions", "run", "c1", "--affected", "base", "--json")
 	equal(t, r.Code, 0, r.Out())
-	equal(t, wt.calls(t)[1:], []string{p.data + ".run|run --with pytest-testmon --extra dev pytest --testmon --rootdir=" + wt.root},
+	equal(t, wt.calls(t)[1:], []string{p.data + ".run|run --with pytest-testmon --extra dev pytest --testmon --rootdir=" + wt.root + envArgs},
 		"pytest-testmon ran once, narrowed, on a private copy of the shared record")
 	if p.shared(t) == built {
 		t.Error("the run that ended did not replace the shared record")
@@ -173,7 +173,7 @@ func TestExecutionsARunThatDidNotEndLeavesTheSharedRecord(t *testing.T) {
 	} {
 		r := p.jhon(t, append([]string{"FAKE_UV_RECORD=" + other}, c.env...), append([]string{"executions", "run", "c1", "--affected", "base", "--json"}, c.args...)...)
 		equal(t, r.Code, 1, c.name, r.Out())
-		equal(t, p.calls(t)[len(p.calls(t))-1], p.data+".run|run --with pytest-testmon --extra dev pytest --testmon --rootdir="+p.root, c.name)
+		equal(t, p.calls(t)[len(p.calls(t))-1], p.data+".run|run --with pytest-testmon --extra dev pytest --testmon --rootdir="+p.root+envArgs, c.name)
 		equal(t, p.shared(t), built, c.name+": the shared record is as it was")
 		equal(t, leftBeside(t, p), []string(nil), c.name+": no private copy is left")
 	}
@@ -205,7 +205,7 @@ func TestExecutionsAdoptsTheWorktreesOwnRecord(t *testing.T) {
 
 	r := p.jhon(t, nil, "executions", "run", "c1", "--affected", "base", "--json")
 	equal(t, r.Code, 0, r.Out())
-	equal(t, p.calls(t), []string{p.data + ".run|run --with pytest-testmon --extra dev pytest --testmon --rootdir=" + p.root}, "the run narrows from the adopted record")
+	equal(t, p.calls(t), []string{p.data + ".run|run --with pytest-testmon --extra dev pytest --testmon --rootdir=" + p.root + envArgs}, "the run narrows from the adopted record")
 	equal(t, p.shared(t), string(b), "the shared record is a copy of it")
 	equal(t, exists(p.legacy), true, "the old record is left where it was")
 }

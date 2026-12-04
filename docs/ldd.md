@@ -118,6 +118,57 @@ run says so before it starts; a cut of that run keeps what it ran too, and
 docs/status-json.md). While a project's command runs,
 the run writes a progress line to stderr, the first after 30 s, then one
 every 60 s.
+
+When no test module changed in a project whose record holds few of its
+modules, the run is never an empty one that passes: pytest-testmon runs
+what the record holds stale and every test of the modules it holds none of,
+once, under the first-run deadline, to complete the record (T336). A unit's
+run there runs none of them, and its note says why and what completes the
+record (`--timeout`, or `jhon executions forget` and `jhon executions prime`).
+
+The pytest-testmon record of a project is one file per repository, shared
+by every worktree (T255), and each environment keeps its own tests in it
+(T336). pytest-testmon looks an environment up by its name alone and, when
+the packages or the Python it finds under that name differ, deletes it with
+every test of it: two worktrees one package apart used to make each other
+run every test again. Every pytest-testmon run Jhon builds now names its
+environment, `-o 'environment_expression=…'` after `--rootdir`: the first 12
+hex digits of the SHA-256 of pytest-testmon's own list of the installed
+packages (patch versions dropped, as it stores them) and the Python version.
+A worktree whose packages equal another's narrows from that one's tests at
+once; one whose packages are new to the record runs every test once, under
+the first-run deadline, and says "first run for this checkout's environment:
+its packages differ from the ones the record knew". Jhon knows a checkout's
+environment without starting a process in it: after each run it remembers,
+beside the record (`<record>.env-<stamp>-<checkout>`, whose time is the last
+use), the environment the run used, which Jhon's pytest plugin reports, by
+the checkout and a stamp of the project's test command and its nearest
+`uv.lock` and `.python-version`; a checkout reads the environment it used
+last, and one that has used none the environment a checkout of its stamp
+used last;
+the estimate, the modules a record holds, a cut run's counts and the
+plugin's durations read that environment's tests only, and a record no run
+named an environment in is read whole, as before. A run that ends, or is cut
+and kept, never leaves the record holding less than it held for the modules
+it did not collect: their tests (a run narrowed to some modules forgets
+them) and every other environment's tests, one another run added meanwhile
+included, are kept as they were, while of a module it collected its own
+tests are the record (a parametrization it no longer found is not put
+back); a cut run of an environment new to the record keeps what
+it ran. A record keeps at most 4 environments, those a checkout used last;
+one no checkout used for 14 days goes, never the run's own and never while
+another run holds a copy of the record; the next run of a checkout whose
+environment went says its record was dropped and why (`<record>.pruned`
+keeps the names for 14 days). A record from before T336 (its
+environment `default`) is kept as the environment of the packages it
+recorded: the first run after the upgrade narrows from it when the
+checkout's packages are those, and says so. Limits: a new upstream release
+of a package the `uv run --with pytest-testmon` overlay brings (uv resolves
+it on every run: coverage, pytest-testmon's own dependencies) is a new
+environment, so one whole run per project; a project whose pytest
+configuration sets `testmon_ignore_dependencies` gets a new environment when
+an ignored package changes, and its `default` record is not adopted; one
+whose addopts name `--testmon-env` keeps that one name, as before.
 With no change named, `jhon executions run` runs the change `jhon status`
 selects on the branch, a change with no folder included, and its first line
 names it; `jhon status` prints the exact next command (`command`), the

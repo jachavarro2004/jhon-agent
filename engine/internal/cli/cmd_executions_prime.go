@@ -67,10 +67,12 @@ func runExecutionsPrime(argv []string) (int, error) {
 	}
 	top := vcs.GitTopLevel(root)
 	// partial is a record a cut run kept, which this run goes on from.
+	// stamp is what the checkout's environment is made of (T336).
 	type build struct {
 		project, command, data string
 		partial                *execution.Counts
 		notes                  []string
+		stamp                  string
 	}
 	var builds []build
 	var all []string
@@ -92,14 +94,22 @@ func runExecutionsPrime(argv []string) (int, error) {
 		if names := execution.Planted(data); len(names) > 0 {
 			notes = append(notes, plantedNote(p.Path, names))
 		}
+		stamp := execution.EnvStamp(root, top, p.Path, *p.Command)
 		if needsFirstRun(execution.TestmonRecord(data)) {
-			builds = append(builds, build{p.Path, c, data, nil, notes})
+			builds = append(builds, build{p.Path, c, data, nil, notes, stamp})
 			continue
 		}
-		if counts, ok := execution.TestmonCounts(data); ok && counts.Partial() {
-			precise, _ := execution.Precise(*p.Command, top, p.Path, cov)
+		precise, _ := execution.Precise(*p.Command, top, p.Path, cov)
+		// An environment new to the record builds its part of it (T336).
+		env := execution.CurrentEnv(data, stamp, top)
+		if env.New {
+			_, note := newEnvironmentOf(root, p.Path, env, false)
+			builds = append(builds, build{p.Path, precise, data, &execution.Counts{}, append(notes, note), stamp})
+			continue
+		}
+		if counts, ok := execution.TestmonCountsIn(data, env.Name); ok && counts.Partial() {
 			notes = append(notes, fmt.Sprintf("%s: its pytest-testmon record is partial: a cut run kept the record of %s of %s tests; this run goes on from there: pytest-testmon runs the %s it never ran, and any test a change since reaches", p.Path, execution.Count(counts.Ran), execution.Count(counts.Total()), execution.Count(counts.Pending)))
-			builds = append(builds, build{p.Path, precise, data, &counts, notes})
+			builds = append(builds, build{p.Path, precise, data, &counts, notes, stamp})
 		}
 	}
 	if len(builds) == 0 {
@@ -153,9 +163,11 @@ func runExecutionsPrime(argv []string) (int, error) {
 		stopProgress := startProgress(progress, progressWriter(&mu, b.project, progress, true))
 		r := execution.RunOne(command, filepath.Join(root, b.project), execution.Run{Stdout: os.Stdout, Deadline: execution.Deadline(minutes), Signals: sigs, Capture: watch, Progress: progress, Hold: hold})
 		stopProgress()
+		env := progress.Environment()
 		cutShort := r.StartError == "" && (r.Interrupted != nil || r.Code == nil)
 		var end firstEnd
 		if private != nil {
+			private.Used(env)
 			switch {
 			case cutShort:
 				end.kept, end.cut, end.refused = private.Cut(watch)
@@ -173,6 +185,7 @@ func runExecutionsPrime(argv []string) (int, error) {
 		} else {
 			end = firstRunEnd(b.data, r, minutes, watch)
 		}
+		execution.Remember(b.data, b.stamp, top, env)
 		release()
 		switch {
 		case r.Interrupted != nil:
