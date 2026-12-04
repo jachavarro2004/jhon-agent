@@ -220,8 +220,10 @@ func TestT324ANameFromTheRecordNeverOpensAFileOutsideTheProject(t *testing.T) {
 				if took > 5*time.Second {
 					t.Errorf("the run's end waited %s on %s", took, name)
 				}
-				if module, _, _ := strings.Cut(name, "::"); n != 1 || first != module {
-					t.Errorf("not read: %d, first %q; want 1, %q", n, first, module)
+				// The note clips the name (unreadShown): a long temp path, as CI's, is cut.
+				module, _, _ := strings.Cut(name, "::")
+				if shown := shorten(module, unreadShown); n != 1 || first != shown {
+					t.Errorf("not read: %d, first %q; want 1, %q", n, first, shown)
 				}
 				if !reflect.DeepEqual(got, want) {
 					t.Errorf("the record holds %v, want %v (%s not kept)", got, want, name)
