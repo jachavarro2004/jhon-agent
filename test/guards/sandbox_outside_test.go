@@ -44,22 +44,24 @@ func TestOutsideTheProjectIsTheSandboxs(t *testing.T) {
 	const settings = "sandbox-on.toml"
 	support.Write(t, s.scratch, map[string]string{settings: "schema = 1\n\n[sandbox]\nmode = \"on\"\n"})
 	s.env = append(s.env, "JHON_SETTINGS="+filepath.Join(s.scratch, settings))
+	// <OTHER> can be under /tmp, which the sandbox always allows. Use a
+	// separate directory outside /tmp, the hook's fixture TMPDIR, and the project.
+	outside := varTemp(t, "jhon-sandbox-outside-")
 	for _, tc := range []struct{ command, target string }{
-		{"cp i18n/en.json <OTHER>/x.json", "cp <OTHER>/x.json"},
-		{"dd if=i18n/en.json of=<OTHER>/x", "dd of=<OTHER>/x"},
+		{"cp i18n/en.json " + outside + "/x.json", "cp " + outside + "/x.json"},
+		{"dd if=i18n/en.json of=" + outside + "/x", "dd of=" + outside + "/x"},
 	} {
-		line := s.expand(tc.command)
-		why := "outside-write: " + s.expand(tc.target) + " writes outside the session's working set, into " + s.other
-		r := s.bash(t, line, sgOpts{})
+		why := "outside-write: " + tc.target + " writes outside the session's working set, into " + outside
+		r := s.bash(t, tc.command, sgOpts{})
 		t.Logf("%s headless: exit %d, stdout %q, stderr %q", tc.command, r.Code, r.Stdout, r.Stderr)
 		if r.Code != 2 || r.Stdout != "" || !strings.HasPrefix(r.Stderr, "safety-guard: "+why+". ") ||
 			!strings.Contains(r.Stderr, "`jhon grant outside-write --for 30m` in "+s.p+" (this project's lines, for a while)") ||
 			!strings.HasSuffix(r.Stderr, "Instead, write inside the session's working set, or to scratch ($TMPDIR, /tmp).\n") {
 			t.Errorf("%s headless: want exit 2, empty stdout, and %q with the owner grant and scratch alternatives on stderr", tc.command, why)
 		}
-		r = s.bash(t, line, top())
+		r = s.bash(t, tc.command, top())
 		t.Logf("%s interactive: exit %d, stdout %q, stderr %q", tc.command, r.Code, r.Stdout, r.Stderr)
-		want := withAlways(why, s.other)
+		want := withAlways(why, outside)
 		if got := askedWhy(t, r.Stdout, tc.command); r.Code != 0 || r.Stderr != "" || got != want {
 			t.Errorf("%s interactive: want exit 0, empty stderr, and ask with reason %q on stdout", tc.command, want)
 		}
