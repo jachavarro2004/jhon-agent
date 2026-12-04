@@ -167,8 +167,8 @@ func TestT300EveryWritingOrRunningFormStaysRefused(t *testing.T) {
 		{"git show " + at + " | bash", ""},
 		{"git show " + at + " | git apply", ""},
 		{"git show " + at + " | sort -o out.txt", ""},
-		// awk: its program is not proven print-only.
-		{"git show " + at + " | awk 'NR>=100 && NR<=400'", pageFix},
+		// awk: programs outside T329's closed print and NR forms stay refused.
+		{"git show " + at + " | awk 'NR==100 || NR==400'", pageFix},
 		{"git show " + at + " | awk '{print > \"out.txt\"}'", pageFix},
 		{"git show " + at + " | awk 'BEGIN{system(\"date\")}'", pageFix},
 		{"git show " + at + " | awk '{\"date\" | getline d; print d}'", pageFix},
@@ -228,7 +228,7 @@ func TestT300EveryFixARefusalNamesPassesWhenTyped(t *testing.T) {
 	fill := strings.NewReplacer("<from>", "100", "<to>", "400", "<hash>", c, "<path>", "svc/orders/handlers.py")
 	typed := map[string]bool{}
 	for _, refused := range []string{
-		"git show " + at + " | awk 'NR>=100 && NR<=400'",
+		"git show " + at + " | awk 'NR==100 || NR==400'",
 		"git show " + at + " | less",
 		"git show " + at + " | sed -n 'w out.txt'",
 		"git show " + at + " | sed -n 'sd\\c\\dadw victim.md'",
