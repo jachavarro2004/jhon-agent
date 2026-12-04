@@ -12,13 +12,12 @@ import (
 )
 
 const frameworkRule = "no Jhon agent writes the framework's source, releases, current pointer, CLI link, owned projections, or " +
-	"~/.claude/CLAUDE.md, or runs git on them (docket AV2). A framework rule that blocks project work is reported as a " +
-	"blocker; changing it is a separate framework docket, outside Jhon agents. Stop and report this refusal verbatim; " +
-	"never reach the same effect another way (contracts/runtime-boundaries.md)."
+	"~/.claude/CLAUDE.md, or runs git on them (docket AV2). If this blocks project work, tell the owner which framework change is needed and why. " +
+	"The owner makes that change in a separate framework docket outside Jhon agents. Do not retry the protected operation another way (contracts/runtime-boundaries.md)."
 
 // byHand is what an agent does instead of running Jhon's own code (T81, L596).
-const byHand = "Jhon's own code is never run or imported by hand: launch a sub-agent with the subagent tool (pi) or the Agent tool " +
-	"(Claude Code), and read the change with inspect. "
+const byHand = "Do not run or import Jhon's code by hand. To launch a sub-agent, use the subagent tool (pi) or the Agent tool (Claude Code). " +
+	"To read the change, use inspect. "
 
 var (
 	// scriptRunners run a script file whose code the guard never reads: what
@@ -61,13 +60,13 @@ func FrameworkGuard(args []string, io IO) int {
 		return block("hook payload is not valid JSON")
 	}
 	if !scoped || name == "" {
-		return block("the guard was rendered without --agent <owner>; the render is broken")
+		return block("the guard was rendered without --agent <owner>" + renderRepair)
 	}
 	if othersCall(scoped, name, p) {
 		return 0
 	}
 	if len(roots) == 0 {
-		return block("no protected paths were given; the render is broken")
+		return block("no protected paths were given" + renderRepair)
 	}
 	tool := p.Str("tool_name")
 	if tool != "Edit" && tool != "MultiEdit" && tool != "Write" && !shellCall(p) {
@@ -123,11 +122,7 @@ func FrameworkGuard(args []string, io IO) int {
 	// read from its visible words: a path named elsewhere in it (a reader,
 	// a heredoc a script is written from) is no script's (L1311).
 	dir := cwd
-	judge := func(p sh.Program, c *sh.Command) string {
-		raw := c.Raw
-		if p.Raw != nil {
-			raw = *p.Raw
-		}
+	judge := func(p sh.Program) string {
 		prog, args := "", []string(nil)
 		if len(p.Argv) > 0 {
 			prog, args = p.Argv[0], p.Argv[1:]
@@ -139,7 +134,7 @@ func FrameworkGuard(args []string, io IO) int {
 		if p.Code != nil && interpreter {
 			for _, t := range sh.PathTokens.FindAllString(*p.Code, -1) {
 				if root := hit(t, dir); root != "" {
-					return fmt.Sprintf("`%s` runs %s code naming the protected path %s. %s%s", raw, p.Name, root, byHand, frameworkRule)
+					return fmt.Sprintf("%s runs code naming the protected path %s. %s%s", p.Name, root, byHand, frameworkRule)
 				}
 			}
 		}
@@ -154,7 +149,7 @@ func FrameworkGuard(args []string, io IO) int {
 				}
 			}
 			if root != "" {
-				return fmt.Sprintf("`%s` runs a script, whose code this guard cannot read, on the protected path %s. %s%s", raw, root, byHand, frameworkRule)
+				return fmt.Sprintf("%s runs a script, whose code this guard cannot read, on the protected path %s. %s%s", p.Name, root, byHand, frameworkRule)
 			}
 		}
 		if (p.Name == "cd" || p.Name == "pushd") && prog != "" {
@@ -177,7 +172,7 @@ func FrameworkGuard(args []string, io IO) int {
 			for _, d := range prog.Chdir {
 				dir = project.Resolve(dir, expand(d))
 			}
-			if why := judge(prog, c); why != "" {
+			if why := judge(prog); why != "" {
 				return block(why)
 			}
 			if len(prog.Chdir) > 0 {

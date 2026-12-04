@@ -171,8 +171,12 @@ func TestT251TheNoteOfALineKeptInsideSaysTheRealReason(t *testing.T) {
 	// The home as allow_write opens nothing for writing: a repository there
 	// does not count.
 	home := t251Input("/home/u/project", "/home/u")
-	want := keptPrefix + "the repository /home/u/other lies in the sandbox.allow_write folder /home/u, which the sandbox does not open for writing there (jhon sandbox status says why), so it does not count as a project; fix: run the line yourself in a terminal"
-	if got := DeliveryNoteAt(h, home, []string{"/usr/bin/bash", "-c", "git -C /home/u/other fetch"}, nil); got != want {
+	want := keptPrefix + "the repository /home/u/other lies in the sandbox.allow_write folder /home/u, which the sandbox does not open for writing there, so it does not count as a project; fix: run `jhon sandbox status` from the session's project to see why the folder stays read-only; if the operation belongs in that protected repository, the owner reviews and runs it in their own terminal"
+	argv := []string{"/usr/bin/bash", "-c", "git -C /home/u/other fetch"}
+	if RunsOutside(h, home, argv) {
+		t.Error("a read-only repository must still stay in the sandbox")
+	}
+	if got := DeliveryNoteAt(h, home, argv, nil); got != want {
 		t.Errorf("the home as allow_write:\n %q\nwant\n %q", got, want)
 	}
 	// zsh may take a relative cd folder from a cdpath.

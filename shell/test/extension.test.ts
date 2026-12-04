@@ -170,7 +170,9 @@ test("no file tool reads or edits a credentials file, nor a command prints or de
   // T271 (S10): a listed reader printing its contents is refused, with the fix in the reason.
   for (const command of ["cat .env", "grep KEY .env", "git show HEAD:.env"]) {
     const r = await judge("bash", { command }, child(d));
-    assert.ok(r && "block" in r && /holds credentials/.test(r.reason) && /read the template \(such as \.env\.example\) instead/.test(r.reason), `${command}: ${JSON.stringify(r)}`);
+    assert.ok(r && "block" in r && /holds credentials/.test(r.reason), `${command}: ${JSON.stringify(r)}`);
+    assert.match(r.reason, /Use a template such as \.env\.example for the expected fields; ask the owner to configure the credential without sharing its value\./, command);
+    assert.match(r.reason, /Allowed instead: ask the owner to verify credential setup in their own terminal and report only whether it works\./, command);
   }
   for (const [tool, input] of [["read", { path: join(d, ".env.example") }], ["edit", { path: join(d, ".env.example") }], ["bash", { command: "cat .env.sample" }],
     ["bash", { command: "wc -c .env" }], ["bash", { command: "ls -la .env" }], ["bash", { command: "docker compose --env-file .env up -d" }]] as const) {

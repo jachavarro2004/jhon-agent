@@ -276,5 +276,5 @@ func CredentialsWhy(name string) string {
 		what = "`" + name + "` matches a credentials file"
 	}
 	return what + ", which the owner handles: no agent reads, edits, or deletes it. " +
-		"A template such as .env.example is read and edited like any file; ask the owner for a value the work needs"
+		"Use a template such as .env.example for the expected fields; ask the owner to configure the credential without sharing its value"
 }

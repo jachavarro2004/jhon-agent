@@ -142,10 +142,7 @@ func TestEditToolsInHomeCredentialDirsRefused(t *testing.T) {
 			{"NotebookEdit", map[string]any{"notebook_path": abs, "new_source": "x"}},
 		} {
 			r := hook(t, s.env, "secrets-guard", []string{"--agent", "*"}, map[string]any{"tool_name": c.tool, "tool_input": c.in, "cwd": s.p, "agent_id": "a1", "agent_type": "worker"})
-			code(t, r, 2, c.tool+" "+f)
-			if want := "secrets-guard: " + c.tool + " of " + abs + ", in a home credentials directory.\n"; r.Stderr != want {
-				t.Errorf("%s %s: stderr %q, want %q", c.tool, f, r.Stderr, want)
-			}
+			wantRefused(t, r, "secrets-guard: "+c.tool+" of "+abs+", in a home credentials directory. Ask the owner to apply the intended change in their own terminal without sharing credential values.\n", c.tool+" "+f)
 			tilde := with(c.in, "file_path", "~/"+f, "notebook_path", "~/"+f)
 			code(t, hook(t, s.env, "secrets-guard", []string{"--agent", "*"}, map[string]any{"tool_name": c.tool, "tool_input": tilde, "cwd": s.p}), 2, c.tool+" ~/"+f)
 		}

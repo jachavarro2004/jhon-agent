@@ -34,7 +34,7 @@ func SafetyGuard(args []string, io IO) int {
 		return block("hook payload is not valid JSON")
 	}
 	if scoped && name == "" {
-		return block("--agent was given without an agent name; the render is broken")
+		return block("--agent was given without an agent name" + renderRepair)
 	}
 	if othersCall(scoped, name, p) {
 		return 0
@@ -100,7 +100,7 @@ func SafetyGuard(args []string, io IO) int {
 			instead += f + " "
 		}
 		return block("refused: " + strings.Join(lines, "; ") + ". This is destructive or irreversible, and never granted to an agent. " +
-			instead + "Stop and report this refusal verbatim; if it is intended, the owner runs it with `!` in Claude Code, or in their own terminal in pi.")
+			instead + "Stop. Describe the intended effect without copying the command or its arguments. If the effect is intended, the owner reviews and runs the operation in their own terminal.")
 	}
 	// An ask stays open unless a live grant of its class covers the
 	// repository it targets, or the owner's mode does (modeFor): the
@@ -200,7 +200,11 @@ func SafetyGuard(args []string, io IO) int {
 	if canAsk(p) {
 		var parts []string
 		for _, c := range classes {
-			parts = append(parts, c+": "+what(c))
+			reason := c + ": " + what(c)
+			if !slices.Contains(grant.Classes, c) {
+				reason += ". Approve this request only if you intend the operation; no grant covers it."
+			}
+			parts = append(parts, reason)
 		}
 		if len(whats) > 0 {
 			parts = append(parts, "outside-write: "+strings.Join(whats, "; "))
@@ -218,7 +222,8 @@ func SafetyGuard(args []string, io IO) int {
 		if slices.Contains(grant.Classes, c) {
 			parts = append(parts, what(c)+": "+grantHint(c))
 		} else {
-			parts = append(parts, c+": "+what(c)+"; it is refused outside a prompt the owner can answer.")
+			parts = append(parts, c+": "+what(c)+"; it is refused outside a prompt the owner can answer. No grant covers this request. "+
+				"Ask the top-level session to present it for approval. If no prompt is available, ask the owner to review and run the intended operation in their own terminal.")
 		}
 	}
 	var instead []string

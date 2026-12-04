@@ -8,7 +8,9 @@ import (
 	"encoding/base64"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -57,16 +59,61 @@ func TestT286S3BTheToolsAWSVariablesAreAnAllowlist(t *testing.T) {
 	b, _ := brokerBox(t)
 	support.Write(t, b.proj, map[string]string{"vars.sh": "AWS_REGION=eu-west-1 AWS_UNKNOWN_SETTING=x CDK_HOME=/tmp/cdk CDK_DEFAULT_REGION=eu-west-1 AWS_CLI_AUTO_PROMPT=on aws s3 cp a s3://b/ --profile prod\n"})
 	r := b.sh(t, b.proj, "", "sh vars.sh")
+	t.Logf("aws allowlist: exit %d, stdout %q, stderr %q", r.Code, r.Stdout, r.Stderr)
+	if r.Code != 0 || r.Stdout != "" {
+		t.Errorf("aws allowlist: want exit 0 and empty stdout")
+	}
 	env := readLines(t, filepath.Join(b.proj, "tool-env.txt"))
 	for _, kv := range []string{"AWS_REGION=eu-west-1", "AWS_PAGER=", "AWS_CLI_AUTO_PROMPT=off"} {
 		if !slices.Contains(env, kv) {
 			t.Errorf("the tool's environment lacks %s: %q", kv, env)
 		}
 	}
-	for _, name := range []string{"AWS_UNKNOWN_SETTING", "CDK_HOME", "CDK_DEFAULT_REGION"} {
-		if slices.ContainsFunc(env, func(kv string) bool { return strings.HasPrefix(kv, name+"=") }) || !strings.Contains(r.Stderr, name) {
-			t.Errorf("%s reached the tool or is not named in the note: env %q, stderr %q", name, env, r.Stderr)
+	const unpassedName = "CDK_DEFAULT_REGION"
+	for _, name := range []string{"AWS_UNKNOWN_SETTING", "CDK_HOME", unpassedName} {
+		if slices.ContainsFunc(env, func(kv string) bool { return strings.HasPrefix(kv, name+"=") }) {
+			t.Errorf("%s reached the tool: env %q", name, env)
 		}
+	}
+
+	// Deny-listed names are always shown. The other dropped variables are
+	// listed in full through five, then counted with exactly three sampled.
+	const tail = " of the script's environment were not passed to them"
+	const name = `[[:alnum:]_]+`
+	full := regexp.MustCompile(`^` + name + `(?:(?:, ` + name + `){0,3} and ` + name + `)?$`)
+	sample := regexp.MustCompile(`^([1-9][0-9]*) variables` + tail + ` \((` + name + `), (` + name + `), (` + name + `) and ([1-9][0-9]*) more\)$`)
+	noteNames := func(list string) []string {
+		return strings.Split(strings.ReplaceAll(list, " and ", ", "), ", ")
+	}
+	var denied []string
+	unpassedClauses := 0
+	for clause := range strings.SplitSeq(strings.TrimSpace(r.Stderr), "; ") {
+		if list, ok := strings.CutPrefix(clause, "those calls ran without "); ok {
+			if list, ok := strings.CutSuffix(list, " from the script's environment, which move where requests or credentials go"); ok {
+				denied = noteNames(list)
+			}
+		}
+		if !strings.Contains(clause, tail) {
+			continue
+		}
+		unpassedClauses++
+		if list, ok := strings.CutSuffix(clause, tail); ok && full.MatchString(list) && slices.Contains(noteNames(list), unpassedName) {
+			continue
+		}
+		if m := sample.FindStringSubmatch(clause); m != nil {
+			total, totalErr := strconv.Atoi(m[1])
+			more, moreErr := strconv.Atoi(m[5])
+			if totalErr == nil && moreErr == nil && total > 5 && more == total-3 && m[2] != m[3] && m[2] != m[4] && m[3] != m[4] {
+				continue
+			}
+		}
+		t.Errorf("unpassed-variable note: %q; want a list of at most five names including %s, or a total above five with three distinct sampled names and the remaining count", clause, unpassedName)
+	}
+	if unpassedClauses != 1 {
+		t.Errorf("want exactly one unpassed-variable clause, got %d", unpassedClauses)
+	}
+	if !slices.Contains(denied, "AWS_UNKNOWN_SETTING") || !slices.Contains(denied, "CDK_HOME") || slices.Contains(denied, unpassedName) {
+		t.Errorf("deny-listed variables in the note: %q; want AWS_UNKNOWN_SETTING and CDK_HOME, not %s", denied, unpassedName)
 	}
 }
 

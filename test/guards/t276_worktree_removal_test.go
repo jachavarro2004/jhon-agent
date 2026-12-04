@@ -7,8 +7,9 @@ package guards
 // verdicts on removals aimed at a linked worktree and its parts are MAIN's:
 // the golden file testdata/t276_worktree_removals.golden.gz was written by
 // this test (JHON_T276_WRITE_GOLDEN=<file>) with the binary of main
-// 918914a, and the binary under test must give the same answer, byte for
-// byte after the paths are named, for every line, hook and sandbox mode.
+// 918914a. The binary under test must give the same answer after the
+// paths are named and the intentional T274c deny footer is applied to the
+// expected text. Exit codes, stdout and the rest of stderr still match.
 // The hooks only judge these payloads: no line is ever run.
 
 import (
@@ -222,7 +223,14 @@ func TestT276WorktreeRemovalsAreJudgedAsOnMain(t *testing.T) {
 			if len(parts) != 5 {
 				t.Fatalf("golden line %q", l)
 			}
-			want[strings.Join(parts[:4], "\t")] = parts[4]
+			// T274c changes only the owner handoff on these safety denials.
+			// Adjust the exact old footer in the expectation, never the result.
+			expected := parts[4]
+			const oldFooter = "Stop and report this refusal verbatim; if it is intended, the owner runs it with `!` in Claude Code, or in their own terminal in pi."
+			if reason, ok := strings.CutSuffix(expected, oldFooter); ok && strings.HasPrefix(reason, "2\t\tsafety-guard: refused: ") {
+				expected = reason + "Stop. Describe the intended effect without copying the command or its arguments. If the effect is intended, the owner reviews and runs the operation in their own terminal."
+			}
+			want[strings.Join(parts[:4], "\t")] = expected
 		}
 	} else {
 		t.Logf("writing %s with %s", out, support.Bin(t))

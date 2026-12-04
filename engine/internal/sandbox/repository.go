@@ -419,7 +419,7 @@ func (in Input) repositoryAt(dir string, roots []string) (string, *Problem) {
 	}
 	mounts, _ := layout(in, true)
 	if m := innermost(mounts, realPath(top, in.Stat)); m == nil || m.kind != write {
-		return "", &Problem{Reason: "the repository " + top + " lies in the sandbox.allow_write folder " + written + ", which the sandbox does not open for writing there (jhon sandbox status says why), so it does not count as a project", Fix: "run the line yourself in a terminal"}
+		return "", &Problem{Reason: "the repository " + top + " lies in the sandbox.allow_write folder " + written + ", which the sandbox does not open for writing there, so it does not count as a project", Fix: "run `jhon sandbox status` from the session's project to see why the folder stays read-only; if the operation belongs in that protected repository, the owner reviews and runs it in their own terminal"}
 	}
 	return top, nil
 }

@@ -458,7 +458,7 @@ func AgentHooks(args []string, io IO) int {
 		}
 		words, ok := shellWords(h.command)
 		if !ok || len(words) < 3 || words[1] != "hook" || Handlers[words[2]] == nil {
-			fmt.Fprintf(io.Err, "agent-hooks: %s's %s hook is not a jhon hook: %s; the render is broken\n", agent, event, h.command)
+			fmt.Fprintf(io.Err, "agent-hooks: a rendered agent hook is not a recognized Jhon hook%s\n", renderRepair)
 			return 2
 		}
 		judgeNow(words[2])

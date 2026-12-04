@@ -955,7 +955,7 @@ func TestSafetyGuardRefusalWithoutPronoun(t *testing.T) {
 	s := newSG(t)
 	r := s.bash(t, "git push --force", sgOpts{})
 	code(t, r, 2, "git push --force")
-	matches(t, r.Stderr, "(?m)Stop and report this refusal verbatim; if it is intended, the owner runs it with `!` in Claude Code, or in their own terminal in pi\\.$", "the owner's way in either runtime (L222)")
+	wantRefused(t, r, "safety-guard: refused: git push --force: it overwrites remote history. This is destructive or irreversible, and never granted to an agent. Stop. Describe the intended effect without copying the command or its arguments. If the effect is intended, the owner reviews and runs the operation in their own terminal.\n", "owner-only operation")
 	if regexp.MustCompile(`\b(himself|herself)\b`).MatchString(r.Stderr) {
 		t.Errorf("a gendered pronoun: %s", r.Stderr)
 	}

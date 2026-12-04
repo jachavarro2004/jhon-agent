@@ -26,7 +26,7 @@ import (
 // not judged. The file tools' reading (ToolGlob, secrets-guard) is its own.
 
 // credentialAlt is the fix a credentials read is refused with.
-const credentialAlt = "read the template (such as .env.example) instead, or ask the owner for the value; the owner reads the file himself"
+const credentialAlt = "ask the owner to verify credential setup in their own terminal and report only whether it works"
 
 // contentReaders are the listed programs that print what they read, with
 // the short option letters of each that take a value.

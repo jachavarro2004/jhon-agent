@@ -87,7 +87,13 @@ func TestXargsDestructiveUnseenOperandsAsked(t *testing.T) {
 			noDecision(t, sub.Stdout, "sub-agent")
 			tp := s.preTool(t, c, top())
 			code(t, tp, 0, "top-level")
-			matches(t, askedWhy(t, tp.Stdout, "top-level"), `(^|; )`+regexp.QuoteMeta(why)+`($|;)`, "top-level")
+			want := js(t, map[string]any{"hookSpecificOutput": map[string]any{
+				"hookEventName": "PreToolUse", "permissionDecision": "ask",
+				"permissionDecisionReason": why + ". Approve this request only if you intend the operation; no grant covers it.",
+			}}) + "\n"
+			if tp.Stdout != want || tp.Stderr != "" {
+				t.Errorf("top-level: stdout %q, stderr %q; want stdout %q and no stderr", tp.Stdout, tp.Stderr, want)
+			}
 		})
 	}
 }
