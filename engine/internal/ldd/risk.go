@@ -468,15 +468,19 @@ func (g gitReads) baseReadAt(top, tip string, asked *string) (commit, label, why
 // tipName is how a message names tip: HEAD, or a branch by its name.
 func tipName(tip string) string { return strings.TrimPrefix(tip, "refs/heads/") }
 
-// baseUnnamed begins why a change's base cannot be named (noMergeBase).
-const baseUnnamed = "the change's base cannot be named"
+// baseUnnamed begins why a change's base cannot be named (noMergeBase),
+// and shallow is its cause there.
+const (
+	baseUnnamed = "the change's base cannot be named"
+	shallow     = "the repository is shallow"
+)
 
 // noMergeBase is why the change's base cannot be named in a shallow
 // repository where git finds no merge base of tip (HEAD) and the default
 // ref label names, with what clears it.
 func (g gitReads) noMergeBase(top, tip, label string) string {
 	remote := g.unshallowRemote(top, label)
-	return baseUnnamed + ": the repository is shallow, and git sees no commit " + tip + " and " + label +
+	return baseUnnamed + ": " + shallow + ", and git sees no commit " + tip + " and " + label +
 		" share, so the change would read as empty: run " + typed.Code("git fetch --unshallow "+typed.Word(remote), remote) + ", then check again"
 }
 

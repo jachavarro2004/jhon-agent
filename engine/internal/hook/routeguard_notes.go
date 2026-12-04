@@ -27,8 +27,9 @@ import (
 // colon: pi returns a quiet commit's note alone as the call's result, and a
 // refusal's prefix there would read as a stop to the audit and the phase gate.
 
-// deliveryNotePrefix opens every delivery note: the call ran.
-const deliveryNotePrefix = "delivery note (not a refusal; the call ran): "
+// deliveryNotePrefix opens every delivery note: the call ran; `jhon
+// archive`'s own note opens with it too (T337).
+const deliveryNotePrefix = ldd.DeliveryNotePrefix
 
 // guardPrefix is a guard's name and a colon, which no note may hold.
 var guardPrefix = regexp.MustCompile(`[a-z]+-guard:`)

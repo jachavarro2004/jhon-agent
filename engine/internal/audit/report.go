@@ -5,6 +5,7 @@ import (
 	"math"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/js"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
@@ -230,6 +231,10 @@ func (r *Result) Report() *js.Object {
 	// Only a session the bridge took calls for has the key (T286 S2).
 	if len(r.Bridged) > 0 {
 		report.Set("bridged", bridged(r.Bridged))
+	}
+	// Only a session with an archive's note has the key (T337).
+	if len(r.ArchiveNotes) > 0 {
+		report.Set("archive_notes", ArchiveNotesValue(ArchiveNotesSince(r.ArchiveNotes, time.Time{})))
 	}
 	return report
 }
@@ -477,6 +482,9 @@ func Human(r *Result, target string, context bool) string {
 	}
 	for _, b := range r.Bridged {
 		out = append(out, bridgedLine(b))
+	}
+	if len(r.ArchiveNotes) > 0 {
+		out = append(out, "  "+ArchiveNotesLine(ArchiveNotesSince(r.ArchiveNotes, time.Time{})))
 	}
 	if t := r.Timing; t != nil {
 		out = append(out, "  timing  main  "+timingLine(t.Main))

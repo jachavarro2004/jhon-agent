@@ -207,22 +207,85 @@ func TestStatusReadsAWorkspaceChangesRedBeforeGreenPerMember(t *testing.T) {
 	equal(t, redGreen(), true, "each member has its own")
 }
 
-// T331 (L286): `jhon archive` reads the change's RED before GREEN as status
-// does, per member.
+// T331 (L286), T337 (L326 B2): `jhon archive` reads the change's RED
+// before GREEN per member, as status does, but refuses only where no RED
+// before GREEN is on record at all: a sibling's archives the change, with a
+// note naming the member that lacks its own and its run.
 func TestArchiveReadsAWorkspaceChangesRedBeforeGreenPerMember(t *testing.T) {
 	t.Parallel()
 	f, _ := siblingsFixture(t)
 	r := f.run(t, f.app, "archive", "c", "2026-11-18")
-	equal(t, r.Code, 1, "lib has GREEN alone", r.Out())
-	equal(t, r.Stderr, memberRefusal("c", "ldd", "member lib alters behaviour and has no RED before GREEN of its own: run `jhon executions run c --repo lib` while its new test fails (RED), then again once it passes (GREEN)"))
-	equal(t, exists(filepath.Join(f.app, "ldd/changes/c/tasks.md")), true, "nothing was moved")
+	archivedWithNote(t, f, r, archiveNote("c", libFact))
+	// The note names no run: an archived change records none (L327).
+	noMatch(t, r.Stdout, "jhon executions run", "the archive's output names a run")
 
-	support.Write(t, f.lib, map[string]string{"a/a.go": "package a\n\nconst V = 1\n"})
-	equal(t, f.run(t, f.app, "executions", "run", "c", "--repo", "lib").Code, 1, "lib's RED")
-	support.Write(t, f.lib, map[string]string{"a/a.go": memberFix})
-	equal(t, f.run(t, f.app, "executions", "run", "c", "--repo", "lib").Code, 0, "lib's GREEN")
-	r = f.run(t, f.app, "archive", "c", "2026-11-18")
+	g, _ := siblingsFixture(t)
+	support.Write(t, g.lib, map[string]string{"a/a.go": "package a\n\nconst V = 1\n"})
+	equal(t, g.run(t, g.app, "executions", "run", "c", "--repo", "lib").Code, 1, "lib's RED")
+	support.Write(t, g.lib, map[string]string{"a/a.go": memberFix})
+	equal(t, g.run(t, g.app, "executions", "run", "c", "--repo", "lib").Code, 0, "lib's GREEN")
+	r = g.run(t, g.app, "archive", "c", "2026-11-18")
 	equal(t, r.Code, 0, "each member has its own", r.Out())
+	noMatch(t, r.Stdout, "delivery note", "each member has its own: no note")
+}
+
+// libHint is what T331 says of member lib, which alters behaviour and has
+// GREEN alone: the refusal's and the status note's words, and the archive
+// note's (T337).
+const libHint = "member lib alters behaviour and has no RED before GREEN of its own: run `jhon executions run c --repo lib` while its new test fails (RED), then again once it passes (GREEN)"
+
+// libFact is what the archive's note says of member lib, which altered
+// behaviour and had GREEN alone when the change was archived (T337, L327).
+const libFact = "member lib altered behaviour and had no RED before GREEN of its own"
+
+// archiveNote is the note `jhon archive` prints when it archives change
+// with a RED before GREEN on record that `jhon status` does not count
+// (T337, L326 B2, L327): facts is what was missing then; no run is named,
+// since an archived change records none.
+func archiveNote(change, facts string) string {
+	return "delivery note (not a refusal; the call ran): " + change + " is archived, though `tests.red_before_green` in `jhon status " + change + " --json` was not true: " + facts +
+		". Nothing more can be recorded for an archived change: this note is what `jhon audit` counts."
+}
+
+// archivedWithNote is r, `jhon archive c 2026-11-18` in f's primary: it
+// exited 0, moved the change, and printed note as a line of its own.
+func archivedWithNote(t *testing.T, f wsFixture, r support.Result, note string) {
+	t.Helper()
+	equal(t, r.Code, 0, "archive", r.Out())
+	equal(t, r.Stderr, "", "archive's stderr")
+	match(t, r.Stdout, "(?m)^"+regexp.QuoteMeta(note)+"$", "the note")
+	equal(t, exists(filepath.Join(f.app, "ldd/changes/c")), false, "the source is gone")
+	equal(t, exists(filepath.Join(f.app, "ldd/changes/archive/2026-11-18-c/tasks.md")), true, "archived")
+}
+
+// T337 (L326 B2), kept: with no RED before GREEN anywhere on the record
+// (lib's GREEN alone), archive refuses as it did before T331, with today's
+// words, and moves nothing.
+func TestArchiveStillRefusesWithNoRedBeforeGreenAnywhere(t *testing.T) {
+	t.Parallel()
+	f := memberOnlyFixture(t)
+	greenMember(t, f, f.lib, "lib")
+	r := f.run(t, f.app, "archive", "c", "2026-11-18")
+	equal(t, r.Code, 1, r.Out())
+	equal(t, r.Stderr, memberRefusal("c", "ldd", libHint))
+	equal(t, exists(filepath.Join(f.app, "ldd/changes/c/tasks.md")), true, "nothing was moved")
+	equal(t, exists(filepath.Join(f.app, "ldd/changes/archive")), false, "no archive")
+}
+
+// T337 (L326 B3, PRESERVE): `jhon status` keeps T331's per-member reading
+// where archive now notes: lib's GREEN alone beside lib2's RED then GREEN
+// is no RED before GREEN, next stays at apply, and the note names lib.
+func TestStatusKeepsItsPerMemberReadingWhereArchiveNotes(t *testing.T) {
+	t.Parallel()
+	f, _ := siblingsFixture(t)
+	support.Write(t, f.app, map[string]string{"ldd/changes/c/tasks.md": strings.ReplaceAll(wsTasks, "- [ ]", "- [x]")})
+	commit(t, f.app, "tasks done")
+	s := statusOf(t, f, f.app)
+	tests, _ := s["tests"].(map[string]any)
+	equal(t, tests == nil || tests["red_before_green"] != true, true, "tests.red_before_green", tests)
+	equal(t, s["next"], "apply", "next")
+	notes, _ := json.Marshal(s["notes"])
+	match(t, string(notes), regexp.QuoteMeta(`"no RED before GREEN on record for c: `+libHint+`"`), "the status note")
 }
 
 // redGreenMember records member name's RED then GREEN from the primary: its
@@ -330,12 +393,12 @@ func TestMissingMemberRedGreenNamesTheMembersRun(t *testing.T) {
 	commit(t, f.app, "tasks done")
 	hint := "member lib alters behaviour and has no RED before GREEN of its own: run `jhon executions run c --repo lib` while its new test fails (RED), then again once it passes (GREEN)"
 
-	r := f.run(t, f.app, "archive", "c", "2026-11-18")
-	equal(t, r.Code, 1, r.Out())
-	equal(t, r.Stderr, memberRefusal("c", "ldd", hint))
-
 	notes, _ := json.Marshal(statusOf(t, f, f.app)["notes"])
 	match(t, string(notes), regexp.QuoteMeta(`"no RED before GREEN on record for c: `+hint+`"`), "the status note")
+
+	// T337: lib2's RED then GREEN is on record: archive notes, with the same words.
+	r := f.run(t, f.app, "archive", "c", "2026-11-18")
+	archivedWithNote(t, f, r, archiveNote("c", libFact))
 }
 
 // memberRefusal is `jhon archive`'s refusal of change, its record under
@@ -365,10 +428,10 @@ func TestUnreadMemberOwesItsRedGreenAndIsNamedAsUnread(t *testing.T) {
 	equal(t, r.Stderr, "jhon executions: workspace member lib ("+paths["lib"]+") has not joined: the owner runs `jhon workspace join "+f.app+"` in it\n", "the run's own answer")
 	// The join would not bring the folder back: the words say what does.
 	hint := "workspace member lib is listed at " + paths["lib"] + ", and nothing is there: move its folder back to that path, or write the path where it is now as lib's under `workspace:` in ldd/config.yaml; then its change can be read, and until then it owes a RED before GREEN of its own"
-	r = f.run(t, f.app, "archive", "c", "2026-11-18")
-	equal(t, r.Code, 1, r.Out())
-	equal(t, r.Stderr, memberRefusal("c", "ldd", hint))
 	equal(t, primaryRedGreen(t, f) == true, false, "status")
+	statusNoteSays(t, f, hint)
+	r = f.run(t, f.app, "archive", "c", "2026-11-18")
+	archivedWithNote(t, f, r, archiveNote("c", "workspace member lib was listed at "+paths["lib"]+", and nothing was there, so its change could not be read"))
 }
 
 // T331 (L290 F2): what a member owes for change c is read from its branch
@@ -403,11 +466,10 @@ func TestMemberOnAnotherBranchStillOwesForItsChangesBranch(t *testing.T) {
 	support.Git(t, paths["lib"], "checkout", "-q", "-b", "d")
 
 	equal(t, primaryRedGreen(t, f) == true, false, "status")
-	r = f.run(t, f.app, "archive", "c", "2026-11-18")
-	equal(t, r.Code, 1, "archive", r.Out())
-	equal(t, r.Stderr, memberRefusal("c", "ldd", "member lib alters behaviour and has no RED before GREEN of its own: run `jhon executions run c --repo lib` while its new test fails (RED), then again once it passes (GREEN)"))
 	r = f.run(t, paths["lib"], "deliver", "check", "c", "--action", "merge")
 	equal(t, r.Code, 1, "lib's merge check of c from d", r.Out())
+	r = f.run(t, f.app, "archive", "c", "2026-11-18")
+	archivedWithNote(t, f, r, archiveNote("c", libFact))
 }
 
 // T331 (L290 F3 ii): a member whose change's base cannot be named (a
@@ -434,9 +496,9 @@ func TestShallowMemberIsNamedWithTheFetchThatBringsItsBase(t *testing.T) {
 	support.Git(t, lib, "checkout", "-q", "c")
 
 	hint := "member lib owes a RED before GREEN of its own, and its change could not be read in " + lib + ": the change's base cannot be named: the repository is shallow, and git sees no commit HEAD and origin/HEAD share, so the change would read as empty: run `git fetch --unshallow origin`, then check again"
+	statusNoteSays(t, f, hint)
 	r := f.run(t, f.app, "archive", "c", "2026-11-18")
-	equal(t, r.Code, 1, r.Out())
-	equal(t, r.Stderr, memberRefusal("c", "ldd", hint))
+	archivedWithNote(t, f, r, archiveNote("c", "member lib's change could not be read in "+lib+": the change's base cannot be named: the repository is shallow"))
 }
 
 // T331 (L290): outside a workspace a record's repos.<name> entry, left by
@@ -451,14 +513,33 @@ func TestStaleMemberEntryOutsideAWorkspaceCountsForNothing(t *testing.T) {
 	equal(t, f.run(t, f.app, "executions", "run", "c").Code, 0, "the primary's GREEN alone")
 
 	equal(t, primaryRedGreen(t, f) == true, false, "status")
+	statusNoteSays(t, f, primaryHint+". "+staleSentence)
 	r := f.run(t, f.app, "archive", "c", "2026-11-18")
-	equal(t, r.Code, 1, "archive", r.Out())
-	equal(t, r.Stderr, strings.Replace(refusal("c", "ldd"), "; then archive again. ", "; then archive again. "+staleSentence+" ", 1))
+	archivedWithNote(t, f, r, archiveNote("c", "c had no RED before GREEN of its own; "+staleFact))
 }
 
-// staleSentence is what the archive refusal adds for the entry repos.x of
-// a member the workspace does not list.
-const staleSentence = "The record also holds the runs of x (repos.x), no member of the workspace now: once ldd/config.yaml lists x under `workspace:` again, its own runs count."
+// staleFact is what the archive's note says of the entry repos.x of a
+// member the workspace did not list (T337, L327).
+const staleFact = "the record held the runs of x (repos.x), which no workspace here lists"
+
+// statusNoteSays is that, with every task of c checked, `jhon status c`'s
+// note names hint, T331's words for what c lacks, still live there.
+func statusNoteSays(t *testing.T, f wsFixture, hint string) {
+	t.Helper()
+	support.Write(t, f.app, map[string]string{"ldd/changes/c/tasks.md": strings.ReplaceAll(wsTasks, "- [ ]", "- [x]")})
+	commit(t, f.app, "tasks done")
+	notes, _ := json.Marshal(statusOf(t, f, f.app)["notes"])
+	want, _ := json.Marshal("no RED before GREEN on record for c: " + hint)
+	match(t, string(notes), regexp.QuoteMeta(string(want)), "the status note")
+}
+
+// primaryHint is T331's run of the primary's own RED before GREEN for c
+// (RedGreenHint), and staleSentence what it adds for the entry repos.x of a
+// member the workspace does not list: the status note's words.
+const (
+	primaryHint   = "run `jhon executions run c --affected <base>` while its new test fails (RED), a unit's run (`--affected`) between, and `--affected <base>` again once it passes (GREEN), where <base> is the commit the slice started from (with none, a full `jhon executions run c`)"
+	staleSentence = "The record also holds the runs of x (repos.x), which no workspace here lists now: once ldd/config.yaml lists x under `workspace:` again, its own runs count."
+)
 
 // T331 (L293): a stale entry is named in a workspace too, beside the
 // member that lacks its own RED before GREEN.
@@ -469,10 +550,9 @@ func TestStaleEntryInAWorkspaceIsNamedWhenTheChangeHasNone(t *testing.T) {
 	redGreenMember(t, f, paths["x"], "x")
 	support.Write(t, f.app, map[string]string{"ldd/config.yaml": "test_command_override:\n  p: \"true\"\nworkspace:\n  lib: ../lib\n"})
 	commit(t, f.app, "x leaves")
+	statusNoteSays(t, f, libHint+". "+staleSentence)
 	r := f.run(t, f.app, "archive", "c", "2026-11-18")
-	equal(t, r.Code, 1, r.Out())
-	want := memberRefusal("c", "ldd", "member lib alters behaviour and has no RED before GREEN of its own: run `jhon executions run c --repo lib` while its new test fails (RED), then again once it passes (GREEN)")
-	equal(t, r.Stderr, strings.Replace(want, "; then archive again. ", "; then archive again. "+staleSentence+" ", 1))
+	archivedWithNote(t, f, r, archiveNote("c", libFact+"; "+staleFact))
 }
 
 // T331 (L293): a member whose folder is there and that has not joined
@@ -485,8 +565,7 @@ func TestUnjoinedMemberWithItsFolderKeepsTheJoinSentence(t *testing.T) {
 	redGreenMember(t, f, paths["lib2"], "lib2")
 	equal(t, f.run(t, paths["lib"], "workspace", "leave").Code, 0, "lib leaves")
 	r := f.run(t, f.app, "archive", "c", "2026-11-18")
-	equal(t, r.Code, 1, r.Out())
-	equal(t, r.Stderr, memberRefusal("c", "ldd", "workspace member lib ("+paths["lib"]+") has not joined: the owner runs `jhon workspace join "+f.app+"` in it; it alters behaviour and has no RED before GREEN of its own: once it has joined, run `jhon executions run c --repo lib` while its new test fails (RED), then again once it passes (GREEN)"))
+	archivedWithNote(t, f, r, archiveNote("c", "workspace member lib ("+paths["lib"]+") had not joined; it altered behaviour and had no RED before GREEN of its own"))
 }
 
 // T331 (L293, pin): a tag named like the change's branch does not steer
@@ -500,7 +579,7 @@ func TestTagNamedLikeTheChangesBranchDoesNotSteerTheReading(t *testing.T) {
 	support.Git(t, paths["lib"], "checkout", "-q", "main")
 	support.Git(t, paths["lib"], "tag", "c", "main")
 	r := f.run(t, f.app, "archive", "c", "2026-11-18")
-	equal(t, r.Code, 1, "archive", r.Out())
+	archivedWithNote(t, f, r, archiveNote("c", libFact))
 }
 
 // T331 (L293, pin): reading a member's branch of the change never runs the
@@ -524,6 +603,6 @@ func TestMembersDiffProgramsNeverRun(t *testing.T) {
 	}
 	support.Git(t, lib, "checkout", "-q", "main")
 	r := f.run(t, f.app, "archive", "c", "2026-11-18")
-	equal(t, r.Code, 1, "archive", r.Out())
+	archivedWithNote(t, f, r, archiveNote("c", libFact))
 	equal(t, exists(marker), false, "a diff program ran")
 }

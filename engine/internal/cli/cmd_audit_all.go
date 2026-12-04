@@ -185,7 +185,7 @@ func runAuditAll(argv []string) (int, error) {
 			"audit_errors", float64(f.Errors), "turn_caps", capsValue(caps), "findings", counts(f.Findings), "jhon_findings", counts(f.JhonFindings),
 			"agent_types", agents, "ui_use", uiUse(f.UIUse), "unguarded", unguarded(f.Unguarded),
 			"guards", guardsValue(f.Guards), "mode_allowed", js.Obj("yolo", float64(allowed["yolo"]), "super-yolo", float64(allowed["super-yolo"])),
-			"delivery_notes", notedValue(noted), "mode_allowed_by_class", notedValue(allowedClasses), "friction", f.Friction.Value(),
+			"delivery_notes", notedValue(noted), "archive_notes", audit.ArchiveNotesValue(f.ArchiveNotes), "mode_allowed_by_class", notedValue(allowedClasses), "friction", f.Friction.Value(),
 			"integrations", f.Integrations.Value(), "jhon_integrations", f.JhonIntegrations.Value(), "ldd", lddValue(f.LDD), "dialogue", f.Dialogue.Value(), "jhon_dialogue", f.JhonDialogue.Value())))
 		return 0, nil
 	}
@@ -228,6 +228,8 @@ func runAuditAll(argv []string) (int, error) {
 	// The steps a commit or a PR ran without, by rule, from route-guard's
 	// delivery notes (T272): the merge gate held each.
 	lines = append(lines, "  delivery notes (a commit or a PR that ran with a step missing): "+notedLine(noted))
+	// The archives that ran with a note, by change, from their output (T337).
+	lines = append(lines, "  "+audit.ArchiveNotesLine(f.ArchiveNotes))
 	lines = append(lines, "  allowed by mode, by class: "+notedLine(allowedClasses))
 	lines = append(lines, "  A guard that refuses nothing for rounds, or whose refusals cost more than they prevent, comes up to be removed or replaced (contracts/ldd.md, principle 3).")
 	lines = append(append(lines, ""), frictionLines(f.Friction, cutoff)...)

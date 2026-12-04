@@ -77,7 +77,8 @@ func MemberRedBeforeGreen(root, change string) (*RepoRun, string) {
 // RedBeforeGreenOnRecord is whether root's record of change holds a RED
 // before GREEN, read per member (T331, the owner's L286: each member needs
 // its own RED and then GREEN, and a sibling's clears no one): the one
-// reading `jhon status`, `jhon archive` and a member's merge check share.
+// reading `jhon status` and a member's merge check share (`jhon archive`
+// only notes what it lacks, T337).
 // The primary's own (RedBeforeGreen) counts for the change and for every
 // member, as it did before T331. Without it, each member of need must have
 // its own (repos.<name>, T223), and one of them, or else one of may, does;
