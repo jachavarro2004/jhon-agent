@@ -12,6 +12,11 @@ func TestT330PRBodyOutside(t *testing.T) {
 	}{
 		{"create literal", "gh pr create --title Example --body " + markdown, true},
 		{"edit literal", "gh pr edit 42 --body=" + markdown, true},
+		{"create after label", "gh pr create --label documentation --body " + markdown, true},
+		{"edit after reviewer", "gh pr edit 42 --add-reviewer example-user --body " + markdown, true},
+		{"concatenated literal", "gh pr create --body " + markdown + "' on Linux'", true},
+		{"unrecognized prefix option", "gh pr create --milestone Backlog --body " + markdown, false},
+		{"interpreted label", `gh pr create --label "$SAMPLE" --body ` + markdown, false},
 		{"create parameter", `gh pr create --body "$SAMPLE"`, false},
 		{"edit substitution", `gh pr edit 42 --body="$(printf sample)"`, false},
 		{"create file", "gh pr create --body-file notes.md", false},
@@ -37,9 +42,13 @@ func TestT330InterpretedPRBodyNote(t *testing.T) {
 	h := host("linux", t251Disk, nil)
 	in := t251Input("/home/u/project")
 	const fix = "--body 'Use `example` and $5'"
+	const concatenated = "gh pr create --body \"Use \\`example\\` and \\$5\"' on Linux'"
 	const want = "git over SSH and gh ran in the sandbox, not outside it: the shell may interpret the inline --body; fix: pass literal Markdown in single quotes, for example " + fix
 	for _, tc := range []struct{ name, line, note string }{
 		{"create parameter", `gh pr create --body "Notes $SAMPLE"`, want},
+		{"parameter after label", `gh pr create --label documentation --body "Notes $SAMPLE"`, want},
+		{"interpreted title and body after label", `gh pr create --label documentation --title "$TITLE" --body "Notes $SAMPLE"`, aloneNote},
+		{"concatenated literal is not interpreted", concatenated, aloneNote},
 		{"edit substitution", `gh pr edit 42 --body="$(printf sample)"`, want},
 		{"file", `gh pr edit 42 --body-file notes.md`, aloneNote},
 		{"unrelated title", `gh pr create --title "$SAMPLE" --body Notes`, aloneNote},
@@ -52,7 +61,7 @@ func TestT330InterpretedPRBodyNote(t *testing.T) {
 			}
 		})
 	}
-	for _, command := range []string{"gh pr create ", "gh pr edit 42 "} {
+	for _, command := range []string{"gh pr create ", "gh pr create --label documentation ", "gh pr edit 42 "} {
 		if got := ProfileIn(in, command+fix); got != Unsandboxed {
 			t.Errorf("example profile = %q, want %q", got, Unsandboxed)
 		}

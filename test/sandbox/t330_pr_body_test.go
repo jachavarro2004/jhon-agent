@@ -39,6 +39,12 @@ func TestT330PRBodyProfile(t *testing.T) {
 		check(verb+"/short-file", prefix+"-F notes.md", "work")
 		check(verb+"/unrelated-title", prefix+"--body Notes --title "+markdown, "work")
 	}
+	check("create/after-label", "gh pr create --label documentation --body "+markdown, "unsandboxed")
+	check("edit/after-reviewer", "gh pr edit 42 --add-reviewer example-user --body "+markdown, "unsandboxed")
+	check("create/concatenated-body", "gh pr create --body "+markdown+"' on Linux'", "unsandboxed")
+	check("create/after-unrecognized-option", "gh pr create --milestone Backlog --body "+markdown, "work")
+	check("create/label-with-file-override", "gh pr create --label documentation --body "+markdown+" --body-file notes.md", "work")
+	check("edit/reviewer-with-short-file-option", "gh pr edit 42 --add-reviewer example-user --body "+markdown+" -F notes.md", "work")
 	check("edit/selector", "gh pr edit 42 --body "+markdown, "unsandboxed")
 	check("sibling/pr-comment-literal", "gh pr comment 42 --body 'Use `example` and $5'", "unsandboxed")
 	check("sibling/pr-comment-escaped", "gh pr comment 42 --body "+markdown, "work")

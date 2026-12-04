@@ -41,7 +41,10 @@ func prBodyWord(c *syntax.CallExpr) (word *syntax.Word, attached bool) {
 				return a[i+1], false
 			}
 			return nil, false
-		case "--title", "-t", "--base", "-B", "--head", "-H", "--repo", "-R":
+		case "--title", "-t", "--base", "-B", "--head", "-H", "--repo", "-R", "--label", "--add-reviewer":
+			if name == "--label" && verb != "create" || name == "--add-reviewer" && verb != "edit" {
+				return nil, false
+			}
 			if !joined {
 				i++ // these options take the next word as their value
 			}
@@ -54,9 +57,9 @@ func prBodyWord(c *syntax.CallExpr) (word *syntax.Word, attached bool) {
 	return nil, false
 }
 
-// escapedPRBody accepts one plain double-quoted string, with dollars and
-// backticks only as escaped characters. The parser must see literal parts
-// throughout; checking escapes also rejects raw markers left in a Lit.
+// escapedPRBody accepts one plain double-quoted string with escaped
+// dollars and backticks, optionally followed in the same word by an
+// ordinary single-quoted suffix. No interpreted parts are allowed.
 func escapedPRBody(w *syntax.Word, attached bool) bool {
 	parts := w.Parts
 	if attached {
@@ -64,6 +67,11 @@ func escapedPRBody(w *syntax.Word, attached bool) bool {
 			return false
 		}
 		parts = parts[1:]
+	}
+	if len(parts) == 2 {
+		if suffix, ok := parts[1].(*syntax.SglQuoted); ok && !suffix.Dollar {
+			parts = parts[:1] // already literal; prove the double-quoted part below
+		}
 	}
 	if len(parts) != 1 {
 		return false

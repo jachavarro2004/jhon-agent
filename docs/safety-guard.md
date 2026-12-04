@@ -1647,9 +1647,14 @@ the agent's line, and Claude Code's wrap and pi's shell build the run after
 losing outside-sandbox eligibility. Use ``--body 'Use `example` and $5'``
 (with the whole body in single quotes), or escape each dollar sign and
 backtick inside a double-quoted `--body`. The double-quoted form also
-works with `--body=`, including across lines. For the escaped form, put
-`--body` before other options if their argument boundaries aren't known;
-`gh pr edit` may start with a PR number.
+works with `--body=`, including across lines. An ordinary single-quoted
+suffix can follow the closing double quote without a space, as part of
+the same word.
+
+For the escaped form, `--body` may follow `--title`, `--base`, `--head`,
+`--repo`, their supported short forms, or `--draft`. On `gh pr create`,
+it may also follow `--label`; on `gh pr edit`, it may follow an initial PR
+number and `--add-reviewer`. Put `--body` before any other options.
 
 If the shell would interpret the body and that alone keeps the line
 inside, the delivery note suggests a literal single-quoted body without
