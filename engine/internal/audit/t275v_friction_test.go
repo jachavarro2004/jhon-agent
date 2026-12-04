@@ -5,22 +5,28 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/jachavarro2004/jhon-agent/engine/internal/hook"
 )
 
 // T275 verify: the watchdog's and a stalled git read's refusals are
 // timeouts of their kind whatever is judging when they come: "the sandbox
 // wrap" (pretool.go's judgeNow, every Bash call with sandbox.mode on), or a
-// git whose command line holds a parenthesis.
+// git whose command line holds a parenthesis. T343: with the words before
+// it (a transcript's) and with today's, which say the call may be run once
+// more, each counts the same.
 func TestT275VEveryWatchdogAndGitStallRefusalIsATimeoutOfItsKind(t *testing.T) {
-	tail := "; the call is refused, as every call no guard judged is. Do not run the same call again: it would wait the same way."
-	for _, c := range []struct{ text, class string }{
-		{"jhon: the sandbox wrap (jhon hook pre-tool) did not answer in 9s" + tail, timeoutWatchdog},
-		{"jhon: the sandbox wrap (jhon hook pre-tool) could not read the repository: git rev-parse --show-toplevel (in /p) did not answer in 5s and was stopped" + tail, timeoutGitStall},
-		{"jhon: route-guard (jhon hook pre-tool) did not answer in 9s (git -C /p/a(1) status --porcelain was still running)" + tail, timeoutWatchdog},
-	} {
-		e, ok := classifyResult(c.text)
-		if !ok || e.Kind != KindTimeout || e.Class != c.class {
-			t.Errorf("%.80q: got ok=%v %s|%s|%s; want a %s timeout", c.text, ok, e.Kind, e.By, e.Class, c.class)
+	before := "; the call is refused, as every call no guard judged is. Do not run the same call again: it would wait the same way."
+	for _, tail := range []string{before, hook.RefusedTail} {
+		for _, c := range []struct{ text, class string }{
+			{"jhon: the sandbox wrap (jhon hook pre-tool) did not answer in 9s" + tail, timeoutWatchdog},
+			{"jhon: the sandbox wrap (jhon hook pre-tool) could not read the repository: git rev-parse --show-toplevel (in /p) did not answer in 5s and was stopped" + tail, timeoutGitStall},
+			{"jhon: route-guard (jhon hook pre-tool) did not answer in 9s (git -C /p/a(1) status --porcelain was still running)" + tail, timeoutWatchdog},
+		} {
+			e, ok := classifyResult(c.text)
+			if !ok || e.Kind != KindTimeout || e.Class != c.class {
+				t.Errorf("%.80q: got ok=%v %s|%s|%s; want a %s timeout", c.text, ok, e.Kind, e.By, e.Class, c.class)
+			}
 		}
 	}
 }

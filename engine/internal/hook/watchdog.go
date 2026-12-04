@@ -271,7 +271,8 @@ func (h *heldRecord) give(rec Recorder, refusal string) {
 
 // refusalOnExpiry is the refusal of a run of hook name that did not answer
 // within deadline: which guard, the git still running for it, that the
-// call is refused, not to run it again, and what the owner runs.
+// call is refused, that it may be run once more, and what the owner runs
+// if it is refused again.
 func refusalOnExpiry(name string, deadline time.Duration, running []string) string {
 	g, _ := judging.Load().(string)
 	return ExpiryRefusal(Who(name, g), deadline, running)
@@ -315,11 +316,14 @@ func StallRefusal(who string, stalls []string) string {
 }
 
 // RefusedTail ends both refusals of a run that could not judge: the
-// watchdog's and a stalled git read's.
+// watchdog's and a stalled git read's. The call may be run once more (T343,
+// L360: a merge's first, cold read of a large tree passed 9 s and the same
+// read finished later); a second refusal goes to the owner. Nothing is kept
+// between the two runs: the second is judged in full, as any call is.
 const RefusedTail = "; the call is refused, as every call no guard judged is. " +
-	"Do not run the same call again: it would wait the same way. " +
-	"The owner runs `jhon doctor` (and `jhon deliver check <change>` for a PR) to find what is slow or blocked: " +
-	"its project section names a FIFO, a socket or a device where git or Jhon reads a file of the repository."
+	"Run the same call once more: a first read of a large repository can be slow, and the second is usually not. " +
+	"If it is refused the same way again, do not run it a third time: the owner runs `jhon doctor` (and `jhon deliver check <change>` for a PR), " +
+	"which name what is slow or blocked (a FIFO, a socket or a device where git or Jhon reads a file of the repository)."
 
 // gitStallRefusal is whether a git read of this gating run was stopped at
 // its deadline (project.GitStalls, L149 B1), with the refusal: the guards

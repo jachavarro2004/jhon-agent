@@ -88,7 +88,7 @@ func refusedOnTime(t *testing.T, what string, r support.Result, took time.Durati
 	if hung {
 		t.Fatalf("%s: still running after %v; want a refusal within the %sms watchdog", what, t301Outer, t301Deadline)
 	}
-	for _, want := range []string{"jhon: " + guard + " did not answer in 1.5s; the call is refused", "Do not run the same call again", "`jhon doctor`"} {
+	for _, want := range []string{"jhon: " + guard + " did not answer in 1.5s; the call is refused", "Run the same call once more", "do not run it a third time", "`jhon doctor`"} {
 		if !strings.Contains(r.Stderr, want) {
 			t.Errorf("%s: stderr %q lacks %q", what, r.Stderr, want)
 		}

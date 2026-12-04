@@ -26,15 +26,20 @@ func DefaultBranches(root string) []string { return gitReads(nil).defaultBranche
 // tree, never the commit). The records read are those under the git common
 // dir, where every ready check writes its own (DeliveryRecord, T225), and
 // each worktree's changes, active and archived, where an earlier jhon wrote
-// them; never one a commit carries.
+// them; never one a commit carries. A record of commit itself is looked for
+// first, with no git run: one diff per record before it made a merge's cost
+// grow with the records on disk until the watchdog refused it (T343, L371).
 func MergeChecked(root, commit string) bool {
 	if !isSha(commit) {
 		return false
 	}
-	for _, r := range mergeRecords(root) {
+	records := mergeRecords(root)
+	for _, r := range records {
 		if r.head == commit {
 			return true
 		}
+	}
+	for _, r := range records {
 		if paths, ok := outsideRecord(root, r.change, r.head, commit); ok && len(paths) == 0 {
 			return true
 		}
