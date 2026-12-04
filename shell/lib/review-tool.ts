@@ -7,8 +7,11 @@
  * challenger, `validate` → the arbiter, and `record` writes review-prism.md bound
  * to the subject. Every completion uses exactly the model and effort the
  * engine names for its routing key; a role with none, or one the registry
- * cannot resolve, is not run natively: the orchestrator is told to launch its
- * agents instead. The model gets a compact result, never the prompts.
+ * cannot resolve, or a prompt over the engine's cap (start's or a role's
+ * `fallback`, T340), is not run natively: the orchestrator is told to launch
+ * its agents instead, with the base they freeze against, the subject and the
+ * `jhon review record` that takes their answers. The model gets a compact
+ * result, never the prompts.
  */
 
 import { spawn } from "node:child_process";
@@ -188,16 +191,21 @@ async function review(params: { base?: string; change?: string }, deps: ReviewDe
 	const started = await jhonCall(bin, ["review", "start", "--json", ...opts], cwd);
 	let start: any;
 	try { start = JSON.parse(started.stdout); } catch { /* Below. */ }
-	if (started.code !== 0 || !start || !Array.isArray(start.facets)) return refused("start", started);
+	const over = started.code === 0 && start && typeof start.fallback === "string" && Array.isArray(start.facets_due);
+	if (!over && (started.code !== 0 || !start || !Array.isArray(start.facets))) return refused("start", started);
 	const subject: string = start.subject;
-	const facets: Facet[] = start.facets;
-	const facetAgents = facets.map((l) => l.routing_key);
+	const facets: Facet[] = over ? [] : start.facets;
+	const facetAgents = over ? start.facets_due.map((f: string) => `prism-${f}`) : facets.map((l) => l.routing_key);
+	// What the facet agents are given, and the one command that records their answers.
+	const steps = `Each freezes with \`jhon review freeze --base ${start.base}\` (subject ${subject}); record their answers with \`jhon review record --subject ${subject} --base ${start.base} --facet <answer> ... --challenger <answer> --arbiter <answer>\`.`;
 	const fallback = (reason: string, agents: string, findings: any[] = []): ReviewOutcome => ({
 		text: bounded([`jhon_review could not run natively: ${clip(one(reason), 400)}.`, `Run the Prism review with its agents instead: launch ${agents}, as the Prism contract's fallback says.`,
+			...(agents === allAgents ? [steps] : []),
 			...(findings.length ? ["Findings so far:", ...findingLines(findings, "the facet results")] : [])]),
 		details: { status: "fallback" },
 	});
 	const allAgents = `the ${and(facetAgents)} agents, then the prism-challenger and prism-arbiter agents`;
+	if (over) return fallback(start.fallback, allAgents);
 	if (deps.disabled) return fallback(deps.disabled, allAgents);
 
 	// Each role runs on exactly its routing key's model, or not natively at all.
@@ -240,9 +248,10 @@ async function review(params: { base?: string; change?: string }, deps: ReviewDe
 			: await jhonCall(bin, ["review", "validate", "--json", "--subject", subject, ...opts], cwd, stdin);
 		let out: any;
 		try { out = JSON.parse(r.stdout); } catch { /* Below. */ }
-		if (r.code !== 0 || !out || typeof out.prompt !== "string") return refused(sub, r);
 		const key = `prism-${name}`;
 		const agents = name === "challenger" ? "the prism-challenger agent, then the prism-arbiter agent, on the findings below" : "the prism-arbiter agent on the findings below";
+		if (r.code === 0 && out && typeof out.fallback === "string") return fallback(out.fallback, agents, findings);
+		if (r.code !== 0 || !out || typeof out.prompt !== "string") return refused(sub, r);
 		const w = why(key, out.model ?? "");
 		if (w) return fallback(w, agents, findings);
 		let text: string;

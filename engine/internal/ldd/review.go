@@ -129,7 +129,7 @@ func subjectHolds(root, change, src string) bool {
 	if b == nil || m[1] == "" || b[1] == "" {
 		return false
 	}
-	f, err := vcs.FreezeExempt(root, b[1], ReviewExempt(root, change))
+	f, err := vcs.FreezeExempt(root, b[1], ReviewExempt(root))
 	return err == nil && f.Subject == m[1]
 }
 

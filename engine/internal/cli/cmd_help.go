@@ -1450,36 +1450,43 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            be read, never with a rule's text, jhon doctor
                            warns the same, and --json has claude_bash_rules:
                            deny, ask, unreadable
-  jhon review freeze [--base <ref>] [--json]
+  jhon review freeze [--base <ref>] [--change <name>] [--json]
                            a review's frozen candidate: the merge base of HEAD
-                           and the base, the working tree as a git tree, and
-                           the subject hash of their diff; the same bytes give
-                           the same subject, so each facet freezes for itself
+                           and the base (the change's base by default), the
+                           working tree as a git tree, and the subject hash of
+                           their diff, every active change's folder left out, as
+                           start and record freeze; the same bytes give the
+                           same subject, so each facet freezes for itself
                            An empty diff is refused (exit 2) with the
                            repository's worktrees that hold changes: freeze
                            from the change's worktree
   jhon review start [--base <ref>] [--change <name>] [--json]
-                           the native Prism review: one freeze (the change's own records
+                           the native Prism review: one freeze (every active change's folder
                            left out of the subject) and, per facet the diff
                            calls for, a tool-less prompt with the facet's
                            instructions, the diff and every changed file
                            inline, its routing key prism-<facet>, the active
                            profile's pi model and thinking (model_source:
                            profile-agent, profile-tier or agents.yaml), its bytes and
-                           estimated tokens; a prompt over ~100K tokens is
-                           refused (exit 1): split the slice
+                           estimated tokens; over ~100K tokens it prints the
+                           subject, the base, facets_due and why (fallback),
+                           exit 0: the prism-<facet> agents review it
   jhon review refute --subject <hash> < facet-results.json
   jhon review validate --subject <hash> < refuted.json
                            the challenger's prompt for the facet findings, and the
                            arbiter's for those the challenger did not refute,
                            with its routing key (prism-challenger,
                            prism-arbiter) and model, effort and
-                           model_source as start gives each facet
+                           model_source as start gives each facet; over ~100K
+                           tokens, fallback names the role's agent
   jhon review record --subject <hash> < results.json
+  jhon review record --subject <hash> --facet <answer>... [--challenger <answer>] [--arbiter <answer>]
                            checks the facet, challenger and arbiter answers,
                            reduces them and writes the change's review-prism.md
                            with facets:, verdict:, subject: and base:; it holds
-                           while a fresh freeze gives that subject
+                           while a fresh freeze gives that subject. Each
+                           <answer> is an agent's answer as it returned it, a
+                           file or the JSON: the facet agents' review
                            Each refuses (exit 1) a subject the candidate no
                            longer freezes to, and an answer it cannot read,
                            writing nothing
@@ -1493,7 +1500,9 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            call (no claude, a non-zero exit, output that is
                            not its JSON, a timeout), SIGINT or SIGTERM stops
                            every call, records nothing, exits 1 and
-                           names the prism-* facet agents as the fallback
+                           names the prism-* facet agents as the fallback,
+                           with the base, the subject and the record command;
+                           so does a prompt over ~100K tokens
   jhon audit --all [--since <n>d | <YYYY-MM-DD>] [--json] [--draft [<dir>] [--min <n>] [--refresh]]
                            every Claude Code session and Jhon pi session changed
                            since then (default 30d), audited in parallel and

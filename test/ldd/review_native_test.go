@@ -122,9 +122,9 @@ func TestReviewStartRefusals(t *testing.T) {
 	big := nativeRepo(t)
 	support.Write(t, big, map[string]string{"src/big.py": strings.Repeat("x = 'a long enough line of code to fill the prompt'\n", 9000)})
 	r := reviewRun(t, big, env, "", "start", "--json")
-	equal(t, r.Code, 1, "a prompt over ~100K tokens is refused")
-	match(t, r.Stderr, `^jhon review start: the safety facet prompt is ~\d+ tokens, over the 100000-token cap: split the slice and review each part\n$`)
-	equal(t, r.Stdout, "", "no object")
+	equal(t, r.Code, 0, "a prompt over ~100K tokens goes to the facet agents (T340)")
+	equal(t, r.Stderr, "")
+	match(t, object(t, r.Stdout)["fallback"].(string), `^the safety facet prompt is ~\d+ tokens, over the 100000-token cap: the facet agents review this$`)
 
 	empty := temp(t)
 	support.Write(t, empty, map[string]string{"a.txt": "a\n"})

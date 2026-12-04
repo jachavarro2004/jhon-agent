@@ -35,9 +35,11 @@ import (
 // project or local settings load, so no hook or MCP server; it is bounded by a timeout (reviewClaudeTimeout, or
 // --timeout) and its output by reviewClaudeOutputMax. Any call that fails
 // (claude not on PATH, a non-zero exit, output that is not claude's JSON
-// result or not the role's answer, a timeout) stops the review: one line on
-// stderr says why and names the facet agents, the contract's fallback, nothing
-// is recorded, exit 1. A step the engine refuses (an oversized prompt, a
+// result or not the role's answer, a timeout) stops the review, and so does
+// a prompt over ldd.PromptTokenCap (T340): one line on stderr says why and
+// names the facet agents, the contract's fallback, with the base each
+// freezes against, the subject, and the `jhon review record` that takes
+// their answers; nothing is recorded, exit 1. A step the engine refuses (a
 // stale subject) prints its own refusal with its exit code. Exit 0 prints a
 // short result: the verdict, the record and its sets.
 //
@@ -123,8 +125,11 @@ func runReviewClaude(argv []string) (int, error) {
 		return code, nil
 	}
 	var start struct {
-		Subject string            `json:"subject"`
-		Facets  []reviewFacetCall `json:"facets"`
+		Subject   string            `json:"subject"`
+		Base      string            `json:"base"`
+		Facets    []reviewFacetCall `json:"facets"`
+		FacetsDue []string          `json:"facets_due"`
+		Fallback  string            `json:"fallback"`
 	}
 	if err := json.Unmarshal(raw, &start); err != nil {
 		return 2, fmt.Errorf("jhon review start's output: %v", err)
@@ -132,6 +137,9 @@ func runReviewClaude(argv []string) (int, error) {
 	keys := []string{}
 	for _, l := range start.Facets {
 		keys = append(keys, l.RoutingKey)
+	}
+	for _, l := range start.FacetsDue {
+		keys = append(keys, "prism-"+l)
 	}
 	// stop cancels every call with why, the first reason only, and prints
 	// its one line at once; failed is stop as the run's result.
@@ -141,8 +149,8 @@ func runReviewClaude(argv []string) (int, error) {
 	stop := func(why error) {
 		cancel(why)
 		printed.Do(func() {
-			fmt.Fprintf(wordsErr, "jhon review run: %s; nothing recorded. Fallback: launch the %s agents, then the prism-challenger and prism-arbiter agents, as the Prism contract's fallback says\n",
-				oneLine(context.Cause(ctx).Error(), 400), andList(keys))
+			fmt.Fprintf(wordsErr, "jhon review run: %s; nothing recorded. Fallback: launch the %s agents, then the prism-challenger and prism-arbiter agents, as the Prism contract's fallback says, %s\n",
+				oneLine(context.Cause(ctx).Error(), 400), andList(keys), fallbackSteps(start.Subject, start.Base))
 		})
 	}
 	failed := func(reason string) (int, error) {
@@ -167,6 +175,9 @@ func runReviewClaude(argv []string) (int, error) {
 		case <-ctx.Done():
 		}
 	}()
+	if start.Fallback != "" {
+		return failed(start.Fallback)
+	}
 	if why := reviewNativeOff(); why != "" {
 		return failed(why)
 	}
@@ -235,7 +246,12 @@ func runReviewClaude(argv []string) (int, error) {
 			return nil, code, nil
 		}
 		var p struct {
-			Prompt string `json:"prompt"`
+			Prompt   string `json:"prompt"`
+			Fallback string `json:"fallback"`
+		}
+		if json.Unmarshal(raw, &p) == nil && p.Fallback != "" {
+			stop(errors.New(p.Fallback))
+			return nil, 1, nil
 		}
 		if err := json.Unmarshal(raw, &p); err != nil || p.Prompt == "" {
 			return nil, 2, fmt.Errorf("jhon review %s's output has no prompt", sub)
@@ -313,6 +329,14 @@ func runReviewClaude(argv []string) (int, error) {
 		fmt.Fprintf(wordsOut, "Unavailable: %s\n", oneLine(strings.Join(rec.Unavailable, "; "), 300))
 	}
 	return 0, nil
+}
+
+// fallbackSteps is what the facet agents are given and how their answers
+// are recorded: the base each freezes against, which gives subject, and
+// the one `jhon review record` that takes their answers (T340).
+func fallbackSteps(subject, base string) string {
+	return fmt.Sprintf("each with `jhon review freeze --base %s` (subject %s); record their answers with `jhon review record --subject %s --base %s --facet <answer> ... --challenger <answer> --arbiter <answer>`",
+		base, subject, subject, base)
 }
 
 // errRunDone ends the run's context once the record step has run.

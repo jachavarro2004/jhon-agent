@@ -170,16 +170,38 @@ func outsideRecord(root, change, a, b string) ([]string, bool) {
 
 func outsideRecordBy(treeDiff treeDiffer, root, change, a, b string) ([]string, bool) {
 	diff, ok := treeDiff(a, b)
-	exempt := execution.ChangeRecordPaths(root, change)
-	folder := execution.ChangeDirInRepo(root, change) + "/"
+	own := ChangeOwnPaths(root, change)
 	outside := []string{}
 	for _, p := range diff {
-		own := change != "" && strings.HasPrefix(p, folder)
-		if !exempt[p] && !own && !layout.ToolData(p) {
+		if !owned(own, p) && !layout.ToolData(p) {
 			outside = append(outside, p)
 		}
 	}
 	return outside, ok
+}
+
+// ChangeOwnPaths are what a change's revision identity leaves out, relative
+// to the git top level: its record files and, when change is named, its own
+// folder, whose every file (tasks.md, the proposal, the design, the spec
+// deltas, review-prism.md) is the change's record, never project input
+// (T150). The delivery check (outsideRecord) and the Prism review's subject
+// (ReviewExempt) leave out the same paths (T340).
+func ChangeOwnPaths(root, change string) map[string]bool {
+	out := execution.ChangeRecordPaths(root, change)
+	if change != "" {
+		out[execution.ChangeDirInRepo(root, change)] = true
+	}
+	return out
+}
+
+// owned is whether path p is one of own's paths or under one.
+func owned(own map[string]bool, p string) bool {
+	for q := range own {
+		if p == q || strings.HasPrefix(p, q+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 // SlicesLeft are why change in root is not done under `delivery: change`,

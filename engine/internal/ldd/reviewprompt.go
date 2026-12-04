@@ -5,11 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"path"
 	"slices"
 	"strings"
 
-	"github.com/jachavarro2004/jhon-agent/engine/internal/execution"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/vcs"
 )
 
@@ -18,8 +16,9 @@ import (
 // frozen candidate, the shapes of the answers they ask for, and the
 // reduction `jhon review record` writes to review-prism.md.
 
-// PromptTokenCap is the estimated size past which a review prompt is
-// refused: the slice is too large for one review.
+// PromptTokenCap is the estimated size past which a review prompt is not
+// run natively: the facet agents, which read the frozen tree with tools,
+// review it instead (T340).
 const PromptTokenCap = 100000
 
 // EstTokens is a prompt's estimated token count: its bytes over 3.5.
@@ -28,17 +27,23 @@ func EstTokens(bytes int) int { return int(float64(bytes) / 3.5) }
 // ReviewFile is the Prism record's name in a change's directory.
 const ReviewFile = "review-prism.md"
 
-// ReviewExempt are the paths a review's subject leaves out: the change's
-// own records (verify-report.md, the execution record, delivery.json) and
-// its review-prism.md, all written after the review, relative to the git top
-// level. Nil when change is "".
-func ReviewExempt(top, change string) map[string]bool {
-	if change == "" {
+// ReviewExempt are the paths a review's subject leaves out, relative to the
+// git top level: what the delivery check's identity leaves out
+// (ChangeOwnPaths) for every active change of the layout, so its records,
+// its review-prism.md and a task ticked after the review leave the subject
+// as it was (T340). The set does not depend on which change is named, nor
+// whether one is: start, freeze and record compute one subject for one
+// candidate, on a branch with two changes too (L341). Nil when there is no
+// active change.
+func ReviewExempt(top string) map[string]bool {
+	names, _ := activeChanges(top)
+	if len(names) == 0 {
 		return nil
 	}
-	out := execution.ChangeRecordPaths(top, change)
-	out[path.Join(execution.ChangeDirInRepo(top, change), ReviewFile)] = true
-	out[path.Join(execution.ChangeDirInRepo(top, change), legacyReviewFile)] = true
+	out := map[string]bool{}
+	for _, c := range names {
+		maps.Copy(out, ChangeOwnPaths(top, c))
+	}
 	return out
 }
 

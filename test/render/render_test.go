@@ -2871,7 +2871,7 @@ func TestRenderSimplifiedPrism(t *testing.T) {
 		fallback = flat(fallback[i:strings.Index(fallback, "## Facets")])
 	}
 	match(t, fallback, "Then `prism-challenger` \\(each finding `refuted` or `stands`\\) and `prism-arbiter`", "the fallback runs the challenger, then the arbiter")
-	match(t, fallback, "`jhon review record --subject` with the native path's JSON", "the fallback records as the native path does")
+	match(t, fallback, "then `jhon review record --subject <subject> --facet <answer> \\.\\.\\. --challenger <answer> --arbiter <answer>` records their answers as they returned them", "the fallback records the agents' answers by one command (T340)")
 	reduction := support.Read(t, filepath.Join(repoRoot, "prose", "contracts", "review-prism.md"))
 	if i := strings.Index(reduction, "## Reduction"); i >= 0 {
 		reduction = flat(reduction[i:])
@@ -2896,7 +2896,8 @@ func TestRenderPrismNativeFirst(t *testing.T) {
 	match(t, c, "one tool call \\(`jhon_review` in pi", "one tool call")
 	match(t, c, "completions in parallel, then a challenger and an arbiter", "facets in parallel, then challenger and arbiter")
 	match(t, c, "`jhon review record` re-freezes and writes review-prism\\.md bound to the frozen subject", "the record is bound to the subject")
-	match(t, c, "~100K tokens means the slice is too big: split it", "an oversized facet prompt splits the slice")
+	match(t, c, "~100K tokens goes to the facet agents by itself: `start` names them with the subject and the base \\(`fallback`\\)", "an oversized facet prompt goes to the facet agents (T340)")
+	noMatch(t, support.Read(t, filepath.Join(repoRoot, "shell", "CONTRACT.md")), "split the slice", "the shell's contract says what start does over the cap (T340)")
 	match(t, c, "When the native review cannot run \\(no model or registry, or `jhon review run` names the facet agents\\), launch the read-only `prism-<facet>` agents", "agents are the fallback")
 	match(t, c, "in Claude Code, one Bash call to `jhon review run`", "Claude Code's native review is one Bash call (T118d)")
 	match(t, c, "In Claude Code, `jhon review run \\[--base <ref>\\]` does all of it in one Bash call: each prompt runs through `claude -p`", "through claude -p")

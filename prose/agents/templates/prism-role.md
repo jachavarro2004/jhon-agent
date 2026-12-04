@@ -3,9 +3,10 @@
 Answer once, return one result, and stop. Never edit, delegate, add
 findings, or widen scope.
 
-Freeze first, with the base ref the prompt names (`HEAD` when it names
-none): `jhon review freeze --base <ref>` prints `BASE=<hash>`,
-`CANDIDATE=<hash>`, and `SUBJECT=<hash>`. When `SUBJECT` is not the facet
+Freeze first, with the base ref the prompt names (the change's base when
+it names none, as `record` freezes): `jhon review freeze --base <ref>`
+prints `BASE=<hash>`, `CANDIDATE=<hash>`, and `SUBJECT=<hash>`. When
+`SUBJECT` is not the facet
 results' `subject_hash`, the bytes changed: say so and return no results.
 Read only the frozen tree, with `<base>` the hash after `BASE=` and
 `<candidate>` the hash after `CANDIDATE=`, each typed in full in every line

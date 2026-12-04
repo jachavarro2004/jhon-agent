@@ -110,6 +110,11 @@ func claudeAnswers(t *testing.T, dir, subject string) string {
 	return mustJSON(t, map[string]any{"facets": []any{risk, rel}, "challenger": challenger, "arbiter": arbiter})
 }
 
+// steps ends a run's fallback line: the base each facet agent freezes
+// against, the subject, and the record of their answers (T340).
+const steps = ", each with `jhon review freeze --base [0-9a-f]{40}` \\(subject [0-9a-f]{64}\\); record their answers with " +
+	"`jhon review record --subject [0-9a-f]{64} --base [0-9a-f]{40} --facet <answer> \\.\\.\\. --challenger <answer> --arbiter <answer>`\n$"
+
 func withPath(env []string, dir string) []string {
 	return append(env, "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
@@ -200,7 +205,7 @@ func TestReviewRunClaudeNoFindings(t *testing.T) {
 // exits 1 and records nothing (K2).
 func TestReviewRunClaudeFailures(t *testing.T) {
 	t.Parallel()
-	const fallback = `; nothing recorded\. Fallback: launch the prism-safety and prism-behavior agents, then the prism-challenger and prism-arbiter agents, as the Prism contract's fallback says\n$`
+	const fallback = `; nothing recorded\. Fallback: launch the prism-safety and prism-behavior agents, then the prism-challenger and prism-arbiter agents, as the Prism contract's fallback says` + steps
 	type tc struct {
 		name, why string
 		args      []string
@@ -402,7 +407,7 @@ func TestReviewRunClaudeSignal(t *testing.T) {
 		t.Errorf("exit %d (%s), want a non-zero exit of its own", code, cmd.ProcessState)
 	}
 	equal(t, stdout.String(), "", "nothing on stdout")
-	match(t, stderr.String(), `^jhon review run: stopped by SIGTERM; nothing recorded\. Fallback: launch the prism-safety and prism-behavior agents, then the prism-challenger and prism-arbiter agents, as the Prism contract's fallback says\n$`)
+	match(t, stderr.String(), `^jhon review run: stopped by SIGTERM; nothing recorded\. Fallback: launch the prism-safety and prism-behavior agents, then the prism-challenger and prism-arbiter agents, as the Prism contract's fallback says`+steps)
 	hungGone(t, fake, "m-risk")
 	hungGone(t, fake, "m-rel")
 	noScratch(t, tmp)
