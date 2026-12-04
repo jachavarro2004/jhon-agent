@@ -72,9 +72,6 @@ change, start with `jhon status` and `jhon risk` in its tree. Write the
 record it needs before the first behaviour-changing edit. Write the test
 first and run it through `jhon executions run <change> --affected <base>`
 while it fails (RED), then make the change and run it again (GREEN).
-In a workspace member the run is recorded from the primary:
-`jhon executions run <change> --repo <name>` (a member with its own LDD
-folder and change records its own).
 A small change (`jhon status` says so) keeps no tasks.md, archive, light
 verify or todo list.
 When LDD's tools cannot record a run, still do the task test-first (RED,
