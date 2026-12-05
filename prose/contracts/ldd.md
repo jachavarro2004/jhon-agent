@@ -87,7 +87,7 @@ openspec/
 ```
 
 A change is active while `openspec/changes/<change>/` exists outside
-`archive/`. With no name given, `jhon status` infers the change in this
+`archive/`. With no name, `jhon status` infers the change in this
 order: an umbrella the branch names; the only active one that is not
 an umbrella; the one the branch names (`fix/tenant-caches` names
 `fix-tenant-caches`); the only one with uncommitted files; the one the
@@ -100,10 +100,10 @@ An umbrella change is a starting point other changes come out of (an
 inventory, an audit): its `openspec/changes/<change>/.openspec.yaml` says `kind: umbrella`, or it
 holds an `exploration.md` and no other artifact (no research.md,
 proposal.md, specs/, design.md or tasks.md) and no execution record. It is
-selected only when named (`jhon status <umbrella>`) or when the branch
+selected only when named (`jhon status <umbrella>`) or the branch
 names it, never by default; `umbrellas` in `jhon status --json` lists them
 apart, and its next step is `start-change`: split it into changes, or,
-for a new change that only has its exploration yet, write its proposal or
+for a new change with only its exploration yet, write its proposal or
 tasks.md; never archive it. With only umbrellas active, nothing is selected
 and status says "no change in progress; umbrella: <name> (start-change:
 split it into changes, or write its proposal or tasks.md if it is one change)".
@@ -117,7 +117,8 @@ or PR text that says what was asked.
 Where the session says LDD is active, every change starts the same way,
 before its first behaviour-changing edit:
 
-1. Run `jhon status` and `jhon risk` in its tree.
+1. Run `jhon status --brief` in its tree, and `jhon status` and
+   `jhon risk` on a change not small.
 2. Write the record the change needs (below).
 3. Write the test first and run it through `jhon executions run <change>
    --affected <base>` while it fails (RED); make the change; then once it
@@ -140,7 +141,7 @@ A change's record holds only what it needs:
   is added.**
 - **proposal.md or design.md** only when the route asks for one
   (`jhon status` suggests it) or the owner asks. No guard refuses either.
-- **No folder** for a change that needs none of these: see above.
+- **No folder** for a change that needs none of these.
 
 Archive only a change with a folder and its RED before GREEN on record;
 a workspace member's counts. A change that alters no behaviour records no
@@ -190,7 +191,7 @@ Status suggests one of `propose`, `spec`, `design`, `tasks`, `apply`,
 `verify`, `archive`, `select-change`, or `start-change`: the next step the
 change needs after the furthest output that exists. It never suggests an
 artifact the change does not need, nor `archive` where `jhon archive`
-refuses it (see above) or without a folder. It suggests `verify` only when it is due: on the verified route, or when
+refuses it or without a folder. It suggests `verify` only when it is due: on the verified route, or when
 `review_required` names it. Its notes (a VCS state below ready, an edit
 target outside the repository, legacy configuration) inform; none stops
 anything.
@@ -251,7 +252,7 @@ whole change:
    `route_verified_tier`) or when `review_required` names `checker`,
    `standard` under it, whatever its size. What each tier verifies, asks and
    reviews is the one table, `contracts/delivery.md`'s; `review_required`
-   (see "Delivery") always wins over it.
+   always wins over it.
 A change with a folder is archived once, after its last slice is merged; a
 change with no folder has nothing to archive.
 

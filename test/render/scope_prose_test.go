@@ -17,7 +17,7 @@ func TestScopeAndWorktreeCleanupProse(t *testing.T) {
 	d := flat(support.Read(t, treePath(repoRoot, "contracts/delegation.md")))
 	for file, ws := range map[string][]string{
 		"orchestrator.md": {"Never migrate committed data or edit repo config the request did not name; report them.",
-			"On return, read `contracts/delegation.md` before merging."},
+			"On return, merge as `contracts/delegation.md` says."},
 		"contracts/delegation.md": {"remove each worktree (`git worktree remove <path>`), then its branch (`git branch -d <branch>`), one command each, never `&&`."},
 	} {
 		text := s

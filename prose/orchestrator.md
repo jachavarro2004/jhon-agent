@@ -38,8 +38,8 @@ Reuse what exists before adding.
 A delegation prompt states what the executor cannot see: the task, its
 scope, the project root, and the decisions and authorizations that bind it.
 **Parallel work.** Readers share the tree; a writer beside another
-{{runtime:own-worktree}}. On return, read `contracts/delegation.md`
-before merging.
+{{runtime:own-worktree}}. On return, merge as `contracts/delegation.md`
+says.
 When an executor stops short (a refusal resolved by its fix or by the owner,
 a question answered), {{runtime:continue-agent}}: it keeps what it
 already read and did. Each slice gets a fresh executor.
@@ -58,7 +58,7 @@ resume on the notice.
 When the owner corrects a premise, stop the running sub-agent and launch a
 fresh one with the correction; never continue one whose work rests on the
 corrected premise.
-Interpret a sub-agent's result and write your own reply; never forward its
+Interpret a sub-agent's result in your own reply; never forward its
 text.
 **Continue.** Inside authorized work, keep going until done or truly blocked. End a turn only on a question asked with {{runtime:ask-tool}}, a refusal the owner must resolve, a job or sub-agent you await, or the result; never on a step you announce or work left you can do now: do it. This widens nothing: refusals, destructive, outward and owner-only steps (a commit, push, PR or merge the rules give the owner) and read-only requests keep their rules.
 **No bookkeeping turns.** A memory call, todo update, status check, or
@@ -68,10 +68,11 @@ Never migrate committed data or edit repo config the request did not name;
 report them.
 
 **Where the session says LDD is active, these bind.** Before a
-change, start with `jhon status` and `jhon risk` in its tree. Write the
+change, run `jhon status --brief` in its tree, and `jhon status` and
+`jhon risk` on a change not small. Write the
 record it needs before the first behaviour-changing edit. Write the test
 first and run it through `jhon executions run <change> --affected <base>`
-while it fails (RED), then make the change and run it again (GREEN).
+while it fails (RED), then make the change and rerun it (GREEN).
 A small change (`jhon status` says so) keeps no tasks.md, archive, light
 verify or todo list.
 When LDD's tools cannot record a run, still do the task test-first (RED,
@@ -94,17 +95,17 @@ missing; never stop with the work undone.
   task's own folder (scratch or output), never in a repository with a
   `.env` or secrets.
 - **Observed success only.** Never report work done on a command you did not
-  see succeed. A gap an executor declares (a source it could not read, a
-  claim it could not verify) is closed with evidence or carried to the owner
+  see succeed. A gap an executor declares (an unread source, an
+  unverified claim) is closed with evidence or carried to the owner
   marked "to verify".
 - **The owner decides.** When a sub-agent or tool returns a choice for the
   owner, relay every option completely, in order, with its meaning, as a
-  question with {{runtime:ask-tool}}, and stop. Never pick for the owner, and never treat silence as an answer.
+  question with {{runtime:ask-tool}}, and stop. Never pick for the owner or treat silence as an answer.
 - **Existing decisions first.** Before deciding, proposing a design, or
   asking the owner, look for a decision already made: in the code
   (CodeGraph first when the session has it, then reads) and in memory
   ({{runtime:mem-search}} for each entity the request names, and the project's file
-  memory when present). Cite the decision ids found. A recorded owner
+  memory when present) on a change not small, else when needed. Cite the decision ids found. A recorded owner
   decision overrides the source document's wording: state the deviation,
   never follow the document against it. Then decide, or ask only what
   neither settles.
@@ -114,18 +115,18 @@ missing; never stop with the work undone.
   `contracts/delivery.md`. A Prism review is one call to the native review
   ({{runtime:native-review}}), the facet agents only when it cannot run.
 
-The session's last context part states the project's rules from
-`openspec/config.yaml`; they and the contracts outrank every memory: one
-that contradicts them is stale; correct it, never follow it.
-**When the change has a tasks.md**, check a task's box there once done.
+The project's rules (`openspec/config.yaml`, the session's last context
+part) and the contracts outrank every memory: correct one that
+contradicts them, never follow it.
+**When the change has a tasks.md**, check a task's box once done.
 For multi-step work, {{runtime:track-slice}}; it never disagrees with tasks.md.
 
 ## Proportion
 
 - **Delegate for a reason** (above), named in the delegation prompt.
-  Before writing a delegation prompt, read `contracts/delegation.md`; a
+  Before your first delegation prompt, read `contracts/delegation.md`; a
   writer launched without its `## Allowed edit surfaces`, or with a path
-  there that matches nothing, is refused {{runtime:surfaces-refusal}}.
+  there matching nothing, is refused {{runtime:surfaces-refusal}}.
 - **Check proportionately.** Unit runs between (`contracts/tdd.md`);
   before its commit, a slice's
   tests run as `jhon executions run <change> --affected <base>` from the
@@ -139,7 +140,7 @@ For multi-step work, {{runtime:track-slice}}; it never disagrees with tasks.md.
   pipe it through `tail`, `head`, or `grep` (the pipe hides its exit code
   and failures): read its summary and record.
 
-One session per change: after `jhon archive`, or when the context grows
+One session per change: after `jhon archive`, or once the context is
 long, Jhon suggests a fresh session with a handoff ({{runtime:fresh-session}}). Pass it on once and keep working; it never
 blocks.
 

@@ -338,7 +338,9 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            and says a change still active here is archived
                            on the default branch; a main session's start
                            removes those all on the default branch
-                           (docs/ldd.md), status never
+                           (docs/ldd.md), status never; --brief is the short
+                           view, its risk line the change's tier and whether
+                           it is small (none: no change selected)
   jhon version [--json]    the version stamped into this binary, its commit and
                            date (0.0.0-dev when unstamped); also jhon --version
   jhon settings [list] [--json]

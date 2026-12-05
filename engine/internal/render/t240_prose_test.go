@@ -115,7 +115,7 @@ func TestT240TrimmedLeanTextKeepsItsMeaning(t *testing.T) {
 	for _, rt := range []string{"claude-code", "pi"} {
 		lean := flatText(e.leanText(rt))
 		for _, w := range []string{
-			"## Read more when",
+			"## Read, unless in context, when",
 			"read the full context, `" + e.fullFile(rt) + "`",
 			"push, `gh` write, publish, deploy",
 			"A template (`.env.example`) is fine.",
