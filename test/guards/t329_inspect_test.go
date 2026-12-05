@@ -16,7 +16,10 @@ func TestT329InspectionGrammar(t *testing.T) {
 	support.Write(t, dir, map[string]string{"lines.txt": text, "fixture.pem": ""})
 	symlink(t, "fixture.pem", filepath.Join(dir, "alias.txt"))
 	support.Write(t, cfg, map[string]string{"settings.toml": "schema = 1\n\n[sandbox]\nmode = \"off\"\n"})
-	env := support.Env("JHON_SETTINGS="+filepath.Join(cfg, "settings.toml"), "XDG_STATE_HOME="+state)
+	// A home of its own: with the developer's, a hook run moves his install
+	// record into this state folder (session.ReadInstall), which the check
+	// below would read as a write of the inspection.
+	env := support.Env("HOME="+realTemp(t), "JHON_SETTINGS="+filepath.Join(cfg, "settings.toml"), "XDG_STATE_HOME="+state)
 	const (
 		awkRefusal = "awk: its program can write a file (print > f), run a command (print | cmd, system(), cmd | getline) or read another file, and the guard does not prove a program never does. Instead: " + pageFix + ", and filter with grep, cut or sort"
 		assignment = "the assignment of PAGE: a name in the environment, or an uppercase shell variable, changes what the next program reads or which program runs. Instead: use a lowercase name that is not set in the environment"

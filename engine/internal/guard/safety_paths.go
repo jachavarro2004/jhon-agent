@@ -21,6 +21,10 @@ type Finding struct {
 	// RootSet says the finding names the repository it targets: Root, or "" for none a grant can name.
 	RootSet bool
 	Root    string
+	// Engine marks an ask about a container engine named by context or
+	// host, which no repository owns: after a cd the guard cannot follow,
+	// it is the session's project's, as with no cd (judgeProgram, T344).
+	Engine bool
 	// Write marks an ask that comes from a write's target.
 	Write bool
 	// Content marks the refusal of a credentials file's contents read or

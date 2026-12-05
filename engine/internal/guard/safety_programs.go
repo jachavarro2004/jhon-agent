@@ -865,7 +865,9 @@ func judgeDocker(name string, all []string, envv map[string]string, inner func([
 		remote = "the host " + host
 	}
 	if remote != "" && !dockerReads[at(ops, 0)] {
-		out = append(out, ask("deploy", name+" on "+remote))
+		f := ask("deploy", name+" on "+remote)
+		f.Engine = true
+		out = append(out, f)
 	}
 	return append(out, judgeDockerCommand(name, args, ops, inner)...)
 }

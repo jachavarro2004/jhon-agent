@@ -184,6 +184,15 @@ func grantHint(cls string) string {
 	return cls + " needs the owner's authorization. Ask the owner; they grant it by running `! jhon grant " + cls + " [--for 30m]` in this project, or in pi, which has no `!`, from /jhon:grants in the shell."
 }
 
+// unknownRootHint is the refusal text of an ASK class whose repository the
+// guard cannot tell (guard.UnknownRoot), which no grant or mode covers: it
+// names what works instead of a grant (T344).
+func unknownRootHint(cls string) string {
+	return cls + " needs the owner's authorization, and no grant or mode can give it here: the guard cannot tell which repository the line acts on " +
+		"(a `cd`, `git -C` or GIT_DIR to a folder it cannot read, such as a variable or a command's output, or to one in no repository; or a command run inside a container). " +
+		"Run it in the project's own folder, writing that folder's path literally (a command of a container: run it itself, outside the container); the project's grants and mode then apply."
+}
+
 const renderRepair = "; the render is broken. Ask the owner to run `jhon doctor`, then `jhon sync` in Jhon's source checkout to reinstall the generated hooks. Restart the session after repair."
 
 // askJSON is what a PreToolUse hook prints to have the user asked.
