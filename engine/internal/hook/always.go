@@ -37,27 +37,100 @@ func alwaysCoversWrite(cwd, abs string) string {
 
 // RuntimeKey is the payload field pi's shell sets on every call it has the
 // guards judge (shell/lib/guards.ts, shell/CONTRACT.md), RuntimePi its
-// value: Claude Code's payloads carry no such field. pi shows the ask's
-// scopes in its own dialog, whose title is the ask and whose classes it
-// reads from it, so its asks carry no always line (T274a).
+// value: Claude Code's payloads carry no such field.
 const (
 	RuntimeKey = "jhon_runtime"
 	RuntimePi  = "pi"
 )
 
-// alwaysFor is alwaysLine for the ask of the call p, "" for pi's.
-func alwaysFor(p Payload, cwd string, asks []classAsk, folders []string) string {
-	if p.Str(RuntimeKey) == RuntimePi {
-		return ""
-	}
-	return alwaysLine(cwd, asks, folders)
-}
-
 // classAsk is one class an ask names and the repository it targets.
 type classAsk struct{ cls, root string }
 
+type askScope struct {
+	Class         string       `json:"class"`
+	TimedRoot     string       `json:"timedRoot,omitempty"`
+	SessionFolder string       `json:"sessionFolder,omitempty"`
+	Always        *alwaysScope `json:"always,omitempty"`
+}
+
+type alwaysScope struct {
+	Root   string `json:"root"`
+	Folder string `json:"folder,omitempty"`
+	Owner  string `json:"owner"`
+}
+
+// askDisplay prepares the wording and optional scope after a guard has decided to ask.
+func askDisplay(p Payload, cwd, reason string, asks []classAsk, folders []string) (string, *askScope) {
+	if p.Str(RuntimeKey) != RuntimePi {
+		return reason + alwaysLine(cwd, asks, folders), nil
+	}
+	if !filepath.IsAbs(p.Str("cwd")) {
+		return reason, nil // Never offer a grant from the hook's fallback cwd.
+	}
+	return reason, piAskScope(p, cwd, asks, folders)
+}
+
+func piAskScope(p Payload, cwd string, asks []classAsk, folders []string) *askScope {
+	own := project.Root(cwd)
+	var a classAsk
+	var folder string
+	switch {
+	case len(asks) == 0 && len(folders) > 0:
+		folder = folders[0]
+		if folder == "" || slices.ContainsFunc(folders, func(f string) bool { return f != folder }) {
+			return nil
+		}
+		a = classAsk{"outside-write", own}
+		if own == "" {
+			if f, err := grant.SessionFolder(cwd); err == nil && grant.SessionIDError(p.Str("session_id")) == nil && grant.CoversWrite(f, folder) {
+				return &askScope{Class: a.cls, SessionFolder: f}
+			}
+			return nil
+		}
+	case len(asks) > 0 && len(folders) == 0:
+		a = asks[0]
+		if a.cls == "outside-write" || slices.ContainsFunc(asks, func(other classAsk) bool { return other != a }) {
+			return nil
+		}
+	default:
+		return nil
+	}
+	if !slices.Contains(grant.Classes, a.cls) || !filepath.IsAbs(a.root) || own == "" {
+		return nil
+	}
+	s := &askScope{Class: a.cls}
+	if root := grant.Root(a.root); root == grant.Root(own) { // Keep the existing timed project's reach.
+		s.TimedRoot = root
+	}
+	if root := alwaysProject(a); root != "" {
+		var err error
+		if folder != "" {
+			folder, err = grant.AlwaysFolderFor(root, folder)
+		}
+		if _, bad := typed.Unfit(root, folder); err == nil && !bad {
+			cmd := "jhon grant " + a.cls + " --always --root " + typed.Word(root)
+			if folder != "" {
+				cmd += " --folder " + typed.Word(folder)
+			}
+			s.Always = &alwaysScope{root, folder, typed.Code(cmd)}
+		}
+	}
+	if s.TimedRoot == "" && s.Always == nil {
+		return nil
+	}
+	return s
+}
+
+// alwaysProject is the validated project for a class that admits always.
+func alwaysProject(a classAsk) string {
+	if grant.AlwaysError(a.cls) != nil || !slices.Contains(grant.Classes, a.cls) || a.root == "" || a.root == guard.UnknownRoot {
+		return ""
+	}
+	return workspace.Project(a.root)
+}
+
 // alwaysLine is the line a Claude Code ask in a session in cwd ends with
-// (alwaysFor): what the owner runs for "always" (T274a, L222), which
+// (askDisplay): what the owner runs for "always" (T274a, L222), which
 // Claude Code's own dialog cannot offer: `jhon grant <classes> --always`
 // per project the classes target (with --root for one that is not the
 // session's), and `jhon grant outside-write --always --folder <folder>` for
@@ -80,10 +153,10 @@ func alwaysLine(cwd string, asks []classAsk, folders []string) string {
 				never = append(never, a.cls)
 			}
 			continue
-		case !slices.Contains(grant.Classes, a.cls) || a.cls == "outside-write" || a.root == "" || a.root == guard.UnknownRoot:
+		case a.cls == "outside-write":
 			continue
 		}
-		p := workspace.Project(a.root)
+		p := alwaysProject(a)
 		if p == "" {
 			continue
 		}

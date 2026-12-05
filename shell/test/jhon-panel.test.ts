@@ -186,19 +186,19 @@ test("Grants lists every class with its state in this project, and gives or revo
   await flush();
   let text = panel.render(90).join("\n");
   assert.match(text, /acme · this project and its worktrees/);
-  assert.match(text, /▸ ✓ push +live 2[34] min · until \d\d:\d\d/);
+  assert.match(text, /▸ ✓ push +timed: live 2[34] min · until \d\d:\d\d/);
   assert.match(text, /git push: push or delete branches/);
-  assert.match(text, /✗ deploy +expired \d\d:\d\d on 2026-10-23/);
-  assert.match(text, /· gh-write +not granted/);
+  assert.match(text, /✗ deploy +timed: expired \d\d:\d\d on 2026-10-23/);
+  assert.match(text, /· gh-write +no timed grant/);
   assert.doesNotMatch(text, /bypass-session|never asks permission|no safety net/, "bypass-session is gone (S31)");
   // L175 (7): every live grant, its class, scope and expiry, before the classes.
-  assert.match(text, /│ {2}Active grants · 2 +│\n│ {4}push +acme · this project +until \d\d:\d\d · 2[34] min +│\n│ {4}push +other · \/p\/other +until \d\d:\d\d · (9|10) min +│/);
+  assert.match(text, /│ {2}Active grants · 2 +│\n│ {4}push +Timed · until \d\d:\d\d · 2[34] min · project: \/p\/acme +│\n│ {4}push +Timed · until \d\d:\d\d · (9|10) min · project: \/p\/other +│/);
   assert.doesNotMatch(text, /deploy +[^\n]*until/, "an expired grant is not active");
   assert.doesNotMatch(text, /Other projects/, "the list says them");
   assert.match(text, /Duration +30 min/);
   assert.match(text, /^│ Grants +esc │$/m, "its own overlay on the pattern");
   assert.doesNotMatch(text, /Mode|normal|yolo|since/, "only the grants: the mode is Customize's (L214)");
-  assert.match(panel.render(90).at(-2)!, /Enter grant · x revoke · d duration · r refresh · Esc close/);
+  assert.match(panel.render(90).at(-2)!, /Enter grant · x revoke timed · d duration · r refresh · Esc close/);
   assert.match(text, /Grants · 1\/3 +acme · this project and its worktrees/, "the pane header with the cursor's row");
 
   panel.handleInput("j"); panel.handleInput("d"); panel.handleInput("d");
@@ -210,18 +210,140 @@ test("Grants lists every class with its state in this project, and gives or revo
   assert.deepEqual(ran, ["grant gh-write 2h"]);
   text = panel.render(90).join("\n");
   assert.match(text, /gh-write granted for 2 h\./);
-  assert.match(text, /✓ gh-write +live/);
+  assert.match(text, /✓ gh-write +timed: live/);
 
   panel.handleInput("\r");
   panel.handleInput("\u001b");
   assert.match(panel.render(90).join("\n"), /Cancelled: nothing changed\./, "esc cancels a waiting grant instead of closing");
   panel.handleInput("k");
   panel.handleInput("x");
-  assert.match(panel.render(90).join("\n"), /Revoke push from acme\? x confirms/);
+  assert.match(panel.render(90).join("\n"), /Revoke timed push for \/p\/acme\? x confirms/);
   panel.handleInput("x");
   await flush(); await flush();
   assert.deepEqual(ran, ["grant gh-write 2h", "revoke push"]);
-  assert.match(panel.render(90).join("\n"), /push revoked\./);
+  assert.match(panel.render(90).join("\n"), /Timed push revoked\./);
+});
+
+test("T274a Grants shows engine Always targets separately and x only revokes the local timed record", async () => {
+  const root = "/fixture/member/acme", primary = "/fixture/primary/acme";
+  const record = (cls: string, repo: string, folder?: string) => ({ class: cls, root: repo, folder,
+    granted_at: "2026-10-23T18:00:00.000Z", expires_at: "9999-12-31T23:59:59.999Z", scope: "always" as const });
+  const always = [record("push", root), record("push", primary), record("outside-write", primary, "/fixture/media/one"),
+    record("outside-write", primary, "/fixture/media/two"), record("remote", primary)];
+  let grants = [{ class: "push", root, granted_at: "", expires_at: new Date(Date.now() + 30 * 60_000).toISOString(), live: true }];
+  const ran: string[][] = [];
+  let height = 46;
+  const panel = new JhonPanel({ theme: plain, runtime: "pi", view: "grants", load: async () => data("default"), use: async () => undefined,
+    loadChange: async () => ({}), height: () => height, loadGrants: async () => ({ root, classes: ["push", "remote"], grants, always }),
+    grant: async (...args) => { ran.push(["grant", ...args]); }, revoke: async (...args) => { ran.push(["revoke", ...args]); grants = []; },
+    ...noTestsDeps(), onClose() {}, requestRender() {} });
+  panel.open();
+  await flush();
+  const render = () => panel.render(110).join("\n");
+  const before = render();
+  assert.match(before, /Active grants · 6/);
+  assert.match(before, /push +Timed · until \d\d:\d\d · (29|30) min · project: \/fixture\/member\/acme/);
+  assert.match(before, /push +Always · until revoked · project: \/fixture\/member\/acme/);
+  assert.match(before, /push +Always · until revoked · project: \/fixture\/primary\/acme/);
+  assert.match(before, /outside-write +Always · until revoked · project: \/fixture\/primary\/acme · folder: \/fixture\/media\/one/);
+  assert.match(before, /outside-write +Always · until revoked · project: \/fixture\/primary\/acme · folder: \/fixture\/media\/two/);
+  assert.doesNotMatch(before, /9999|for this session|enter always/i);
+  const narrow = panel.render(70).join("\n");
+  assert.match(narrow, /\/fixture\/media\/two/, "folder remains visible on a wrapped row at ordinary terminal widths");
+  height = 12;
+  assert.match(panel.render(70).join("\n"), /▸ ✓ push/, "the viewport follows the selected timed class below wrapped records");
+  height = 46;
+
+  panel.handleInput("j");
+  assert.match(render(), /▸ · remote +no timed grant/);
+  assert.doesNotMatch(render(), /x revoke/);
+  panel.handleInput("x"); panel.handleInput("x");
+  assert.deepEqual(ran, [], "Always alone offers no mutation");
+  panel.handleInput("k"); panel.handleInput("x");
+  assert.match(render(), /Revoke timed push for \/fixture\/member\/acme\? x confirms/);
+  assert.deepEqual(ran, [], "nothing runs before confirmation");
+  panel.handleInput("x");
+  await flush(); await flush();
+  assert.deepEqual(ran, [["revoke", "push"]]);
+  const after = render();
+  assert.match(after, /Timed push revoked\./);
+  assert.match(after, /Active grants · 5/);
+  assert.match(after, /push +Always · until revoked · project: \/fixture\/member\/acme/);
+  assert.doesNotMatch(after, /push +Timed ·|x revoke/);
+});
+
+test("T274a Grants at 80×24 can reach the count and all seven folder records", async () => {
+  const root = "/fixture/engineering/projects/scheduled-monthly-reports/financial-quarterly-archive";
+  const folders = Array.from({ length: 7 }, (_, i) => `/fixture/siblings/related-report-processing/owner-selected-folder-${i}`);
+  const expires_at = new Date(Date.now() + 30 * 60_000).toISOString();
+  let loads = 0, closed = 0;
+  const acts: string[][] = [];
+  const panel = new JhonPanel({ theme: plain, runtime: "pi", view: "grants", load: async () => data("default"), use: async () => undefined,
+    loadChange: async () => ({}), height: () => 24, rows: () => 24,
+    loadGrants: async () => {
+      loads++;
+      return { root, classes: ["push", "remote"],
+        grants: [{ class: "push", root, granted_at: "", expires_at, live: true }],
+        always: folders.map((folder) => ({ class: "outside-write", root, folder, granted_at: "", expires_at: "9999-12-31T23:59:59.999Z", scope: "always" as const })) };
+    },
+    grant: async (...args) => { acts.push(["grant", ...args]); }, revoke: async (...args) => { acts.push(["revoke", ...args]); },
+    ...noTestsDeps(), onClose() { closed++; }, requestRender() {} });
+  panel.open();
+  await flush();
+  const render = () => {
+    const lines = panel.render(80);
+    assert.ok(lines.length <= 24);
+    return lines.join("\n");
+  };
+  const up = "\u001b[A", down = "\u001b[B";
+  const frames = [render()];
+  for (const key of ["k", "j"]) {
+    for (let i = 0; i < 40; i++) {
+      panel.handleInput(key);
+      frames.push(render());
+    }
+  }
+  assert.ok(frames.some((frame) => frame.includes("Active grants · 8")), "active-grant count is reachable");
+  assert.deepEqual(folders.filter((folder) => !frames.some((frame) => frame.includes(folder))), [], "no folder is unreachable");
+  assert.deepEqual(acts, [], "inventory navigation never invokes grant or revoke");
+  assert.match(render(), /▸ · remote/, "down reaches the second timed class");
+  for (let i = 0; i < 40 && !/Active grants · 8/.test(render()); i++) panel.handleInput(up);
+  assert.match(render(), /Active grants · 8/, "up from the timed classes can reach the top");
+  panel.handleInput("r");
+  await flush();
+  assert.equal(loads, 2);
+  assert.match(render(), /Active grants · 8/, "refresh keeps the inventory position");
+  panel.handleInput("x"); panel.handleInput("x");
+  panel.handleInput("\r"); panel.handleInput("\r");
+  assert.deepEqual(acts, [], "inventory rows have no grant or revoke action");
+  assert.doesNotMatch(render(), /confirm|x revoke timed/);
+
+  for (let i = 0; i < 40 && !/▸ ✓ push/.test(render()); i++) panel.handleInput(down);
+  assert.match(render(), /▸ ✓ push/, "down reaches the first timed class");
+  assert.match(render(), /x revoke timed/);
+  panel.handleInput("x"); panel.handleInput("\u001b");
+  assert.equal(closed, 0, "Esc cancels confirmation without closing");
+  assert.deepEqual(acts, []);
+});
+
+test("T274a Grants at 80×12 opens with both timed records visible", async () => {
+  const root = "/fixture/member/a-long-recorded-root-with-a-shared-basename";
+  const other = "/fixture/primary/a-long-recorded-root-with-a-shared-basename";
+  const expires_at = new Date(Date.now() + 30 * 60_000).toISOString();
+  const grants = [root, other].map((root) => ({ class: "push", root, granted_at: "", expires_at, live: true }));
+  const panel = new JhonPanel({ theme: plain, runtime: "pi", view: "grants", load: async () => data("default"), use: async () => undefined,
+    loadChange: async () => ({}), height: () => 12, rows: () => 12, loadGrants: async () => ({ root, classes: ["push"], grants, always: [] }),
+    grant: async () => { throw new Error("must not run"); }, revoke: async () => { throw new Error("must not run"); },
+    ...noTestsDeps(), onClose() {}, requestRender() {} });
+  panel.open();
+  await flush();
+  const lines = panel.render(80);
+  assert.ok(lines.length <= 12);
+  const visible = lines.join("\n");
+  assert.ok(visible.includes(root), "local recorded root is visible on open");
+  assert.ok(visible.includes(other), "other recorded root is visible on open");
+  assert.match(visible, /Active grants · 2/);
+  assert.equal(visible.match(/Timed · until/g)?.length, 2);
 });
 
 test("/jhon:grants offers no bypass-session: the engine removed the class (S31)", async () => {
@@ -241,15 +363,17 @@ test("/jhon:grants with no live grant says so under Active grants (L175)", async
   assert.match(text, /Grants · 1\/1/, "the classes still follow");
 });
 
-test("outside a project Grants gives nothing and says why", async () => {
+test("outside a project Grants shows inventory but offers no mutations", async () => {
   const panel = new JhonPanel({ theme: plain, runtime: "pi", view: "grants", load: async () => data("default"), use: async () => undefined, loadChange: async () => ({}), height: () => 46,
-    loadGrants: async () => ({ root: "", classes: ["push"], grants: [] }), ...noTestsDeps(), grant: async () => { throw new Error("must not run"); }, revoke: async () => {}, onClose() {}, requestRender() {} });
+    loadGrants: async () => ({ root: "", classes: ["push"], grants: [], always: [{ class: "push", root: "/fixture/repo", granted_at: "", expires_at: "9999-12-31T23:59:59.999Z", scope: "always" }] }),
+    ...noTestsDeps(), grant: async () => { throw new Error("must not run"); }, revoke: async () => { throw new Error("must not run"); }, onClose() {}, requestRender() {} });
   panel.open();
   await flush();
-  panel.handleInput("\r");
+  panel.handleInput("\r"); panel.handleInput("x");
   const text = panel.render(90).join("\n");
   assert.match(text, /This session is not in a project: grants are per project\./);
-  assert.doesNotMatch(text, /enter grant|Grant /);
+  assert.match(text, /push +Always · until revoked · project: \/fixture\/repo/);
+  assert.doesNotMatch(text, /enter grant|x revoke|\bGrant [a-z-]+ to|\bRevoke timed/i);
 });
 
 test("t runs the change's tests in the background and the detail shows the run and its end, then reads the change again (L113)", async () => {

@@ -196,13 +196,13 @@ func unknownRootHint(cls string) string {
 const renderRepair = "; the render is broken. Ask the owner to run `jhon doctor`, then `jhon sync` in Jhon's source checkout to reinstall the generated hooks. Restart the session after repair."
 
 // askJSON is what a PreToolUse hook prints to have the user asked.
-func askJSON(reason string) string {
-	// The owner reads it in the ask: its controls escaped (T317), its line
-	// ends kept (the always line, T274a, is a line of its own). The callers
-	// show the one-line part, the values it names, through typed.Shown.
-	return marshal(map[string]any{"hookSpecificOutput": map[string]any{
-		"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": typed.Prose(reason),
-	}})
+func askJSON(reason string, scope ...*askScope) string {
+	// Preserve the line ends of the always hint; callers escape their values.
+	out := map[string]any{"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": typed.Prose(reason)}
+	if len(scope) > 0 && scope[0] != nil {
+		out["jhonAskScope"] = scope[0]
+	}
+	return marshal(map[string]any{"hookSpecificOutput": out})
 }
 
 // writes is what a file-writing tool call writes: the tool, and every path

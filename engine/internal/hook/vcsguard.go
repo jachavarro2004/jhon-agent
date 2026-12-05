@@ -71,22 +71,25 @@ func VCSGuard(args []string, io IO) int {
 		}
 	}
 	var asks, folders []string
+	var other []classAsk
 	var passed []modePass
 	for _, raw := range paths {
 		switch verdict, why, pass := vcsJudge(p, tool, raw, names); verdict {
 		case vcsRefuse:
 			return block(why)
 		case vcsAsk:
+			other = append(other, classAsk{}) // No grant covers this ask.
 			asks = append(asks, why)
-			if strings.HasPrefix(why, "outside-write: ") {
-				folders = append(folders, writeFolder(project.Resolve(p.Cwd(), raw)))
-			}
+		case vcsAskOutside:
+			asks = append(asks, why)
+			folders = append(folders, writeFolder(project.Resolve(p.Cwd(), raw)))
 		case vcsMode:
 			passed = append(passed, pass)
 		}
 	}
 	if len(asks) > 0 {
-		fmt.Fprintln(io.Out, askJSON(typed.Shown(strings.Join(asks, "; "))+alwaysFor(p, p.Cwd(), nil, folders)))
+		reason, scope := askDisplay(p, p.Cwd(), typed.Shown(strings.Join(asks, "; ")), other, folders)
+		fmt.Fprintln(io.Out, askJSON(reason, scope))
 		return 0
 	}
 	// The mode's note and the advisories are one answer, opened once by
@@ -107,6 +110,7 @@ type vcsVerdict int
 const (
 	vcsAllow vcsVerdict = iota
 	vcsAsk
+	vcsAskOutside
 	vcsRefuse
 	// vcsMode is an ask the owner's mode passes.
 	vcsMode
@@ -182,7 +186,7 @@ func vcsJudge(p Payload, tool, raw string, names []string) (vcsVerdict, string, 
 		return vcsMode, "", pass
 	}
 	if canAsk(p) {
-		return vcsAsk, "outside-write: " + what, none
+		return vcsAskOutside, "outside-write: " + what, none
 	}
 	if root == "" {
 		return vcsRefuse, what + ". outside-write needs the owner's authorization, and a folder that is no git repository takes no grant for a while: ask the owner, who runs the write, or answers yes for the session when pi asks at the top level.", none

@@ -18,7 +18,7 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join, normalize } from "node:path";
 
 /** What the renderer writes to `<agent dir>/jhon.json`. */
 export type JhonPiConfig = {
@@ -66,7 +66,25 @@ export function contractMismatch(config: JhonPiConfig, expected = SHELL_CONTRACT
 /** The call as Claude Code's hooks read it, a refusal no guard is asked about, or null when no guard reads it. */
 export type ClaudeCall = { tool_name: "Bash" | "Read" | "Grep" | "Glob" | "Write" | "Edit" | "Agent"; tool_input: Record<string, unknown> } | { refuse: string } | null;
 
-export type Decision = { block: true; reason: string } | { ask: string } | null;
+type AskScope = { class: string; timedRoot?: string; sessionFolder?: string; always?: { root: string; folder?: string; owner: string } };
+export type OwnerAsk = { ask: string; scope?: AskScope };
+export type Decision = { block: true; reason: string } | OwnerAsk | null;
+
+function askScope(value: unknown): AskScope | undefined {
+  const path = (v: unknown): v is string => typeof v === "string" && isAbsolute(v) && normalize(v) === v && v !== "/" && !/[\p{C}\p{Zl}\p{Zp}]/u.test(v);
+  if (!value || typeof value !== "object") return;
+  const s = value as AskScope;
+  const always = s.always;
+  const outside = s.class === "outside-write";
+  const canAlways = outside || ["push", "gh-write", "remote"].includes(s.class);
+  if (!canAlways && !["destroy", "publish", "deploy"].includes(s.class)) return;
+  if (s.timedRoot !== undefined && !path(s.timedRoot)) return;
+  if (s.sessionFolder !== undefined && (!outside || !path(s.sessionFolder) || s.timedRoot !== undefined || always !== undefined)) return;
+  if (always !== undefined && (!canAlways || !always || !path(always.root) ||
+    (outside ? !path(always.folder) : always.folder !== undefined) || typeof always.owner !== "string" ||
+    !always.owner || /[\p{C}\p{Zl}\p{Zp}]/u.test(always.owner))) return;
+  if (s.timedRoot || s.sessionFolder || always) return s;
+}
 
 /**
  * One call's context. A child carries its limits: `tools`, the tools it may
@@ -249,7 +267,12 @@ export async function runGuard(config: JhonPiConfig, guard: string, args: string
       if (note && onNote) onNote(note);
       return null;
     }
-    try { return { ask: JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason }; } catch { return { ask: r.stdout.trim() }; }
+    try {
+      const output = JSON.parse(r.stdout).hookSpecificOutput;
+      if (typeof output.permissionDecisionReason !== "string") return { ask: r.stdout.trim() };
+      const scope = askScope(output.jhonAskScope);
+      return { ask: output.permissionDecisionReason, ...(scope && { scope }) };
+    } catch { return { ask: r.stdout.trim() }; }
   }
   const why = (r.stderr ?? "").trim() || (r.error ? String(r.error) : `exit ${r.status}`);
   return { block: true, reason: r.status === 2 ? why : `${guard} failed (${why}); the call is refused` };

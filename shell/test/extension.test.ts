@@ -41,8 +41,8 @@ const HOOK_BIN = process.env.JHON_TEST_BIN || join(REPO, "build", "jhon");
 const temps: string[] = [];
 after(() => { for (const d of temps) rmSync(d, { recursive: true, force: true }); });
 
-function tempDir(prefix: string): string {
-  const d = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
+function tempDir(prefix: string, parent = tmpdir()): string {
+  const d = realpathSync(mkdtempSync(join(parent, prefix)));
   temps.push(d);
   return d;
 }
@@ -816,46 +816,86 @@ test("tool_call blocks a refusal, puts an ask to the owner, and refuses what the
 });
 
 test("the owner's yes is always on record: once, in the session; for 30 minutes, a jhon grant in the grants' history", async () => {
-  const d = project();
+  const d = project(), caller = join(d, "nested caller");
+  mkdirSync(caller);
   const dir = agentDir();
   const bin = join(dir, "jhon-fake");
-  const log = join(dir, "grant.log");
-  writeFileSync(bin, `#!/bin/sh\nif [ "$1" = grant ]; then echo "$*" >> '${log}'; echo granted; exit 0; fi\nexec '${HOOK_BIN}' "$@"\n`);
+  const log = join(dir, "grant.log"), fail = join(dir, "fail-grant");
+  writeFileSync(bin, `#!/bin/sh\nif [ "$1" = grant ]; then printf '%s\\n' "$PWD" "$@" >> '${log}'; if [ -f '${fail}' ]; then echo 'fixture failure' >&2; exit 1; fi; echo granted; exit 0; fi\nexec '${HOOK_BIN}' "$@"\n`);
   chmodSync(bin, 0o755);
   const entries: [string, any][] = [];
   const call = loadedWith(dir, { PI_CODING_AGENT_DIR: dir, JHON_BIN: bin }, { appendEntry: (type: string, data: unknown) => entries.push([type, data]) }).handlers.get("tool_call")!;
-  const ui = (answer: string) => ({ cwd: d, hasUI: true, ui: { select: async (title: string, options: string[]) => { assert.match(title, /Jhon safety guard · push: git push/); assert.deepEqual(options, [ANSWER_ONCE, ANSWER_GRANT, ANSWER_NO]); return answer; } } });
-  assert.equal(await call({ toolName: "bash", input: { command: "git push origin main" } }, ui(ANSWER_ONCE)), undefined);
+  const timed = `${ANSWER_GRANT} · push in ${d}`;
+  const ui = (answer: string) => ({ cwd: caller, hasUI: true, ui: { select: async (title: string, options: string[]) => {
+    assert.equal(title, `Jhon safety guard · push: git push · Always in ${d} (until revoked): owner runs \`jhon grant push --always --root ${d}\``);
+    assert.deepEqual(options, [ANSWER_ONCE, timed, ANSWER_NO]);
+    assert.match(timed, /timed/);
+    return answer;
+  } } });
+  const event = { toolName: "bash", input: { command: "git push origin main" } };
+  assert.equal(await call(event, ui(ANSWER_ONCE)), undefined);
   assert.equal(entries.at(-1)![0], AUTHORIZATION_ENTRY);
   assert.deepEqual([entries.at(-1)![1].classes, entries.at(-1)![1].scope, entries.at(-1)![1].tool], [["push"], "once", "bash"]);
-  assert.equal(await call({ toolName: "bash", input: { command: "git push origin main" } }, ui(ANSWER_GRANT)), undefined);
-  assert.equal(readFileSync(log, "utf8").trim(), "grant push --for 30m");
+  assert.equal(existsSync(log), false, "only displays Always, and once runs no grant");
+  assert.equal(await call(event, ui(timed)), undefined);
+  assert.deepEqual(readFileSync(log, "utf8").trimEnd().split("\n"), [caller, "grant", "push", "--for", "30m", "--root", d]);
   assert.equal(entries.at(-1)![1].scope, "grant");
+  writeFileSync(fail, "");
+  assert.deepEqual(await call(event, ui(timed)), { block: true, reason: "push: git push: the owner chose to grant it, but jhon grant failed: fixture failure" });
+  assert.equal(entries.length, 2, "failed CLI action records no approval");
   assert.deepEqual(askClasses("push: git push; gh-write: gh pr create; push: git push --tags"), ["push", "gh-write"]);
 });
 
+test("T274a Pi asks with no usable scope offer only once or no, regardless of display prose", async () => {
+  const d = project(), dir = agentDir();
+  const bin = join(dir, "jhon-fake"), log = join(dir, "grant.log"), reply = join(dir, "reply.json");
+  writeFileSync(bin, `#!/bin/sh\ncase "$1" in\ncontract) exec '${HOOK_BIN}' "$@";;\ngrant) printf '%s\\n' "$@" >> '${log}'; exit 1;;\nhook) exec /usr/bin/cat '${reply}';;\nesac\n`);
+  chmodSync(bin, 0o755);
+  writeFileSync(join(dir, CONFIG_FILE), JSON.stringify(config({ jhon: bin })));
+  const entries: unknown[] = [];
+  const call = loadedWith(dir, { PI_CODING_AGENT_DIR: dir, JHON_BIN: bin }, { appendEntry: (...record: unknown[]) => entries.push(record) }).handlers.get("tool_call")!;
+  const ask = "push: display text cannot grant";
+  for (const scope of [undefined, { class: ["push", "remote"], timedRoot: d }, { class: "push", timedRoot: "relative" },
+    { class: "destroy", timedRoot: d, always: { root: d, owner: "pretend" } },
+    { class: "outside-write", timedRoot: d, sessionFolder: d }]) {
+    writeFileSync(reply, JSON.stringify({ hookSpecificOutput: { permissionDecision: "ask", permissionDecisionReason: ask, jhonAskScope: scope } }));
+    const ctx = { cwd: d, hasUI: true, ui: { select: async (title: string, options: string[]) => {
+      assert.equal(title, `Jhon safety guard · ${ask}`);
+      assert.deepEqual(options, [ANSWER_ONCE, ANSWER_NO]);
+      return `${ANSWER_GRANT} · push in ${d}`;
+    } } };
+    assert.deepEqual(await call({ toolName: "bash", input: { command: "git push" } }, ctx), { block: true, reason: `${ask}: the owner did not authorize it` });
+    assert.equal(existsSync(log), false);
+    assert.deepEqual(entries, []);
+  }
+});
+
 test("in a folder that is no project, the owner's yes to a write lasts the session, and ends with it (T57a)", async () => {
-  const folder = tempDir("jhon-pi-folder-");
+  // The guard already allows writes under /tmp, even with TMPDIR set elsewhere.
+  const folder = tempDir("jhon-pi-folder-", "/var/tmp");
+  const temp = tempDir("jhon-pi-hook-tmp-");
   const dir = agentDir();
   const bin = join(dir, "jhon-fake");
   const log = join(dir, "grant.log");
-  writeFileSync(bin, `#!/bin/sh\nif [ "$1" = grant ]; then echo "$*" >> '${log}'; echo granted; exit 0; fi\nexit 1\n`);
+  writeFileSync(bin, `#!/bin/sh\nif [ "$1" = grant ]; then printf '%s\\n' "$PWD" "$@" >> '${log}'; echo granted; exit 0; fi\nTMPDIR='${temp}' exec '${HOOK_BIN}' "$@"\n`);
   chmodSync(bin, 0o755);
+  writeFileSync(join(dir, CONFIG_FILE), JSON.stringify(config({ jhon: bin })));
   const { handlers } = loadedWith(dir, { PI_CODING_AGENT_DIR: dir, JHON_BIN: bin });
   const call = handlers.get("tool_call")!;
   const seen: string[][] = [];
+  const label = `${ANSWER_SESSION} · ${folder}`;
   const ctx = (answer: string, id = "sess-1") => ({ cwd: folder, hasUI: true, sessionManager: { getSessionId: () => id }, ui: { select: async (_title: string, options: string[]) => { seen.push(options); return answer; } } });
-  assert.equal(await call({ toolName: "write", input: { path: "/etc/jhon.conf", content: "x" } }, ctx(ANSWER_SESSION)), undefined);
-  assert.deepEqual(seen.at(-1), [ANSWER_ONCE, ANSWER_SESSION, ANSWER_NO]);
-  assert.equal(readFileSync(log, "utf8").trim(), "grant outside-write --session sess-1");
-  // Another class there takes no grant for a while: a folder has no project to hold it.
+  const write = { toolName: "write", input: { path: join(folder, "jhon.conf"), content: "x" } };
+  assert.equal(await call(write, ctx(label)), undefined);
+  assert.deepEqual(seen.at(-1), [ANSWER_ONCE, label, ANSWER_NO]);
+  const granted = [folder, "grant", "outside-write", "--session", "sess-1", "--root", folder];
+  assert.deepEqual(readFileSync(log, "utf8").trimEnd().split("\n"), granted);
   await call({ toolName: "bash", input: { command: "ssh host" } }, ctx(ANSWER_NO));
   assert.deepEqual(seen.at(-1), [ANSWER_ONCE, ANSWER_NO]);
-  // A session without an id is offered no session grant.
-  await call({ toolName: "write", input: { path: "/etc/jhon.conf", content: "x" } }, ctx(ANSWER_NO, ""));
+  await call(write, ctx(ANSWER_NO, ""));
   assert.deepEqual(seen.at(-1), [ANSWER_ONCE, ANSWER_NO]);
   await handlers.get("session_shutdown")!({}, { cwd: folder });
-  assert.deepEqual(readFileSync(log, "utf8").trim().split("\n"), ["grant outside-write --session sess-1", "grant --revoke outside-write --session sess-1"]);
+  assert.deepEqual(readFileSync(log, "utf8").trimEnd().split("\n"), [...granted, folder, "grant", "--revoke", "outside-write", "--session", "sess-1"]);
 });
 
 test("pi offers no session grant where jhon grant would refuse it: HOME and the folders above it, and jhon's state (T57a)", async () => {

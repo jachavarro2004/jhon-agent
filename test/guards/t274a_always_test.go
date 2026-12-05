@@ -286,9 +286,8 @@ func TestT274aAskNamesTheCommandForAlways(t *testing.T) {
 	}
 }
 
-// The always line is Claude Code's alone: pi shows the scopes in its own
-// dialog, whose title is the ask and whose classes are read from it, so a
-// pi payload's ask is the reason alone, for every asking guard (safety-guard
+// The always line is Claude Code's alone: Pi receives the reason and
+// optional structured scope separately, for every asking guard (safety-guard
 // on a class and on a line the sandbox would open a folder for, vcs-guard
 // on a write outside the project).
 func TestT274aOnlyClaudeCodeGetsTheAlwaysLine(t *testing.T) {
@@ -321,7 +320,10 @@ func TestT274aOnlyClaudeCodeGetsTheAlwaysLine(t *testing.T) {
 	ask := "outside-write: > " + o.media + "/a.txt writes outside the session's working set, into " + o.media
 	payload := map[string]any{"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": cmd(line), "cwd": o.proj, "session_id": "s", "permission_mode": "default"}
 	equalStr(t, answer(t, hook(t, env, "pre-tool", piGuards, payload))["permissionDecisionReason"].(string), withAlways(ask, o.media), "a sandbox opening (Claude Code)")
-	equalStr(t, answer(t, hook(t, env, "pre-tool", piGuards, piPayload(payload)))["permissionDecisionReason"].(string), ask, "a sandbox opening (pi)")
+	pi := answer(t, hook(t, env, "pre-tool", piGuards, piPayload(payload)))
+	equalStr(t, pi["permissionDecisionReason"].(string), ask, "a sandbox opening (pi)")
+	scope, _ := json.Marshal(pi["jhonAskScope"])
+	equalStr(t, string(scope), `{"always":{"folder":"`+o.media+`","owner":"`+"`jhon grant outside-write --always --root "+o.proj+" --folder "+o.media+"`"+`","root":"`+o.proj+`"},"class":"outside-write","timedRoot":"`+o.proj+`"}`, "scope of a sandbox opening (pi)")
 }
 
 // "Always" for outside-write is never offered or accepted for a folder the
