@@ -272,6 +272,80 @@ test("T274a Grants shows engine Always targets separately and x only revokes the
   assert.doesNotMatch(after, /push +Timed ·|x revoke/);
 });
 
+test("T274a Grants at 80×24 can reach the count and all seven folder records", async () => {
+  const root = "/fixture/engineering/projects/scheduled-monthly-reports/financial-quarterly-archive";
+  const folders = Array.from({ length: 7 }, (_, i) => `/fixture/siblings/related-report-processing/owner-selected-folder-${i}`);
+  const expires_at = new Date(Date.now() + 30 * 60_000).toISOString();
+  let loads = 0, closed = 0;
+  const acts: string[][] = [];
+  const panel = new JhonPanel({ theme: plain, runtime: "pi", view: "grants", load: async () => data("default"), use: async () => undefined,
+    loadChange: async () => ({}), height: () => 24, rows: () => 24,
+    loadGrants: async () => {
+      loads++;
+      return { root, classes: ["push", "remote"],
+        grants: [{ class: "push", root, granted_at: "", expires_at, live: true }],
+        always: folders.map((folder) => ({ class: "outside-write", root, folder, granted_at: "", expires_at: "9999-12-31T23:59:59.999Z", scope: "always" as const })) };
+    },
+    grant: async (...args) => { acts.push(["grant", ...args]); }, revoke: async (...args) => { acts.push(["revoke", ...args]); },
+    ...noTestsDeps(), onClose() { closed++; }, requestRender() {} });
+  panel.open();
+  await flush();
+  const render = () => {
+    const lines = panel.render(80);
+    assert.ok(lines.length <= 24);
+    return lines.join("\n");
+  };
+  const up = "\u001b[A", down = "\u001b[B";
+  const frames = [render()];
+  for (const key of ["k", "j"]) {
+    for (let i = 0; i < 40; i++) {
+      panel.handleInput(key);
+      frames.push(render());
+    }
+  }
+  assert.ok(frames.some((frame) => frame.includes("Active grants · 8")), "active-grant count is reachable");
+  assert.deepEqual(folders.filter((folder) => !frames.some((frame) => frame.includes(folder))), [], "no folder is unreachable");
+  assert.deepEqual(acts, [], "inventory navigation never invokes grant or revoke");
+  assert.match(render(), /▸ · remote/, "down reaches the second timed class");
+  for (let i = 0; i < 40 && !/Active grants · 8/.test(render()); i++) panel.handleInput(up);
+  assert.match(render(), /Active grants · 8/, "up from the timed classes can reach the top");
+  panel.handleInput("r");
+  await flush();
+  assert.equal(loads, 2);
+  assert.match(render(), /Active grants · 8/, "refresh keeps the inventory position");
+  panel.handleInput("x"); panel.handleInput("x");
+  panel.handleInput("\r"); panel.handleInput("\r");
+  assert.deepEqual(acts, [], "inventory rows have no grant or revoke action");
+  assert.doesNotMatch(render(), /confirm|x revoke timed/);
+
+  for (let i = 0; i < 40 && !/▸ ✓ push/.test(render()); i++) panel.handleInput(down);
+  assert.match(render(), /▸ ✓ push/, "down reaches the first timed class");
+  assert.match(render(), /x revoke timed/);
+  panel.handleInput("x"); panel.handleInput("\u001b");
+  assert.equal(closed, 0, "Esc cancels confirmation without closing");
+  assert.deepEqual(acts, []);
+});
+
+test("T274a Grants at 80×12 opens with both timed records visible", async () => {
+  const root = "/fixture/member/a-long-recorded-root-with-a-shared-basename";
+  const other = "/fixture/primary/a-long-recorded-root-with-a-shared-basename";
+  const expires_at = new Date(Date.now() + 30 * 60_000).toISOString();
+  const grants = [root, other].map((root) => ({ class: "push", root, granted_at: "", expires_at, live: true }));
+  const panel = new JhonPanel({ theme: plain, runtime: "pi", view: "grants", load: async () => data("default"), use: async () => undefined,
+    loadChange: async () => ({}), height: () => 12, rows: () => 12, loadGrants: async () => ({ root, classes: ["push"], grants, always: [] }),
+    grant: async () => { throw new Error("must not run"); }, revoke: async () => { throw new Error("must not run"); },
+    ...noTestsDeps(), onClose() {}, requestRender() {} });
+  panel.open();
+  await flush();
+  const lines = panel.render(80);
+  assert.ok(lines.length <= 12);
+  const visible = lines.join("\n");
+  assert.ok(visible.includes(root), "local recorded root is visible on open");
+  assert.ok(visible.includes(other), "other recorded root is visible on open");
+  assert.match(visible, /Active grants · 2/);
+  assert.equal(visible.match(/Timed · until/g)?.length, 2);
+});
+
 test("/jhon:grants offers no bypass-session: the engine removed the class (S31)", async () => {
   const { CLASS_WORDS } = await import("../lib/ui/jhon-panel-grants.ts");
   assert.equal(CLASS_WORDS["bypass-session"], undefined);

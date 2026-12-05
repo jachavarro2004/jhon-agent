@@ -272,10 +272,10 @@ export class JhonPanel {
 			return lines.slice(this.scroll, this.scroll + room);
 		};
 		if (this.view === "grants") {
-			const lines = this.grants.lines(t, inner, Date.now(), ascii);
+			const body = this.grants.viewport(t, inner, room, Date.now(), ascii);
 			const keys = this.grants.keys().map(([key, action]) => [key === "↑↓" ? move : key ?? "", action ?? ""] as KeyHint);
 			const confirming = this.grants.keys()[0]?.[1] === "confirm";
-			return frame(window(lines, this.grants.cursorRow(), 1), confirming ? keys : [...keys, close]);
+			return frame(body, confirming ? keys : [...keys, close]);
 		}
 		if (this.view === "profiles") {
 			// The mockup (L694): the card's own tabs at the top of the frame, its body, the keys dim below.

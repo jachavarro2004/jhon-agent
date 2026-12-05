@@ -129,6 +129,10 @@ export class GrantsCard {
 	private note: { text: string; ok: boolean } | undefined;
 	private cursor = 0;
 	private activeRows = 0;
+	private room = 0;
+	private scroll = 0;
+	private firstView = true;
+	private browsing = false;
 	private duration = 1;
 	/** The action waiting for its confirming key. */
 	private pending: { kind: "grant" | "revoke"; cls: string } | undefined;
@@ -177,10 +181,21 @@ export class GrantsCard {
 			return true;
 		}
 		const cls = classes[this.cursor];
-		if (matchesKey(data, Key.up) || data === "k") this.cursor = Math.max(0, this.cursor - 1);
-		else if (matchesKey(data, Key.down) || data === "j") this.cursor = Math.min(Math.max(0, classes.length - 1), this.cursor + 1);
+		const up = matchesKey(data, Key.up) || data === "k";
+		const down = matchesKey(data, Key.down) || data === "j";
+		if (up || down) {
+			if (this.browsing) {
+				if (down && classes.length && this.scroll + this.room > this.activeRows) this.browsing = false;
+				else this.scroll = Math.max(0, this.scroll + (down ? 1 : -1));
+			} else if (up && this.cursor === 0 && this.scroll > 0) {
+				this.browsing = true;
+				this.scroll--;
+			} else {
+				this.cursor = Math.max(0, Math.min(classes.length - 1, this.cursor + (down ? 1 : -1)));
+			}
+		} else if (data === "r") this.reload();
+		else if (this.browsing) return false;
 		else if (data === "d") this.duration = (this.duration + 1) % DURATIONS.length;
-		else if (data === "r") this.reload();
 		else if (matchesKey(data, Key.enter) && cls && this.data?.root) this.pending = { kind: "grant", cls };
 		else if (data === "x" && cls && this.live(cls)) this.pending = { kind: "revoke", cls };
 		else return false;
@@ -216,7 +231,28 @@ export class GrantsCard {
 		}
 	}
 
-	lines(paint: GrantsPaint, width = 76, now = Date.now(), ascii = false): string[] {
+	/** Open at the inventory when following the timed cursor would hide its first rows. */
+	viewport(paint: GrantsPaint, width: number, room: number, now: number, ascii: boolean): string[] {
+		const lines = this.lines(paint, width, now, ascii);
+		if (!this.data) return lines;
+		this.room = room;
+		const at = this.activeRows + 1 + this.cursor;
+		if (this.firstView) {
+			this.firstView = false;
+			this.browsing = at + 1 >= room;
+		}
+		if (this.browsing) {
+			// Stop at the timed pane header; the next Down returns to class selection.
+			const end = this.activeRows + 1;
+			this.scroll = Math.min(this.scroll, Math.max(0, end - room));
+			return lines.slice(this.scroll, Math.min(this.scroll + room, end));
+		}
+		this.scroll = Math.max(Math.min(this.scroll, at), at + 2 - room, 0);
+		this.scroll = Math.min(this.scroll, Math.max(0, lines.length - room));
+		return lines.slice(this.scroll, this.scroll + room);
+	}
+
+	private lines(paint: GrantsPaint, width: number, now: number, ascii: boolean): string[] {
 		const row = themePainter(paint);
 		if (!this.data) return [this.error ? paint.fg("error", `Could not read the grants: ${this.error}`) : paint.fg("dim", "loading…")];
 		const d = this.data;
@@ -267,14 +303,10 @@ export class GrantsCard {
 		return [...out, ""];
 	}
 
-	/** The chosen timed class in the last render, after the inventory and pane header. */
-	cursorRow(): number {
-		return this.activeRows + 1 + this.cursor;
-	}
-
 	/** The card's keys, for the panel's key row. */
 	keys(): string[][] {
 		if (this.pending) return [[this.pending.kind === "grant" ? "enter" : "x", "confirm"], ["esc", "cancel"]];
+		if (this.browsing) return [["↑↓", "scroll"], ["r", "refresh"]];
 		const cls = this.data?.classes[this.cursor];
 		return [["↑↓", "choose"], ...(this.data?.root ? [["enter", "grant"]] : []), ...(cls && this.live(cls) ? [["x", "revoke timed"]] : []), ["d", "duration"], ["r", "refresh"]];
 	}
