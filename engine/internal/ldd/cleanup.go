@@ -245,7 +245,7 @@ func (v archivedView) own(root, change string) func(string) bool {
 		paths[a] = true
 	}
 	return func(p string) bool {
-		return owned(paths, strings.TrimSuffix(p, "/")) || strings.Contains("/"+strings.Trim(p, "/")+"/", "/.codegraph/")
+		return owned(paths, strings.TrimSuffix(p, "/")) || layout.RebuiltToolData(p)
 	}
 }
 
