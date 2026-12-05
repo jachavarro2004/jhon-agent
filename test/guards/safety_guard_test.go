@@ -191,7 +191,13 @@ func TestSafetyGuardAsk(t *testing.T) {
 			sub := s.bash(t, command, sgOpts{})
 			code(t, sub, 2, "sub-agent")
 			matches(t, sub.Stderr, regexp.QuoteMeta(cls)+` needs the owner's authorization`, "sub-agent")
-			matches(t, sub.Stderr, `jhon grant `+regexp.QuoteMeta(cls), "sub-agent")
+			if c[0] == "git -C ../x push" {
+				// ../x is no repository: no grant covers it, and the refusal
+				// names what works instead (T344).
+				matches(t, sub.Stderr, `no grant or mode can give it here: .* Run it in the project's own folder`, "sub-agent")
+			} else {
+				matches(t, sub.Stderr, `jhon grant `+regexp.QuoteMeta(cls), "sub-agent")
+			}
 			tp := s.bash(t, command, top())
 			code(t, tp, 0, "top-level")
 			matches(t, askedWhy(t, tp.Stdout, "top-level"), `^`+regexp.QuoteMeta(cls)+`: `, "top-level")

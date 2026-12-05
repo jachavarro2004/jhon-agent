@@ -526,6 +526,19 @@ the outside-write ask, a removal's finding, the sandbox's note, `jhon
 workspace list` and `jhon doctor` say so, with the `workspace:` entry that
 lists it.
 
+## Whose grant and mode answer an ask after a `cd` (T344)
+
+An ask is answered by the grants and the mode of the repository it acts
+on, and after a `cd` (or `git -C`, `GIT_DIR`) to a folder the guard cannot
+read, that repository is unknown: no grant or mode covers it, and the
+refusal says to run the act in the project's own folder, written
+literally, instead of naming a grant. A container engine named by context
+or host (`docker --context`, `-H`, `DOCKER_CONTEXT`, `DOCKER_HOST`, podman
+and compose alike) is no repository: its `deploy` ask after such a `cd` is
+the session's project's, as the same line with no `cd`; in another
+project's folder the guard can read it stays that project's, as every ask
+there does (L157, L183).
+
 ## Always: the class in this project, until revoked (T274a)
 
 The owner's answers to an ask are once, this session, always and no

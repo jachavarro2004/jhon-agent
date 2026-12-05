@@ -488,7 +488,10 @@ func classify(command string, ctx *Ctx, depth int, st *State) []Finding {
 }
 
 // judgeProgram judges one program; an ask with no target repository takes
-// the one of the directory it runs in.
+// the one of the directory it runs in. A cd the guard cannot follow leaves
+// it UnknownRoot, but for a container engine's (Finding.Engine): a daemon
+// is no repository, so the folder does not decide whose it is, and it takes
+// the session's project, as the same line with no cd does (T344).
 func judgeProgram(p sh.Program, redirects []*sh.Redirect, ctx *Ctx, vars map[string]string, st *State, depth int) []Finding {
 	defer st.enter(p.Scope)()
 	pst := st
@@ -515,6 +518,9 @@ func judgeProgram(p sh.Program, redirects []*sh.Redirect, ctx *Ctx, vars map[str
 			out[i].Root = askRoot(dir, ctx)
 			if dir == "" && lost {
 				out[i].Root = UnknownRoot
+				if out[i].Engine {
+					out[i].Root = askRoot(ctx.Cwd, ctx)
+				}
 			}
 		}
 	}

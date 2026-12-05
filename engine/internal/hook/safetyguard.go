@@ -188,15 +188,16 @@ func SafetyGuard(args []string, io IO) int {
 			classes = append(classes, f.Cls)
 		}
 	}
-	what := func(cls string) string {
+	whatIf := func(cls string, keep func(guard.Finding) bool) string {
 		var ws []string
 		for _, f := range open {
-			if f.Cls == cls && !slices.Contains(ws, f.What) {
+			if f.Cls == cls && keep(f) && !slices.Contains(ws, f.What) {
 				ws = append(ws, f.What)
 			}
 		}
 		return strings.Join(ws, ", ")
 	}
+	what := func(cls string) string { return whatIf(cls, func(guard.Finding) bool { return true }) }
 	if canAsk(p) {
 		var parts []string
 		for _, c := range classes {
@@ -220,7 +221,14 @@ func SafetyGuard(args []string, io IO) int {
 	var parts []string
 	for _, c := range classes {
 		if slices.Contains(grant.Classes, c) {
-			parts = append(parts, what(c)+": "+grantHint(c))
+			// An ask whose repository the guard cannot tell names what
+			// works, never a grant that cannot cover it (T344).
+			if w := whatIf(c, func(f guard.Finding) bool { return f.Root != guard.UnknownRoot }); w != "" {
+				parts = append(parts, w+": "+grantHint(c))
+			}
+			if w := whatIf(c, func(f guard.Finding) bool { return f.Root == guard.UnknownRoot }); w != "" {
+				parts = append(parts, w+": "+unknownRootHint(c))
+			}
 		} else {
 			parts = append(parts, c+": "+what(c)+"; it is refused outside a prompt the owner can answer. No grant covers this request. "+
 				"Ask the top-level session to present it for approval. If no prompt is available, ask the owner to review and run the intended operation in their own terminal.")
