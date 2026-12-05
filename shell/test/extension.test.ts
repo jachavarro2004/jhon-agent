@@ -41,8 +41,8 @@ const HOOK_BIN = process.env.JHON_TEST_BIN || join(REPO, "build", "jhon");
 const temps: string[] = [];
 after(() => { for (const d of temps) rmSync(d, { recursive: true, force: true }); });
 
-function tempDir(prefix: string): string {
-  const d = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
+function tempDir(prefix: string, parent = tmpdir()): string {
+  const d = realpathSync(mkdtempSync(join(parent, prefix)));
   temps.push(d);
   return d;
 }
@@ -871,7 +871,8 @@ test("T274a Pi asks with no usable scope offer only once or no, regardless of di
 });
 
 test("in a folder that is no project, the owner's yes to a write lasts the session, and ends with it (T57a)", async () => {
-  const folder = tempDir("jhon-pi-folder-");
+  // The guard already allows writes under /tmp, even with TMPDIR set elsewhere.
+  const folder = tempDir("jhon-pi-folder-", "/var/tmp");
   const temp = tempDir("jhon-pi-hook-tmp-");
   const dir = agentDir();
   const bin = join(dir, "jhon-fake");
