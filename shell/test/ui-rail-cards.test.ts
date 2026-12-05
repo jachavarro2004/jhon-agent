@@ -29,6 +29,7 @@ const jobs = [
 	{ id: "agent-1", kind: "agent" as const, label: "jhon-scout: map the pane", startedAt: NOW - 95_000 },
 ];
 const plainRows = (lines: string[]) => lines.map((line) => stripAnsi(line).trimEnd());
+const IDLE = "No change · /jhon-ldd new <name>";
 
 function look(t: TestContext, style: "float" | "neon", surface: "transparent" | "tinted") {
 	const before = [cardStyle(), chromeSurface()] as const;
@@ -42,7 +43,7 @@ function pane(t: TestContext, theme: typeof plain, density: "comfortable" | "com
 	const root = new VStack([]);
 	const tui = { mode: "fullscreen", terminal: { columns: 160, rows: 40 }, layoutRoot: root, requestRender() {} } as unknown as TUI;
 	paneSlot(tui, "jobs", { render: (w: number) => renderJobsSection(jobs, theme, w, { now: NOW }), invalidate() {} });
-	paneSlot(tui, "ldd", { render: (w: number) => renderLddPanel(undefined, theme, w, { now: NOW }), invalidate() {} });
+	paneSlot(tui, "ldd", { render: (w: number) => renderLddPanel(undefined, theme, w, { now: NOW }), unboxed: () => true, invalidate() {} });
 	t.after(installPane(tui, theme, { placement: () => "auto", density: () => density, note: () => {} }));
 	type Node = { entries: Array<{ component: Component & { child?: Component; [PI_LAYOUT_NODE]?(): Node } }> };
 	const tree = (root as unknown as Record<symbol, () => Node>)[PI_LAYOUT_NODE]!();
@@ -55,7 +56,7 @@ test("transparent, compact: the pane stacks the sections' rows as they are, LDD 
 		look(t, style, "transparent");
 		const lines = pane(t, painted);
 		const text = plainRows(lines);
-		assert.deepEqual(text.slice(0, 5), ["", "No active LDD change", "", `▾ JOBS${" ".repeat(PANE_TEXT - 6 - 9)}1 running`, `  ⧗ job-1 npm test${" ".repeat(PANE_TEXT - 18 - 5)}1m05s`], `${style}:\n${text.join("\n")}`);
+		assert.deepEqual(text.slice(0, 5), ["", IDLE, "", `▾ JOBS${" ".repeat(PANE_TEXT - 6 - 9)}1 running`, `  ⧗ job-1 npm test${" ".repeat(PANE_TEXT - 18 - 5)}1m05s`], `${style}:\n${text.join("\n")}`);
 		assert.doesNotMatch(text.join("\n"), /[╭╰▎]/, `${style}: no card chrome`);
 		assert.ok(lines.every((line) => !line.includes(BG)), "nothing paints: the surface is transparent");
 		assert.ok(lines.every((line) => visibleWidth(line) === PANE_TEXT + 2), "every row the pane's width");
@@ -69,13 +70,16 @@ test("tinted: one painted panel, the rows and the blank rows between sections on
 	assert.ok(lines.every((line) => line.startsWith(BG)), "every row is on the panel surface, the gaps included");
 });
 
-test("density: comfortable boxes each section, compact keeps a blank row between them, minimal none, on either surface", (t) => {
+test("density: comfortable boxes cards but not the idle hint, compact separates parts, minimal stacks them, on either surface", (t) => {
 	for (const surface of ["tinted", "transparent"] as const) {
 		look(t, "float", surface);
 		const rows = (density: "comfortable" | "compact" | "minimal") => plainRows(pane(t, painted, density));
 		const before = (density: "comfortable" | "compact" | "minimal") => { const text = rows(density); return text[text.findIndex((row) => row.startsWith("▾ JOBS")) - 1]; };
 		assert.equal(before("compact"), "", `${surface} compact: a gap`);
-		assert.equal(before("minimal"), "No active LDD change", `${surface} minimal: Jobs right under LDD`);
-		assert.deepEqual(rows("comfortable").slice(0, 5), ["", `╭${"─".repeat(PANE_TEXT - 2)}╮`, `│ No active LDD change${" ".repeat(PANE_TEXT - 24)} │`, `╰${"─".repeat(PANE_TEXT - 2)}╯`, `╭${"─".repeat(PANE_TEXT - 2)}╮`], `${surface} comfortable: a box each`);
+		assert.equal(before("minimal"), IDLE, `${surface} minimal: Jobs right under LDD`);
+		const comfortable = rows("comfortable");
+		assert.deepEqual(comfortable.slice(0, 3), ["", IDLE, `╭${"─".repeat(PANE_TEXT - 2)}╮`], `${surface}: no box around the hint`);
+		assert.match(comfortable[3]!, /^│ ▾ JOBS +1 running │$/, `${surface}: Jobs still boxed`);
+		assert.match(comfortable.at(-1)!, /^╰─+╯$/, `${surface}: Jobs box closes`);
 	}
 });

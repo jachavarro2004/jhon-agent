@@ -10,6 +10,8 @@
 import "./isolated-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
+import { visibleWidth } from "@earendil-works/pi-tui";
+import { BOX_PADDING } from "../lib/ui/primitives/index.ts";
 import { renderAgentsSection, renderJobsSection, renderLddPanel, renderRunningBlock, elapsed, shellEnabled, shellJobsCount, type RunningJobDisplay } from "../lib/ui/panel.ts";
 import { lddFromStatus, type LddStatus } from "../lib/ui/ldd-status.ts";
 import { PANE_TEXT } from "../lib/ui/pane.ts";
@@ -105,11 +107,11 @@ test("02, idle: the open slice not started yet is pending, its tasks all pending
 	assert.deepEqual(rowsAt((w, theme) => renderJobsSection(undefined, theme, w, { now: NOW }), W), []);
 });
 
-test("no change: the section says so in one dim line", () => {
-	assert.deepEqual(panel(undefined), ["No active LDD change"]);
-	const dim: string[] = [];
-	renderLddPanel(undefined, { fg: (role, text) => { dim.push(role); return text; }, bold: (text) => text }, W, { now: NOW });
-	assert.deepEqual(dim, ["dim"]);
+test("no change: the quiet start hint uses dim ink", () => {
+	assert.deepEqual(panel(undefined), ["No change · /jhon-ldd new <name>"]);
+	const roles: string[] = [];
+	renderLddPanel(undefined, { fg: (role, text) => { roles.push(role); return text; }, bold: (text) => text }, W, { now: NOW });
+	assert.deepEqual(roles, ["dim"]);
 });
 
 test("what jhon status does not say is left out: no risk, no count, no time; a failed run counts its failures", () => {
@@ -139,10 +141,28 @@ test("jhon status's risk and the run's commit reach the panel (route.tier, tests
 test("the panel's rows fit 42 columns: a long name and a long task are cut, the counts stay at the right edge", () => {
 	const long: LddStatus = { ...RUNNING, change: "a-change-whose-name-runs-past-the-panel-width", worktree: "wt-billing", detail: RUNNING.detail!.map((d, i) => i === 2 ? { ...d, name: "Slice 3: a date-range filter that reads every invoice of the month", tasks: [task("reject an inverted range and say which date is wrong", false)] } : d) };
 	const rows = panel(long);
-	assert.equal(rows[1], `  ${spread("◆ a-change-whose-name-runs…", "⎇ wt-billing", IN)}`, "the worktree at the right when it is not the session's folder");
+	assert.equal(rows[1], "  ◆ a-change-whose-name-runs-past-the-pan…", "a name that fills the row is not shortened for the worktree");
 	assert.equal(rows[8], "  ◐ 3 a date-range filter that read…   2/4");
 	assert.equal(rows[9], "    ◐ reject an inverted range and say wh…", "the slice has begun: its first open task is the one in progress");
 	for (const row of rows) assert.ok(row.length <= W, row);
+});
+
+test("the change name keeps its room and ink; matching worktrees use only a mark and different ones clip first", () => {
+	const change = "為替-invoice-export";
+	for (const ascii of [false, true]) {
+		const mark = ascii ? "@" : "⎇";
+		const label = `${ascii ? "#" : "◆"} ${change}`;
+		const width = W - BOX_PADDING;
+		const same = panel({ change, worktree: change, slices: [] }, width, ascii)[1]!;
+		assert.equal(same, `  ${spread(label, mark, width - 2)}`);
+		const status = { change, worktree: "worktree-currency-reconciliation", slices: [] };
+		const roles: string[] = [];
+		const named = renderLddPanel(status, { ...plainTheme, fg: (role, text) => { if (text.includes(change) || text.startsWith(mark)) roles.push(role); return text; } }, width, { now: NOW, ascii, folded: true })[1]!;
+		assert.equal(named, `  ${spread(label, `${mark} worktree-cu${ascii ? "~" : "…"}`, width - 2)}`);
+		assert.deepEqual(roles, ["text", "dim"]);
+		assert.equal(visibleWidth(named), width);
+		assert.equal(panel({ ...status, worktree: "wt" }, W, ascii)[1], `  ${spread(label, `${mark} wt`, IN)}`, "short distinct metadata still fits");
+	}
 });
 
 test("the other worktrees' changes follow the last run, folded to a count, an umbrella counted apart; /jhon:status lists them (T288, S6)", () => {

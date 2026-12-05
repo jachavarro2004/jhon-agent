@@ -7,7 +7,7 @@ import type { Component } from "@earendil-works/pi-tui";
 import jhonTodo, { todoEnabled } from "../extensions/todo.ts";
 import { setContextLevel } from "../lib/lean-context.ts";
 import { stripAnsi } from "../lib/ui/terminal-theme.ts";
-import { paneState } from "../lib/ui/pane.ts";
+import { paneSlot, paneState } from "../lib/ui/pane.ts";
 import { lddFromStatus, selectChange, shareSelection } from "../lib/ui/ldd-status.ts";
 import { renderLddPanel } from "../lib/ui/panel.ts";
 
@@ -70,20 +70,27 @@ type Rig = ReturnType<typeof rig>;
 /** A session; `section()` draws its TODOS in the pane beside the conversation (undefined before it was ever set). */
 function session(id = "s1", branch: unknown[] = [], ui = true) {
 	const widgets = new Map<string, (tui: unknown, theme: unknown) => Component>();
+	let sidebarChange = false;
 	const ctx = {
 		hasUI: ui,
 		sessionManager: { getSessionId: () => id, getBranch: () => branch },
 		ui: { setWidget: (key: string, factory?: (tui: unknown, theme: unknown) => Component) => { if (factory) widgets.set(key, factory); else widgets.delete(key); } },
 	} as unknown as ExtensionContext;
-	const section = () => {
+	const widget = (wide: boolean) => {
 		const factory = widgets.get("jhon-todo");
 		if (!factory) return undefined;
-		const tui = { requestRender() {}, terminal: { rows: 48, columns: 180 } };
-		paneState(tui as never).wide = () => true;
-		assert.deepEqual(factory(tui, plain).render(70), [], "with the pane beside the conversation nothing sits above the prompt");
-		return paneState(tui as never).parts.get("todo")!.render(70).map(stripAnsi);
+		const tui = { requestRender() {}, terminal: { rows: 48, columns: wide ? 180 : 100 } };
+		paneState(tui as never).wide = () => wide;
+		paneSlot(tui as never, "ldd", { hasContent: () => sidebarChange, render: () => [], invalidate() {} });
+		return { prompt: factory(tui, plain).render(70).map(stripAnsi), rail: paneState(tui as never).parts.get("todo")!.render(70).map(stripAnsi) };
 	};
-	return { ctx, section };
+	const section = () => {
+		const rows = widget(true);
+		if (!rows) return undefined;
+		assert.deepEqual(rows.prompt, [], "with the pane beside the conversation nothing sits above the prompt");
+		return rows.rail;
+	};
+	return { ctx, section, widget, setSidebarChange: (shown: boolean) => { sidebarChange = shown; } };
 }
 
 /** A turn whose assistant message calls one tool. */
@@ -473,7 +480,7 @@ test("done and dropped finish a list; a list with only waiting work stays, sent 
 	assert.match(s.section()![2]!, /◉ Deploy · waiting for an admin/);
 });
 
-// L154, L1469: a change's tasks are the LDD section's; while a change shows, TODOS hides.
+// T348: a change's tasks are the CHANGE section's; a standalone todo list returns unchanged when it leaves the rail.
 const CHANGE = lddFromStatus("rail-redesign", { route: { level: "verified" }, next: "apply", tasks: { total: 3, completed: 1, slice: "Slice 1: rail", slices: [
 	{ name: "Slice 1: rail", total: 3, completed: 1, tasks: [{ text: "Read tasks", done: true }, { text: "Draw rows", done: false }, { text: "Docs", done: false }] },
 ] } });
@@ -483,7 +490,7 @@ function inChange(t: { after(fn: () => void): void }) {
 	selectChange("s1", CHANGE);
 }
 
-test("with a change selected TODOS shows beside it, folded to its count and the task in progress (T288, S6); the CHANGE section keeps the change's tasks; without a change it opens", async (t) => {
+test("with a change selected TODOS hides in the rail, keeps the narrow prompt block and returns with the same tasks", async (t) => {
 	const r = rig();
 	const s = session();
 	await r.fire("session_start", s.ctx);
@@ -492,14 +499,15 @@ test("with a change selected TODOS shows beside it, folded to its count and the 
 	assert.deepEqual(s.section(), [], "no tasks, no section");
 	await r.call(s.ctx, { action: "write", tasks: [{ title: "write the test", status: "in_progress" }, { title: "fix tsc" }] });
 	await r.fire("tool_execution_end", s.ctx, { toolName: "todo" });
-	const beside = s.section()!;
-	assert.equal(beside.length, 2, beside.join("\n"));
-	assert.match(beside[0]!, /^▸ TODOS +alt\+t {2}0\/2$/, "folded beside the change, its count on the header");
-	assert.match(beside[1]!, /^ {2}◐ write the test/, "and the task in progress");
+	assert.match(s.section()![0]!, /^▾ TODOS/, "a shared detail selection alone does not hide or fold TODOS");
+	s.setSidebarChange(true);
+	assert.deepEqual(s.section(), [], "do not draw TODOS beside CHANGE");
+	assert.match(s.widget(false)!.prompt.join("\n"), /write the test/, "the above-prompt fallback remains available");
 	const ldd = renderLddPanel(CHANGE, plain, 42, { now: Date.now() }).map(stripAnsi).join("\n");
 	assert.match(ldd, /◆ rail-redesign[\s\S]*◐ 1 rail[\s\S]*✓ Read tasks[\s\S]*◐ Draw rows/);
 	assert.doesNotMatch(ldd, /write the test|fix tsc/);
 	selectChange("s1", undefined);
+	s.setSidebarChange(false);
 	const todos = s.section()!.join("\n");
 	assert.match(todos, /▾ TODOS +alt\+t {2}0\/2/, "without a change it opens again");
 	assert.match(todos, /◐ write the test[\s\S]*fix tsc/);

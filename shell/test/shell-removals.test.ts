@@ -18,8 +18,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import type { Component } from "@earendil-works/pi-tui";
 import jhonShellUi from "../extensions/ui.ts";
 import jhonTodo from "../extensions/todo.ts";
-import { paneState } from "../lib/ui/pane.ts";
-import { lddFromStatus, selectChange, shareSelection } from "../lib/ui/ldd-status.ts";
+import { paneSlot, paneState } from "../lib/ui/pane.ts";
 import { stripAnsi } from "../lib/ui/terminal-theme.ts";
 import { jhonSettingsBackend, SETTINGS_DEFAULTS, ShellSettings } from "../lib/settings.ts";
 
@@ -82,10 +81,9 @@ test("the retired changes key reaches the shell with its notice; usage and todos
 	assert.equal(settings.key("todos"), undefined, "off");
 });
 
-const CHANGE = lddFromStatus("rail-redesign", { route: { level: "verified" }, next: "apply", tasks: { total: 1, completed: 0, slice: "Slice 1: rail", slices: [{ name: "Slice 1: rail", total: 1, completed: 0, tasks: [{ text: "Draw rows", done: false }] }] } });
 const plainTheme = { fg: (_role: string, text: string) => text, bold: (text: string) => text };
 
-test("the todo list shows in the right pane, and beside an LDD change folds to its count and the task at hand (T288, S6)", async (t) => {
+test("the right pane's todo list hides beside a selected CHANGE and returns unchanged (T348)", async () => {
 	const { pi, tools, fire } = recordingPi();
 	jhonTodo(pi, {});
 	const widgets = new Map<string, (tui: unknown, theme: unknown) => Component>();
@@ -107,12 +105,10 @@ test("the todo list shows in the right pane, and beside an LDD change folds to i
 	const shown = rail();
 	assert.match(shown[0]!, /^▾ TODOS +alt\+t {2}0\/2$/);
 	assert.deepEqual(shown.slice(1).map((row) => row.trim()), ["◐ write the test", "· fix tsc"]);
-	const withdraw = shareSelection("s1", async () => CHANGE);
-	t.after(withdraw);
-	selectChange("s1", CHANGE);
-	const beside = rail();
-	assert.match(beside[0]!, /^▸ TODOS +alt\+t {2}0\/2$/, "beside an LDD change: folded");
-	assert.deepEqual(beside.slice(1).map((row) => row.trim()), ["◐ write the test"], "to the task at hand");
-	selectChange("s1", undefined);
-	assert.deepEqual(rail(), shown, "the change gone, the list opens again");
+	// The mounted CHANGE part advertises a bound selection to its neighbours.
+	const removeChange = paneSlot(tui as never, "ldd", { hasContent: () => true, render: () => ["▾ CHANGE"], invalidate() {} });
+	assert.deepEqual(rail(), [], "no TODOS card beside CHANGE");
+	assert.deepEqual(below.render(100), [], "it does not move above the prompt in a wide terminal");
+	removeChange();
+	assert.deepEqual(rail(), shown, "the change gone, the same list opens again");
 });

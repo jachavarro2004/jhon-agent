@@ -1,8 +1,8 @@
 /**
  * The side column (T288, S2 and S3 of the design run; S1-S6; T303): one
  * header style for every section, the CHANGE section's empty state, FILES
- * (the tree's uncommitted files, T303 c), SESSION (T303 e), TODOS beside a
- * change, the folds kept across sessions and the adaptive fold; every row
+ * (the tree's uncommitted files, T303 c), SESSION (T303 e), the independent
+ * TODOS renderer, the folds kept across sessions and the adaptive fold; every row
  * fits the column's 42 cells and its narrowest, 38 (a boxed section), the
  * truncation order tested.
  *
@@ -81,47 +81,17 @@ test("one header style for every section: the fold glyph, the name in capitals, 
 	}
 });
 
-test("CHANGE with no change says the next useful step: the change to name among the active ones, or how to start one; the others folded to a count", () => {
-	const idle = (next: string | undefined, active: string[], umbrellas: string[] = [], folded = false) => rowsAt((w, t) => renderLddPanel(undefined, t, w, { now: NOW, folded, idle: { ...(next ? { next } : {}), active, umbrellas } }), W);
-	assert.deepEqual(idle("select-change", ["beta", "alpha"]), [
-		spread("▾ CHANGE", "2 active", W),
-		"  next name one: /jhon:status beta",
-	], "the count once, in the head (T303 b)");
-	assert.deepEqual(idle("select-change", ["beta", "alpha"], ["split-billing"]), [
-		spread("▾ CHANGE", "2 active", W),
-		"  next name one: /jhon:status beta",
-		"  ○ 1 umbrella",
-	], "the umbrellas, which the head does not count, stay");
-	assert.deepEqual(idle("start-change", [], ["split-billing"]), [
-		spread("▾ CHANGE", "none", W),
-		"  No change on this branch",
-		"  next start one: git switch -c <name>",
-		"  then jhon executions run (RED, GREEN)",
-		"  ○ 1 umbrella",
-	]);
-	assert.deepEqual(idle("start-change", [], [], true), [spread("▸ CHANGE", "none", W), "  No change on this branch"], "folded: its first row");
-	assert.deepEqual(rowsAt((w, t) => renderLddPanel(undefined, t, w, { now: NOW }), W), ["No active LDD change"], "no reading yet: the one dim line, as before");
-	for (const rows of [idle("select-change", ["a-change-whose-name-runs-past-the-column-width"]), idle(undefined, [])]) for (const row of rows) assert.ok(visibleWidth(row) <= W, row);
-});
-
-test("T303 b: the next line keeps the change's name whole: the words before it wrap first, then the name wraps at the column, never cut", () => {
-	const idle = (active: string[], width: number, folded = false) => rowsAt((w, t) => renderLddPanel(undefined, t, w, { now: NOW, folded, idle: { next: "select-change", active, umbrellas: [] } }), width);
-	// The owner's case: the name did not fit after `next name one: /jhon:status `.
-	const name = "aml-tree-shaking-export";
-	assert.deepEqual(idle([name, "b"], W), [spread("▾ CHANGE", "2 active", W), "  next name one:", `  /jhon:status ${name}`]);
-	assert.deepEqual(idle([name, "b"], NARROWEST), [spread("▾ CHANGE", "2 active", NARROWEST), "  next name one:", `  /jhon:status ${name}`], "at the column's narrowest too");
-	// A name longer than the column wraps at it, every character kept.
-	const long = "a-change-whose-name-runs-well-past-the-width-of-the-column";
-	for (const width of [NARROWEST, W]) {
-		const rows = idle([long], width);
-		assert.deepEqual(rows.slice(0, 3), [spread("▾ CHANGE", "1 active", width), "  next name one:", "  /jhon:status"], `${width}`);
-		assert.equal(rows.slice(3).map((row) => row.slice(2)).join(""), long, `${width}: the name whole across its rows`);
-		assert.ok(rows.length >= 5, `${width}: it wraps`);
-		for (const row of rows.slice(3, -1)) assert.match(row, /-$/, `${width}: a row of the name ends at a dash: ${row}`);
-		for (const row of rows) { assert.ok(visibleWidth(row) <= width, `${width}: ${row}`); assert.doesNotMatch(row, /…/, `${width}: nothing cut`); }
+test("idle is one actionable line, or nothing when there are todos, at both shipped rail widths", () => {
+	const idle = { next: "select-change", active: ["invoice-export", "beta"], umbrellas: ["split-billing"] };
+	for (const width of [NARROWEST, W]) for (const ascii of [false, true]) {
+		const draw = (extra: { idle?: typeof idle; folded?: boolean; hasTodos?: boolean } = {}) =>
+			rowsAt((w, t) => renderLddPanel(undefined, t, w, { now: NOW, ascii, ...extra }), width);
+		const prefix = `No change ${ascii ? "-" : "·"} `;
+		assert.deepEqual(draw(), [`${prefix}/jhon-ldd new <name>`]);
+		assert.deepEqual(draw({ idle, folded: true }), [`${prefix}/jhon-ldd continue <name>`]);
+		assert.deepEqual(draw({ idle, hasTodos: true }), []);
+		assert.deepEqual(draw({ idle: { ...idle, active: [] } }), [`${prefix}/jhon-ldd new <name>`]);
 	}
-	// Folded: the header and the whole next step, the name still whole.
-	assert.deepEqual(idle([name, "b"], W, true), [spread("▸ CHANGE", "2 active", W), "  next name one:", `  /jhon:status ${name}`]);
 });
 
 test("FILES (T303 c): the uncommitted files and their lines, the command that opens the view; folded, the summary; all committed, its header; none outside a worktree", () => {
@@ -154,6 +124,21 @@ test("FILES' rows fit the column at every width: a file's folder is cut first, t
 	const at = (width: number) => rowsAt((w, t) => renderChangesSection(long, t, w), width)[2]!;
 	assert.equal(at(W), "  M a_file_with_a_long_name.go… +1200 −340", "the folder cut first");
 	assert.equal(at(30), "  M a_file_with_a_… +1200 −340", "then the name; the lines stay");
+});
+
+test("FILES keeps the bright filename before a dim binary marker at both rail widths", () => {
+	const name = "invoice-reconciliation-preview.png";
+	const long = "invoice-reconciliation-preview-final.png";
+	const tree: TreeChanges = { root: "/repo", name: "repo", added: 0, removed: 0, files: [
+		{ path: `reports/assets/${name}`, state: "A", added: 0, removed: 0, binary: true },
+		{ path: `reports/assets/${long}`, state: "A", added: 0, removed: 0, binary: true },
+	] };
+	for (const ascii of [false, true]) {
+		const at = (width: number) => rowsAt((w, t) => renderChangesSection([tree], t, w, { ascii }), width);
+		assert.equal(at(W)[2], `  ${spread(`A ${name}`, "bin", W - 2)}`, "keep the marker when the filename fits beside it");
+		assert.equal(at(NARROWEST)[2], `  A ${name}`, "drop the marker instead of clipping a filename that fits");
+		assert.equal(at(NARROWEST)[3], `  A invoice-reconciliation-preview-fi${ascii ? "~" : "…"}`, "when even the name is too long, give it the full row");
+	}
 });
 
 const API = { spend: { total: 1.75, subscription: false }, kindOf: () => "API" as const };
@@ -302,15 +287,9 @@ test("A3: a file counted by its first 1 MiB wears a mark, the totals too; one no
 	assert.equal(rows[3], `  ${padded("? later.txt", IN)}`);
 });
 
-test("A7: in a folder that is no git repository CHANGE's empty state says a change starts as its folder, never git switch -c", () => {
-	const rows = rowsAt((w, t) => renderLddPanel(undefined, t, w, { now: NOW, idle: { next: "start-change", active: [], umbrellas: [], git: false } }), W);
-	assert.deepEqual(rows, [
-		spread("▾ CHANGE", "none", W),
-		"  No git repository here",
-		"  next start one: a folder with tasks.md",
-		"  git init only with your consent",
-	]);
-	assert.doesNotMatch(rows.join("\n"), /git switch/);
+test("outside Git the idle hint does not suggest creating or switching a branch", () => {
+	const rows = rowsAt((w, t) => renderLddPanel(undefined, t, w, { now: NOW, idle: { next: "start-change", active: [], umbrellas: [], git: false } }), NARROWEST);
+	assert.deepEqual(rows, ["No change · /jhon-ldd new <name>"]);
 });
 
 test("A6: a folds file over 64 KiB is not read: no folds, and the next fold writes a small one", () => {

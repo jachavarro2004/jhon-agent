@@ -139,9 +139,12 @@ export function renderChangesSection(trees: readonly TreeChanges[] | undefined, 
 			const at = shown.lastIndexOf("/");
 			const name = clean(at >= 0 ? shown.slice(at + 1) : shown) + (file.folder ? "/" : "");
 			const dir = at >= 0 ? clean(shown.slice(0, at)) : "";
-			// A file not counted yet, or a folder, shows no count.
+			const label = [run(`${file.state} `, STATE_ROLE[file.state] ?? "dim"), run(name, "ink")];
+			// The dim binary marker gives way to the filename, unlike line counts.
+			// A file not counted yet, or a folder, still shows no count.
 			const count = file.uncounted || file.folder ? [] : lines(file.added, file.removed, ascii, file.binary, file.partial);
-			rows.push(line(p, [run(`${file.state} `, STATE_ROLE[file.state] ?? "dim"), run(name, "ink"), ...(dir ? [run(`  ${dir}`, "dim")] : [])], count, inner, ascii));
+			const tail = file.binary && width(label) + 1 + width(count) > inner ? [] : count;
+			rows.push(line(p, [...label, ...(dir ? [run(`  ${dir}`, "dim")] : [])], tail, inner, ascii));
 		}
 		if (kept.length < listed.length) rows.push(line(p, [run(`${glyph("ellipsis", ascii)} ${listed.filter((i) => i.file).length - kept.filter((i) => i.file).length} more`, "dim")], [], inner, ascii));
 		return rows;

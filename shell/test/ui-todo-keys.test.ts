@@ -14,7 +14,7 @@ import test, { type TestContext } from "node:test";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { Component, TUI } from "@earendil-works/pi-tui";
 import jhonTodo from "../extensions/todo.ts";
-import { paneState, PANE_TEXT } from "../lib/ui/pane.ts";
+import { paneSlot, paneState, PANE_TEXT } from "../lib/ui/pane.ts";
 import { lddFromStatus, selectChange, shareSelection } from "../lib/ui/ldd-status.ts";
 import { stripAnsi } from "../lib/ui/primitives/index.ts";
 import { padded, plainTheme, spread } from "./rows.ts";
@@ -56,6 +56,7 @@ function harness(t: TestContext, file: Record<string, string> = {}, terminalRows
 		}
 		const widget = [...widgets.values()].at(-1)!(tui, theme);
 		return {
+			showChange: () => paneSlot(tui, "ldd", { hasContent: () => true, render: () => ["▾ CHANGE"], invalidate() {} }),
 			above: (width: number) => widget.render(width).map(stripAnsi),
 			pane: () => (paneState(tui).parts.get("todo")?.render(PANE_TEXT) ?? []).map(stripAnsi),
 			click: (y: number) => paneState(tui).parts.get("todo")?.handleMouse?.({ type: "click", button: "left", x: 2, y, width: PANE_TEXT, height: 4 } as never),
@@ -141,25 +142,45 @@ test("a long list keeps to a third of the screen; alt+PgUp/PgDn scroll it three 
 	assert.equal(above.at(-1), padded("", 100));
 });
 
-test("nothing shows without tasks; beside an LDD change it folds to its count and the task at hand (T288); with shell.keys.todos off the title names no key", async (t) => {
+test("TODOS hides beside CHANGE, still folds above the prompt, and never advertises a disabled key", async (t) => {
 	const h = harness(t, { "shell.keys.todos": "off" });
 	await h.fire("session_start");
 	assert.deepEqual(h.terminal("wide").pane(), [], "no tasks: no section");
 	assert.deepEqual(h.terminal("regular").above(100), [], "no tasks: no block");
 	assert.ok(!h.shortcuts.has("alt+t"), "the key is off");
 	await h.write(TWO);
-	assert.equal(h.terminal("wide").pane()[0], spread("▾ TODOS", "0/2", PANE_TEXT));
-	assert.equal(h.terminal("regular").above(100)[0], `── ▾ Todos  0/2 ${"─".repeat(84)}`);
+	const wide = h.terminal("wide");
+	const listed = [
+		spread("▾ TODOS", "0/2", PANE_TEXT),
+		padded("  ◐ write the test · writing", PANE_TEXT),
+		padded("  · fix tsc", PANE_TEXT),
+	];
+	assert.deepEqual(wide.pane(), listed);
+	const regular = h.terminal("regular");
+	const openBlock = [
+		`── ▾ Todos  0/2 ${"─".repeat(84)}`,
+		padded("  ◐ write the test · writing", 100),
+		padded("  · fix tsc", 100),
+		padded("", 100),
+	];
+	assert.deepEqual(regular.above(100), openBlock);
 	const change = lddFromStatus("rail-redesign", { route: { level: "verified" }, next: "apply", tasks: { total: 1, completed: 0, slice: "Slice 1: rail", slices: [{ name: "Slice 1: rail", total: 1, completed: 0, tasks: [{ text: "Draw rows", done: false }] }] } });
 	const withdraw = shareSelection("todo-keys-40", async () => change);
 	t.after(withdraw);
 	selectChange("todo-keys-40", change);
-	const beside = h.terminal("wide").pane();
-	assert.equal(beside[0], spread("▸ TODOS", "0/2", PANE_TEXT), "beside a change: folded");
-	assert.equal(beside.length, 2, "its header and the task at hand");
-	assert.equal(h.terminal("regular").above(100).length, 3, "above the prompt too: the rule, the task, a blank row");
+	const removeChange = wide.showChange();
+	assert.deepEqual(wide.pane(), [], "no TODOS card beside CHANGE");
+	assert.deepEqual(wide.above(100), [], "no prompt block in a wide terminal");
+	assert.deepEqual(regular.above(100), [
+		`── ▸ Todos  0/2 ${"─".repeat(84)}`,
+		padded("  ◐ write the test · writing", 100),
+		padded("", 100),
+	], "the prompt fallback still folds to the task at hand, with no key hint");
+	removeChange();
 	selectChange("todo-keys-40", undefined);
-	assert.equal(h.terminal("regular").above(100).length, 4, "the change gone, the list opens again");
+	assert.deepEqual(wide.pane(), listed, "the same list returns to the sidebar");
+	assert.deepEqual(regular.above(100), openBlock, "the prompt list opens again too");
+	assert.ok(!h.shortcuts.has("alt+t"), "the disabled key stays off");
 });
 
 const W = PANE_TEXT;
