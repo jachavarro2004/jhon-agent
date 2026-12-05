@@ -74,7 +74,7 @@ import { ownerShellNote } from "../lib/owner-shell.ts";
 import { appendSessionOnce } from "../lib/ui/append-system-prompt.ts";
 import { followPalette } from "../lib/rose-ink.ts";
 import { askHosts, listenForHosts } from "../lib/host.ts";
-import { CONFIG_FILE, claudeCall, contractMismatch, formatEdited, inspect, judge, loadConfig } from "../lib/guards.ts";
+import { CONFIG_FILE, claudeCall, contractMismatch, formatEdited, inspect, judge, loadConfig, type OwnerAsk } from "../lib/guards.ts";
 import { wireSandbox } from "../lib/sandbox.ts";
 import { childSession, continuation, continuedScope, knownAgents, refuseTask, resolveAgent, runAgent, type AgentDef, type ChildEvent, type ChildResult, type ChildSession, type RunOptions } from "../lib/agents.ts";
 import { activityLine } from "../lib/background-tasks.ts";
@@ -353,47 +353,27 @@ export function askClasses(ask: string): string[] {
 }
 
 export const ANSWER_ONCE = "Yes, just this once (recorded in the session)";
-export const ANSWER_GRANT = "Yes, and grant it for 30 min (recorded in the grants' history)";
+export const ANSWER_GRANT = "Yes, and grant it for 30 min (timed; recorded in the grants' history)";
 export const ANSWER_NO = "No";
 export const ANSWER_SESSION = "Yes, and allow writes in this folder for this session (recorded in the grants' history)";
 
-/** Whether cwd is in a git repository: a folder that is in none is no project, and takes no grant for a while (T57a). */
-function inRepo(cwd: string): boolean {
-  return spawnSync("git", ["-C", cwd, "rev-parse", "--show-toplevel"], { encoding: "utf8", env: gitReadEnv() }).status === 0;
-}
-
-/** Whether `jhon grant --session` could take cwd as its folder: never /, HOME or a folder above it, nor jhon's state or a folder in or above it (grant.SessionFolder). */
-function sessionGrantable(cwd: string): boolean {
-  const real = (p: string) => { try { return realpathSync(p); } catch { return p; } };
-  const within = (p: string, r: string) => p === r || p.startsWith(r.endsWith("/") ? r : `${r}/`);
-  const xdg = process.env.XDG_STATE_HOME;
-  const state = real(join(xdg && xdg.startsWith("/") ? xdg : join(homedir(), ".local", "state"), "jhon"));
-  const dir = real(cwd), home = real(homedir());
-  return dir !== "/" && !within(home, dir) && !within(state, dir) && !within(dir, state);
-}
-
-/**
- * The owner's answer to a guard's question, always on record: once (the
- * session records it), a 30-minute grant of the classes (jhon grant, the
- * grants' history), or no. In a folder that is no project, a write outside
- * the scratch roots is granted for the session instead (`jhon grant
- * outside-write --session`, revoked when the session ends), and nothing
- * else is granted for a while.
- */
-async function ownerAnswer(ctx: any, ask: string, bin: string, session: string): Promise<{ allowed: boolean; scope?: "once" | "grant" | "session"; classes: string[]; error?: string }> {
-  const classes = askClasses(ask);
+/** Always is an owner command, not a selectable action. Only engine-validated scope can offer the existing grant actions. */
+async function ownerAnswer(ctx: any, { ask, scope }: OwnerAsk, bin: string, session: string): Promise<{ allowed: boolean; scope?: "once" | "grant" | "session"; classes: string[]; error?: string }> {
+  const classes = scope ? [scope.class] : askClasses(ask);
   const cwd = ctx?.cwd ?? process.cwd();
-  const folder = !inRepo(cwd);
-  const options = !folder ? [ANSWER_ONCE, ANSWER_GRANT, ANSWER_NO]
-    : session && sessionGrantable(cwd) && classes.length === 1 && classes[0] === "outside-write" ? [ANSWER_ONCE, ANSWER_SESSION, ANSWER_NO] : [ANSWER_ONCE, ANSWER_NO];
-  const choice = await ctx.ui.select(`Jhon safety guard · ${ask}`, options);
+  const timed = scope?.timedRoot && `${ANSWER_GRANT} · ${scope.class} in ${scope.timedRoot}`;
+  const folder = session && scope?.sessionFolder && `${ANSWER_SESSION} · ${scope.sessionFolder}`;
+  const always = scope?.always;
+  const hint = always ? ` · Always in ${always.root}${always.folder ? ` for writes in ${always.folder}` : ""} (until revoked): owner runs ${always.owner}` : "";
+  const choice = await ctx.ui.select(`Jhon safety guard · ${ask}${hint}`, [ANSWER_ONCE, ...[timed, folder].filter(Boolean), ANSWER_NO]);
   if (choice === ANSWER_ONCE) return { allowed: true, scope: "once", classes };
-  if (!options.includes(choice) || (choice !== ANSWER_GRANT && choice !== ANSWER_SESSION)) return { allowed: false, classes };
-  const r = choice === ANSWER_SESSION
-    ? spawnSync(bin, ["grant", "outside-write", "--session", session], { cwd, encoding: "utf8" })
-    : spawnSync(bin, ["grant", ...classes, "--for", "30m"], { cwd, encoding: "utf8" });
+  const forSession = !!folder && choice === folder;
+  if (!scope || (!forSession && (!timed || choice !== timed))) return { allowed: false, classes };
+  const r = forSession
+    ? spawnSync(bin, ["grant", "outside-write", "--session", session, "--root", scope.sessionFolder!], { cwd, encoding: "utf8" })
+    : spawnSync(bin, ["grant", scope.class, "--for", "30m", "--root", scope.timedRoot!], { cwd, encoding: "utf8" });
   if (r.status !== 0) return { allowed: false, classes, error: `${r.stderr || r.stdout || r.error?.message || "exit " + r.status}`.trim() };
-  return { allowed: true, scope: choice === ANSWER_SESSION ? "session" : "grant", classes };
+  return { allowed: true, scope: forSession ? "session" : "grant", classes };
 }
 
 /**
@@ -1131,7 +1111,7 @@ export default function jhon(pi: any): void {
     if ("block" in d) return d;
     if (!child && ctx.hasUI) {
       // The short label (L87): the class, not its detail, so a multiplexer's row stays readable.
-      const answer = await waitingForOwner(pi.events, `permission: ${askClasses(d.ask).join(", ")}`, () => ownerAnswer(ctx, d.ask, bin, sessionId));
+      const answer = await waitingForOwner(pi.events, `permission: ${d.scope?.class ?? askClasses(d.ask).join(", ")}`, () => ownerAnswer(ctx, d, bin, sessionId));
       if (answer.scope === "session") grantedSessions.add(sessionId);
       if (answer.allowed) {
         // The owner's answer is on record: in the session, and a grant in the grants' history.

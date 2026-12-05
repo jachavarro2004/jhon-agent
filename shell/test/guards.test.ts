@@ -75,7 +75,24 @@ test("pi's payload says it is pi's, and pi's ask carries no always line", async 
   }
   const asked = await judge("bash", { command: "git push" }, { config: configOf(HOOK_BIN), cwd: dir, child: false, interactive: true });
   assert.ok(asked && "ask" in asked, `git push is asked: ${JSON.stringify(asked)}`);
-  assert.equal(asked.ask, "push: git push");
+  assert.deepEqual(asked, { ask: "push: git push", scope: { class: "push", timedRoot: dir,
+    always: { root: dir, owner: `\`jhon grant push --always --root ${dir}\`` } } });
+});
+
+test("T274a Pi drops invalid or ambiguous scope without changing the question", async () => {
+  const dir = repo("scope");
+  const reply = join(dir, "reply.json"), bin = join(dir, "fake-jhon");
+  writeFileSync(bin, `#!/bin/sh\nexec /usr/bin/cat '${reply}'\n`);
+  chmodSync(bin, 0o755);
+  const ctx: CallContext = { config: configOf(bin), cwd: dir, child: false, interactive: true };
+  const ask = "push: git push";
+  for (const scope of [undefined, [{ class: "push", timedRoot: dir }], { class: "push", timedRoot: "relative" },
+    { class: "outside-write", timedRoot: dir, sessionFolder: dir },
+    { class: "deploy", always: { root: dir, owner: "not a valid always" } },
+    { class: "outside-write", always: { root: dir, owner: "no folder" } }]) {
+    writeFileSync(reply, JSON.stringify({ hookSpecificOutput: { permissionDecision: "ask", permissionDecisionReason: ask, jhonAskScope: scope } }));
+    assert.deepEqual(await judge("bash", { command: "git push" }, ctx), { ask });
+  }
 });
 
 // T153 (L957): jhon-scout's write beyond its record runs with a note (refused before).

@@ -175,7 +175,8 @@ func SafetyGuard(args []string, io IO) int {
 		return 0
 	}
 	if len(open) == 0 && canAsk(p) {
-		fmt.Fprintln(io.Out, askJSON(typed.Shown("outside-write: "+strings.Join(whats, "; "))+alwaysFor(p, cwd, nil, askFolders)))
+		reason, scope := askDisplay(p, cwd, typed.Shown("outside-write: "+strings.Join(whats, "; ")), nil, askFolders)
+		fmt.Fprintln(io.Out, askJSON(reason, scope))
 		return 0
 	}
 	if len(open) == 0 {
@@ -214,7 +215,8 @@ func SafetyGuard(args []string, io IO) int {
 		for _, f := range open {
 			asks = append(asks, classAsk{f.Cls, f.Root})
 		}
-		fmt.Fprintln(io.Out, askJSON(typed.Shown(strings.Join(parts, "; "))+alwaysFor(p, cwd, asks, askFolders)))
+		reason, scope := askDisplay(p, cwd, typed.Shown(strings.Join(parts, "; ")), asks, askFolders)
+		fmt.Fprintln(io.Out, askJSON(reason, scope))
 		return 0
 	}
 	delete(sandboxOpened, openedKey(p.Str("cwd"), command))
