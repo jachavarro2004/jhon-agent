@@ -377,9 +377,13 @@ func worktreesWithChanges(top, baseRef string) []string {
 	return out
 }
 
-// A Worktree is a linked worktree of a repository: its path, and the
-// branch checked out there ("" when its HEAD is detached).
-type Worktree struct{ Path, Branch string }
+// A Worktree is a linked worktree of a repository: its path, the branch
+// checked out there ("" when its HEAD is detached), its HEAD's commit, and
+// whether it is locked (`git worktree lock`).
+type Worktree struct {
+	Path, Branch, Head string
+	Locked             bool
+}
 
 // LinkedWorktrees are the linked worktrees of root's repository whose
 // directory exists, in `git worktree list` order: never the main one.
@@ -397,6 +401,10 @@ func LinkedWorktrees(root string) []Worktree {
 				w.Path = p
 			} else if b, ok := strings.CutPrefix(l, "branch refs/heads/"); ok {
 				w.Branch = b
+			} else if h, ok := strings.CutPrefix(l, "HEAD "); ok {
+				w.Head = h
+			} else if l == "locked" || strings.HasPrefix(l, "locked ") {
+				w.Locked = true
 			}
 		}
 		// The first entry is the main worktree.

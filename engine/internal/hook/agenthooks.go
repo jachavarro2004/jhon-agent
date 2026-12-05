@@ -436,8 +436,17 @@ func AgentHooks(args []string, io IO) int {
 		}
 		out := map[string]any{"hookSpecificOutput": map[string]string{"hookEventName": "SessionStart",
 			"additionalContext": fmt.Sprintf(definitionLead, agent, part, len(parts)) + parts[part-1]}}
+		var told []string
 		if lost && part == 1 {
-			out["systemMessage"] = lostAgentNotice
+			told = append(told, lostAgentNotice)
+		}
+		// T347: the main session's start removes what archived changes left
+		// behind that is all on the default branch, and says it, once.
+		if part == 1 && mainStart(p) {
+			told = append(told, ldd.CleanArchived(p.Cwd(), sessionRoots())...)
+		}
+		if len(told) > 0 {
+			out["systemMessage"] = strings.Join(told, "\n")
 		}
 		fmt.Fprint(io.Out, marshal(out))
 		return 0

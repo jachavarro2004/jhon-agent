@@ -65,13 +65,13 @@ func TestT308AMembersCheckLineIsLiteral(t *testing.T) {
 // the worktree's folder and the branch as git lists them.
 func TestT308TheCleanupCommandsAreLiteral(t *testing.T) {
 	for _, n := range shells.Hostile {
-		w, b, merged := "/home/owner/app-worktrees/"+n, "feat/"+n, true
-		cmds := Cleanup{Change: n, Worktree: &w, Branch: &b, Merged: &merged}.commands()
+		w, b := "/home/owner/app-worktrees/"+n, "feat/"+n
+		cmds := Cleanup{Change: n, Worktree: &w, Branch: &b, Merged: true}.commands()
 		if len(cmds) != 2 {
 			t.Fatalf("commands = %q", cmds)
 		}
 		shells.Literal(t, cmds[0], [][]string{{"git", "worktree", "remove", w}}, shells.Options{Stubs: []string{"git"}})
-		shells.Literal(t, cmds[1], [][]string{{"git", "branch", "-d", b}}, shells.Options{Stubs: []string{"git"}})
+		shells.Literal(t, cmds[1], [][]string{{"git", "branch", "-D", b}}, shells.Options{Stubs: []string{"git"}})
 	}
 }
 
@@ -166,8 +166,8 @@ func TestT308LddsLinesForAnOrdinaryNameAreUnchanged(t *testing.T) {
 	if got, want := m.Next("add-login"), "run `jhon deliver check add-login` in /home/owner/web"; got != want {
 		t.Errorf("Next = %q", got)
 	}
-	w, b, merged := "/home/owner/app-worktrees/add-login", "feat/add-login", true
-	if got := (Cleanup{Change: "add-login", Worktree: &w, Branch: &b, Merged: &merged}).commands(); strings.Join(got, "|") != "git worktree remove /home/owner/app-worktrees/add-login|git branch -d feat/add-login" {
+	w, b := "/home/owner/app-worktrees/add-login", "feat/add-login"
+	if got := (Cleanup{Change: "add-login", Worktree: &w, Branch: &b, Merged: true}).commands(); strings.Join(got, "|") != "git worktree remove /home/owner/app-worktrees/add-login|git branch -D feat/add-login" {
 		t.Errorf("commands = %q", got)
 	}
 }

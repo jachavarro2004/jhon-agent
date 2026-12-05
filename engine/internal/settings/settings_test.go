@@ -95,6 +95,7 @@ func TestDefaultsWithNoFile(t *testing.T) {
 		"integrations.codegraph":                 true,
 		"integrations.context7":                  true,
 		"agents.act_on_announce":                 true,
+		"ldd.clean_archived":                     true, // T347: on by the owner's decision
 		"integrations.telemetry":                 false,
 		"integrations.theme.palette":             "rose-ink",
 		"claude_code.connectors":                 false,

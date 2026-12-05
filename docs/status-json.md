@@ -40,9 +40,10 @@ git is initialised only with the owner's consent (T288).
 | `route` | object, null | `level` (standard or verified), `tier`, `lines`, `reasons[]`, `facets[]`, `slice`; null when the route cannot be read |
 | `mode` | string | the owner's permission mode for the project (`jhon mode`): `normal`, `yolo`, or `super-yolo`; always `normal` in a folder that is no git repository, which is no project |
 | `needs` | object, null | only for a selected change, after `mode`: what its record needs, `tasks`, `spec`, `proposal`, `design` (bool), and `why` with each one's reasons (`[]` when not needed); null without a route |
-| `folder` | bool | only for a selected change, the last key but `worktree_per_change`: false for a change with no folder, the one its branch names |
+| `folder` | bool | only for a selected change, the last key but `archived` and `worktree_per_change`: false for a change with no folder, the one its branch names |
+| `archived` | string | only for a selected change with a folder that the default branch as fetched holds archived while this checkout still has it active (T347), after `folder`: the default branch's name (`origin/main`, or `main` with no remote); `notes[]` then says "change <change> is archived on the default branch (<branch>): this checkout still has it active, but nothing of it is open", and pi's panel shows it archived, never its next step, nor as the session's change in another folder's place |
 | `worktree_per_change` | bool | only when the layout's config sets `worktree_per_change: true`, the last key but `cleanup` and `workspace`: always `true` when present |
-| `cleanup[]` | `{change, worktree, branch, merged, commands[]}` | only when an archived change left its linked worktree or its branch behind, the last key but `workspace` (T80b): `worktree` (string, null) its path, `branch` (string, null), `merged` (bool, null without a branch) whether the branch is merged into the default branch, and `commands`, what removes them: `git worktree remove <path>`, and `git branch -d <branch>` only when merged; a path or branch that is not plain (ASCII letters, digits, `_ . / @ + : , -`, and `%` or `=` after the first character; any other character, a non-ASCII one too) is in single quotes, a quote inside as `'"'"'` and a backslash as `'"\\"'`, so the line is read literally in fish, bash, zsh and sh, and one holding a control or an invisible format character gets no command, the note naming it in words instead (T308). Each also stands in `notes[]` as "archived change <change> still has its worktree <path> and its branch <branch>, merged into <default>: remove them with `…` (jhon removes nothing)"; an unmerged branch is said to be not merged and gets no command. Jhon runs none of them |
+| `cleanup[]` | `{change, worktree, branch, merged, left[], commands[]}` | only when an archived change left a linked worktree or a local branch behind, the last key but `workspace` (T80b, T347): `worktree` (string, null) its path, `branch` (string, null), `merged` (bool) whether all of it is on the default branch or is the change's own record (what a main session's start removes), `left` why it stays when not, each what removing it would lose (`1 untracked file outside the change (src/x.py)`, `1 commit not on origin/main: <subject>`, `this session works in it`, `it is locked …`), and `commands`, what removes them: `git worktree remove [--force] <path>` (`--force` when it holds uncommitted files) and `git branch -D <branch>`; a path or branch that is not plain (ASCII letters, digits, `_ . / @ + : , -`, and `%` or `=` after the first character; any other character, a non-ASCII one too) is in single quotes, a quote inside as `'"'"'` and a backslash as `'"\\"'`, so the line is read literally in fish, bash, zsh and sh, and one holding a control or an invisible format character gets no command, the note naming it in words instead (T308). Each also stands in `notes[]`: "archived change <change> still has its worktree <path> and its branch <branch>, all of it on <default>: the next session start removes them, or now `…` and `…`", or "…, left: <why>; `…` and `…` would remove them and lose that". `jhon status` never runs them |
 | `workspace` | object | only for a repository in a multi-repository workspace (T57), the last key but `members`: `role` (`primary`, or `member` of the primary its pointer names), `primary` (the primary's main worktree), `members[]` `{name, path, joined}`: every member the primary's LDD config lists (`workspace:`), `path` absolute, `joined` whether its pointer names this primary. Absent outside one. A listed member with no pointer, a path that is no git repository's top, a name that is not `[a-z0-9-]+`, and a pointer whose primary does not list this repository are notes, never refusals; see docs/ldd.md |
 | `members[]` | `{name, ready, reasons[]}` | only for a selected change of a workspace's primary that has members (T57 slice 7), the last key: each workspace member a slice of its tasks.md names (`Repo: <name>`) or its record holds a run of (`repos.<name>`), in the config's order, and whether its delivery is ready as `jhon deliver check <change>` in that member judges it, with its reasons; `jhon deliver check --json` in the primary carries the same `members`. Absent for a change with none; see docs/ldd.md |
 
@@ -60,14 +61,19 @@ other change or `select-change`. A change named on the command line, the
 branch's own folder change, the one edited change and the one the branch's
 commits touched are still selected over it.
 
-An archived change's leftovers (`cleanup`) are read from the layout's
-archive directory (`<date>-<change>`), the repository's local branches,
-and its linked worktrees, only in a project that is its repository's top
-level. A branch is the change's when it is the change's name, a slash
+An archived change's leftovers (`cleanup`) are read from the default
+branch as fetched (the first of origin/HEAD, origin/main, origin/master,
+main and master that exists): a change it holds in the layout's archive
+directory (`<date>-<change>`) and not as active, never one archived on a
+local branch alone; then the repository's local branches and its linked
+worktrees, only in a project that is its repository's top level. A branch is the change's when it is the change's name, a slash
 naming a dash, or ends with it after a slash or a dash
 (`feat/shipping-cost`), and names no longer active change; never the
-default branch. A linked worktree is the change's when its branch is, or
-when its directory is named for the change and its branch names no change.
+default branch. A linked worktree is the change's when its branch is, or,
+when its branch names no change or its HEAD is detached, when its
+directory is `<change>`, `<change>-<sha>` or lies in `<change>-worktrees/`.
+What removes them, and when, is in docs/ldd.md ("An archived change's
+leftovers").
 
 ## The execution record
 

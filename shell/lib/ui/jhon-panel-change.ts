@@ -128,7 +128,9 @@ export function changeCardLines(status: any, paint: ChangePaint, width: number, 
 	const risk = riskRow(status);
 	if (risk) wrap(risk, "     ");
 	for (const reason of route?.reasons ?? []) wrap(`  ${paint.fg("dim", `· ${reason}`)}`, "    ");
-	if (status.next) out.push(`next ${paint.bold(status.next)}`);
+	// T347: archived on the default branch, the change has no next step here.
+	if (typeof status.archived === "string" && status.archived) out.push(`archived ${paint.bold(`on the default branch (${status.archived})`)}`);
+	else if (status.next) out.push(`next ${paint.bold(status.next)}`);
 
 	const tasks = status.tasks;
 	const slices: any[] = Array.isArray(tasks?.slices) ? tasks.slices : [];
