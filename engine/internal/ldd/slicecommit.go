@@ -63,7 +63,17 @@ func (g gitReads) sliceLines(top, change string, r Route) SliceLines {
 	if !ok {
 		return s
 	}
-	_, added := g.addedOutsideRecord(top, base)
+	files, added := g.addedOutsideRecord(top, base)
+	// A merge of the default branch since the last slice adds none of its lines.
+	if kept := g.notMerged(top, base, "", files); len(kept) < len(files) {
+		own := map[string]int{}
+		for _, f := range kept {
+			if n, ok := added[f]; ok {
+				own[f] = n
+			}
+		}
+		added = own
+	}
 	s.Lines = codeLines(added, r.risk)
 	return s
 }

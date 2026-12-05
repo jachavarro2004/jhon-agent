@@ -64,7 +64,7 @@ func UntestedSlices(root, change string) []string {
 	diff := func(a, b string) ([]string, bool) { return vcs.TreeDiff(root, a, b) }
 	var out []string
 	for _, c := range commits {
-		if paths, ok := outsideRecord(root, change, base, c.commit); ok && len(paths) == 0 {
+		if paths, ok := outsideRecord(root, change, g.asOf(vcs.GitTopLevel(root), base, c.commit), c.commit); ok && len(paths) == 0 {
 			continue
 		}
 		tree, ok := g.git(root, "rev-parse", "--verify", "--quiet", c.commit+"^{tree}")
@@ -102,7 +102,9 @@ func UntestedSlices(root, change string) []string {
 }
 
 // sliceCommits are the commits of base..HEAD at root that closed slices of
-// change in its tasks.md, oldest first.
+// change in its tasks.md, oldest first. The first started from the change's
+// base as of its commit (asOf), which a later merge of the default branch
+// into the change's branch moves past it (T346).
 func (g gitReads) sliceCommits(root, change, base string) []sliceCommit {
 	top := vcs.GitTopLevel(root)
 	lay := layout.For(root)
@@ -117,6 +119,9 @@ func (g gitReads) sliceCommits(root, change, base string) []sliceCommit {
 		after, _ := g.git(top, "show", c+":"+rel)
 		before, _ := g.git(top, "show", c+"^:"+rel)
 		if closed := newlyClosed(lay, before, after); len(closed) > 0 {
+			if len(out) == 0 {
+				from = g.asOf(top, base, c)
+			}
 			out = append(out, sliceCommit{c, from, closed})
 			from = c
 		}
@@ -186,7 +191,7 @@ func (g gitReads) sliceReach(root, change string, c sliceCommit, run *execution.
 	top := vcs.GitTopLevel(root)
 	changed, _ := g.git(top, "diff", "--name-only", "--no-renames", c.from, c.commit, "--")
 	var touched []string
-	for _, f := range outsideFolder(root, change, nonEmpty(changed)) {
+	for _, f := range g.notMerged(top, c.from, c.commit, outsideFolder(root, change, nonEmpty(changed))) {
 		if _, there := g.git(top, "cat-file", "-e", c.commit+":"+f); there && matchesAny(access, f) {
 			touched = append(touched, f)
 		}
