@@ -681,13 +681,7 @@
 					"end": null
 				},
 				{
-					"run": {
-						"message": {
-							"customType": "jhon-todo-list",
-							"content": "[From the Jhon shell, not the owner; it does not set the reply language] ## Todo list\nMaintain it with the `todo` tool: set a task in_progress when you start it and done as soon as it is finished; when the plan changes, `write` the whole list again. Bring it up to date before your turn ends.\nA blocked task depends on something outside the list: leave it alone until that condition is met. Tasks a plan change made obsolete are marked dropped, neither left pending nor marked done.\n1. [done] Read the spec\n2. [in_progress] Write the parser — writing tests\n3. [pending] Ship it",
-							"display": false
-						}
-					}
+					"run": null
 				},
 				{
 					"call": {
@@ -700,7 +694,7 @@
 						"content": [
 							{
 								"type": "text",
-								"text": "Added #4 Wait for review (blocked)"
+								"text": "Added #4 Wait for review (blocked) — an admin"
 							}
 						],
 						"details": {
@@ -738,10 +732,10 @@
 						"力 todo · add                                                                                                                                                                                           "
 					],
 					"folded": [
-						"Added #4 Wait for review (blocked)                                                                                                                                                                      "
+						"Added #4 Wait for review (blocked) — an admin                                                                                                                                                           "
 					],
 					"open": [
-						"Added #4 Wait for review (blocked)                                                                                                                                                                      "
+						"Added #4 Wait for review (blocked) — an admin                                                                                                                                                           "
 					]
 				},
 				{
@@ -813,7 +807,7 @@
 						"content": [
 							{
 								"type": "text",
-								"text": "#2 Write the parser → done"
+								"text": "Updated #2: status → done"
 							}
 						],
 						"details": {
@@ -856,10 +850,10 @@
 						"力 todo · update                                                                                                                                                                                        "
 					],
 					"folded": [
-						"#2 Write the parser → done                                                                                                                                                                              "
+						"Updated #2: status → done                                                                                                                                                                               "
 					],
 					"open": [
-						"#2 Write the parser → done                                                                                                                                                                              "
+						"Updated #2: status → done                                                                                                                                                                               "
 					]
 				},
 				{
@@ -872,7 +866,7 @@
 						"content": [
 							{
 								"type": "text",
-								"text": "#3 Ship the parser updated"
+								"text": "Updated #3: title → \"Ship the parser\""
 							}
 						],
 						"details": {
@@ -915,10 +909,10 @@
 						"力 todo · update                                                                                                                                                                                        "
 					],
 					"folded": [
-						"#3 Ship the parser updated                                                                                                                                                                              "
+						"Updated #3: title → \"Ship the parser\"                                                                                                                                                                   "
 					],
 					"open": [
-						"#3 Ship the parser updated                                                                                                                                                                              "
+						"Updated #3: title → \"Ship the parser\"                                                                                                                                                                   "
 					]
 				},
 				{
@@ -931,7 +925,7 @@
 						"content": [
 							{
 								"type": "text",
-								"text": "#3 Ship the parser updated"
+								"text": "Updated #3: note → \"tagging\""
 							}
 						],
 						"details": {
@@ -975,10 +969,70 @@
 						"力 todo · update                                                                                                                                                                                        "
 					],
 					"folded": [
-						"#3 Ship the parser updated                                                                                                                                                                              "
+						"Updated #3: note → \"tagging\"                                                                                                                                                                            "
 					],
 					"open": [
-						"#3 Ship the parser updated                                                                                                                                                                              "
+						"Updated #3: note → \"tagging\"                                                                                                                                                                            "
+					]
+				},
+				{
+					"call": {
+						"action": "update",
+						"id": 3,
+						"note": " tagging "
+					},
+					"result": {
+						"content": [
+							{
+								"type": "text",
+								"text": "No todo tasks changed."
+							}
+						],
+						"details": {
+							"jhonTodo": {
+								"tasks": [
+									{
+										"id": 1,
+										"title": "Read the spec",
+										"status": "done"
+									},
+									{
+										"id": 2,
+										"title": "Write the parser",
+										"status": "done",
+										"note": "writing tests"
+									},
+									{
+										"id": 3,
+										"title": "Ship the parser",
+										"status": "pending",
+										"note": "tagging"
+									},
+									{
+										"id": 4,
+										"title": "Wait for review",
+										"status": "blocked",
+										"note": "an admin"
+									},
+									{
+										"id": 5,
+										"title": "Docs",
+										"status": "done"
+									}
+								],
+								"nextId": 6,
+								"updatedTurn": 2
+							}
+						}
+					},
+					"card": [
+						"力 todo · update                                                                                                                                                                                        "
+					],
+					"folded": [
+						"No todo tasks changed.                                                                                                                                                                                  "
+					],
+					"open": [
+						"No todo tasks changed.                                                                                                                                                                                  "
 					]
 				},
 				{
@@ -1044,13 +1098,21 @@
 					]
 				},
 				{
-					"run": {
-						"message": {
-							"customType": "jhon-todo-list",
-							"content": "[From the Jhon shell, not the owner; it does not set the reply language] ## Todo list\nMaintain it with the `todo` tool: set a task in_progress when you start it and done as soon as it is finished; when the plan changes, `write` the whole list again. Bring it up to date before your turn ends.\nA blocked task depends on something outside the list: leave it alone until that condition is met. Tasks a plan change made obsolete are marked dropped, neither left pending nor marked done.\n1. [done] Read the spec\n2. [done] Write the parser — writing tests\n3. [pending] Ship the parser — tagging\n4. [blocked] Wait for review — an admin\n5. [done] Docs",
-							"display": false
-						}
+					"sent": {
+						"customType": "jhon-todo-list",
+						"content": "[From the Jhon shell, not the owner; it does not set the reply language] ## Todo list after compaction\n[done] #1 Read the spec\n[done] #2 Write the parser — writing tests\n[pending] #3 Ship the parser — tagging\n[blocked] #4 Wait for review — an admin\n[done] #5 Docs",
+						"display": false
+					},
+					"options": {
+						"triggerTurn": false,
+						"deliverAs": "steer"
 					}
+				},
+				{
+					"compact": null
+				},
+				{
+					"run": null
 				},
 				{
 					"turn": "read",
@@ -1086,31 +1148,13 @@
 					"quiet": null
 				},
 				{
-					"run": {
-						"message": {
-							"customType": "jhon-todo-list",
-							"content": "[From the Jhon shell, not the owner; it does not set the reply language] ## Todo list\nMaintain it with the `todo` tool: set a task in_progress when you start it and done as soon as it is finished; when the plan changes, `write` the whole list again. Bring it up to date before your turn ends.\nA blocked task depends on something outside the list: leave it alone until that condition is met. Tasks a plan change made obsolete are marked dropped, neither left pending nor marked done.\n1. [done] Read the spec\n2. [done] Write the parser — writing tests\n3. [pending] Ship the parser — tagging\n4. [blocked] Wait for review — an admin\n5. [done] Docs\n(stale: no update for 2 turns — update the list now)",
-							"display": false
-						}
-					}
+					"run": null
 				},
 				{
-					"run": {
-						"message": {
-							"customType": "jhon-todo-list",
-							"content": "[From the Jhon shell, not the owner; it does not set the reply language] ## Todo list\nMaintain it with the `todo` tool: set a task in_progress when you start it and done as soon as it is finished; when the plan changes, `write` the whole list again. Bring it up to date before your turn ends.\nA blocked task depends on something outside the list: leave it alone until that condition is met. Tasks a plan change made obsolete are marked dropped, neither left pending nor marked done.\n1. [done] Read the spec\n2. [done] Write the parser — writing tests\n3. [pending] Ship the parser — tagging\n4. [blocked] Wait for review — an admin\n5. [done] Docs\n(stale: no update for 3 turns — update the list now)",
-							"display": false
-						}
-					}
+					"run": null
 				},
 				{
-					"run": {
-						"message": {
-							"customType": "jhon-todo-list",
-							"content": "[From the Jhon shell, not the owner; it does not set the reply language] ## Todo list\nMaintain it with the `todo` tool: set a task in_progress when you start it and done as soon as it is finished; when the plan changes, `write` the whole list again. Bring it up to date before your turn ends.\nA blocked task depends on something outside the list: leave it alone until that condition is met. Tasks a plan change made obsolete are marked dropped, neither left pending nor marked done.\n1. [done] Read the spec\n2. [done] Write the parser — writing tests\n3. [pending] Ship the parser — tagging\n4. [blocked] Wait for review — an admin\n5. [done] Docs\n(stale: no update for 4 turns — update the list now)",
-							"display": false
-						}
-					}
+					"run": null
 				},
 				{
 					"call": {
@@ -1186,22 +1230,10 @@
 					"agentEnd": null
 				},
 				{
-					"run": {
-						"message": {
-							"customType": "jhon-todo-list",
-							"content": "[From the Jhon shell, not the owner; it does not set the reply language] ## Todo list\nMaintain it with the `todo` tool: set a task in_progress when you start it and done as soon as it is finished; when the plan changes, `write` the whole list again. Bring it up to date before your turn ends.\nA blocked task depends on something outside the list: leave it alone until that condition is met. Tasks a plan change made obsolete are marked dropped, neither left pending nor marked done.\n1. [done] Ship the parser\n2. [pending] dup id\n3. [dropped] zero id\n4. [dropped] later",
-							"display": false
-						}
-					}
+					"run": null
 				},
 				{
-					"run": {
-						"message": {
-							"customType": "jhon-todo-list",
-							"content": "[From the Jhon shell, not the owner; it does not set the reply language] ## Todo list\nMaintain it with the `todo` tool: set a task in_progress when you start it and done as soon as it is finished; when the plan changes, `write` the whole list again. Bring it up to date before your turn ends.\nA blocked task depends on something outside the list: leave it alone until that condition is met. Tasks a plan change made obsolete are marked dropped, neither left pending nor marked done.\n1. [done] Ship the parser\n2. [pending] dup id\n3. [dropped] zero id\n4. [dropped] later\n(stale: no update for 2 turns — update the list now)",
-							"display": false
-						}
-					}
+					"run": null
 				},
 				{
 					"call": {
@@ -1676,7 +1708,7 @@
 						"content": [
 							{
 								"type": "text",
-								"text": "Cleared 0 tasks"
+								"text": "No todo tasks changed."
 							}
 						],
 						"details": {
@@ -1691,10 +1723,10 @@
 						"力 todo · clear                                                                                                                                                                                         "
 					],
 					"folded": [
-						"Cleared 0 tasks                                                                                                                                                                                         "
+						"No todo tasks changed.                                                                                                                                                                                  "
 					],
 					"open": [
-						"Cleared 0 tasks                                                                                                                                                                                         "
+						"No todo tasks changed.                                                                                                                                                                                  "
 					]
 				},
 				{
@@ -1921,13 +1953,7 @@
 					]
 				},
 				{
-					"run": {
-						"message": {
-							"customType": "jhon-todo-list",
-							"content": "[From the Jhon shell, not the owner; it does not set the reply language] ## Todo list\nMaintain it with the `todo` tool: set a task in_progress when you start it and done as soon as it is finished; when the plan changes, `write` the whole list again. Bring it up to date before your turn ends.\nA blocked task depends on something outside the list: leave it alone until that condition is met. Tasks a plan change made obsolete are marked dropped, neither left pending nor marked done.\n1. [pending] Fix the bug",
-							"display": false
-						}
-					}
+					"run": null
 				}
 			]
 		},
@@ -2000,42 +2026,44 @@
 					]
 				},
 				{
-					"run": {
-						"message": {
-							"customType": "jhon-todo-list",
-							"content": "[From the Jhon shell, not the owner; it does not set the reply language] ## Todo list\nMaintain it with the `todo` tool: set a task in_progress when you start it and done as soon as it is finished; when the plan changes, `write` the whole list again. Bring it up to date before your turn ends.\nA blocked task depends on something outside the list: leave it alone until that condition is met. Tasks a plan change made obsolete are marked dropped, neither left pending nor marked done.\n1. [in_progress] Scout — reading",
-							"display": false
-						}
+					"run": null
+				},
+				{
+					"turn": "read",
+					"end": null
+				},
+				{
+					"turn": "read",
+					"end": null
+				},
+				{
+					"turn": "read",
+					"end": null
+				},
+				{
+					"turn": "read",
+					"end": null
+				},
+				{
+					"turn": "read",
+					"end": null
+				},
+				{
+					"sent": {
+						"customType": "jhon-todo-list",
+						"content": "[From the Jhon shell, not the owner; it does not set the reply language] ## Todo list after compaction\n[in_progress] #1 Scout — reading",
+						"display": false
+					},
+					"options": {
+						"triggerTurn": false,
+						"deliverAs": "steer"
 					}
 				},
 				{
-					"turn": "read",
-					"end": null
+					"compact": null
 				},
 				{
-					"turn": "read",
-					"end": null
-				},
-				{
-					"turn": "read",
-					"end": null
-				},
-				{
-					"turn": "read",
-					"end": null
-				},
-				{
-					"turn": "read",
-					"end": null
-				},
-				{
-					"run": {
-						"message": {
-							"customType": "jhon-todo-list",
-							"content": "[From the Jhon shell, not the owner; it does not set the reply language] ## Todo list\nMaintain it with the `todo` tool: set a task in_progress when you start it and done as soon as it is finished; when the plan changes, `write` the whole list again. Bring it up to date before your turn ends.\nA blocked task depends on something outside the list: leave it alone until that condition is met. Tasks a plan change made obsolete are marked dropped, neither left pending nor marked done.\n1. [in_progress] Scout — reading\n(stale: no update for 2 turns — update the list now)",
-							"display": false
-						}
-					}
+					"run": null
 				}
 			]
 		},
@@ -2046,13 +2074,7 @@
 					"start": null
 				},
 				{
-					"run": {
-						"message": {
-							"customType": "jhon-todo-list",
-							"content": "[From the Jhon shell, not the owner; it does not set the reply language] ## Todo list\nMaintain it with the `todo` tool: set a task in_progress when you start it and done as soon as it is finished; when the plan changes, `write` the whole list again. Bring it up to date before your turn ends.\nA blocked task depends on something outside the list: leave it alone until that condition is met. Tasks a plan change made obsolete are marked dropped, neither left pending nor marked done.\n1. [in_progress] old rpiv — porting",
-							"display": false
-						}
-					}
+					"run": null
 				},
 				{
 					"run": null
@@ -2100,13 +2122,7 @@
 					]
 				},
 				{
-					"run": {
-						"message": {
-							"customType": "jhon-todo-list",
-							"content": "[From the Jhon shell, not the owner; it does not set the reply language] ## Todo list\nMaintain it with the `todo` tool: set a task in_progress when you start it and done as soon as it is finished; when the plan changes, `write` the whole list again. Bring it up to date before your turn ends.\nA blocked task depends on something outside the list: leave it alone until that condition is met. Tasks a plan change made obsolete are marked dropped, neither left pending nor marked done.\n1. [in_progress] old rpiv — porting\n2. [pending] next",
-							"display": false
-						}
-					}
+					"run": null
 				}
 			]
 		}

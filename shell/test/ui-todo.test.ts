@@ -12,7 +12,7 @@ import { lddFromStatus, selectChange, shareSelection } from "../lib/ui/ldd-statu
 import { renderLddPanel } from "../lib/ui/panel.ts";
 
 // The agent's todo list through its extension: the tool, the TODOS section of
-// the right pane, the block and the rule each run starts with, and the two
+// the right pane, the compacted list and the start rule, and the two
 // nudges (reminder and start), all against a stand-in for pi.
 
 type Handler = (event: unknown, ctx: ExtensionContext) => unknown;
@@ -260,17 +260,14 @@ test("each session counts on its own, and a reloaded one starts counting again",
 });
 
 // S34 (L139): with no list the run starts with the rule to start one.
-test("with no list a run starts with the start rule; open tasks replace it with the list; an emptied list brings it back", async () => {
+test("with no list a run starts with the start rule; open tasks suppress it; an emptied list brings it back", async () => {
 	const r = rig();
 	const s = session();
 	await r.fire("session_start", s.ctx);
 	assert.equal(await runStart(r, s.ctx), START_RULE);
 	assert.equal(await runStart(r, s.ctx), "", "the same rule is not sent twice");
 	await r.call(s.ctx, { action: "write", tasks: [{ title: "Fix the bug" }] });
-	const open = await runStart(r, s.ctx);
-	assert.match(open, /^## Todo list\nMaintain it with the `todo` tool/);
-	assert.match(open, /1\. \[pending\] Fix the bug/);
-	assert.doesNotMatch(open, /before the first edit/);
+	assert.equal(await runStart(r, s.ctx), "", "an open list is not re-sent");
 	await r.call(s.ctx, { action: "clear" });
 	assert.equal(await runStart(r, s.ctx), START_RULE);
 });
@@ -368,38 +365,27 @@ test("the tool's whole text stays within 900 characters and keeps each rule", ()
 	assert.ok(text.length <= 900, String(text.length));
 });
 
-test("the list reaches the model when it changes and, untouched for two runs, says it is stale, here and in TODOS", async () => {
+test("ordinary runs do not resend the list, but the TODOS panel still shows staleness", async () => {
 	const r = rig();
 	const s = session();
 	await r.fire("session_start", s.ctx);
 	await runStart(r, s.ctx);
 	await r.call(s.ctx, { action: "write", tasks: [{ title: "Fix the bug" }] });
 	await r.fire("tool_execution_end", s.ctx, { toolName: "todo" });
-	const fresh = await runStart(r, s.ctx);
-	assert.match(fresh, /^## Todo list/);
-	assert.match(fresh, /1\. \[pending\] Fix the bug/);
-	assert.doesNotMatch(fresh, /stale/);
-	assert.match(await runStart(r, s.ctx), /\(stale: no update for 2 turns — update the list now\)$/);
+	assert.equal(await runStart(r, s.ctx), "");
+	assert.equal(await runStart(r, s.ctx), "", "staleness does not trigger another whole list");
 	const rows = s.section()!;
 	assert.match(rows[0]!, /TODOS +alt\+t {2}stale · 2 turns · 0\/1$/, "T174-S5b");
 	assert.equal(rows[1]!.trim(), "· Fix the bug");
 });
 
-test("a resumed session does not send again the block its branch carries", async () => {
+test("a resumed session does not send again the start rule its branch carries", async () => {
 	const r = rig();
-	const probe = session("p");
-	await r.fire("session_start", probe.ctx);
-	await r.call(probe.ctx, { action: "write", tasks: [{ title: "Fix the bug" }] });
-	const block = await runStart(r, probe.ctx);
-	assert.match(block, /^## Todo list/);
-	const resumed = session("s1", [{ type: "custom_message", customType: "jhon-todo-list", content: block, display: false }, { type: "custom_message", customType: "other", content: "x" }]);
-	await r.fire("session_start", resumed.ctx);
-	await r.call(resumed.ctx, { action: "write", tasks: [{ title: "Fix the bug" }] });
-	assert.equal(await runStart(r, resumed.ctx), "", "a branch from before the mark");
-	const marked = session("s2", [{ type: "custom_message", customType: "jhon-todo-list", content: `${FRAME}${block}`, display: false }]);
-	await r.fire("session_start", marked.ctx);
-	await r.call(marked.ctx, { action: "write", tasks: [{ title: "Fix the bug" }] });
-	assert.equal(await runStart(r, marked.ctx), "", "a branch whose block carries the mark");
+	for (const [id, content] of [["legacy", START_RULE], ["marked", `${FRAME}${START_RULE}`]] as const) {
+		const resumed = session(id, [{ type: "custom_message", customType: "jhon-todo-list", content, display: false }, { type: "custom_message", customType: "other", content: "x" }]);
+		await r.fire("session_start", resumed.ctx);
+		assert.equal(await runStart(r, resumed.ctx), "", id);
+	}
 });
 
 test("a finished list stays on screen for its turn and is gone at the next run", async () => {
@@ -459,7 +445,7 @@ test("blocked and dropped are in the schema and the guidelines", () => {
 	assert.ok(tool.promptGuidelines.some((line) => /dropped/.test(line) && /obsolete/.test(line)));
 });
 
-test("done and dropped finish a list; a list with only waiting work stays, sent once, never stale", async () => {
+test("done and dropped finish a list; a list with only waiting work stays, never stale", async () => {
 	const r = rig();
 	const s = session();
 	await r.fire("session_start", s.ctx);
@@ -473,9 +459,7 @@ test("done and dropped finish a list; a list with only waiting work stays, sent 
 	await r.fire("tool_execution_end", s.ctx, { toolName: "todo" });
 	for (let run = 0; run < 4; run++) {
 		await r.fire("agent_end", s.ctx);
-		const sent = await runStart(r, s.ctx);
-		if (run === 0) assert.match(sent, /2\. \[blocked\] Deploy — waiting for an admin/);
-		else assert.equal(sent, "", "unchanged and not stale: not sent again");
+		assert.equal(await runStart(r, s.ctx), "", "waiting work is not re-sent on ordinary runs");
 	}
 	assert.match(s.section()![2]!, /◉ Deploy · waiting for an admin/);
 });
@@ -542,8 +526,8 @@ test("no todo text, nor the sources, tells the agent to copy the change's tasks 
 	assert.ok(rule && nudge);
 });
 
-// T146h L4 (L1277): a lean session gets neither the start rule nor the start nudge; an open list still goes.
-test("a lean session gets no start rule and no start nudge, but its open list still reaches the model", async (t) => {
+// T146h L4 (L1277): a lean session gets neither the start rule nor the start nudge; it can still list its tasks.
+test("a lean session gets no start rule and no start nudge, but its list is available on request", async (t) => {
 	setContextLevel("lean");
 	t.after(() => setContextLevel(undefined));
 	const r = rig();
@@ -554,6 +538,7 @@ test("a lean session gets no start rule and no start nudge, but its open list st
 	await toolTurns(r, s.ctx, 4);
 	assert.equal(r.nudge(), undefined);
 	await r.call(s.ctx, { action: "write", tasks: [{ title: "Fix the bug" }] });
-	assert.match(await runStart(r, s.ctx), /1\. \[pending\] Fix the bug/);
+	assert.equal(await runStart(r, s.ctx), "");
+	assert.equal((await r.call(s.ctx, { action: "list" })).content[0]?.text, "[pending] #1 Fix the bug");
 	assert.ok(r.tool().promptGuidelines.some((line) => line.includes("A small change keeps no list.")));
 });
