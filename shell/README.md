@@ -83,9 +83,9 @@ Not covered: an extension that calls a model itself through pi's registry.
 | `lib/rose-ink.ts` | With `integrations.theme.palette = "desktop"`, asks `jhon palette --write-pi` for the rose ink theme now and on every desktop palette change, while rose ink is pi's active theme; and, whatever the palette, when Customize switches back to rose ink, before applying it. |
 | `extensions/ui.ts` | The shell UI: the status bar and header, the prompt editor (double-Esc cancel, animations; after 60 s with no stream event and no tool running its working line reads `waiting for Claude API · <N>s`; after 75 s the main session aborts the turn as Esc does and sends one continue, once per owner message, never while a tool or an owner prompt is open; `shell.behaviour.stall_seconds` sets the seconds and `0` turns all recovery off; on the `claude-bridge` provider or while a reasoning model thinks above minimal, where minutes can pass with no stream event, the threshold is `shell.behaviour.thinking_stall_seconds` instead, 300 s, `0` never recovering there), the right pane (`lib/ui/pane.ts`), and Customize. |
 | `extensions/pretty.ts` | pi-pretty (syntax-highlighted reads, diffs, file trees) under the UI: the render lists `@heyhuynhgiabuu/pi-pretty` pinned with nothing loaded, so pi installs it into `<agent dir>/npm`, and this loads it from there, never in a sub-agent, keeping the prompt editor the UI's and its FFF store in the agent dir. |
-| `extensions/todo.ts` | The `todo` tool the model keeps its task list with, drawn in the right pane's TODOS section (beside an LDD change too, folded there to its count and the task at hand, T288), restored from the session. With no list, the model is told when to start one, and three tool-use turns that change something without a list bring one nudge per owner message. The list block and the start rule never sit in the system prompt: each goes out as a persisted `jhon-todo-list` message when it changed, and the nudges (`jhon-todo-start`, `jhon-todo-reminder`) as persisted steer messages after a tool-use turn, so the prompt cache holds (T115d). |
+| `extensions/todo.ts` | The `todo` tool the model keeps its task list with, restored from the session and drawn in the right pane's TODOS section only when it has tasks and there is no CHANGE card (T348), or above the prompt when there is no side pane. With no list, the model is told when to start one, and three tool-use turns that change something without a list bring one nudge per owner message. The list block and the start rule never sit in the system prompt: each goes out as a persisted `jhon-todo-list` message when it changed, and the nudges (`jhon-todo-start`, `jhon-todo-reminder`) as persisted steer messages after a tool-use turn, so the prompt cache holds (T115d). |
 | `extensions/quiet.ts` | The tool cards (design 01, T174-S6; drawn by `lib/ui/tool-card.ts`): `read`, `grep`, `find`, `ls`, `edit`, `write` and `bash` as cards with bounded previews, executing as pi's own tools (`bash` in the OS sandbox when `sandbox.mode` is on, `lib/sandbox.ts`, drawn the same); a call a Jhon guard refused is a red band; every other tool's call gets its family icon (`lib/ui/tool-icons.ts`). Always Jhon's cards (T15.3: `quiet_tools` is gone). |
-| `lib/ui/` | The UI's modules, one per piece: bars, prompt, the right pane (`pane.ts`) and its sections (`panel.ts`), Customize, the overlays (`overlay.ts`: the card Customize and the grants are drawn in, its size, which the usage overlay shares, over an undimmed screen since pi cannot dim behind an overlay, and the full repaint when one closes; `fullscreen-view.ts`: the LDD detail and the profiles over the whole terminal) and `primitives/` (cards, tinted blocks, rules, glyphs). `ldd-status.ts` reads the session's LDD change and the other worktrees' through `jhon status --json`; their keys (`t` tests, `o` tasks.md) live in the LDD detail (alt+j). Under a multiplexer the pane shows it too: the multiplexer shows nothing of LDD (L112). |
+| `lib/ui/` | The UI's modules, one per piece: bars, prompt, the right pane (`pane.ts`) and its sections (`panel.ts`), Customize, the overlays (`overlay.ts`: the card Customize and the grants are drawn in, its size, which the usage overlay shares, over an undimmed screen since pi cannot dim behind an overlay, and the full repaint when one closes; `fullscreen-view.ts`: the LDD detail and the profiles over the whole terminal) and `primitives/` (cards, tinted blocks, rules, glyphs). `ldd-status.ts` reads `jhon status --json` for LDD detail and its other worktrees, separately from the sidebar's session-bound change (T348). The detail's keys (`t` tests, `o` tasks.md) live in alt+j. The shell draws its own pane under a multiplexer too (L112). |
 | `lib/profiles.ts` | The owner's active Jhon profile, shown in the header poster and the bar, and a profile's delegation mode (`delegation` in profiles.json: `writer`, else `inline`). |
 | `lib/session-profile.ts` | T120: a profile used in one session only, apart from the default for new sessions. `u` in the profiles panel appends the session entry `jhon-shell.session-profile/v1` (`{ profile }`) and writes nothing global: no `jhon profile use`, and settings' `pi.profile`, profiles.json's `active`, the agent folder's `settings.json` and the rendered agent files stay as they are, so the other sessions are untouched. From then on the session's sub-agents run on that profile's model and thinking level for each agent (read from `jhon profile json` at each launch, in place of the rendered file's `model:` and `thinking:`), its orchestrator switches to the profile's model and level through `pi.setModel` and `pi.setThinkingLevel` with a notice (pi saves neither as a default), its delegation mode follows the profile, and the header, the status bar and the panel name it, marked while it is not the default (`<name> (session)`; `●` on its tab). The entry is read from the session's branch at each start: a resumed session comes back with its profile, `/new` starts on the default. A sub-agent hears its parent session's profile in `JHON_PI_SESSION_PROFILE`, so the sub-agents it launches follow it. `u` is refused, with one line and nothing changed, when this pi does not list one of the profile's models as available (its provider is not loaded in this process, or has no credential): `d` and a restart load it, as the line says; the panel wraps a note wider than the card onto up to three rows. A session profile that was renamed or deleted puts the session back on the default with a one-line notice. `d` is unchanged: `jhon profile use`, the default every session without a profile of its own reads. Claude Code sessions (no panel; their agent files are global) and `jhon review-native` keep reading the default profile. |
 | `lib/delegation-mode.ts` | T117c: the active profile's delegation mode, read once per session with the prompt's frozen parts, so the prompt stays byte-identical. In `writer` mode the main session's prompt carries `jhon-orchestrator-writer.md` (rendered beside the orchestrator's file) in place of the orchestrator's region between `<!-- delegation:begin -->` and `<!-- delegation:end -->`; a missing file, a missing marker or markers out of order keep the organic rules whole, said once. A child never gets it. T289: a session that starts lean carries, in `writer` mode, the writer rules after the lean text under `## Delegation: writer mode` (they hold over any other delegation rules, the full context's included), so the model always reads the rules of the mode the guard enforces, after a switch to a writer profile too; inline, the lean text is as before. Back to inline after the session was given the writer rules (its prompt, or the full context's message), the next prompt says "This session's delegation mode is now inline: the writer-mode rules given earlier in this session no longer hold."; a session inline throughout never says it. The session entry (`jhon.session/v1`) records the mode the session starts with (`delegation`), and a switch that changes it records `jhon.delegation/v1` (`delegation`, `from`, `profile`) at the turn it takes effect; `jhon audit` states it on its session line. The profiles panel's actions (`JhonPanelDeps`): `setMode` (`w` then `s`) runs `jhon profile mode <profile> <inline\|writer>` (from the next session); `useNow` (`u`) makes a profile this session's only (T120, `lib/session-profile.ts`) and, when this session's mode changes, rebuilds the prompt once with the notice "The orchestrator's rules switch to writer mode from the next turn." (one notice with the orchestrator's model switch before it when `u` changes both: pi draws only the last of two notices sent back to back); `makeDefault` (`d`) and `use` activate it without the rebuild (the engine has one `active` profile, which is also the default for new sessions). |
@@ -109,8 +109,8 @@ in `~/.pi/jhon/settings.json`, so pi loads it from that path.
 
 | Command | Shortcut | Does |
 |---|---|---|
-| `/jhon:status [<change>]` | `alt+j` | A change's LDD detail, near full screen: the route, its risk and why, each slice and what it delivers, the open slice's tasks, the record, the last run and the notes. `t` runs its tests in the background (`jhon executions run <change> --affected <base>`, the owner's run), `o` opens its tasks.md, `r` reads it again, `↑/↓` scroll, `esc` closes. The argument opens a named change (L214) and completes to the project's changes. The audit and the memory are the dashboard's. |
-| `/jhon-ldd [<action>] [<change>]` | | An LDD action on a change, as in Claude Code: the agent gets the prompt the release's `jhon-ldd` skill holds, the arguments in place, and the command waits for the turn to end. The argument completes to the actions (`new`, `ff`, `continue`, `status`, `explore`, `research`, `apply`, `verify`, `archive`, `init`), then to the project's changes. |
+| `/jhon:status [<change>]` | `alt+j` | A change's LDD detail, near full screen: the route, its risk and why, each slice and what it delivers, the open slice's tasks, the record, the last run and the notes. `t` runs its tests in the background (`jhon executions run <change> --affected <base>`, the owner's run), `o` opens its tasks.md, `r` reads it again, `↑/↓` scroll, `esc` closes. The argument opens a named change (L214) and completes to the project's changes; opening it does not select the sidebar's CHANGE. The audit and the memory are the dashboard's. |
+| `/jhon-ldd [<action>] [<change>]` | | An LDD action on a change, as in Claude Code: the agent gets the release's `jhon-ldd` skill prompt with the arguments in place. The command waits for the run to settle in print and JSON mode. An accepted `/jhon-ldd new <name>` or `/jhon-ldd continue <name>` in a Git repository also selects that exact name for the sidebar in this session and repository (T348). The choice is in memory, not saved to the session transcript or the repository. The argument completes to the actions (`new`, `ff`, `continue`, `status`, `explore`, `research`, `apply`, `verify`, `archive`, `init`), then to the project's changes. |
 | `/jhon:grants` | | The project's grants (the permission mode is Customize → Permissions', L214): every live grant with its class, project and time left, then each class (push, gh-write, publish, remote, deploy, outside-write, destroy) with its state here. `enter` grants the chosen class for the chosen duration (`d`), `x` revokes it, each after a confirming key; `r` reads them again, `esc` closes. |
 | `/jhon:profile` | | The model profiles near full screen, the chosen one's model and effort per agent: `←/→` pick a profile, `↑/↓` an agent, `enter` its model, `e` its effort, `w` the delegation mode, `s` saves, `n` creates a copy, `x` deletes; `u` uses the profile in this session only (T120, `lib/session-profile.ts`), `d` makes it the default for new sessions. `/jhon:profile list \| show [<name>] \| use <name>` runs the CLI (`use` sets the default). |
 | `/jhon:customize [<category>]` | | The shell's settings by category, each setting one line with its values and a preview of the highlighted one. Appearance opens with the Theme row and ends with Reset (every `shell.appearance.*` key back to its default after a second `enter`). Behaviour holds the timings and budgets. Keys holds each shortcut: a key pi already uses in the editor, the app or the fullscreen transcript is refused, naming pi's action (`ctrl+shift+up is pi's key for "Jump to the previous marked message" (tui.altScreen.previousPrompt); pick another key.`), and nothing is written; Reload now reloads pi so a changed key applies. Permissions holds the project's mode (normal, yolo, super yolo): `←/→` hold a choice, `enter` sets it with `jhon mode <mode> --root <root>`, the only place the mode changes (L214), super yolo only after your Yes. `↑/↓` or `j/k` move, `→`, `Tab`, `Enter` or `Space` open a category, `←/→` change a setting and apply it at once, `Enter` edits a free value, `Esc` closes; a click picks a category, a setting or a value. A refused value is a notice (`Customize: <why>`). Runtimes and integrations are `jhon setup`'s; `pi.profile` is `/jhon:profile`'s. |
@@ -217,11 +217,10 @@ The surface, `shell.appearance.surface`: `transparent` (the default) leaves
 the right pane's sections on the terminal's background; `tinted` paints them
 on one panel, and paints the top row, the strip and the status bar on it too.
 
-The density, `shell.appearance.density`, picks one of the pane's two forms
-(L1495): `comfortable` draws each of the pane's sections (CHANGE,
-TODOS, FILES, Agents, Jobs, SESSION) in its own rounded box (38 cells: the
-column's narrowest), in rose ink's border role, in
-the same pane; `compact` (the default, L1498) draws them flat with one blank
+The density, `shell.appearance.density`, sets the pane's spacing (L1495):
+`comfortable` draws each visible card in its own rounded box (38 cells
+inside, the column's narrowest) in rose ink's border role. The idle hint
+stays unboxed. `compact` (the default, L1498) draws the cards flat with one blank
 row between them (design 01); `minimal` stacks them with none and keeps bash tool cards quiet (`↳ N lines` and a short
 preview, no output tail or duration, and an edit's diff to three rows), the review card to its facets and blocking
 findings and the delegation card's line to one row; tool calls are otherwise full cards (a
@@ -231,43 +230,47 @@ ctrl+o hint, and its duration, `✓ 2.3s`) (T91, L656).
 The right pane (`lib/ui/pane.ts`; design 01) sits beside the conversation
 and the editor behind one thin `│`, 47 columns wide whatever the terminal's
 width (the divider, a space, 42 columns of panel and 2 blank ones), between
-the top row and the status bar. Under 140 columns it folds into one strip
-under the top row (design 04): ` ◆ <change>  ◐ slice 3/4 · tasks 2/4 · next
+the top row and the status bar. Under 140 columns the session-bound change,
+if any, appears in a strip under the top row (design 04): ` ◆ <change>  ◐ slice 3/4 · tasks 2/4 · next
 <step>  ✓ passed 6m … alt+j ▾`, giving way from the right (the key, the last
 run, the next step, the tasks, the slice; the change last). The pane rides a
 pi-tui internal, the layout root's layout method (`lib/ui/pi-layout-hook.ts`,
 the only file that names it): where it is missing the shell says so once and
 keeps the narrow form. A regular (not fullscreen) terminal has no layout of
-its own to put a pane in either: it shows the top row and the strip above
-the editor and the status bar under it.
+its own to put a pane in either: it shows the top row and any change strip
+above the editor and the status bar under it.
 
-The pane's sections (`lib/ui/panel.ts`, `lib/ui/rail-sections.ts`; design
-01, 02; T288): CHANGE first (L174), then TODOS, FILES, Agents and Jobs,
-and SESSION at the bottom. CHANGE is LDD's unit of work, the change the
-session works on; FILES (named CHANGES before T303) is the tree's
-uncommitted files, what `/jhon:changes` opens. Every section opens with the same header row,
-the fold glyph, its name in capitals and a count at the right edge
-(`▾ CHANGE … slice 3/4`, `▾ AGENTS … 2 running`), and its rows sit two cells
-in under it; every row fits the column's 42 cells, a row's last facts giving
-way first and a name cut before its number goes. CHANGE says the change
-(its worktree at the right), its route, strict TDD and risk, the next step;
-`Slices n/m · tasks a/b`, a row per slice with the open one's tasks under it;
-the last run (verdict, scope, age, then the commit); the other worktrees'
-changes folded to a count (`○ 2 other changes · 1 umbrella … /jhon:status`).
-With no change it says the next useful step from what `jhon status` answered:
-`next name one: /jhon:status <change>` when it could not choose (the count
-once, `N active` on its header; the change's name always whole: the words
-before it go to a row of their own first, then the command, and a name
-longer than the column wraps at it, T303), or `No change on this branch`, `next start one: git switch
--c <name>`, `then jhon executions run (RED, GREEN)` when there is none, or,
-in a folder that is no git repository, `next start one: a folder with
-tasks.md` and `git init only with your consent`, as status's own note says;
-before any answer, one dim line. FILES (`lib/ui/changes-data.ts`) counts the
+The pane's cards (`lib/ui/panel.ts`, `lib/ui/rail-sections.ts`; T348) run
+in this order: CHANGE, AGENTS, JOBS, FILES, SESSION. TODOS takes CHANGE's
+place only when no change is bound and the list has tasks. With neither,
+the pane shows one quiet line instead of an empty card:
+`No change · /jhon-ldd new <name>`, or `No change · /jhon-ldd continue <name>`
+when `jhon status` asks which active change to use. Cards open with a fold
+glyph, a name in capitals, and a count when available, at the right edge
+(`▾ CHANGE … slice 3/4`, `▾ AGENTS … 2 running`); their rows sit two cells in.
+
+CHANGE shows the bound change's name, route, strict TDD and risk, next
+step, slices and open tasks, and last run. The bright change name gets room
+before the dim worktree name: a matching name is replaced by just a worktree
+mark if it fits; a different name is clipped or dropped before the change
+name is cut.
+
+The sidebar follows the exact name chosen with `/jhon-ldd new <name>` or
+`/jhon-ldd continue <name>` for the active session and repository. If the
+named status does not resolve to that active change, the sidebar does not
+substitute another one. Without an explicit choice, a worktree explicitly
+registered to this session or verified writes inside a single change's
+directory can supply the evidence. Sharing a repository, branch, or
+working directory is not enough; the sidebar does not pick among conflicting
+records. The separate LDD detail (`alt+j` or `/jhon:status`) retains its
+usual status selection and shows the other worktrees' changes.
+
+FILES (named CHANGES before T303; `lib/ui/changes-data.ts`) counts the
 uncommitted files in the session's worktrees (`N uncommitted` on its header) (its own folder's and those it worked
 in), `+added −removed` and `/jhon:changes`, the command that opens the
 changes view, then up to four rows of `<state> <name>  <folder>  +a −r` (`?`
-untracked, `bin` for a binary file; a worktree's name above its files when
-there are several; `+N…` for an untracked file counted from its first 1 MiB,
+untracked, `bin` for a binary file only if it fits without clipping the file's
+name; a worktree's name above its files when there are several; `+N…` for an untracked file counted from its first 1 MiB,
 and no count for one past the first 500 untracked files, counted only when
 the changes view shows it); `all committed` when nothing is left to commit,
 nothing outside a repository. Its fold keeps the key `changes` in
@@ -311,9 +314,9 @@ kept across sessions in `$XDG_STATE_HOME/jhon-shell/folds.json`
 (`~/.local/state/jhon-shell/folds.json`), read once per process and written
 only on a fold (`lib/ui/fold-store.ts`); a file over 64 KiB is not read (no
 folds), and when two shells fold at once the last fold written wins. SESSION
-folds itself to its header while a change, an agent or a job is live, and
-TODOS beside a change; a section the owner folded stays folded, and one the
-owner opened while it had folded itself stays open until pi exits. The pointer over a header, or over an Agents or Jobs row,
+folds itself to its header while the shared status read reports a change
+or an agent or job is live. A section the owner folded stays folded, and
+one the owner opened while it had folded itself stays open until pi exits. The pointer over a header, or over an Agents or Jobs row,
 paints it in the hover role. The wheel over the pane scrolls the part under
 it first (the todo list), then the pane, and never the conversation.
 
@@ -321,17 +324,17 @@ TODOS is the agent's own list (the todo tool) (`lib/ui/todo-section.ts`):
 the done and dropped tasks folded into one `✓ N done · M dropped` row, then
 one row per open task with its state glyph and, in progress or blocked, its
 note; the task at hand wraps instead of being cut.
-It shows while it has tasks; beside a change (T288, S6; it hid there since
-L1469) it folds by default to its count and the task at hand, the change's
-own tasks staying CHANGE's (L154). Its title
-names its fold key and `done/planned` (`▾ TODOS … alt+t  0/2`), and
+With a side pane, it shows only when it has tasks and no CHANGE card is
+shown. Hiding it does not clear the list; the change's own tasks stay in
+CHANGE. Its title names its fold key and `done/planned` (`▾ TODOS … alt+t  0/2`), and
 `stale · N turns` once the agent let open work sit two turns. `alt+t`
 (`shell.keys.todos`), or a click on the title, folds it to the task at hand;
 it keeps to a third of the terminal (16 rows at most), past which `alt+PgUp`
 and `alt+PgDn` (or the wheel over it) scroll it three rows and a row says where it is
 (`↑↓ 4–11/12 · alt+PgUp/PgDn`). In a regular terminal and the narrow form it
-sits above the prompt as the Running block does: `── ▾ Todos  alt+t · 0/2 ──`,
-its rows two columns in, then a blank row.
+still shows above the prompt when it has tasks, folded by default when the
+separate detail selection has a change. The block reads
+`── ▾ Todos  alt+t · 0/2 ──`, its rows two columns in, then a blank row.
 
 The prompt is a working line over a ruled editor, in every terminal
 (design 01): `力 ready for you` while idle, `力 Working…  thinking · 38s` while
