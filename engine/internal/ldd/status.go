@@ -1740,14 +1740,18 @@ func nextLines(s Status) []string {
 	return out
 }
 
-// Brief is the short view: the change, the suggestion, tasks, the last test
-// run, strict_tdd, and the tested tree.
+// Brief is the short view: the change, its risk tier, the suggestion,
+// tasks, the last test run, strict_tdd, and the tested tree.
 func Brief(s Status) string {
 	change := "none selected"
 	if s.Change != nil {
 		change = typed.Shown(*s.Change)
 	}
-	out := append([]string{"change      " + change}, nextLines(s)...)
+	out := []string{"change      " + change}
+	if r := briefRisk(s); r != "" {
+		out = append(out, "risk        "+r)
+	}
+	out = append(out, nextLines(s)...)
 	out = append(out, fmt.Sprintf("tasks       %d/%d checked", s.Tasks.Completed, s.Tasks.Total))
 	if sl := slicesLine(s.Tasks); sl != "" {
 		out = append(out, sl)
@@ -1761,6 +1765,23 @@ func Brief(s Status) string {
 	}
 	out = append(out, "tests       "+typed.Shown(testsLine(s.Tests)), fmt.Sprintf("strict_tdd  %t", s.StrictTdd.Value), "tree        "+tree)
 	return strings.Join(out, "\n")
+}
+
+// briefRisk is --brief's risk line (T277 C1): the tier status read for the
+// selected change and whether it is small, so one call answers "is this
+// small and low-risk"; with no change selected, it says so. "" for a
+// selected change whose route status did not read (the full status and
+// `jhon risk` then say it).
+func briefRisk(s Status) string {
+	switch {
+	case s.Change == nil:
+		return "none: no change selected"
+	case s.Route == nil:
+		return ""
+	case s.Small():
+		return string(s.Route.Tier) + ", small change"
+	}
+	return string(s.Route.Tier) + ", not small"
 }
 
 // RedGreenHint is how change's RED before GREEN is recorded, as docs/ldd.md

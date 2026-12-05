@@ -207,11 +207,13 @@ var changeCommand = regexp.MustCompile(`\bgit\s+(switch|checkout)\b|(^|[;&|(]\s*
 
 // changeMoment is, for a call that may have made or selected a change
 // (T192 S7), the directory whose repository to ask: a Write or Edit under
-// the changes folder (the file's directory), or a changeCommand (the
-// session's); "" for any other call.
+// the changes folder (the file's directory), or a changeCommand or a
+// sub-agent launch (T277 C3: the session's); "" for any other call.
 func changeMoment(p Payload) string {
 	in := p.Obj("tool_input")
 	switch p.Str("tool_name") {
+	case "Agent", "Task":
+		return p.Cwd()
 	case "Write", "Edit", "MultiEdit":
 		file, _ := in["file_path"].(string)
 		if file == "" || !changesFolder.MatchString(filepath.ToSlash(file)) {
@@ -232,9 +234,9 @@ func changeMoment(p Payload) string {
 // fullPointer is PostToolUse's pointer to the full context (T146h T4), for
 // the main agent's call that shows the work is not small: `jhon status`
 // printing its not-small line, through Bash or the jhon MCP server's status
-// tool (T192 S5), a sub-agent launch, or a call that made or selected a
-// change (changeMoment) when the engine then finds it not small (T192 S7,
-// ldd.NotSmall, the reading SessionStart starts full on). Once per session;
+// tool (T192 S5), or a call that made or selected a change, or launched a
+// sub-agent (changeMoment), when the engine then finds it not small (T192
+// S7, T277 C3, ldd.NotSmall, the reading SessionStart starts full on). Once per session;
 // "" for any other call, or a session that has the full context already.
 // The full text exceeds the 10,000 characters a hook's context shows, so
 // the pointer names the file.
@@ -247,8 +249,6 @@ func fullPointer(p Payload, home string) string {
 	cmd, _ := p.Obj("tool_input")["command"].(string)
 	trigger := ""
 	switch {
-	case tool == "Agent" || tool == "Task":
-		trigger = "before a sub-agent"
 	case tool == "Bash" && strings.Contains(cmd, "jhon status") && notSmall():
 		trigger = "this change is not small"
 	case mcpStatusTools[tool]:

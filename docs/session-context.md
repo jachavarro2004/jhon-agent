@@ -103,17 +103,20 @@ an owner message or answer.
     The shell appends `~/.pi/jhon/jhon-lean.md` (jhon.json `lean`) or the
     orchestrator (`orchestrator`) to match.
 - **pi, mid-session.** The full context arrives as one persisted
-  `jhon-full` message, once per session. Three calls trigger it: a
+  `jhon-full` message, once per session. Two calls trigger it: a
   `jhon status` whose output carries the not-small line, whatever route
   read it (`bash`, `inspect`, or the jhon MCP server's `mcp__jhon__status`
-  tool); a `subagent` call; and a call that may make or select a change
-  when the engine then says it is not small (below). The system prompt is
+  tool); and a call that may make or select a change, or a `subagent` or
+  `subagent_continue` launch (in its `cwd`, else the session's), when the
+  engine then says the work is not small (below). A launch on small work,
+  or with no change selected, loads nothing (T277). The system prompt is
   never swapped, so its cached prefix holds.
 - **Claude Code, mid-session.** PostToolUse adds a pointer to the full
-  file, once per session. It fires on the same three triggers: `jhon status`
+  file, once per session. It fires on the same two triggers: `jhon status`
   (through Bash or the jhon MCP server's status tool,
-  `mcp__plugin_jhon_jhon__status`), an `Agent` launch, and a call that
-  makes or selects a change that is not small. The full text exceeds the
+  `mcp__plugin_jhon_jhon__status`), and a call that makes or selects a
+  change, or an `Agent` or `Task` launch (in the session's folder), when
+  the work is not small. The full text exceeds the
   10,000 characters a hook's context shows, so the pointer names the file
   instead.
 - **A change that appears mid-session, both runtimes.** A fresh
@@ -123,7 +126,7 @@ an owner message or answer.
   changes folder (`ldd/changes/` or `openspec/changes/`, such as a new
   `tasks.md`), and a bash command that switches branch
   (`git switch`, `git checkout`), runs `jhon executions` or `jhon risk`, or
-  names the changes folder. Only at such a moment, and only while the
+  names the changes folder, and a sub-agent launch. Only at such a moment, and only while the
   session is still lean, the engine is asked as at the start: pi runs
   `jhon hook session-brief` and switches on `"context": "full"` (an
   answer slower than 3 seconds counts as unknown: the session stays lean); Claude

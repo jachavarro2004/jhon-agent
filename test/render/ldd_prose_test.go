@@ -9,7 +9,8 @@ import (
 
 // T31 (D, L252, L254, L258, L311): the LDD prose states the proportional,
 // binding record the engine applies (ldd.Needs, Route.String): start with
-// `jhon status` and `jhon risk`, the needed record and the RED test before
+// `jhon status --brief`, and `jhon status` and `jhon risk` on a change not
+// small (T277 C1), the needed record and the RED test before
 // the first behaviour-changing edit, tasks.md and a spec delta only when
 // needed, no folder for a small change, archive only with a record.
 func TestLDDProseIsProportionalAndBinding(t *testing.T) {
@@ -17,7 +18,7 @@ func TestLDDProseIsProportionalAndBinding(t *testing.T) {
 	wants := map[string][]string{
 		"contracts/ldd.md": {
 			"Where the session says LDD is active, every change starts the same way",
-			"Run `jhon status` and `jhon risk` in its tree.",
+			"Run `jhon status --brief` in its tree, and `jhon status` and `jhon risk` on a change not small.",
 			"before its first behaviour-changing edit",
 			"run it through `jhon executions run <change> --affected <base>` while it fails (RED)",
 			"over about 400 lines of code",
@@ -37,7 +38,7 @@ func TestLDDProseIsProportionalAndBinding(t *testing.T) {
 			"through `jhon executions run <change> --affected <base>` while it fails (RED), unit runs (`--affected`) between",
 		},
 		"orchestrator.md": {
-			"start with `jhon status` and `jhon risk`",
+			"run `jhon status --brief` in its tree, and `jhon status` and `jhon risk` on a change not small",
 			"before the first behaviour-changing edit",
 			"`jhon executions run <change> --affected <base>` while it fails (RED)",
 			"Unit runs between (`contracts/tdd.md`)",
