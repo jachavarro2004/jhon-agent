@@ -347,6 +347,7 @@ var Elsewhere = func() map[string]string {
 	e := map[string]string{
 		"pi.profile":              "jhon profile use, or /jhon:profile in the shell",
 		"agents.act_on_announce":  "jhon settings set agents.act_on_announce true|false",
+		"ldd.clean_archived":      "jhon settings set ldd.clean_archived true|false (true by default: a main session's start removes what an archived change left behind that is all on the default branch)",
 		"sandbox.mode":            "jhon settings set sandbox.mode on|off (on by default where the sandbox can run)",
 		"sandbox.allow_write":     "jhon settings set sandbox.allow_write <folder>,<folder>",
 		"sandbox.deploy_tools":    "jhon settings set sandbox.deploy_tools <program>,<program>",

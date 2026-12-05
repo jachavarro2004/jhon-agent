@@ -671,6 +671,10 @@ type Status struct {
 	// Cleanup is what archived changes leave behind (ArchivedCleanup);
 	// reported only when not empty.
 	Cleanup []Cleanup
+	// Archived is the default branch that holds the selected change
+	// archived while this checkout still has it active (T347, K6); "" when
+	// it does not.
+	Archived string
 	// Workspace is the project's multi-repository workspace (T57 W2), which
 	// `jhon status` sets; nil, outside one, leaves it out.
 	Workspace *workspace.Info
@@ -700,6 +704,9 @@ func (s Status) object() object {
 	}
 	if s.Change != nil {
 		o = append(o, member{"needs", s.Needs}, member{"folder", s.Branch == ""})
+		if s.Archived != "" {
+			o = append(o, member{"archived", s.Archived})
+		}
 	}
 	if s.WorktreePerChange {
 		o = append(o, member{"worktree_per_change", true})
@@ -870,9 +877,16 @@ func StatusOf(root string, name *string) (Status, error) {
 	if note != "" {
 		s.Notes = append(s.Notes, note)
 	}
-	// What archived changes leave behind (T80b): named, never removed.
+	// What archived changes leave behind (T80b, T347): named; a main
+	// session's start removes it (CleanArchived), never status.
 	if s.Vcs.State == vcs.Ready() {
-		s.Cleanup = ArchivedCleanup(root)
+		g := gitReads{}
+		if s.Change != nil && s.Branch == "" {
+			if s.Archived = archivedHere(g, root, *s.Change); s.Archived != "" {
+				s.Notes = append(s.Notes, "change "+typed.Shown(*s.Change)+" is archived on the default branch ("+s.Archived+"): this checkout still has it active, but nothing of it is open")
+			}
+		}
+		s.Cleanup = planCleanup(g, root, nil)
 		for _, c := range s.Cleanup {
 			s.Notes = append(s.Notes, c.Note())
 		}

@@ -257,8 +257,10 @@ function lddRows(paint: Painter, ldd: LddStatus, width: number, { now, ascii, fo
 
 	line([run(`${glyph("change", ascii)} `, "accent", true), run(clean(ldd.change), "ink", true)], ldd.worktree ? [run(`${glyph("branch", ascii)} ${clean(ldd.worktree)}`, "dim")] : []);
 	const next = nextText(ldd, ascii);
+	// T347: a change the default branch holds archived has no next step here.
+	const step = ldd.archived ? [run("archived ", "dim"), run(`on the default branch (${clean(ldd.archived)})`, "ink", true)] : next ? [run("next ", "dim"), run(clean(next), "ink", true)] : undefined;
 	if (folded) {
-		if (next) line([run("next ", "dim"), run(clean(next), "ink", true)]);
+		if (step) line(step);
 		return rows;
 	}
 	const facts: Run[][] = [];
@@ -266,7 +268,7 @@ function lddRows(paint: Painter, ldd: LddStatus, width: number, { now, ascii, fo
 	if (ldd.strictTdd) facts.push([run("strict TDD", "dim")]);
 	if (ldd.risk) facts.push([run(`risk ${clean(ldd.risk)}`, ldd.risk === "high" ? "bad" : ldd.risk === "medium" ? "warn" : "dim")]);
 	if (facts.length) line(joined(facts));
-	if (next) line([run("next ", "dim"), run(clean(next), "ink", true)]);
+	if (step) line(step);
 
 	const n = ldd.slices.length;
 	if (n) {

@@ -183,6 +183,11 @@ func schema() []spec {
 		// reply announcing an action of its own, undone, is sent back once to
 		// do it or say why not (hook/announcestop.go); false lets it end.
 		{key: "agents.act_on_announce", kind: kBool, def: true},
+		// T347 (L397): a main session's start removes what an archived
+		// change left behind that is all on the default branch
+		// (ldd.CleanArchived); false leaves it to the owner, `jhon status`
+		// still naming it.
+		{key: "ldd.clean_archived", kind: kBool, def: true},
 		// T128a (L872, odd/proposals/t128-sandbox.md): whether the runtimes run
 		// each model-chosen command in the OS sandbox, on by default where
 		// the sandbox can run since T128f (sandbox.Mode reads the default as

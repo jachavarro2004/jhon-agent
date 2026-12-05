@@ -28,6 +28,13 @@ func DataFolders() []string {
 	return slices.Compact(out)
 }
 
+// RebuiltDataFolders are the DataFolders whose content the integration
+// builds again from the project (CodeGraph's index): losing one loses no
+// work, unlike Engram's data.
+func RebuiltDataFolders() []string {
+	return slices.Clone(dataFolders[CodeGraph])
+}
+
 // DataFolderOf is the display name of the integration that keeps its data
 // in folder, a name DataFolders lists; "" for any other.
 func DataFolderOf(folder string) string {

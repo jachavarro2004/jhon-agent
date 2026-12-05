@@ -32,8 +32,14 @@ export interface LddStatus {
 	route?: string;
 	/** The change's risk tier as its route reads it (jhon status's route.tier): passive, medium or high. */
 	risk?: string;
-	/** The next step jhon status suggests (a phase or an action). */
+	/** The next step jhon status suggests (a phase or an action); none for an archived change. */
 	next?: string;
+	/**
+	 * The default branch that holds the change archived while this folder
+	 * still has it active (jhon status's `archived`, T347): nothing of it is
+	 * open, so it is never the session's change in another folder's place.
+	 */
+	archived?: string;
 	/**
 	 * The last recorded run; commit is the one it tested. jhon status says no
 	 * count of tests and no time (docs/status-json.md): count and seconds are
@@ -102,7 +108,7 @@ export function lddFromStatus(change: string, status: any): LddStatus | undefine
 		detail,
 		...(typeof status.route?.level === "string" ? { route: status.route.level } : {}),
 		...(typeof status.route?.tier === "string" && status.route.tier ? { risk: status.route.tier } : {}),
-		...(typeof status.next === "string" && status.next ? { next: status.next } : {}),
+		...(typeof status.archived === "string" && status.archived ? { archived: status.archived } : typeof status.next === "string" && status.next ? { next: status.next } : {}),
 		...(typeof tasks.total === "number" ? { tasks: { completed: tasks.completed ?? 0, total: tasks.total } } : {}),
 		...((strict && typeof strict === "object" ? strict.value : strict) === true ? { strictTdd: true } : {}),
 		...(t && typeof t.timestamp === "string" ? { tests: { passed: t.passed === true, failed: Array.isArray(t.failed) ? t.failed.length : 0, at: t.timestamp, ...(typeof t.scope === "string" ? { scope: t.scope } : {}), ...(typeof t.commit === "string" && t.commit ? { commit: t.commit } : {}) } } : {}),
@@ -229,7 +235,7 @@ export async function lddInWorktrees(cwd: string, skip: string[], read: (cwd: st
 	const skipped = new Set(skip.map(real));
 	const worktrees = listed.stdout.split("\n").filter((l) => l.startsWith("worktree ")).map((l) => l.slice(9))
 		.filter((w) => real(w) !== here && !skipped.has(real(w))).slice(0, 4);
-	const found = (await Promise.all(worktrees.map(async (w) => ({ w, s: await read(w).catch(() => undefined) })))).filter((x): x is { w: string; s: LddStatus } => x.s !== undefined);
+	const found = (await Promise.all(worktrees.map(async (w) => ({ w, s: await read(w).catch(() => undefined) })))).filter((x): x is { w: string; s: LddStatus } => x.s !== undefined && !x.s.archived);
 	const ranked = rankChanges(found, (x) => x.s);
 	return ranked[0] ? { ...ranked[0].s, worktree: basename(ranked[0].w), root: ranked[0].w } : undefined;
 }
@@ -251,7 +257,8 @@ export async function lddOfSession(cwd: string, roots: string[], read: (cwd: str
 	const worked = roots.filter((r) => real(r) !== here && exists(r)).slice(0, 3);
 	for (const root of worked) {
 		const found = await read(root);
-		if (found) return { ...found, worktree: basename(root), root };
+		// A change the default branch holds archived is not the session's open one (T347).
+		if (found && !found.archived) return { ...found, worktree: basename(root), root };
 	}
 	return worked.length ? undefined : lddInWorktrees(cwd, roots, read);
 }
@@ -383,7 +390,7 @@ export async function lddLanes(cwd: string, shown: LddStatus | undefined, read: 
 	const seen = new Set(shown ? [shown.change] : []);
 	const lanes: Lane[] = [];
 	for (const { w, s } of rankChanges(found.filter((x): x is { w: string; s: LddStatus } => x.s !== undefined), (x) => x.s)) {
-		if (seen.has(s.change)) continue;
+		if (seen.has(s.change) || s.archived) continue;
 		seen.add(s.change);
 		lanes.push({ change: s.change, worktree: basename(w), root: w, done: s.slices.filter((x) => x === "done").length, slices: s.slices.length, ...(s.next ? { next: s.next } : {}) });
 	}

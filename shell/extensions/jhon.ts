@@ -116,6 +116,7 @@ import { execFile } from "node:child_process";
 import { recordEvent } from "../lib/telemetry.ts";
 import { lddReminder, reminderAnswer } from "../lib/ldd-reminder.ts";
 import { parseSessionBrief, sessionBriefs } from "../lib/session-brief.ts";
+import { cleansAtStart, runArchivedCleanup } from "../lib/archived-cleanup.ts";
 import { codegraphIndexed, withoutCodegraph } from "../lib/codegraph.ts";
 import { ROUTE_MESSAGE, SessionPrompt, compactSkills, memoryIndexPrompt, splitRoute } from "../lib/session-prompt.ts";
 import { ToolPolicy, enabledOnBranch, toolsMoreTool } from "../lib/tools-deferred.ts";
@@ -610,6 +611,8 @@ export default function jhon(pi: any): void {
     // pi's reason (startup, reload, new, resume, fork) tells the audit a reload from a reopening.
     // Bridges loaded before this one answer the query; later ones announce themselves.
     if (!child) askHosts(pi.events);
+    // T347: the main session's start removes what archived changes left behind (lib/archived-cleanup.ts).
+    if (config && cleansAtStart({ child, mode: ctx?.mode, hasUI: ctx?.hasUI, reason: event?.reason })) void runArchivedCleanup({ jhon: config.jhon, cwd: ctx?.cwd ?? process.cwd(), notify: (text) => ctx.ui?.notify?.(text, "info") });
     // T289 D6: and the delegation mode it starts with, as its profile says now; the first turn reads
     // it for the prompt and the writer guard, and records a mode that changed before it.
     recordedDelegation = undefined;

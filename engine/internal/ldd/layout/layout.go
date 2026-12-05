@@ -164,6 +164,19 @@ func ToolData(p string) bool {
 	return false
 }
 
+// RebuiltToolData is whether p is, or is in, a folder of tool data that is
+// built again from the project (integrations.RebuiltDataFolders), at any
+// depth.
+func RebuiltToolData(p string) bool {
+	wrapped := "/" + strings.Trim(filepath.ToSlash(p), "/") + "/"
+	for _, d := range integrations.RebuiltDataFolders() {
+		if strings.Contains(wrapped, "/"+d+"/") {
+			return true
+		}
+	}
+	return false
+}
+
 // ToolDataFolders are the folders ToolData leaves out, as paths relative to
 // a root: StudioDir, then each integration's data folder.
 func ToolDataFolders() []string {

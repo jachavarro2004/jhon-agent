@@ -9,15 +9,18 @@ import (
 	"testing"
 )
 
-// T80b (L586, L589, L1074): after a change is archived, `jhon status` names
-// the linked worktree and the branch it leaves behind and the commands that
-// remove them; the branch's only when it is merged into the default branch.
-// Status only reports: it removes nothing.
+// T80b (L586, L589, L1074), T347: after a change is archived on the
+// default branch, `jhon status` names the linked worktree and the branch it
+// leaves behind, whether all of it is on the default branch (what a main
+// session's start removes) or what removing it would lose, and the
+// commands that remove them. Status only reports: it removes nothing.
 
 // archivedRepo is a repository at <dir>/repo on main holding the LDD
 // config, with change shipping-cost worked in the linked worktree
 // <dir>/repo-worktrees/shipping-cost on branch feat/shipping-cost, archived
-// there and merged into main: the state a session leaves after delivery.
+// there and merged into main by a rebase after another change (so the
+// branch's merge base holds no archive, B4): the state a session leaves
+// after delivery. No remote: withOrigin gives it one.
 func archivedRepo(t *testing.T) (root, wt string) {
 	t.Helper()
 	dir, _ := filepath.EvalSymlinks(t.TempDir())
@@ -34,8 +37,25 @@ func archivedRepo(t *testing.T) (root, wt string) {
 	write(t, filepath.Join(wt, "src/shipping.py"), "COST = 1\n")
 	gitT(t, wt, "add", "-A")
 	gitT(t, wt, "commit", "-q", "-m", "shipping cost")
-	gitT(t, root, "merge", "-q", "--ff-only", "feat/shipping-cost")
+	write(t, filepath.Join(root, "src/other.py"), "OTHER = 1\n")
+	gitT(t, root, "add", "-A")
+	gitT(t, root, "commit", "-q", "-m", "other change")
+	gitT(t, root, "cherry-pick", "feat/shipping-cost")
 	return root, wt
+}
+
+// withOrigin gives root a bare origin holding its main, origin/HEAD naming
+// it: the only default branch a removal reads (B1).
+func withOrigin(t *testing.T, root string) {
+	t.Helper()
+	origin := filepath.Join(filepath.Dir(root), "origin.git")
+	if err := os.Mkdir(origin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	gitT(t, origin, "init", "-q", "--bare")
+	gitT(t, root, "remote", "add", "origin", origin)
+	gitT(t, root, "push", "-q", "-u", "origin", "main")
+	gitT(t, root, "remote", "set-head", "origin", "main")
 }
 
 // cleanupView is the status's cleanup notes, its text, and its JSON.
@@ -61,15 +81,16 @@ func cleanupNotes(s Status) []string {
 
 func TestArchivedChangeNamesItsWorktreeAndMergedBranch(t *testing.T) {
 	root, wt := archivedRepo(t)
+	withOrigin(t, root)
 	s, text, raw := cleanupView(t, root)
-	note := "archived change shipping-cost still has its worktree " + wt + " and its branch feat/shipping-cost, merged into main: remove them with `git worktree remove " + wt + "` and `git branch -d feat/shipping-cost` (jhon removes nothing)"
+	note := "archived change shipping-cost still has its worktree " + wt + " and its branch feat/shipping-cost, all of it on origin/main: the next session start removes them, or now `git worktree remove " + wt + "` and `git branch -D feat/shipping-cost`"
 	if got := cleanupNotes(s); len(got) != 1 || got[0] != note {
 		t.Errorf("notes:\n got %q\nwant %q", got, note)
 	}
 	if !strings.Contains(text, "\n  - "+note) {
 		t.Errorf("the text names it:\n%s", text)
 	}
-	want := `,"cleanup":[{"change":"shipping-cost","worktree":` + jsonString(t, wt) + `,"branch":"feat/shipping-cost","merged":true,"commands":["git worktree remove ` + strings.Trim(jsonString(t, wt), `"`) + `","git branch -d feat/shipping-cost"]}]}`
+	want := `,"cleanup":[{"change":"shipping-cost","worktree":` + jsonString(t, wt) + `,"branch":"feat/shipping-cost","merged":true,"left":[],"commands":["git worktree remove ` + strings.Trim(jsonString(t, wt), `"`) + `","git branch -D feat/shipping-cost"]}]}`
 	if !strings.HasSuffix(raw, want) {
 		t.Errorf("the JSON names it, the last key:\n got %s\nwant suffix %s", raw, want)
 	}
@@ -86,27 +107,27 @@ func TestArchivedChangeNamesItsWorktreeAndMergedBranch(t *testing.T) {
 	}
 }
 
-func TestArchivedChangeUnmergedBranchHasNoDeletion(t *testing.T) {
+func TestArchivedChangeWithACommitNotOnMainIsLeft(t *testing.T) {
 	root, wt := archivedRepo(t)
 	write(t, filepath.Join(wt, "src/late.py"), "LATE = 1\n")
 	gitT(t, wt, "add", "-A")
 	gitT(t, wt, "commit", "-q", "-m", "late")
 	s, _, raw := cleanupView(t, root)
-	note := "archived change shipping-cost still has its worktree " + wt + " and its branch feat/shipping-cost, not merged into main: remove the worktree with `git worktree remove " + wt + "`; the branch is not merged, so no command deletes it (jhon removes nothing)"
+	note := "archived change shipping-cost still has its worktree " + wt + " and its branch feat/shipping-cost, left: 1 commit not on main: late; `git worktree remove " + wt + "` and `git branch -D feat/shipping-cost` would remove them and lose that"
 	if got := cleanupNotes(s); len(got) != 1 || got[0] != note {
 		t.Errorf("notes:\n got %q\nwant %q", got, note)
 	}
-	if strings.Contains(raw, "git branch -d") || !strings.Contains(raw, `"merged":false,"commands":["git worktree remove `) {
-		t.Errorf("no deletion command for an unmerged branch:\n%s", raw)
+	if !strings.Contains(raw, `"merged":false,"left":["1 commit not on main: late"],"commands":["git worktree remove `) {
+		t.Errorf("what it would lose, and the commands:\n%s", raw)
 	}
 	// The worktree gone, the branch alone.
 	gitT(t, root, "worktree", "remove", wt)
 	s, _, raw = cleanupView(t, root)
-	note = "archived change shipping-cost still has its branch feat/shipping-cost, not merged into main: the branch is not merged, so no command deletes it (jhon removes nothing)"
+	note = "archived change shipping-cost still has its branch feat/shipping-cost, left: 1 commit not on main: late; `git branch -D feat/shipping-cost` would remove it and lose that"
 	if got := cleanupNotes(s); len(got) != 1 || got[0] != note {
 		t.Errorf("branch alone:\n got %q\nwant %q", got, note)
 	}
-	if !strings.HasSuffix(raw, `,"cleanup":[{"change":"shipping-cost","worktree":null,"branch":"feat/shipping-cost","merged":false,"commands":[]}]}`) {
+	if !strings.HasSuffix(raw, `,"cleanup":[{"change":"shipping-cost","worktree":null,"branch":"feat/shipping-cost","merged":false,"left":["1 commit not on main: late"],"commands":["git branch -D feat/shipping-cost"]}]}`) {
 		t.Errorf("branch alone, JSON:\n%s", raw)
 	}
 }
@@ -116,7 +137,7 @@ func TestArchivedChangeNamesWhatIsLeftAndNothingOnceGone(t *testing.T) {
 	_, cleanText, cleanJSON := func() (Status, string, string) {
 		// The same repository with neither: the view a change leaves cleaned up.
 		gitT(t, root, "worktree", "remove", wt)
-		gitT(t, root, "branch", "-d", "feat/shipping-cost")
+		gitT(t, root, "branch", "-D", "feat/shipping-cost")
 		return cleanupView(t, root)
 	}()
 	if strings.Contains(cleanText+cleanJSON, "archived change") || strings.Contains(cleanJSON, `"cleanup"`) {
@@ -125,26 +146,28 @@ func TestArchivedChangeNamesWhatIsLeftAndNothingOnceGone(t *testing.T) {
 
 	// A merged branch whose worktree is gone.
 	root, wt = archivedRepo(t)
+	withOrigin(t, root)
 	gitT(t, root, "worktree", "remove", wt)
 	s, _, raw := cleanupView(t, root)
-	note := "archived change shipping-cost still has its branch feat/shipping-cost, merged into main: remove it with `git branch -d feat/shipping-cost` (jhon removes nothing)"
+	note := "archived change shipping-cost still has its branch feat/shipping-cost, all of it on origin/main: the next session start removes it, or now `git branch -D feat/shipping-cost`"
 	if got := cleanupNotes(s); len(got) != 1 || got[0] != note {
 		t.Errorf("branch alone:\n got %q\nwant %q", got, note)
 	}
-	if !strings.HasSuffix(raw, `,"cleanup":[{"change":"shipping-cost","worktree":null,"branch":"feat/shipping-cost","merged":true,"commands":["git branch -d feat/shipping-cost"]}]}`) {
+	if !strings.HasSuffix(raw, `,"cleanup":[{"change":"shipping-cost","worktree":null,"branch":"feat/shipping-cost","merged":true,"left":[],"commands":["git branch -D feat/shipping-cost"]}]}`) {
 		t.Errorf("branch alone, JSON:\n%s", raw)
 	}
 
 	// A detached worktree, its branch gone: the worktree alone, by its path.
 	root, wt = archivedRepo(t)
+	withOrigin(t, root)
 	gitT(t, wt, "checkout", "-q", "--detach")
-	gitT(t, root, "branch", "-d", "feat/shipping-cost")
+	gitT(t, root, "branch", "-D", "feat/shipping-cost")
 	s, _, raw = cleanupView(t, root)
-	note = "archived change shipping-cost still has its worktree " + wt + ": remove it with `git worktree remove " + wt + "` (jhon removes nothing)"
+	note = "archived change shipping-cost still has its worktree " + wt + ", all of it on origin/main: the next session start removes it, or now `git worktree remove " + wt + "`"
 	if got := cleanupNotes(s); len(got) != 1 || got[0] != note {
 		t.Errorf("worktree alone:\n got %q\nwant %q", got, note)
 	}
-	if !strings.Contains(raw, `"branch":null,"merged":null,"commands":["git worktree remove `) {
+	if !strings.Contains(raw, `"branch":null,"merged":true,"left":[],"commands":["git worktree remove `) {
 		t.Errorf("worktree alone, JSON:\n%s", raw)
 	}
 }

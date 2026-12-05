@@ -585,6 +585,73 @@ status` shows `worktree    per change` (and `"worktree_per_change": true`
 with `--json`) only when it is true; any value other than `true` or
 `false` is off, with a note naming it.
 
+## An archived change's leftovers
+
+Once the default branch as fetched holds a change archived (its pull
+request and its archive merged, by a merge, a rebase or a squash), what the
+change left behind goes at the start of the owner's main session (T347): its
+linked worktrees, nested ones and detached ones (`<change>-<sha>`, those in
+`<change>-worktrees/`) included, and its local branches (the archive's
+`docs/archive-<change>` too). The default branch a removal reads is only
+a remote-tracking one (origin/HEAD's branch, origin/main, origin/master):
+with none, nothing is removed, and `jhon status` names the leftovers with
+their commands and says no session start removes them. A branch or a
+worktree whose merge base with the default branch already holds the
+change's archive was started after it (a new change of the same name): it
+is no leftover, never touched nor named. Jhon removes one only when it can
+prove that everything in it is on the default branch or is the change's
+own record (its folder, its archive folder, its execution record; of a
+tool's data only CodeGraph's index, which is rebuilt: Engram's and
+jhon-studio's data are work):
+
+- no untracked, modified or staged file outside the change's own paths,
+  and no ignored file git would delete with the worktree;
+- every path its commits changed since their merge base with the default
+  branch holds there the same content (a pull request merged by a rebase
+  or a squash counts; a commit never pushed, or one whose work the default
+  branch reverted or changed since, does not), and every path any of those
+  commits touched is among them: a file added then dropped, or changed
+  then put back, is history its tip no longer has, and keeps it. Not
+  checked: an intermediate content of a path whose final content is
+  upstream (a squash merge loses it too), and commits only a reflog holds;
+- for a worktree: not the main one, not the one the session works in,
+  not locked, no rebase, merge, bisect, cherry-pick or revert in progress,
+  no submodules, no process working in it, no worktree inside it that
+  stays; a worktree inside another goes first;
+- for a branch: not a default branch, not checked out in a worktree that
+  stays, no stash entry made on it, unchanged since it was read; a
+  remote-tracking ref is never touched.
+
+Each worktree is removed whole (`git worktree remove`, `--force` only for
+the change's own uncommitted record or CodeGraph's index), the deepest
+first whatever its change, before its branch is deleted (`git branch -D`),
+so a start cut short leaves what the next one finishes; a git that removes
+and takes over 10 s is stopped, and what it removed is left and named.
+One start takes at most 5 changes and starts none after 4 s; its last line
+says how many wait for the next start. It runs once: at a fresh start of
+Claude Code's main interactive session (its SessionStart, never a resume, a
+`/clear`, a sub-agent's, `-p` or the SDK) and of pi's (the shell's
+`session_start` in the TUI at startup, never in a child, print, json or
+rpc), never inside the sandbox. The start says one line per thing:
+
+```text
+Jhon removed the worktree <path> of archived change <change>: all of it is on origin/main
+Jhon deleted the branch <branch> of archived change <change>: all of it is on origin/main
+Jhon left the worktree <path> of archived change <change>: 1 untracked file outside the change (src/x.py); `git worktree remove --force <path>` would remove it and lose that
+Jhon left the branch <branch> of archived change <change>: its worktree stays
+```
+
+The setting `ldd.clean_archived` (on by default) turns the pass off:
+`jhon settings set ldd.clean_archived false`, and no session start removes
+or says anything; `jhon status` still names the leftovers with the commands
+that remove them, and still says a change is archived.
+
+`jhon status` names the same leftovers and why each stays
+(docs/status-json.md, `cleanup`), and removes nothing; run inside a worktree
+that still has the change active while the default branch has it archived,
+it says so (`archived`), and pi's panel shows the change as archived, never
+as the session's open change.
+
 ## A workspace of several repositories
 
 A change may span an app and its sibling repositories (T57). The primary

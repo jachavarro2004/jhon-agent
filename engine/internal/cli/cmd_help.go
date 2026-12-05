@@ -333,7 +333,12 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            .openspec.yaml) is selected only when named, listed
                            apart, its next step to split it; several
                            left undecided are ranked by pending work, none
-                           selected
+                           selected; it names the worktrees and branches an
+                           archived change left behind and why one stays,
+                           and says a change still active here is archived
+                           on the default branch; a main session's start
+                           removes those all on the default branch
+                           (docs/ldd.md), status never
   jhon version [--json]    the version stamped into this binary, its commit and
                            date (0.0.0-dev when unstamped); also jhon --version
   jhon settings [list] [--json]
@@ -384,6 +389,11 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            reply announces an action it did not take
                            ("sigo con…", "I'll now…"), to do it or say
                            why not; false lets such a turn end;
+                           ldd.clean_archived (on by default) lets a main
+                           session's start remove what an archived change
+                           left behind that is all on the default branch
+                           (docs/ldd.md); false leaves it, jhon status
+                           still naming it and the commands;
                            theme.palette is rose-ink (default) or
                            desktop, the palette file JHON_DESKTOP_COLORS
                            names (ryoku, its older name, still works);

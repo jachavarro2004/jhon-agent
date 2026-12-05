@@ -76,9 +76,10 @@ export const SETTINGS_DEFAULTS: Readonly<Record<string, SettingValue>> = Object.
  * pinned per session (lib/sandbox.ts), so no default here can stand in for it;
  * `sandbox.allow_write` is a list of folders, `sandbox.deploy_tools` a list of program names and `sandbox.deploy_profiles` a list of AWS profile names, which a SettingValue does not hold;
  * `integrations.context7` is read by the render and doctor alone (T133e);
- * `agents.act_on_announce` by `jhon hook announce-stop`, which pi's shell runs (T135, lib/announce-stop.ts).
+ * `agents.act_on_announce` by `jhon hook announce-stop`, which pi's shell runs (T135, lib/announce-stop.ts);
+ * `ldd.clean_archived` by `jhon hook archived-cleanup`, which pi's shell runs at the main session's start (T347, lib/archived-cleanup.ts).
  */
-export const ENGINE_ONLY_SETTINGS: readonly string[] = Object.freeze(["integrations.context7", "agents.act_on_announce", "sandbox.mode", "sandbox.allow_write", "sandbox.deploy_tools", "sandbox.deploy_profiles", "sandbox.docker"]);
+export const ENGINE_ONLY_SETTINGS: readonly string[] = Object.freeze(["integrations.context7", "agents.act_on_announce", "ldd.clean_archived", "sandbox.mode", "sandbox.allow_write", "sandbox.deploy_tools", "sandbox.deploy_profiles", "sandbox.docker"]);
 
 export type SettingsKey = keyof typeof SETTINGS_DEFAULTS & string;
 export type ShellKey = "panel" | "agents" | "jobs" | "usage" | "todos";
