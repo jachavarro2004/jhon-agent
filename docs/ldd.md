@@ -506,7 +506,10 @@ where another default branch already is); with origin's refs present the
 base is read from them and the local name may go. A short base given to `jhon executions run
 --affected` or `jhon risk --base` that is one of the base's labels
 (`origin/main`, `main`, …) is read by its full name, as the base is, so
-the run a message names measures from the base Jhon read.
+the run a message names measures from the base Jhon read. Both measure
+from where the change left that base (their merge base with HEAD), never
+from its tip now: a default branch that moved on since brings none of its
+later files into the change (T346).
 
 Every value these refusals and the base's reason name (a remote, a URL, a
 branch, a ref, a refspec, a configuration key or value, the ssh command)
@@ -546,7 +549,11 @@ tree at the change's base (a slice another PR delivered, its box checked
 here) owes no run and gets no note. A slice that changes a declared
 data-access path is judged by the real-database reach its run recorded
 (`data_reach` in the execution record, written by `jhon executions run`); a
-run with no pytest-testmon record is not refused for it, as before. A record
+run with no pytest-testmon record is not refused for it, as before. What a
+slice changed is read from where the change left the default branch: what
+the default branch gained since, merged into the change's branch or not,
+is never a slice's, so it asks no real-database run (and no slice's size)
+unless the change itself modified that file too (T346). A record
 with no `data_reach` (an earlier jhon wrote it) is repaired by the same
 worktree run: for such a slice, a later run of the same tree that recorded
 its reach counts.

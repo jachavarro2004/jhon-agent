@@ -45,7 +45,8 @@ func (g gitReads) dataReach(top, change string) (unreached, unchecked []string) 
 		return nil, nil
 	}
 	touched, tests := g.dataTouched(top, base)
-	if len(touched) == 0 {
+	// A merge of the default branch since the last slice brings none in.
+	if touched = g.notMerged(top, base, "", touched); len(touched) == 0 {
 		return nil, nil
 	}
 	reached, checked, recorded := reachedBy(top, change, tests, touched)

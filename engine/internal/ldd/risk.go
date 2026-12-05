@@ -434,7 +434,9 @@ func (g gitReads) baseReadAt(top, tip string, asked *string) (commit, label, why
 			}
 			return "", "", *asked + " is not a commit"
 		}
-		return js.Trim(c), *asked, ""
+		// From where tip left it, as the default base is (T346): an asked
+		// branch that moved on since brings none of its later files in.
+		return g.asOf(top, js.Trim(c), tip), *asked, ""
 	}
 	head, ok := g.git(top, "rev-parse", "--verify", "--quiet", tip+"^{commit}")
 	if head = js.Trim(head); !ok || head == "" {
@@ -463,6 +465,60 @@ func (g gitReads) baseReadAt(top, tip string, asked *string) (commit, label, why
 		}
 	}
 	return head, tipName(tip), ""
+}
+
+// asOf is base, a change's base, as of commit c of the change's branch:
+// their merge base, which is base itself unless c precedes a merge of
+// the default branch into that branch (T346); base when git finds none
+// (an orphan branch, a shallow boundary), as before.
+func (g gitReads) asOf(top, base, c string) string {
+	if mb, ok := g.git(top, "merge-base", base, c); ok && js.Trim(mb) != "" {
+		return js.Trim(mb)
+	}
+	return base
+}
+
+// notMerged is files, what changed on the change's branch from its commit
+// from to tip (a later commit of it, or the working tree when tip is ""),
+// but those the default branch changed after from left it and a merge of
+// it brought in since, which the change itself does not change as of tip
+// (T346): what the default branch gained is never a slice's. files as
+// they are when no such merge lies between, or git cannot say.
+func (g gitReads) notMerged(top, from, tip string, files []string) []string {
+	if len(files) == 0 {
+		return files
+	}
+	base, _, ok := g.baseOf(top, nil)
+	if !ok {
+		return files
+	}
+	before, after := g.asOf(top, base, from), base
+	if tip != "" {
+		after = g.asOf(top, base, tip)
+	}
+	if before == after {
+		return files
+	}
+	gained, ok := g.git(top, "diff", "--name-only", "--no-renames", before, after, "--")
+	own, ok2 := []string(nil), true
+	if tip == "" {
+		own, _ = g.addedOutsideRecord(top, after)
+	} else {
+		var names string
+		names, ok2 = g.git(top, "diff", "--name-only", "--no-renames", after, tip, "--")
+		own = nonEmpty(names)
+	}
+	if !ok || !ok2 {
+		return files
+	}
+	theirs, mine := map[string]bool{}, map[string]bool{}
+	for _, f := range nonEmpty(gained) {
+		theirs[f] = true
+	}
+	for _, f := range own {
+		mine[f] = true
+	}
+	return slices.DeleteFunc(slices.Clone(files), func(f string) bool { return theirs[f] && !mine[f] })
 }
 
 // tipName is how a message names tip: HEAD, or a branch by its name.
