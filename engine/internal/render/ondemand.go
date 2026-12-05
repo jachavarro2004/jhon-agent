@@ -76,8 +76,8 @@ var onDemandContracts = []onDemandContract{
 	{
 		file: "contracts/delegation.md",
 		pointers: []pointer{
-			{"orchestrator.md", "Before writing a delegation prompt, read `contracts/delegation.md`;"},
-			{"orchestrator.md", "On return, read `contracts/delegation.md` before merging."},
+			{"orchestrator.md", "Before your first delegation prompt, read `contracts/delegation.md`;"},
+			{"orchestrator.md", "On return, merge as `contracts/delegation.md` says."},
 		},
 		rules: []string{
 			"A count or a price ratio never sizes a task; the counts below are notes.",

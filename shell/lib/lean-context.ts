@@ -5,9 +5,9 @@
  * rendered) instead of the orchestrator when `jhon hook session-brief` says
  * the session starts lean: no change is active, or the active one is small.
  * The full context loads once per session, as one persisted `jhon-full`
- * message, when `jhon status` says the change is not small or a sub-agent is
- * launched (T3), or when the agent makes or selects a change the engine then
- * calls not small (T192 S7, changeMoment); the system prompt never changes, so its cached prefix holds
+ * message, when `jhon status` says the change is not small, or when the agent
+ * makes or selects a change, or launches a sub-agent, and the engine then calls
+ * the work not small (T192 S7, T277 C3: changeMoment); the system prompt never changes, so its cached prefix holds
  * (T115d). Until then Jhon's own tools and the skills list wait behind
  * tools_more (L3); todo, ask_user, inspect, codegraph and the delegation
  * tools stay (T192 S3: a lean start never takes delegation away, on any
@@ -41,10 +41,10 @@ export const MCP_STATUS = "mcp__jhon__status";
 /**
  * Whether a tool result is the moment the full context is due: status's
  * not-small line, read through bash, inspect or the jhon MCP server's status
- * tool (T192 S5), or a sub-agent launch.
+ * tool (T192 S5). A sub-agent launch is not by itself (T277 C3): it is a
+ * change moment.
  */
 export function fullTrigger(toolName: string, input: Record<string, unknown> | undefined, output: string): boolean {
-	if (toolName === "subagent" || toolName === "subagent_continue") return true;
 	if (!output.includes(NOT_SMALL)) return false;
 	if (toolName === MCP_STATUS) return true;
 	const command = typeof input?.command === "string" ? input.command : "";
@@ -66,10 +66,12 @@ export const CHANGE_ASK_MS = 3_000;
  * small appeared, after a tool result that may have made or selected one: a
  * write or edit under a layout's changes folder (the directory written in),
  * or a bash command that switches branch, runs `jhon executions`/`jhon risk`,
- * or names the changes folder (the session's cwd). undefined for any other
+ * or names the changes folder (the session's cwd), or a sub-agent launch
+ * (T277 C3: its cwd, else the session's). undefined for any other
  * tool result, so the engine is never asked on every tool.
  */
 export function changeMoment(toolName: string, input: Record<string, unknown> | undefined, cwd: string): string | undefined {
+	if (toolName === "subagent" || toolName === "subagent_continue") return typeof input?.cwd === "string" && input.cwd ? resolve(cwd, input.cwd) : cwd;
 	if (toolName === "write" || toolName === "edit") {
 		const path = typeof input?.path === "string" ? input.path : typeof input?.file_path === "string" ? input.file_path : "";
 		if (!path) return undefined;

@@ -14,7 +14,8 @@ import { LDD_REMINDER } from "../lib/ldd-reminder.ts";
 // T146h (L1278, L1280): pi's session starts lean when no change is active or
 // the active one is small, and loads the full context once, as one
 // persisted `jhon-full` message, when `jhon status` says the change is not
-// small or a sub-agent is launched (T3); the system prompt never changes.
+// small; a sub-agent launch only asks the engine, as a change moment does
+// (T277 C3); the system prompt never changes.
 // On a lean session Jhon's own tools wait behind tools_more (L3), except the
 // delegation tools, offered from the first request (T192 S3).
 
@@ -35,13 +36,13 @@ test("session-brief's context is read with the brief or the inactive line", () =
 	assert.deepEqual(parseSessionBrief(JSON.stringify({ lead: "L", brief: "B", context: "other" })), { lead: "L", brief: "B" });
 });
 
-test("the full context is due on status's not-small line and on a sub-agent launch, nothing else", () => {
+test("the full context is due on status's not-small line, nothing else: never on a sub-agent launch by itself (T277 C3)", () => {
 	assert.equal(fullTrigger("bash", { command: "jhon status" }, "notes\n  - not small: read /h/full-pi.md before the next edit"), true);
 	assert.equal(fullTrigger("bash", { command: "cd /r && jhon status --brief" }, "not small: read /h/full-pi.md before the next edit"), true);
 	assert.equal(fullTrigger("bash", { command: "jhon status" }, "  - small change (no folder, ...)"), false);
 	assert.equal(fullTrigger("bash", { command: "cat notes.txt" }, "not small: read x before the next edit"), false);
-	assert.equal(fullTrigger("subagent", { agent: "worker", task: "x" }, ""), true);
-	assert.equal(fullTrigger("subagent_continue", { id: "1" }, ""), true);
+	assert.equal(fullTrigger("subagent", { agent: "worker", task: "x" }, ""), false);
+	assert.equal(fullTrigger("subagent_continue", { id: "1" }, ""), false);
 	assert.equal(fullTrigger("read", { path: "x" }, "not small: read"), false);
 });
 
@@ -64,10 +65,14 @@ test("a change may appear on a write or edit under a layout's changes folder, or
 	assert.equal(changeMoment("edit", { path: "/r/openspec/changes/c1/proposal.md" }, "/elsewhere"), "/r/openspec/changes/c1");
 	assert.equal(changeMoment("write", { file_path: "sub/ldd/changes/c1/tasks.md" }, "/r"), "/r/sub/ldd/changes/c1");
 	for (const command of ["mkdir -p ldd/changes/c1", "git switch -c feat/c1", "cd /r && git checkout feat/c1", "jhon executions run", "jhon risk --json"]) assert.equal(changeMoment("bash", { command }, "/r"), "/r", command);
+	// T277 C3: a sub-agent launch asks in its cwd, else the session's.
+	assert.equal(changeMoment("subagent", { agent: "worker", task: "ldd/changes/c1" }, "/r"), "/r");
+	assert.equal(changeMoment("subagent", { agent: "worker", task: "x", cwd: "../wt" }, "/r/a"), "/r/wt");
+	assert.equal(changeMoment("subagent_continue", { id: "1", message: "x" }, "/r"), "/r");
 	for (const [tool, input] of [
 		["write", { path: "src/a.ts" }], ["edit", { path: "ldd/specs/a/spec.md" }], ["write", { path: "docs/changes/notes.md" }], ["write", { path: "ldd/config.yaml" }],
 		["read", { path: "ldd/changes/c1/tasks.md" }], ["bash", { command: "ls" }], ["bash", { command: "git status" }], ["bash", { command: "jhon status" }],
-		["inspect", { command: "git checkout --help" }], ["subagent", { agent: "worker", task: "ldd/changes/c1" }],
+		["inspect", { command: "git checkout --help" }],
 	] as const) assert.equal(changeMoment(tool, input, "/r"), undefined, `${tool} ${JSON.stringify(input)}`);
 });
 
@@ -238,8 +243,8 @@ test("a lean main session's first request offers every delegation tool, on claud
 
 const mcpStatusResult = (text: string) => ({ toolName: "mcp__jhon__status", input: {}, content: [{ type: "text", text }], isError: false });
 
-test("a not-small status, or a sub-agent launch, loads the full context once, as a persisted message", async () => {
-	for (const trigger of [statusResult("  - not small: read /h/full-pi.md before the next edit"), mcpStatusResult(JSON.stringify({ ok: true, notes: ["not small: read /h/full-pi.md before the next edit"] })), { toolName: "subagent", input: { agent: "worker", task: "x" }, content: [{ type: "text", text: "task 1" }], isError: false }]) {
+test("a not-small status loads the full context once, as a persisted message", async () => {
+	for (const trigger of [statusResult("  - not small: read /h/full-pi.md before the next edit"), mcpStatusResult(JSON.stringify({ ok: true, notes: ["not small: read /h/full-pi.md before the next edit"] }))]) {
 		const dir = agentDir("lean"), cwd = temp("jhon-lean-cwd-");
 		const s = load(dir);
 		const options = { appendSystemPrompt: "", sections: {} as Record<string, string>, selectedTools: s.active() };
@@ -335,6 +340,44 @@ test("a lean session switches to full once when the agent creates or selects a c
 		await s.emit("tool_result", bashResult("jhon executions run"), ctx(cwd));
 		assert.equal(d.asks(), after, `${name}: no ask once full`);
 		assert.equal(s.sent.filter((m) => m.message.customType === FULL_MESSAGE).length, 1, name);
+	}
+});
+
+// T277 C3: a sub-agent launch injects nothing by itself; it asks the engine
+// in the launch's folder, as a change moment does, and the full context
+// enters, once, only when the work there is not small.
+const subagentResult = (input: Record<string, unknown> = { agent: "worker", task: "x" }) => ({ toolName: "subagent", input, content: [{ type: "text", text: "task 1" }], isError: false });
+
+test("a sub-agent launch on small work with no change selected injects nothing", async () => {
+	const d = changingDir(), cwd = temp("jhon-lean-cwd-");
+	const s = load(d.dir);
+	const options = { appendSystemPrompt: "", sections: {} as Record<string, string>, selectedTools: s.active() };
+	await s.emit("before_agent_start", { systemPromptOptions: options }, ctx(cwd));
+	const started = d.asks();
+	await s.emit("tool_result", subagentResult(), ctx(cwd));
+	await s.emit("tool_result", { toolName: "subagent_continue", input: { id: "1", message: "go on" }, content: [{ type: "text", text: "task 1" }], isError: false }, ctx(cwd));
+	assert.deepEqual(s.sent.filter((m) => m.message.customType === FULL_MESSAGE), []);
+	assert.equal(d.asks(), started + 2, "each launch asks the engine");
+	assert.equal(contextLevel(), "lean");
+	assert.ok(!s.active().includes("jhon_review"), "Jhon's own tools still wait");
+});
+
+test("a sub-agent launch on work that is not small injects the full context once", async () => {
+	for (const where of ["session", "launch cwd"] as const) {
+		const d = changingDir(), cwd = temp("jhon-lean-cwd-");
+		const s = load(d.dir);
+		const options = { appendSystemPrompt: "", sections: {} as Record<string, string>, selectedTools: s.active() };
+		await s.emit("before_agent_start", { systemPromptOptions: options }, ctx(cwd));
+		const prompt = options.appendSystemPrompt;
+		d.context("full");
+		const launch = where === "session" ? subagentResult() : subagentResult({ agent: "worker", task: "x", cwd: temp("jhon-lean-wt-") });
+		await s.emit("tool_result", launch, ctx(cwd));
+		await s.emit("tool_result", launch, ctx(cwd));
+		const full = s.sent.filter((m) => m.message.customType === FULL_MESSAGE);
+		assert.equal(full.length, 1, where);
+		assert.match(full[0].message.content, /FULL PROMPT/, where);
+		assert.equal(options.appendSystemPrompt, prompt, `${where}: the system prompt never changes`);
+		assert.equal(contextLevel(), "full", where);
 	}
 });
 

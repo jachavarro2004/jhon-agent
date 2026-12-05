@@ -17,7 +17,8 @@ import (
 // definition is the lean text) unless the active change is not small, when
 // SessionStart hands the install's full context instead (T2); PostToolUse
 // points to the full file once per session, on `jhon status`'s not-small
-// line or a sub-agent launch (T4). pi's session-brief says which (T2).
+// line, or a sub-agent launch where the work is not small (T4, T277 C3).
+// pi's session-brief says which (T2).
 
 const leanBody = "# Jhon\n\nLEAN TEXT\n"
 
@@ -153,8 +154,10 @@ func TestPostToolUsePointsToTheFullContextOnce(t *testing.T) {
 	if again := postToolUse(t, "s1", "Bash", map[string]any{"command": "jhon status"}, notSmall); again != "" {
 		t.Errorf("the pointer came twice in one session: %q", again)
 	}
-	if got := pointer(postToolUse(t, "s2", "Agent", map[string]any{"subagent_type": "worker", "prompt": "x"}, map[string]any{})); !strings.Contains(got, full) {
-		t.Errorf("a sub-agent launch: want the pointer, got %q", got)
+	// T277 C3: a sub-agent launch by itself gives no pointer: with no change
+	// selected in its folder, nothing (t277_launch_test.go: not small, the pointer).
+	if out := postToolUse(t, "s2", "Agent", map[string]any{"subagent_type": "worker", "prompt": "x"}, map[string]any{}); out != "" {
+		t.Errorf("a sub-agent launch with no change: want nothing, got %q", out)
 	}
 	small := map[string]any{"stdout": "notes\n  - small change (no folder, ...)\n"}
 	for _, c := range []struct {

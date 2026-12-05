@@ -2288,7 +2288,7 @@ func TestRenderOrchestratorBody(t *testing.T) {
 		// T146 FA3 (L1217): the delivery and delegation rules are read on
 		// demand; the orchestrator carries the pointer, the contract the rule.
 		match(t, b, "run `jhon risk` in its tree and read `contracts/delivery\\.md`", "the risk tier drives verification, read before delivery")
-		match(t, b, "Before writing a delegation prompt, read `contracts/delegation\\.md`", "the delegation rules, read before delegating")
+		match(t, b, "Before your first delegation prompt, read `contracts/delegation\\.md`", "the delegation rules, read before delegating")
 		// T146c K3 (L1222): at the install's real path, not the literal `~`.
 		match(t, b, "`contracts/<name>\\.md` here is `"+regexp.QuoteMeta(filepath.Join(renderedHome(t), ".local/share/jhon/current/prose/contracts"))+"/<name>\\.md`, binding once its trigger applies", "a contract the orchestrator names resolves")
 		delivery := flat(support.Read(t, treePath(repoRoot, "contracts/delivery.md")))
@@ -2299,8 +2299,8 @@ func TestRenderOrchestratorBody(t *testing.T) {
 		match(t, delegation, `the owner's request verbatim`, "handoffs carry the request")
 		match(t, delegation, `also fails on the base is reported as pre-existing`, "blockers are measured against the base")
 		match(t, b, `While planning \(exploring, proposing, writing specs, design, tasks, or the\s+next slice's plan\), ask the owner every open point and assume nothing`, "planning asks every open point (L178)")
-		match(t, b, `Once the owner accepts the plan, ask only a real doubt it does not\s+answer, one that changes the scope`, "the question triggers ride in the always-on layer")
-		match(t, b, `Every question names the answer you recommend and\s+why, from the project's context`, "each question carries a recommended answer (L179)")
+		match(t, b, `Once the owner accepts the plan, ask only a real doubt it leaves\s+open: one that changes the scope`, "the question triggers ride in the always-on layer")
+		match(t, b, `Every question names the answer you recommend and\s+why, from the project \(its specs, decisions, conventions and\s+risk\)`, "each question carries a recommended answer (L179)")
 		match(t, b, `Inside an authorized change the next step is not a question`, "a slice's next phase follows its report")
 		// T290 (L56, L58): only a question asked with the ask tool waits for the owner.
 		match(t, b, "ask one clarification with `AskUserQuestion` and stay read-only until\\s+answered", "a clarification goes through the ask tool")
@@ -2319,7 +2319,7 @@ func TestRenderOrchestratorBody(t *testing.T) {
 		t.Parallel()
 		home := renderedHome(t)
 		for _, name := range []string{"jhon-orchestrator"} {
-			match(t, flat(claudeFull(t, home)), "Before writing a delegation prompt, read `contracts/delegation\\.md`", name)
+			match(t, flat(claudeFull(t, home)), "Before your first delegation prompt, read `contracts/delegation\\.md`", name)
 		}
 		// T146 FA3 (L1217): the handoff rule is read on demand.
 		match(t, flat(support.Read(t, treePath(repoRoot, "contracts/delegation.md"))), `jhon context <change> --phase none --handoff`, "contracts/delegation.md")
@@ -2381,7 +2381,7 @@ func TestRenderOrchestratorBody(t *testing.T) {
 		match(t, read("skills/ldd/references/design.md"), `Read budget:`)
 		match(t, read("skills/ldd/references/design.md"), `exploration\.md`)
 		match(t, read("contracts/delegation.md"), `One scout per change`)
-		match(t, read("orchestrator.md"), "Before writing a delegation prompt, read `contracts/delegation\\.md`")
+		match(t, read("orchestrator.md"), "Before your first delegation prompt, read `contracts/delegation\\.md`")
 	})
 
 	// A client project, pi: a slice's tests ran as loose pytest calls before its commit,

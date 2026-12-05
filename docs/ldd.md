@@ -245,7 +245,14 @@ prints its own help.
 A change with no folder whose record needs no tasks.md (one component,
 under the advisory lines of code, not high risk) is small, and `jhon status`
 says so: it writes no tasks.md, saves no memory or session summary, and
-keeps no todo list. Its RED and GREEN runs are its record. When the run that
+keeps no todo list. Its RED and GREEN runs are its record.
+`jhon status --brief` carries the tier in one line after the change's
+(T277): `risk        <tier>, small change`, `risk        <tier>, not
+small`, or, with no change selected, `risk        none: no change
+selected`; a change whose route status cannot read (its LDD root is not
+the git top level) gets no such line. A session starts a change with it,
+and reads the full `jhon status` and `jhon risk` only on a change that is
+not small. When the run that
 recorded GREEN started on uncommitted work and the commit holds exactly the
 tree it tested, `jhon deliver check` takes that run as the delivery
 evidence: no re-run on the clean tree. For a change with a folder, the files
