@@ -109,6 +109,7 @@ import { BACKSTOP_ENTRY, ContextBackstop } from "../lib/context-backstop.ts";
 import { lddFromStatus, lddLanes, lddOfSession, readLddStatus, refreshSelection, selectedChange, type Lane } from "../lib/ui/ldd-status.ts";
 import { launchContext } from "../lib/launch-context.ts";
 import { recentSessionRoots } from "../lib/ui/session-changes.ts";
+import { clearSessionChangeChoice, lddCommandChoice, rememberSessionChangeChoice } from "../lib/ui/session-change-choice.ts";
 import { registerSubagentWorktree } from "../lib/ui/session-worktree-registry.ts";
 import { closeWithRepaint, GRANTS_OVERLAY } from "../lib/ui/overlay.ts";
 import { openInExternalEditor } from "../lib/ui/jhon-panel-editor.ts";
@@ -574,7 +575,21 @@ export default function jhon(pi: any): void {
     recordSessionProfile(ctx, name);
     return switched.notice ? { notice: switched.notice } : {};
   };
+  const choiceSessionId = (ctx: any): string | undefined => {
+    try { return ctx?.sessionManager?.getSessionId?.() || undefined; } catch { return undefined; }
+  };
+  let choiceSession: string | undefined;
+  let choiceRevision = 0;
+  const endChoice = () => {
+    choiceRevision++;
+    if (choiceSession) clearSessionChangeChoice(choiceSession);
+    choiceSession = undefined;
+  };
   pi.on("session_start", async (event: any, ctx: any) => {
+    if (!child) {
+      endChoice();
+      choiceSession = choiceSessionId(ctx);
+    }
     let unchosen = modelChoice?.start(ctx, process.argv.slice(2));
     // L926 GAP 3: the model the owner picked in this process goes back on a session pi started on
     // its fallback (/new); pi sets it only with a credential, and saves nothing to the settings.
@@ -752,15 +767,22 @@ export default function jhon(pi: any): void {
     // pi's /jhon-ldd (L194): the shell's command in place of the prompt template
     // the render wrote; the same prompt, its actions and the change completed.
     pi.registerCommand("jhon-ldd", {
-      description: "Runs an LDD action on a change; with no action it continues",
+      description: "Runs an LDD action; new/continue <name> selects it for this session",
       getArgumentCompletions: (prefix: string) => { try { return lddCompletions(readFileSync(LDD_SKILL, "utf8"), prefix, lddChanges(process.cwd())); } catch { return null; } },
       handler: async (args: string, ctx: any) => {
         let skill: string;
         try { skill = readFileSync(LDD_SKILL, "utf8"); } catch (error) { return void ctx?.ui?.notify?.(`jhon-ldd: ${LDD_SKILL} cannot be read (${(error as Error).message}); run \`jhon sync\``, "error"); }
-        // As a typed prompt: while the agent works it steers the turn, as Enter
-        // on the old template did; a prompt pi refuses (a compaction running) is said once.
-        try { await sendPrompt(ctx, lddPrompt(skill, String(args ?? ""))); }
-        catch (error) { ctx?.ui?.notify?.(`jhon-ldd: ${(error as Error).message}; run it again when pi is ready`, "warning"); }
+        const text = String(args ?? "");
+        const session = choiceSessionId(ctx);
+        const choice = session && session === choiceSession && typeof ctx?.cwd === "string" ? lddCommandChoice(text, ctx.cwd) : undefined;
+        const revision = choice ? ++choiceRevision : choiceRevision;
+        // Keep prompt delivery as before. A refusal or a session switch cannot publish a choice.
+        try { await sendPrompt(ctx, lddPrompt(skill, text)); }
+        catch (error) { return void ctx?.ui?.notify?.(`jhon-ldd: ${(error as Error).message}; run it again when pi is ready`, "warning"); }
+        if (session && choice && revision === choiceRevision && session === choiceSession && choiceSessionId(ctx) === session) {
+          rememberSessionChangeChoice(session, choice);
+          void refreshSelection(session).catch(() => undefined);
+        }
       },
     });
     // odd/tasks/jhon-studio.md S3: jhon-studio's video skill, only while integrations.studio is on
@@ -1087,6 +1109,8 @@ export default function jhon(pi: any): void {
   // The sessions whose owner granted a folder's writes; each grant ends with the session.
   const grantedSessions = new Set<string>();
   pi.on("session_shutdown", async (_event: any, ctx: any) => {
+    const session = choiceSessionId(ctx);
+    if (!child && (!session || session === choiceSession)) endChoice();
     for (const id of grantedSessions) spawnSync(bin, ["grant", "--revoke", "outside-write", "--session", id], { cwd: ctx?.cwd ?? process.cwd(), encoding: "utf8" });
     grantedSessions.clear();
     return undefined;

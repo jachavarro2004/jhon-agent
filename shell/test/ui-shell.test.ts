@@ -13,6 +13,7 @@ import installShellUi, { createActiveProfileReader, JhonPromptEditor } from "../
 import { barModel, renderTopRow } from "../lib/ui/bars.ts";
 import { SANDBOX_EVENT } from "../lib/events.ts";
 import { paneState, type PanePart } from "../lib/ui/pane.ts";
+import { refreshSelection } from "../lib/ui/ldd-status.ts";
 import type { ThemeLike as ShellBarTheme } from "../lib/ui/primitives/index.ts";
 import { stripAnsi } from "../lib/ui/terminal-theme.ts";
 import { installShellSettings, type SettingValue } from "../lib/settings.ts";
@@ -469,17 +470,21 @@ test("a regular terminal shows the top row and the strip above the editor, the s
 	const home = mkdtempSync(join(tmpdir(), "jhon-regular-chrome-"));
 	t.after(() => rmSync(home, { recursive: true, force: true }));
 	const status = { change: "add-invoice-export", slice: "Slice 3: Date-range filter", slices: ["done", "done", "current", "pending"] as Array<"done" | "current" | "pending">, detail: [{ name: "a", total: 4, completed: 4 }, { name: "b", total: 3, completed: 3 }, { name: "c", total: 4, completed: 2 }, { name: "d", total: 3, completed: 0 }], next: "apply slice 3" };
-	const { pi, handlers } = fakePi();
+	const { pi, handlers, tools } = fakePi();
 	shellUi(pi, { JHON_SHELL_CONFIG_HOME: home, JHON_SHELL_CHANGES_WATCH_MS: "off" }, { lddStatus: async () => status });
 	const { ctx, ui } = fakeContext();
 	await fire(handlers, "session_start", ctx);
-	await new Promise((resolve) => setTimeout(resolve, 0));
+	await refreshSelection(ctx.sessionManager.getSessionId());
 	const footer = (ui.footerFactory as (tui: unknown, theme: unknown, data: unknown) => { render(width: number): string[]; dispose(): void })(fakeTui, plainTheme, footerData);
 	try {
 		const chrome = (ui.widgets.get("jhon-chrome") as ((tui: unknown, theme: unknown) => { render(width: number): string[] }) | undefined)?.(fakeTui, plainTheme);
 		assert.ok(chrome, "the chrome widget is registered");
+		const top = " 力 repo  /repo".padEnd(99);
+		assert.deepEqual(chrome.render(100).map(stripAnsi), [top], "an unbound status is not shown in the narrow strip");
+		await tools.get("session_worktree_register")!.execute("register-checkout", { path: join(home, "add-invoice-export") }, undefined, undefined, ctx);
+		await refreshSelection(ctx.sessionManager.getSessionId());
 		assert.deepEqual(chrome.render(100).map(stripAnsi), [
-			" 力 repo  /repo".padEnd(99),
+			top,
 			` ◆ add-invoice-export  ◐ slice 3/4 · tasks 2/4 · next apply slice 3${" ".repeat(25)}alt+j ▾ `,
 		]);
 		assert.match(stripAnsi(footer.render(100)[0]!), /^ ⎇ main +claude/, "the footer keeps the status bar");
@@ -1207,9 +1212,9 @@ test("the LDD section leads the pane: one line without a change, and a click on 
 	renderFooter(ui);
 	type Part = PanePart & { handleMouse?(e: unknown): unknown };
 	const ldd = paneState(fakeTui as unknown as TUI).parts.get("ldd")! as Part;
-	assert.deepEqual(ldd.render(42).map(stripAnsi), ["No active LDD change"]);
+	assert.deepEqual(ldd.render(42).map(stripAnsi), ["No change · /jhon-ldd new <name>"]);
 	assert.equal(ldd.handleMouse?.({ type: "click", button: "left", x: 3, y: 0, width: 42, height: 1 }), undefined);
-	assert.deepEqual(ldd.render(42).map(stripAnsi), ["No active LDD change"]);
+	assert.deepEqual(ldd.render(42).map(stripAnsi), ["No change · /jhon-ldd new <name>"]);
 	assert.equal(paneState(fakeTui as unknown as TUI).parts.has("footer"), false, "no CHANGES, no INTEGRATIONS: the footer has no part in the pane (T174-S4)");
 	await fire(handlers, "session_shutdown", ctx);
 });

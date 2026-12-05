@@ -30,9 +30,9 @@ import { NOT_THE_OWNER, fromTheShell, withoutTheMark } from "../lib/from-the-she
  *
  * On screen it is the right pane's TODOS section, or, where the pane is not
  * beside the conversation (a regular terminal, the narrow form), a block
- * above the prompt (lib/ui/todo-section.ts). Either shows while the list has
- * tasks, beside an LDD change too (T288, S6: it hid beside one since T174,
- * L1469), there folded by default to its count and the task at hand. alt+t
+ * above the prompt (lib/ui/todo-section.ts). The rail shows the list only
+ * when there are tasks and no CHANGE card (T348). The prompt block still
+ * shows while the list has tasks, folded by default during an LDD change. alt+t
  * (shell.keys.todos) or a click on its title folds and unfolds it, a fold
  * kept across sessions (lib/ui/fold-store.ts); alt+PgUp/PgDn scroll it
  * (T174-S5b, L1495).
@@ -172,7 +172,11 @@ interface ListSession {
 }
 
 function newSession(id: string): ListSession {
-	return { id, state: emptyTodo(), turn: 0, turnsWithoutUpdate: 0, reminded: false, updatedThisTurn: false, ownerTurns: 0, ownerChanged: false, startSent: false, emptiedThisMessage: false, clearAtNextRun: false, fold: sectionFold("todo", () => selectedChange(id) !== undefined), get folded() { return this.fold.folded(); }, top: 0, ui: undefined, tui: undefined };
+	// Automatic folding is for the prompt block only. The rail either shows
+	// the owner-folded list as usual or gives its place to CHANGE.
+	const autoFold = () => !(list.tui && paneState(list.tui).wide?.()) && selectedChange(id) !== undefined;
+	const list: ListSession = { id, state: emptyTodo(), turn: 0, turnsWithoutUpdate: 0, reminded: false, updatedThisTurn: false, ownerTurns: 0, ownerChanged: false, startSent: false, emptiedThisMessage: false, clearAtNextRun: false, fold: sectionFold("todo", autoFold), get folded() { return this.fold.folded(); }, top: 0, ui: undefined, tui: undefined };
+	return list;
 }
 
 /** The last list block a branch carries already, without the shell's mark (a branch from before T194 has none). */
@@ -233,7 +237,8 @@ export default function jhonTodo(pi: ExtensionAPI, env: NodeJS.ProcessEnv = proc
 		if (!list.ui || child) return;
 		list.ui.setWidget(WIDGET_KEY, (tui, theme) => {
 			list.tui = tui;
-			const hidden = () => list.state.tasks.length === 0;
+			const hasTasks = () => list.state.tasks.length > 0;
+			const hasContent = () => hasTasks() && !paneState(tui).parts.get("ldd")?.hasContent?.();
 			// Whether the pointer is on the section's title row, and how far the list scrolled as last drawn.
 			let hovered = false;
 			let maxTop = 0;
@@ -243,9 +248,10 @@ export default function jhonTodo(pi: ExtensionAPI, env: NodeJS.ProcessEnv = proc
 			});
 			const unhover = () => { hovered = false; repaint(list); };
 			const section = {
-				digest: () => JSON.stringify([list.state.tasks, hidden(), view(), hovered]),
+				hasContent,
+				digest: () => JSON.stringify([list.state.tasks, hasContent(), view(), hovered]),
 				render: (width: number) => {
-					if (hidden()) return [];
+					if (!hasContent()) return [];
 					const drawn = renderTodoPane(list.state, theme, width, { ...view(), hover: hovered });
 					list.top = drawn.top;
 					maxTop = drawn.maxTop ?? 0;
@@ -288,7 +294,7 @@ export default function jhonTodo(pi: ExtensionAPI, env: NodeJS.ProcessEnv = proc
 			const dispose = paneSlot(tui, "todo", section);
 			return {
 				render: (width: number) => {
-					if (hidden() || paneState(tui).wide?.()) return [];
+					if (!hasTasks() || paneState(tui).wide?.()) return [];
 					const drawn = renderTodoBlock(list.state, theme, width, view());
 					list.top = drawn.top;
 					return drawn.rows;

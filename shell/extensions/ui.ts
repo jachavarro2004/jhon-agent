@@ -13,7 +13,7 @@ import { CUSTOMIZE_WORDS, customizeCompletions, customizeDescription, customizeR
 import { completeWord } from "../lib/ui/jhon-commands.ts";
 import { backgroundTasksKey } from "../lib/background-tasks-tools.ts";
 import { changeMode, type ModeData } from "../lib/ui/jhon-panel-grants.ts";
-import { idleAt, laneReads, lddLanes, lddOfSession, lddWatchTargets, permissionMode, readLddStatus, selectChange, shareSelection, type LddStatus } from "../lib/ui/ldd-status.ts";
+import { idleAt, laneReads, lddForSidebar, lddLanes, lddOfSession, lddWatchTargets, permissionMode, readLddStatus, selectChange, shareSelection, type LddStatus } from "../lib/ui/ldd-status.ts";
 import { SessionWorktreeRegistry, resolveSessionWorktree, type WorktreeResolver } from "../lib/ui/session-worktree-registry.ts";
 import { glyph, setCardStyle } from "../lib/ui/primitives/index.ts";
 import { resolveAnimationPolicy, resolveVisualSettings, type AnimationPolicy } from "../lib/ui/appearance-policy.ts";
@@ -62,6 +62,8 @@ export type ShellDeps = {
 	rootExists: (root: string) => boolean;
 	/** The LDD change the session works on, through `jhon status` (lib/ui/ldd-status.ts). */
 	lddStatus(cwd: string): Promise<LddStatus | undefined>;
+	/** Optional named reader for the sidebar's verified change evidence. */
+	lddNamedStatus?: Parameters<typeof lddForSidebar>[5];
 	/** The owner's permission mode the last lddStatus read of cwd reported (S31), for the status line's badge. */
 	permissionMode?(cwd: string): string | undefined;
 	/** What the last lddStatus read of cwd said when it selected no change (T288): the CHANGE section's empty state. */
@@ -619,13 +621,12 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 			return { content: [{ type: "text", text: `${root} is now one of this session's worktrees.` }], details: { root, sessionId: list.sessionId } };
 		},
 	});
-	// The Status card's LDD change: read at the start and after each turn,
-	// never in the render path. It is the session's one selection: the Change
-	// panel reads it from the shared slot, refreshed, never selecting its own
-	// (shareSelection, T29).
+	// The shared detail selection (T29) is unchanged. The sidebar only follows
+	// a change with session evidence (T348, LB26). Both are read off-frame.
 	let ldd: LddStatus | undefined;
-	// What status said when it selected no change: the CHANGE section's next step (T288).
-	let idle: { next?: string; active: string[]; umbrellas: string[]; git?: boolean } | undefined;
+	let sidebar: LddStatus | undefined;
+	let idle: ReturnType<NonNullable<ShellDeps["lddIdle"]>>;
+	let sidebarRead = 0;
 	// The session's uncommitted files (FILES), read at events and on a slow timer, never per frame.
 	let changesFeed: ChangesFeed | undefined;
 	const sessionRoots = (ctx: ExtensionContext): string[] => {
@@ -724,6 +725,10 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 	const refreshLdd = (ctx: ExtensionContext): Promise<LddStatus | undefined> => {
 		lddReadAt = deps.now();
 		const since = Date.now();
+		const session = ctx.sessionManager.getSessionId();
+		const revision = ++sidebarRead;
+		const current = () => currentContext === ctx && ctx.sessionManager.getSessionId() === session;
+		const currentSidebar = () => current() && revision === sidebarRead;
 		// The folders the session's own change was read from are read once per
 		// refresh: as lanes, they take that read (moved), not a second one.
 		const fresh = new Map<string, Promise<LddStatus | undefined>>();
@@ -733,30 +738,52 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 			return fresh.get(key)!;
 		};
 		const reads = lanes;
+		let others: string[] = [];
 		// The lanes beside it: the changes the repository's other worktrees select.
 		return lddOf(ctx, readOnce).then(async (own) => {
 			for (const key of fresh.keys()) reads.moved.add(key);
 			const found = own ? await lddLanes(ctx.cwd, own, readOnce, reads, deps.now()).catch(() => []) : [];
 			const status = own && found.length ? { ...own, lanes: found } : own;
-			if (currentContext !== ctx) return status;
+			if (!current()) return status;
 			// The worktrees no lane stands for (none selected, or a change shown
 			// already) are watched too, for their next read.
 			const laneRoots = new Set(found.map((l) => realRoot(l.root ?? "")));
-			const others = [...reads.read.keys()].filter((w) => !laneRoots.has(w));
-			syncLddWatches(ctx, lddWatchTargets(ctx.cwd, status, others), since);
-			selectChange(ctx.sessionManager.getSessionId(), status);
+			others = [...reads.read.keys()].filter((w) => !laneRoots.has(w));
+			selectChange(session, status);
 			const read = deps.permissionMode?.(ctx.cwd);
 			const modeMoved = read !== mode;
 			mode = read;
-			const idleRead = status ? undefined : deps.lddIdle?.(ctx.cwd);
-			const idleMoved = JSON.stringify(idleRead) !== JSON.stringify(idle);
-			idle = idleRead;
-			if (!modeMoved && !idleMoved && JSON.stringify(status) === JSON.stringify(ldd)) return status;
+			if (!modeMoved && JSON.stringify(status) === JSON.stringify(ldd)) return status;
 			ldd = status;
 			renderHost?.invalidatePane?.();
 			renderHost?.requestRender();
 			return status;
-		}, () => ldd);
+		}, () => ldd).then(async (status) => {
+			if (!currentSidebar()) return status;
+			let bound: LddStatus | undefined;
+			try { bound = await lddForSidebar(ctx.cwd, session, ctx.sessionManager.getEntries(), readOnce, deps.resolveWorktree, deps.lddNamedStatus); } catch { /* Without session evidence the sidebar shows no change. */ }
+			if (!currentSidebar()) return status;
+			if (lddWatching) {
+				const targets = lddWatchTargets(ctx.cwd, status, others);
+				// A named sidebar change may have a different tasks file from the
+				// shared selection. Watch both directories without replacing either.
+				if (bound?.tasksFile) {
+					const dir = dirname(bound.tasksFile);
+					if (!targets.some(([path, only]) => path === dir && only === undefined)) {
+						const target = lddWatchTargets(ctx.cwd, bound).find(([path, only]) => path === dir && only === undefined);
+						if (target) targets.push(target);
+					}
+				}
+				syncLddWatches(ctx, targets, since);
+			}
+			const next = bound ? undefined : deps.lddIdle?.(ctx.cwd);
+			if (JSON.stringify([sidebar, idle]) === JSON.stringify([bound, next])) return status;
+			sidebar = bound;
+			idle = next;
+			renderHost?.invalidatePane?.();
+			renderHost?.requestRender();
+			return status;
+		});
 	};
 	pi.on("turn_end", (_event, ctx) => {
 		// A turn's tool results are entries by now: the tool calls and failures follow.
@@ -772,6 +799,7 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 		// A new, resumed or forked session: its totals from its entries, no answer timed yet.
 		stats.reset();
 		syncStats(ctx);
+		sidebar = undefined;
 		idle = undefined;
 		changesFeed?.stop();
 		changesFeed = undefined;
@@ -837,14 +865,17 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 			// its digest moves each minute for the run's age.
 			// A click on a section's title folds it; the pointer over its title (and
 			// over Agents' and Jobs' rows) paints it (lib/ui/pane.ts foldablePart).
+			const hasTodos = () => paneState(tui).parts.get("todo")?.hasContent?.() === true;
+			const hasChange = () => sidebar !== undefined;
 			const disposeLdd = paneSlot(tui, "ldd", foldablePart(tui, {
-				digest: () => JSON.stringify([ldd, idle, visualSettings, settings.ascii(), Math.floor(deps.now() / 60_000)]),
-				render: (width, view) => renderLddPanel(ldd, theme, width, { now: deps.now(), ascii: settings.ascii(), ...view, ...(idle ? { idle } : {}) }),
-				// Without a change or a next step its one dim line is no title: nothing to fold.
-				foldable: () => ldd !== undefined || idle !== undefined,
+				digest: () => JSON.stringify([sidebar, idle, hasTodos(), visualSettings, settings.ascii(), Math.floor(deps.now() / 60_000)]),
+				render: (width, view) => renderLddPanel(sidebar, theme, width, { now: deps.now(), ascii: settings.ascii(), ...view, idle, hasTodos: hasTodos() }),
+				hasContent: hasChange,
+				unboxed: () => !hasChange(),
+				foldable: hasChange,
 				fold: folds.ldd,
-				// The narrow form's strip (04): the change, its slice, the next step, the last run.
-				strip: (width) => ldd ? renderStrip(stripModel(ldd, deps.now(), settings.string("shell.keys.panel")), theme, width, { ascii: settings.ascii() }) : undefined,
+				// The narrow form's strip (04) shows the same session-bound change.
+				strip: (width) => sidebar ? renderStrip(stripModel(sidebar, deps.now(), settings.string("shell.keys.panel")), theme, width, { ascii: settings.ascii() }) : undefined,
 			}));
 			// Agents and Jobs, each its own section while something runs or ended in
 			// the last minute (01); a click on one of its rows opens its view
@@ -956,6 +987,8 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 		shownJobs = undefined;
 		if (jobClock) { clearInterval(jobClock); jobClock = undefined; }
 		stopLddSources();
+		sidebar = undefined;
+		idle = undefined;
 		releaseSelection?.();
 		releaseSelection = undefined;
 		profileReader.stop();

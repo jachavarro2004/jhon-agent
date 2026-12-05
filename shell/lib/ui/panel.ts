@@ -8,10 +8,8 @@
  *
  * The CHANGE section: the change, its route, the next step; its slices, the
  * open one's tasks under it; the last run; then the other worktrees' changes,
- * folded to a count. With no change it says the next useful step: the
- * change to name among the active ones, its name whole (the words before it
- * wrap first, then the name at the column, never cut; T303), or how to
- * start one (T288, S6); the active changes counted once, in its header.
+ * folded to a count. With neither a change nor todos, one dim line names
+ * the command to start or continue a change (T348).
  * Agents and Jobs are sections of their own, drawn
  * only while something runs: one row each, its state glyph, its name, what it
  * does and its elapsed time at the right edge. In the narrow form (04) the
@@ -158,68 +156,8 @@ export interface LddIdle {
 	git?: boolean;
 }
 
-/** Text cut into rows of at most width cells, every character kept; a row ends after its last `-` when it has one. */
-function wrapCells(text: string, width: number): string[] {
-	const out: string[] = [];
-	let current = "";
-	for (const char of text) {
-		if (current && visibleWidth(current + char) > width) {
-			const dash = current.lastIndexOf("-");
-			const at = dash > 0 && dash < current.length - 1 ? dash + 1 : current.length;
-			out.push(current.slice(0, at));
-			current = current.slice(at);
-			if (current && visibleWidth(current + char) > width) { out.push(current); current = ""; }
-		}
-		current += char;
-	}
-	if (current) out.push(current);
-	return out;
-}
-
-/**
- * `next name one: /jhon:status <change>` on one row when it fits; else the
- * words on a row of their own and the command with the name under them; else
- * the command alone and the name under it, wrapped at the column. The name
- * is never cut (T303 b).
- */
-function nameOneRows(paint: Painter, name: string, width: number, ascii = false): string[] {
-	const lead = [run("next ", "dim"), run("name one:", "ink", true)];
-	const command = run("/jhon:status", "soft");
-	const named = run(name, "soft");
-	if (cells(lead) + 1 + cells([command]) + 1 + visibleWidth(name) <= width) return [painted(paint, [...lead, run(" ", "ink"), command, run(" ", "ink"), named])];
-	const rows = [row(paint, lead, [], width, 1, ascii)];
-	if (cells([command]) + 1 + visibleWidth(name) <= width) return [...rows, painted(paint, [command, run(" ", "ink"), named])];
-	rows.push(row(paint, [command], [], width, 1, ascii));
-	for (const part of wrapCells(name, Math.max(1, width))) rows.push(painted(paint, [run(part, "soft")]));
-	return rows;
-}
-
-/** The empty state's rows: the change to name, or how a change starts; the others folded to a count. */
-function idleRows(paint: Painter, idle: LddIdle, width: number, ascii = false): string[] {
-	const rows: string[] = [];
-	const line = (left: Run[], right: Run[] = []) => rows.push(row(paint, left, right, width, 1, ascii));
-	const naming = idle.next === "select-change" && idle.active.length > 0;
-	// The header counts the active changes when it names one to choose (lddCount): not again here (T303 b).
-	const others = [!naming && idle.active.length ? `${idle.active.length} active ${idle.active.length === 1 ? "change" : "changes"}` : "", idle.umbrellas.length ? `${idle.umbrellas.length} ${idle.umbrellas.length === 1 ? "umbrella" : "umbrellas"}` : ""].filter(Boolean);
-	if (naming) {
-		rows.push(...nameOneRows(paint, clean(idle.active[0]!), width, ascii));
-	} else if (idle.git === false) {
-		// No git: as status's own note says, a change starts as its folder, and git only with consent (L10 A7).
-		line([run("No git repository here", "dim")]);
-		line([run("next ", "dim"), run("start one: ", "ink", true), run("a folder with tasks.md", "soft")]);
-		line([run("git init ", "soft"), run("only with your consent", "dim")]);
-	} else {
-		line([run("No change on this branch", "dim")]);
-		line([run("next ", "dim"), run("start one: ", "ink", true), run("git switch -c <name>", "soft")]);
-		line([run("then ", "dim"), run("jhon executions run", "soft"), run(" (RED, GREEN)", "dim")]);
-	}
-	if (others.length) line([run(`${glyph("radioOff", ascii)} `, "dim"), run(others.join(dot(ascii)), "dim")]);
-	return rows;
-}
-
-/** The header's count: the slice in progress of how many, `done`, or the empty state's. */
-function lddCount(ldd: LddStatus | undefined, idle: LddIdle | undefined): string | undefined {
-	if (!ldd) return idle?.next === "select-change" && idle.active.length ? `${idle.active.length} active` : "none";
+/** The selected change's slice count; no count before the change has slices. */
+function lddCount(ldd: LddStatus): string | undefined {
 	const n = ldd.slices.length;
 	if (!n) return undefined;
 	const at = ldd.slices.indexOf("current");
@@ -227,24 +165,20 @@ function lddCount(ldd: LddStatus | undefined, idle: LddIdle | undefined): string
 }
 
 /**
- * The CHANGE section (01, 02; T288): its header, then the change's row (its
- * name, its worktree at the right edge), the route, the next step, the slices
- * with the open one's tasks, the last run, and the other changes as a count.
- * Folded: the header, the change and its next step. With no change and an
- * idle reading, the next useful step; with neither, one dim line.
+ * The CHANGE card: the change and its worktree, route, next step, slices,
+ * last run and other changes. Folded: just the header, change and next
+ * step. With no change, leave room for TODOS or show one quiet hint.
  */
-export function renderLddPanel(ldd: LddStatus | undefined, theme: ThemeLike, width: number, { now, ascii, folded = false, hover, idle }: PanelOptions & SectionView & { idle?: LddIdle }): string[] {
+export function renderLddPanel(ldd: LddStatus | undefined, theme: ThemeLike, width: number, { now, ascii, folded = false, hover, idle, hasTodos = false }: PanelOptions & SectionView & { idle?: LddIdle; hasTodos?: boolean }): string[] {
 	const paint = themePainter(theme);
-	const view = { folded, hover };
-	if (!ldd && !idle) return [painted(paint, fitRuns([run("No active LDD change", "dim")], width))];
-	const header = sectionHeader(theme, width, "Change", lddCount(ldd, idle), view, ascii);
 	if (!ldd) {
-		const body = indented(width, (inner) => idleRows(paint, idle!, inner, ascii));
-		// Folded: its first row; the change to name whole, however many rows it takes.
-		const naming = idle!.next === "select-change" && idle!.active.length > 0;
-		const kept = naming ? indented(width, (inner) => nameOneRows(paint, clean(idle!.active[0]!), inner, ascii)).length : 1;
-		return [header, ...(folded ? body.slice(0, kept) : body)];
+		if (hasTodos) return [];
+		const action = idle?.next === "select-change" && idle.active.length > 0 ? "continue" : "new";
+		const command = `/jhon-ldd ${action} <name>`;
+		const hint = `No change${dot(ascii)}${command}`;
+		return [painted(paint, fitRuns([run(visibleWidth(hint) <= width ? hint : command, "dim")], width, ascii))];
 	}
+	const header = sectionHeader(theme, width, "Change", lddCount(ldd), { folded, hover }, ascii);
 	return [header, ...indented(width, (inner) => lddRows(paint, ldd, inner, { now, ascii, folded }))];
 }
 
@@ -255,7 +189,14 @@ function lddRows(paint: Painter, ldd: LddStatus, width: number, { now, ascii, fo
 	const state = (name: StateName) => stateRun(name, ascii);
 	const joined = (parts: Run[][]) => parts.flatMap((part, i) => (i ? [sep, ...part] : part));
 
-	line([run(`${glyph("change", ascii)} `, "accent", true), run(clean(ldd.change), "ink", true)], ldd.worktree ? [run(`${glyph("branch", ascii)} ${clean(ldd.worktree)}`, "dim")] : []);
+	const change = clean(ldd.change);
+	const name = [run(`${glyph("change", ascii)} `, "accent", true), run(change, "ink", true)];
+	const worktree = ldd.worktree ? clean(ldd.worktree) : "";
+	// The bright label gets the whole row before any dim worktree metadata.
+	const room = width - cells(name) - 1;
+	const mark = glyph("branch", ascii);
+	const tail = worktree !== change && room > 2 ? ` ${clip(worktree, room - 2, { ascii })}` : "";
+	line(name, worktree && room >= 1 ? [run(mark + tail, "dim")] : []);
 	const next = nextText(ldd, ascii);
 	// T347: a change the default branch holds archived has no next step here.
 	const step = ldd.archived ? [run("archived ", "dim"), run(`on the default branch (${clean(ldd.archived)})`, "ink", true)] : next ? [run("next ", "dim"), run(clean(next), "ink", true)] : undefined;

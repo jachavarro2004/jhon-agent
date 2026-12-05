@@ -3,18 +3,20 @@
  * Status card: its slices, where the work is, and the last test run.
  *
  * Read through the binary (`jhon status --json`, read-only), never from the
- * project's files. jhon selects the session's change (the only active one,
- * else the one the branch names); when it selects none, none is shown. An
- * umbrella change, one other changes start from, is never the session's:
- * jhon selects it only when named, and STATUS lists it last (T37).
+ * project's files. A change selected by the binary for a folder is not by
+ * itself evidence that a pi session works on it (T348).
  */
 
 import { execFile } from "node:child_process";
 import { existsSync, realpathSync, statSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, isAbsolute, join, sep } from "node:path";
+import { promisify } from "node:util";
 import { STATES } from "./primitives/states.ts";
 import { THEME_NAME } from "./primitives/paint.ts";
 import { gitSync } from "../git-read.ts";
+import { isSessionChangeEvidence, sameSnapshot, SESSION_CHANGE_ENTRY } from "./session-changes.ts";
+import { isChangeChoiceName, sessionChangeChoice } from "./session-change-choice.ts";
+import { resolveSessionWorktree, SESSION_WORKTREE_ENTRY, type WorktreeResolver } from "./session-worktree-registry.ts";
 
 export interface LddStatus {
 	change: string;
@@ -261,6 +263,84 @@ export async function lddOfSession(cwd: string, roots: string[], read: (cwd: str
 		if (found && !found.archived) return { ...found, worktree: basename(root), root };
 	}
 	return worked.length ? undefined : lddInWorktrees(cwd, roots, read);
+}
+
+type SidebarEntry = Readonly<{ type?: string; customType?: string; data?: unknown }>;
+type SidebarNamedRead = (root: string, name: string, expectedDirectory?: string) => Promise<LddStatus | undefined>;
+const execStatus = promisify(execFile);
+
+/** Require a successful named read, without overwriting unnamed status metadata. */
+const readSidebarNamed: SidebarNamedRead = async (root, name, expectedDirectory) => {
+	const { stdout } = await execStatus(process.env.JHON_BIN || "jhon", ["status", name, "--json"], { cwd: root, timeout: READ_TIMEOUT_MS, maxBuffer: 4 << 20 });
+	const status = JSON.parse(stdout);
+	if (status?.change !== name || status.ok === false || (Array.isArray(status.umbrellas) && status.umbrellas.includes(name))) return undefined;
+	const directory = status.directory;
+	if (expectedDirectory !== undefined && directory !== expectedDirectory) return undefined;
+	const found = lddFromStatus(name, status);
+	if (!found) return undefined;
+	if (directory === null && status.folder === false) {
+		const recordDir = folderlessRecordDir(root, name);
+		return recordDir ? { ...found, recordDir } : found;
+	}
+	if (directory !== join("openspec", "changes", name) && directory !== join("ldd", "changes", name)) return undefined;
+	const tasksFile = join(root, directory, "tasks.md");
+	return existsSync(tasksFile) ? { ...found, tasksFile } : found;
+};
+
+const sidebarAt = (found: LddStatus | undefined, root: string, here: string, name?: string): LddStatus | undefined =>
+	found && !found.archived && (!found.root || found.root === root) && (name === undefined || found.change === name)
+		? { ...found, ...(root !== here ? { worktree: basename(root) } : {}), root } : undefined;
+
+/**
+ * Sidebar CHANGE (T348): read the owner's explicit choice first, even when
+ * its name is not yet active (never substitute another change). Otherwise
+ * accept one explicitly enrolled worktree or one verified change-scoped
+ * write. Startup, a child's launch and ordinary prompts are not choices.
+ */
+export async function lddForSidebar(cwd: string, sessionId: string, entries: readonly SidebarEntry[], read: (root: string) => Promise<LddStatus | undefined>, worktreeOf: WorktreeResolver = resolveSessionWorktree, readNamed: SidebarNamedRead = readSidebarNamed): Promise<LddStatus | undefined> {
+	if (!sessionId) return undefined;
+	try {
+		const scoped = sessionChangeChoice(sessionId, cwd, worktreeOf);
+		if (scoped) {
+			const { choice, here } = scoped;
+			const target = worktreeOf(choice.root, cwd);
+			if (target?.root !== choice.root || target.commonDir !== here.commonDir) return undefined;
+			const found = await readNamed(choice.root, choice.name);
+			// A new choice or session shutdown while status ran cancels this answer.
+			if (sessionChangeChoice(sessionId, cwd, worktreeOf)?.choice !== choice) return undefined;
+			return sidebarAt(found, choice.root, here.root, choice.name);
+		}
+	} catch { return undefined; }
+	const roots = new Set<string>();
+	let named: { root: string; name: string; directory: string } | undefined;
+	for (const entry of entries) {
+		if (entry.type !== "custom" || !entry.data || typeof entry.data !== "object") continue;
+		const { sessionId: owner, root, evidence } = entry.data as Record<string, unknown>;
+		if (owner !== sessionId) continue;
+		if (entry.customType === SESSION_WORKTREE_ENTRY && evidence === "explicit") {
+			if (typeof root !== "string" || !isAbsolute(root)) return undefined;
+			roots.add(root);
+		} else if (entry.customType === SESSION_CHANGE_ENTRY && isSessionChangeEvidence(evidence)) {
+			if (evidence.before.kind === "unavailable" || evidence.after.kind !== "text" || sameSnapshot(evidence.before, evidence.after)) continue;
+			const [layout, changes, name, file] = evidence.path.split(sep);
+			if ((layout !== "openspec" && layout !== "ldd") || changes !== "changes" || !name || !isChangeChoiceName(name) || !file) continue;
+			const directory = join(layout, changes, name);
+			if (named && (named.root !== evidence.root || named.directory !== directory)) return undefined;
+			named = { root: evidence.root, name, directory };
+			roots.add(evidence.root);
+		}
+		if (roots.size > 1) return undefined;
+	}
+	const [root] = roots;
+	if (!root) return undefined;
+	try {
+		const own = worktreeOf(cwd, cwd);
+		const target = worktreeOf(root, cwd);
+		// Evidence records a canonical root; don't follow it to a different root or clone.
+		if (!own || target?.root !== root || target.commonDir !== own.commonDir) return undefined;
+		const found = named ? await readNamed(root, named.name, named.directory) : await read(root);
+		return sidebarAt(found, root, own.root, named?.name);
+	} catch { return undefined; }
 }
 
 /**

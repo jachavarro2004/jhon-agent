@@ -120,9 +120,5 @@ export function paintPanelSurface(theme: CardTheme, rows: readonly string[], wid
 	return tinted() ? paintSurfaceRows(rows, theme, PANEL_SURFACE_ROLE, width) : rows.slice();
 }
 
-/**
- * The right pane's parts in order (lib/ui/pane.ts, design 01; T288, S6): the
- * work first, the change (L174) and the agent's todo list beside it, the
- * changed files, Agents and Jobs while they run, SESSION at the bottom.
- */
-export const RAIL_ORDER = ["ldd", "todo", "changes", "agents", "jobs", "session"] as const;
+/** CHANGE or TODOS first, then active work before FILES and SESSION (T348). */
+export const RAIL_ORDER = ["ldd", "todo", "agents", "jobs", "changes", "session"] as const;

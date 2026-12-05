@@ -54,6 +54,10 @@ export const PANE_ORDER = RAIL_ORDER;
 export interface PanePart extends Component {
 	/** Cheap digest of the live state the part paints: an unchanged one reuses its rows. */
 	digest?(): string;
+	/** Whether the part has content to show, for neighbouring parts with mutually exclusive rows. */
+	hasContent?(): boolean;
+	/** A bare row stays outside the comfortable-density boxes. */
+	unboxed?(): boolean;
 	/** The narrow form's strip (04), one row exactly width cells, or undefined with nothing to show. */
 	strip?(width: number): string | undefined;
 }
@@ -127,12 +131,14 @@ function rowsOf(part: PanePart | undefined, width: number): string[] {
 export function paneRows(parts: ReadonlyMap<string, PanePart>, density?: Density, width = PANE_TEXT, { theme, ascii = false }: { theme?: ThemeLike; ascii?: boolean } = {}): { rows: string[]; sections: Section[] } {
 	const rows: string[] = [""];
 	const sections: Section[] = [];
-	const boxed = sectionBoxes(density);
-	const inner = boxed ? Math.max(1, width - BOX_PADDING) : width;
+	const boxes = sectionBoxes(density);
 	for (const key of PANE_ORDER) {
 		const part = parts.get(key);
+		if (!part) continue;
+		const boxed = boxes && !part.unboxed?.();
+		const inner = boxed ? Math.max(1, width - BOX_PADDING) : width;
 		const lines = rowsOf(part, inner);
-		if (!part || !lines.length) continue;
+		if (!lines.length) continue;
 		if (sections.length && sectionGap(density)) rows.push("");
 		if (boxed) {
 			sections.push({ key, part, start: rows.length + 1, height: lines.length, x: BOX_PADDING / 2, width: inner });
@@ -160,6 +166,8 @@ export interface FoldableSpec {
 	/** The section's fold kept across sessions, and its own (fold-store.ts); without it, this part's alone. */
 	fold?: SectionFold;
 	digest?(): string;
+	hasContent?(): boolean;
+	unboxed?(): boolean;
 	strip?(width: number): string | undefined;
 }
 
@@ -181,6 +189,8 @@ export function foldablePart(tui: TUI, spec: FoldableSpec): PanePart & { view: S
 			drawn = rows.length;
 			return rows;
 		},
+		...(spec.hasContent ? { hasContent: spec.hasContent } : {}),
+		...(spec.unboxed ? { unboxed: spec.unboxed } : {}),
 		...(spec.strip ? { strip: (width: number) => spec.strip!(width) } : {}),
 		invalidate() {},
 		handleMouse(event) {
@@ -354,7 +364,7 @@ export function installPane(tui: TUI, theme: ThemeLike, options: PaneOptions): (
 			const digests = PANE_ORDER.map((key) => {
 				const part = state.parts.get(key);
 				if (!part) return "-";
-				try { return part.digest ? `d${part.digest()}` : `r${state.revision}`; } catch { return `r${state.revision}`; }
+				try { return [part.digest ? `d${part.digest()}` : `r${state.revision}`, part.unboxed?.() ?? false]; } catch { return `r${state.revision}`; }
 			});
 			const key = JSON.stringify([width, density, ascii, chromeSurface(), digests, PANE_ORDER.map((name) => state.parts.get(name) !== undefined)]);
 			if (memo?.key === key && memo.sections.every((section) => state.parts.get(section.key) === section.part)) return memo.lines;

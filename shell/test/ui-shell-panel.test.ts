@@ -53,9 +53,6 @@ test("renderPanelRow: a row indented under its header with an optional right col
 	}
 });
 
-// T169 (L1437, L1438) took the rail's STATS card; T288 (S6) brings the
-// session's totals back as SESSION, at the bottom: the work first (the change,
-// the todo list beside it, the changed files), Agents and Jobs while they run.
-test("the pane's order is ldd → todo → changes → agents → jobs → session, and no footer slot (T174-S4, T288)", () => {
-	assert.deepEqual([...RAIL_ORDER], ["ldd", "todo", "changes", "agents", "jobs", "session"]);
+test("the rail puts CHANGE or TODOS first, AGENTS and JOBS before FILES and SESSION, and has no footer slot", () => {
+	assert.deepEqual([...RAIL_ORDER], ["ldd", "todo", "agents", "jobs", "changes", "session"]);
 });

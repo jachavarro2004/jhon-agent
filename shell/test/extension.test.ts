@@ -24,6 +24,7 @@ import { memoryDir } from "../lib/memory.ts";
 import { continuedScope } from "../lib/agents.ts";
 import { ModelChoice } from "../lib/model-choice.ts";
 import { lddPrompt } from "../lib/ldd-command.ts";
+import { lddForSidebar, type LddStatus } from "../lib/ui/ldd-status.ts";
 import { OWNER_SETTINGS, useMemorySettings } from "./fake-jhon-settings.ts";
 import { SHELL_CONTRACT, contractMismatch, formatEdited, inspectArgv } from "../lib/guards.ts";
 import { SESSION_SECTION } from "../lib/ui/append-system-prompt.ts";
@@ -1626,7 +1627,7 @@ test("/jhon-ldd sends the agent the LDD prompt for its arguments, steering while
   const sent: Array<{ text: string; options: any }> = [];
   const { commands } = loadedWith(dir, { PI_CODING_AGENT_DIR: dir }, { sendUserMessage: (text: string, options: any) => sent.push({ text, options }) });
   const ldd = commands.get("jhon-ldd");
-  assert.equal(ldd.description, "Runs an LDD action on a change; with no action it continues");
+  assert.equal(ldd.description, "Runs an LDD action; new/continue <name> selects it for this session");
   const skill = readFileSync(join(REPO, "runtimes", "claude-code", "plugin", "skills", "jhon-ldd", "SKILL.md"), "utf8");
   await ldd.handler("new abc-process", { isIdle: () => true });
   await ldd.handler("", { isIdle: () => false });
@@ -1635,6 +1636,81 @@ test("/jhon-ldd sends the agent the LDD prompt for its arguments, steering while
     { text: lddPrompt(skill, ""), options: { deliverAs: "steer" } },
   ]);
   assert.deepEqual((await ldd.getArgumentCompletions("ar")).map((item: any) => item.value), ["archive"]);
+});
+
+test("LB27: only successful explicit /jhon-ldd choices bind in the same session and repository", async () => {
+  const dir = tempDir("jhon-pi-choice-agent-");
+  const init = () => {
+    const cwd = tempDir("jhon-pi-sidebar-choice-");
+    const result = spawnSync("git", ["init", "--quiet"], { cwd, encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+    return cwd;
+  };
+  const repo = init();
+  const another = init();
+  const notes: string[] = [];
+  let refused = false;
+  const { handlers, commands } = loadedWith(dir, { PI_CODING_AGENT_DIR: dir, JHON_BIN: join(dir, "no-jhon") }, {
+    sendUserMessage: () => { if (refused) throw new Error("synthetic refusal"); },
+  });
+  const ctx = (id: string) => ({ cwd: repo, mode: "tui", hasUI: true, sessionManager: { getSessionId: () => id },
+    ui: { notify: (message: string) => notes.push(message), custom: async () => null } });
+  const active = ctx("lb27-writer");
+  const idle = ctx("lb27-idle");
+  await handlers.get("session_start")!({ reason: "new" }, active);
+  const namedCalls: string[][] = [];
+  const unnamedCalls: string[] = [];
+  let answer: LddStatus | undefined;
+  let waiting: Promise<LddStatus | undefined> | undefined;
+  let broken = false;
+  const selected = (context: ReturnType<typeof ctx>, cwd = context.cwd) => lddForSidebar(cwd, context.sessionManager.getSessionId(), [], async (root) => {
+    unnamedCalls.push(root);
+    return { change: "unrelated-singleton", slices: [] };
+  }, undefined, async (root, name) => {
+    namedCalls.push([root, name]);
+    if (broken) throw new Error("synthetic named read failure");
+    return waiting ?? answer;
+  });
+  const ldd = commands.get("jhon-ldd");
+  for (const args of ["status other", "new", "continue", "continue ../other", "new --json", "new archive", "continue this one"]) await ldd.handler(args, active);
+  await commands.get("jhon:status").handler("other", active);
+  assert.equal(await selected(active), undefined);
+  assert.deepEqual(namedCalls, []);
+
+  await ldd.handler("new planned-change", active);
+  assert.equal(await selected(active), undefined, "the selected change is not created yet");
+  assert.deepEqual(namedCalls, [[repo, "planned-change"]]);
+  answer = { change: "planned-change", slices: [] };
+  assert.deepEqual(await Promise.all([selected(active), selected(idle), selected(active, another)]), [{ ...answer, root: repo }, undefined, undefined]);
+  assert.deepEqual(namedCalls, [[repo, "planned-change"], [repo, "planned-change"]]);
+
+  refused = true;
+  await ldd.handler("continue refused-change", active);
+  assert.equal(notes.at(-1), "jhon-ldd: synthetic refusal; run it again when pi is ready");
+  assert.deepEqual(await selected(active), { ...answer, root: repo }, "a refused prompt cannot change the choice");
+  refused = false;
+  await ldd.handler("continue other-change", active);
+  assert.equal(await selected(active), undefined, "a response for a different name cannot satisfy the choice");
+  answer = { change: "other-change", slices: [], archived: "main" };
+  assert.equal(await selected(active), undefined);
+  answer = { change: "other-change", slices: [] };
+  broken = true;
+  assert.equal(await selected(active), undefined);
+  broken = false;
+  assert.deepEqual(await selected(active), { ...answer, root: repo });
+  assert.deepEqual(unnamedCalls, []);
+
+  const pending = Promise.withResolvers<LddStatus | undefined>();
+  waiting = pending.promise;
+  const inFlight = selected(active);
+  await handlers.get("session_shutdown")!({}, active);
+  pending.resolve(answer);
+  assert.equal(await inFlight, undefined, "an old named read cannot republish after shutdown");
+  waiting = undefined;
+  assert.equal(await selected(active), undefined);
+  await handlers.get("session_start")!({ reason: "resume" }, active);
+  assert.equal(await selected(active), undefined, "a new sitting must choose again");
+  await handlers.get("session_shutdown")!({}, active);
 });
 
 // T8f: only pi's print and json modes wait for the run a command starts; in the terminal and in RPC it returns once sent.
