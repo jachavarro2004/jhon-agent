@@ -10,9 +10,15 @@ import { ISOLATED_ROOT } from "./isolated-env.ts";
 // Run the pinned Pi lifecycle; supply its summary in the before-compact event
 // so it does not call a provider. The real session applies the cutoff and
 // dispatches session_compact, including normal delivery to model context.
-test("Pi persists one current todo snapshot after replacing the compacted model context", async () => {
-	const cwd = join(ISOLATED_ROOT, "synthetic-project");
-	const agentDir = join(ISOLATED_ROOT, "synthetic-agent");
+for (const kind of ["main", "child"] as const) test(`Pi persists one current todo snapshot after compaction in a ${kind} session`, async (t) => {
+	const env = { JHON_PI_CHILD: kind === "child" ? "1" : "0", JHON_PI_TOOLS: "read,todo" };
+	for (const [key, value] of Object.entries(env)) {
+		const saved = process.env[key];
+		process.env[key] = value;
+		t.after(() => { if (saved === undefined) delete process.env[key]; else process.env[key] = saved; });
+	}
+	const cwd = join(ISOLATED_ROOT, `synthetic-${kind}-project`);
+	const agentDir = join(ISOLATED_ROOT, `synthetic-${kind}-agent`);
 	for (const dir of [cwd, agentDir]) mkdirSync(dir);
 	const manager = SessionManager.inMemory(cwd);
 	const user = (text: string) => manager.appendMessage({ role: "user", content: [{ type: "text", text }], timestamp: 1 });
@@ -49,6 +55,8 @@ test("Pi persists one current todo snapshot after replacing the compacted model 
 	}, { cwd, agentDir, sessionManager: manager });
 	try {
 		await runtime.session.bindExtensions({ mode: "print" });
+		assert.ok(runtime.session.agent.state.tools.some(tool => tool.name === "todo"));
+		assert.ok(!runtime.session.messages.some(message => message.role === "custom" && message.customType === "jhon-todo-list"));
 		assert.equal((await runtime.session.compact()).summary, "synthetic summary");
 		assert.ok(manager.getBranch().some(entry => entry.type === "message" && entry.message.role === "toolResult"));
 		assert.ok(!runtime.session.messages.some(message => message.role === "toolResult"));

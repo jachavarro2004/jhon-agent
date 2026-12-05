@@ -8,7 +8,9 @@
 import "./isolated-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { join } from "node:path";
+import { SessionManager, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { ISOLATED_ROOT } from "./isolated-env.ts";
 import jhonTodo, { todoEnabled } from "../extensions/todo.ts";
 
 type Handler = (event: unknown, ctx: ExtensionContext) => unknown;
@@ -109,19 +111,43 @@ test("a child's list stays in the child: no card, no rail, and the parent's list
 	assert.deepEqual((after.details.jhonTodo as { tasks: unknown[] }).tasks, []);
 });
 
-test("a child gets no start rule and no nudge; its open list still reaches it on a continued run", async () => {
+test("a continuing child restores its exact list on request, without a replay, start rule or nudge", async () => {
+	const sessions = join(ISOLATED_ROOT, "synthetic-child-sessions");
+	const manager = SessionManager.create(ISOLATED_ROOT, sessions);
 	const kid = fakePi();
 	jhonTodo(kid.pi, child("worker"));
-	const { ctx } = fakeContext("k1");
+	const { ctx } = fakeContext(manager.getSessionId());
 	await kid.fire("session_start", ctx);
+	manager.appendMessage({ role: "user", content: [{ type: "text", text: "Synthetic child request" }], timestamp: 1 });
 	assert.equal(await kid.fire("before_agent_start", ctx), undefined, "no start rule in a child");
 	for (let i = 0; i < 6; i++) await kid.fire("turn_end", ctx, turn("edit"));
 	assert.deepEqual(kid.sent, [], "no start nudge in a child");
 
-	await kid.tools.get("todo")!.execute("c1", { action: "write", tasks: [{ title: "Fix the parser", status: "in_progress" }] }, undefined, undefined, ctx);
-	for (let i = 0; i < 6; i++) await kid.fire("turn_end", ctx, turn("edit"));
-	assert.deepEqual(kid.sent, [], "no stale-list reminder in a child");
+	const tasks = [
+		{ id: 4, title: "Fix the parser", status: "in_progress", note: "writing tests" },
+		{ id: 9, title: "Deploy", status: "blocked", note: "waiting for review" },
+		{ id: 12, title: "Retire old plan", status: "dropped" },
+	];
+	const wrote = await kid.tools.get("todo")!.execute("c1", { action: "write", tasks }, undefined, undefined, ctx);
+	manager.appendMessage({ role: "toolResult", toolName: "todo", toolCallId: "c1", isError: false, timestamp: 1,
+		content: wrote.content.map(({ text }) => ({ type: "text", text })), details: wrote.details });
+	await kid.fire("session_shutdown", ctx);
 
-	const continued = await kid.fire("before_agent_start", ctx) as { message?: { content: string } } | undefined;
-	assert.match(continued?.message?.content ?? "", /1\. \[in_progress\] Fix the parser/);
+	const filename = manager.getSessionFile();
+	assert.ok(filename);
+	const reopened = SessionManager.open(filename, sessions);
+	const resumed = fakePi();
+	jhonTodo(resumed.pi, child("worker"));
+	const { ctx: resumedCtx } = fakeContext(reopened.getSessionId(), reopened.getBranch());
+	await resumed.fire("session_start", resumedCtx);
+	assert.equal(await resumed.fire("before_agent_start", resumedCtx), undefined, "ordinary continuation sends no list");
+	const tool = resumed.tools.get("todo")!;
+	const listed = await tool.execute("c2", { action: "list" }, undefined, undefined, resumedCtx);
+	assert.deepEqual(listed.content, [{ type: "text", text: "[in_progress] #4 Fix the parser — writing tests\n[blocked] #9 Deploy — waiting for review\n[dropped] #12 Retire old plan" }]);
+	assert.deepEqual(listed.details, { jhonTodo: { tasks, nextId: 13, updatedTurn: 1 } });
+	for (let i = 0; i < 6; i++) await resumed.fire("turn_end", resumedCtx, turn("edit"));
+	assert.deepEqual(resumed.sent, [], "neither an explicit list duplicate nor a stale-list reminder");
+	assert.equal(await resumed.fire("before_agent_start", resumedCtx), undefined, "listing does not queue a full replay");
+	const added = await tool.execute("c3", { action: "add", title: "Continue" }, undefined, undefined, resumedCtx);
+	assert.equal(added.content[0]?.text, "Added #13 Continue (pending)", "new IDs continue from the restored list");
 });
