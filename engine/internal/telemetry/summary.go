@@ -58,6 +58,7 @@ type HookStat struct {
 	Name                             string
 	Count                            int
 	Allow, Deny, Ask, Context, Error int
+	ProvisionalAllow                 int
 	P50Ms, P95Ms                     float64
 }
 
@@ -128,7 +129,11 @@ func Summarize(events []Event, days, skipped int) Summary {
 			h.Count++
 			switch str(a, "jhon.decision") {
 			case "allow":
-				h.Allow++
+				if str(a, "jhon.decision.status") == "provisional" {
+					h.ProvisionalAllow++
+				} else {
+					h.Allow++
+				}
 			case "deny":
 				h.Deny++
 				perDay[day].Denies++

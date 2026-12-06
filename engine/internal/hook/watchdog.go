@@ -136,9 +136,8 @@ func Watch(name string, errw io.Writer, rec func() Recorder) {
 		// A record still being given past the grace holds the recorder (one
 		// lock in telemetry): a deny written now would land after it, an
 		// allow then a deny for a run the runtime got refused. So the
-		// watchdog adds none and exits at once; the held write, which cannot
-		// be cancelled, ends with the process, and the run has no record
-		// rather than a wrong one (T275).
+		// watchdog adds none and exits at once. The held write cannot be
+		// cancelled: it may leave a record, but a held allow is provisional.
 		if !held {
 			recordExpiry(name, why, time.Since(start), rec)
 		}
@@ -175,23 +174,24 @@ func Disarm() bool {
 	return true
 }
 
-// beginRecord says Answer is giving the run's record while the watch is
-// armed; false when the watchdog already refused the run, whose own deny
-// is then the run's only record.
-func beginRecord() bool {
+// beginRecord reports whether Answer can give its record and whether the
+// watch was still armed at the start of recording. If the watch already
+// fired, only the watchdog can record the run.
+func beginRecord() (ok, armed bool) {
 	w := current
 	if w == nil {
-		return true
+		return true, false
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.fired {
-		return false
+		return false, false
 	}
 	if !w.disarmed {
 		w.recording = make(chan struct{})
+		return true, true
 	}
-	return true
+	return true, false
 }
 
 // Answer runs hook name as `jhon hook` does (Recorded) and gives its
@@ -199,9 +199,9 @@ func beginRecord() bool {
 // held until the watch is disarmed (T307): the runtime gets either the
 // complete answer with the hook's exit code, or a refusal (the watchdog's,
 // or a stalled git read's) with exit 2 and nothing on stdout, never both.
-// Its telemetry record is held with it and says what the runtime got
-// (T275, L193 A2): the answer's decision, or for a stalled git read the
-// refusal, a deny with exit 2 and jhon.hook.stalled.
+// Its telemetry record holds the hook's decision, or for a stalled git
+// read the refusal (a deny with exit 2 and jhon.hook.stalled). An allow
+// given to the recorder while armed is provisional, not a runtime receipt.
 //
 // The order: the record is given while the watch is still armed, so a
 // record that cannot be written (a FIFO at the day's file, a hung file
@@ -210,8 +210,8 @@ func beginRecord() bool {
 // succeeds. A watchdog that fires first refuses the run and records its
 // own deny, the run's only record: Answer then gives none. An expiry that
 // comes while the record is given waits recordGrace for it and the disarm;
-// past it the run is refused with no record at all, since the watchdog's
-// deny would land after the held one.
+// past it the run is refused with no additional record, since the
+// watchdog's deny would land after the held one.
 func Answer(name string, args []string, h Handler, x IO, rec Recorder) int {
 	if !Gates(name) {
 		return Recorded(name, args, h, x, rec)
@@ -226,10 +226,11 @@ func Answer(name string, args []string, h Handler, x IO, rec Recorder) int {
 	code := Recorded(name, args, h, IO{In: x.In, Out: &out, Err: x.Err}, r)
 	stalled, refusal := gitStallRefusal(name)
 	if held != nil && held.set {
-		if !beginRecord() {
+		ok, armed := beginRecord()
+		if !ok {
 			return 2
 		}
-		held.give(rec, refusal)
+		held.give(rec, refusal, armed)
 	}
 	if !Disarm() {
 		return 2
@@ -253,9 +254,9 @@ func (h *heldRecord) Record(name, severity string, attrs map[string]any) {
 	h.name, h.severity, h.attrs, h.set = name, severity, attrs, true
 }
 
-// give hands the held record to rec: as it was, or, with a stall's
-// refusal, as the refusal the runtime got.
-func (h *heldRecord) give(rec Recorder, refusal string) {
+// give records a stall's refusal or the hook's decision. Only an allow
+// that the armed watchdog can still replace gets the provisional marker.
+func (h *heldRecord) give(rec Recorder, refusal string, armed bool) {
 	if h == nil || !h.set {
 		return
 	}
@@ -265,6 +266,8 @@ func (h *heldRecord) give(rec Recorder, refusal string) {
 		h.attrs["process.exit.code"] = 2
 		h.attrs["jhon.reason"] = clip(refusal, 300)
 		h.attrs["jhon.hook.stalled"] = true
+	} else if armed && h.attrs["jhon.decision"] == "allow" {
+		h.attrs["jhon.decision.status"] = "provisional"
 	}
 	rec.Record(h.name, h.severity, h.attrs)
 }

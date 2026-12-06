@@ -21,15 +21,16 @@ func ms(x float64) *float64 {
 // /api/telemetry serves it (dashboard/CONTRACT.md).
 func (s Summary) JSON() string {
 	type hook struct {
-		Name    string   `json:"name"`
-		Count   int      `json:"count"`
-		Allow   int      `json:"allow"`
-		Deny    int      `json:"deny"`
-		Ask     int      `json:"ask"`
-		Context int      `json:"context"`
-		Error   int      `json:"error"`
-		P50Ms   *float64 `json:"p50_ms"`
-		P95Ms   *float64 `json:"p95_ms"`
+		Name             string   `json:"name"`
+		Count            int      `json:"count"`
+		Allow            int      `json:"allow"`
+		ProvisionalAllow int      `json:"provisional_allow,omitempty"`
+		Deny             int      `json:"deny"`
+		Ask              int      `json:"ask"`
+		Context          int      `json:"context"`
+		Error            int      `json:"error"`
+		P50Ms            *float64 `json:"p50_ms"`
+		P95Ms            *float64 `json:"p95_ms"`
 	}
 	type denial struct {
 		Time   string `json:"time"`
@@ -81,7 +82,7 @@ func (s Summary) JSON() string {
 		Tests: map[string]int{"runs": s.TestRuns, "green": s.TestsGreen}, Deliveries: map[string]int{"checks": s.Checks, "ready": s.Ready},
 		Subagents: []subagent{}, Compactions: []compaction{}, PerDay: []day{}}
 	for _, h := range s.Hooks {
-		out.Hooks = append(out.Hooks, hook{h.Name, h.Count, h.Allow, h.Deny, h.Ask, h.Context, h.Error, ms(h.P50Ms), ms(h.P95Ms)})
+		out.Hooks = append(out.Hooks, hook{h.Name, h.Count, h.Allow, h.ProvisionalAllow, h.Deny, h.Ask, h.Context, h.Error, ms(h.P50Ms), ms(h.P95Ms)})
 	}
 	for _, d := range s.Denials {
 		out.Denials = append(out.Denials, denial{stamp(d.Time), d.Hook, d.Agent, d.Tool, d.Reason})
@@ -134,8 +135,12 @@ func (s Summary) Human() string {
 		return strings.Join(append(out, "  nothing recorded yet"), "\n")
 	}
 	for _, h := range s.Hooks {
-		out = append(out, fmt.Sprintf("  hook      %-16s %5d  allow %d  deny %d  ask %d  context %d  error %d  p50 %s  p95 %s",
-			h.Name, h.Count, h.Allow, h.Deny, h.Ask, h.Context, h.Error, human(h.P50Ms), human(h.P95Ms)))
+		provisional := ""
+		if h.ProvisionalAllow > 0 {
+			provisional = fmt.Sprintf("  provisional allow %d", h.ProvisionalAllow)
+		}
+		out = append(out, fmt.Sprintf("  hook      %-16s %5d  allow %d%s  deny %d  ask %d  context %d  error %d  p50 %s  p95 %s",
+			h.Name, h.Count, h.Allow, provisional, h.Deny, h.Ask, h.Context, h.Error, human(h.P50Ms), human(h.P95Ms)))
 	}
 	for _, c := range s.Commands {
 		name := strings.TrimSpace(c.Command + " " + c.Verb)
