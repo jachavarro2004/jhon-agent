@@ -6,7 +6,11 @@ and `~/.local/share/jhon/current/prose/contracts/ldd.md`: write
 `verify-report.md` first, with `verdict: fail` until every check is done,
 fill it as you check, based on tests that actually ran. Check
 against the acceptance criteria of `tasks.md` `## Intent`, or of
-`proposal.md` when it exists, or, with neither, the commit or PR text. Without a change, verify
+`proposal.md` when it exists, or, with neither, the commit or PR text.
+With a `review-prism.md` in the change's folder, read its correction set,
+`## Closed` and `## Confirmation` first: confirm each correction holds;
+never judge again, nor raise, a finding closed or accepted there unless its
+code changed; what a confirmation left disputed is the owner's. Without a change, verify
 the outcome the prompt states against the code and the tests you ran, and
 return the verdict, the commands with their observed results, and the
 blocking findings; write nothing.

@@ -669,6 +669,45 @@ prompt, one measure for `jhon status`, `start` and `record`) or the reviewed com
 left the branch's history; `jhon status` and the merge check say which,
 with the command. A record without `reviewed:` reads as before.
 
+A warning is closed once (T350 delivery 2). `jhon review close <id>...
+--fixed | --accepted --reason "<why>" [--in full|confirmation]` writes a
+WARNING or SUGGESTION of the record under `## Closed` (kept by a
+confirmation, carried by a new full review), keyed by its path and the code
+its location names at the tree it was found on (whitespace collapsed; a line
+under 12 characters with the lines around it; of identical such lines in
+the file, which one it is, so a line added above brings the finding back;
+no line: the whole file; a missing file or line: a key that matches nothing
+later). `--fixed` is taken only once no line of the file in the working
+tree gives that key; a BLOCKER or CRITICAL finding is never closed
+(its severity is the record's). At `jhon review record` a finding that is
+not severe, reported on code whose key is closed, is dropped and counted
+(`already_closed: N` in the record and in the JSON); a changed line is a new
+finding. The facet, challenger and arbiter prompts carry the closed list
+(at most 20 lines) as information, counted against the cap.
+
+After a failed confirmation, its disputed findings (the correction set it
+left unresolved, its own confirmed severe findings; none when only a facet
+was unavailable) go to the owner: `jhon status`, the merge check and a
+refused `jhon review start|record` list them (at most 10: name, severity,
+location, claim) with the owner's two commands, and no further
+confirmation nor new full review starts, unless the reviewed commit left
+the branch's history or the fix is over the cap. A finding's name is short
+and names that finding, not only its code: for one of the full review's
+correction set, the reviewed commit, its id and its key (it stays the same
+through every confirmation of that full review; a new full review gives
+new names); for a confirmation's own, its key, severity and claim. Another
+finding on the same code is a new dispute. `jhon accept finding <name>`
+decides one (the review then passes once none is left); `jhon accept round`
+allows one more confirmation after the failing one, so a new failing block
+uses it up. A confirmation recorded because acceptances lifted the hold
+names each in its block (`allowed-by: round <key>`, `allowed-by: finding
+<name>`), and later confirmations carry those lines until a new full
+review; the review holds only while each is on record. Both kinds are kept
+as `jhon accept data-access` is, noted by status and the merge check, named
+in the delivery record and checked by the merge hook in its own state, so an
+acceptance read from a state folder an agent's line names never lets the
+merge through.
+
 Known gaps: the PR body's naming of each member's PR is a note only (the
 gate holds the members' readiness, not the PR's text); the light verify, a
 slice over the advisory size and a design the route now asks for stay

@@ -6,10 +6,12 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/contract"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/execution"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/grant"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/vcs"
 )
@@ -213,8 +215,8 @@ func ConfirmRisk(risk Risk, exempt map[string]bool) Risk {
 // facet prompt as start builds it for change (the facet template, the risk
 // reasons, the diff, every changed file, the correction set and the tests
 // to judge), all but the facet's scope, which agents.yaml holds.
-func ConfirmTokens(top, change string, f vcs.Frozen, risk Risk, corrections string) int {
-	t := "{{diff}}{{files}}{{corrections}}"
+func ConfirmTokens(top, change string, f vcs.Frozen, risk Risk, corrections, earlier string) int {
+	t := "{{diff}}{{files}}{{corrections}}{{earlier}}"
 	if root, err := contract.Root(); err == nil {
 		if b, err := os.ReadFile(filepath.Join(root, "prose", "review", "facet.md")); err == nil {
 			t = string(b)
@@ -222,7 +224,7 @@ func ConfirmTokens(top, change string, f vcs.Frozen, risk Risk, corrections stri
 	}
 	files, judge, n := FilesBlock(top, f), TestsToJudgeBlock(execution.TurnedGreenOf(top, change)), 0
 	for _, facet := range risk.Facets {
-		p := Fill(t, map[string]string{"facet": facet, "scope": "", "reasons": ReasonsBlock(risk.Reasons), "subject": f.Subject, "diff": f.Diff, "files": files, "corrections": corrections})
+		p := Fill(t, map[string]string{"facet": facet, "scope": "", "reasons": ReasonsBlock(risk.Reasons), "subject": f.Subject, "diff": f.Diff, "files": files, "corrections": corrections, "earlier": earlier})
 		if judge != "" {
 			p += "\n\n" + judge
 		}
@@ -246,8 +248,9 @@ func ReviewedCommit(top string) string {
 // ConfirmationText is the `## Confirmation` block of a confirmation of the
 // fix since r, frozen as f, reduced as red, with the correction set's
 // resolutions: `confirmed: pass` only with no finding to correct, no facet
-// unavailable, and every finding of the set resolved.
-func ConfirmationText(r string, f vcs.Frozen, red Reduction, resolved, unresolved []string) (string, string) {
+// unavailable, and every finding of the set resolved; extra are lines its
+// header ends with.
+func ConfirmationText(r string, f vcs.Frozen, red Reduction, resolved, unresolved []string, extra string) (string, string) {
 	verdict := "pass"
 	if red.Verdict != "pass" || len(unresolved) > 0 {
 		verdict = "fail"
@@ -260,6 +263,7 @@ func ConfirmationText(r string, f vcs.Frozen, red Reduction, resolved, unresolve
 	if len(unresolved) > 0 {
 		fmt.Fprintf(&b, "unresolved: %s\n", strings.Join(unresolved, ", "))
 	}
+	b.WriteString(extra)
 	findingSections(&b, "###", red)
 	return verdict, b.String()
 }
@@ -279,6 +283,9 @@ func confirmedState(root, change, file, src, facets, verdict, r string) (record,
 	if _, ok := gitReads(nil).git(root, "merge-base", "--is-ancestor", r, "HEAD"); !ok {
 		return "", Rebased(s)
 	}
+	if text, allowed := held(root, change, src, r); text != "" && !allowed {
+		return "", text
+	}
 	fix := "the code changed since the full review of " + s + " in " + file + ": confirm the fix"
 	if verdict != "pass" {
 		fix = "the full review of " + s + " in " + file + " has verdict " + verdict + ": correct its correction set, then confirm the fix"
@@ -296,14 +303,22 @@ func confirmedState(root, change, file, src, facets, verdict, r string) (record,
 	}
 	_, conf := recordParts(src)
 	if conf != "" && recordKey(conf, "confirmed-base") == r && recordKey(conf, "confirmed-subject") == f.Subject {
+		for _, l := range allowedLines(conf) {
+			if kind, subject, _ := strings.Cut(l, " "); !slices.ContainsFunc(grant.AcceptedOf(root, change), func(a grant.Acceptance) bool { return a.Kind == kind && a.Subject == subject }) {
+				return "", "the confirmation of the fix since " + s + " in " + file + " ran on the owner's `jhon accept " + l + "`, which is not on record: a full review is due: " + FullCmds
+			}
+		}
 		resolved := strings.Split(recordKey(conf, "resolved"), ", ")
 		if recordKey(conf, "confirmed") == "pass" && !slices.ContainsFunc(Corrections(src), func(c Correction) bool { return !slices.Contains(resolved, c.ID) }) {
 			return file + " (facets: " + facets + "; verdict: " + verdict + "; fix since " + s + " confirmed)", ""
 		}
+		if d, ok := disputeOf(root, change, src); ok && len(d.open) == 0 && !strings.Contains(conf, "\n### Unavailable facets\n") {
+			return file + " (facets: " + facets + "; verdict: " + verdict + "; fix since " + s + " confirmed but for " + strconv.Itoa(len(d.applied)) + " finding(s) the owner accepted)", ""
+		}
 		return "", "the confirmation of the fix since " + s + " in " + file + " has verdict fail: correct what it lists, then confirm again: " + ConfirmCmds(s)
 	}
 	risk, _ := RiskOf(root, &r)
-	if n := ConfirmTokens(root, change, f, ConfirmRisk(risk, exempt), CorrectionsBlock(s, Corrections(src), false)); n > PromptTokenCap {
+	if n := ConfirmTokens(root, change, f, ConfirmRisk(risk, exempt), CorrectionsBlock(s, Corrections(src), false), EarlierBlock(src)); n > PromptTokenCap {
 		return "", TooLarge(s, n)
 	}
 	return "", fix

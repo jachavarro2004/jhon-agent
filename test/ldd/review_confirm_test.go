@@ -188,7 +188,8 @@ func TestReviewFailedReviewWhoseCorrectionIsConfirmedPasses(t *testing.T) {
 	equal(t, r.Stdout, "")
 	equal(t, support.Read(t, root+"/"+recordRel), src, "the record is unchanged")
 
-	// Unresolved: the confirmation fails and the merge still waits.
+	// Unresolved: the confirmation fails, what it leaves disputed goes to
+	// the owner (delivery 2), and the merge still waits.
 	arb := func(outcome string) map[string]any {
 		a := role(subject, "arbiter")
 		a["resolutions"] = []any{map[string]any{"finding_id": "safety-1", "outcome": outcome, "reason": "src/app.py:2"}}
@@ -199,21 +200,23 @@ func TestReviewFailedReviewWhoseCorrectionIsConfirmedPasses(t *testing.T) {
 	equal(t, object(t, r.Stdout)["verdict"], "fail")
 	got := support.Read(t, root+"/"+recordRel)
 	match(t, got, `(?m)^confirmed: fail\n(?s:.*)^unresolved: safety-1$`)
-	conf := "the confirmation of the fix since " + s + " in review-prism.md has verdict fail: correct what it lists, then confirm again: " + confirmCmds(s)
-	equal(t, reviews(t, root)["prism"]["pending"], conf)
-	mergeSays(t, root, conf)
+	pending, _ := reviews(t, root)["prism"]["pending"].(string)
+	match(t, pending, `^the confirmation of the fix since `+s+` failed and leaves 1 finding\(s\) disputed`)
+	mergeSays(t, root, pending)
 
-	// Resolved: the change's review passes.
+	// The owner allows one more confirmation; resolved, the review passes.
+	equal(t, support.Jhon(t, root, env, "accept", "round", "--reason", "retry").Code, 0)
 	r = reviewRun(t, root, env, resultsFor(t, c, arb("resolved")), "record", "--subject", subject, "--base", head)
 	equal(t, r.Code, 0, r.Stderr)
 	got = support.Read(t, root+"/"+recordRel)
 	match(t, got, `(?m)^confirmed: pass\n(?s:.*)^resolved: safety-1$`)
-	equal(t, reviews(t, root)["prism"]["record"], "review-prism.md (facets: safety, behavior; verdict: fail; fix since "+s+" confirmed)")
-	equal(t, len(prismMerge(t, root)), 0)
+	equal(t, prismOf(t, root, env)["record"], "review-prism.md (facets: safety, behavior; verdict: fail; fix since "+s+" confirmed)")
+	prism, _ := mergeIn(t, root, env)
+	equal(t, len(prism), 0)
 
 	// A hand-edited pass with no resolution of the correction set: no pass.
 	support.Write(t, root, map[string]string{recordRel: strings.Replace(got, "resolved: safety-1\n", "", 1)})
-	equal(t, reviews(t, root)["prism"]["done"], false)
+	equal(t, prismOf(t, root, env)["done"], false)
 }
 
 func TestReviewConfirmationWithNoFullReviewIsRefused(t *testing.T) {

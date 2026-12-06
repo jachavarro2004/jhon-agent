@@ -358,13 +358,15 @@ func flatLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 // RecordText is review-prism.md for change: the facets, the verdict, the
 // subject and base it binds to, the commit it reviewed when it names one
-// (T350), then the findings by where the reduction put them.
-func RecordText(change, subject, base, reviewed string, r Reduction) string {
+// (T350), the lines of extra, then the findings by where the reduction put
+// them.
+func RecordText(change, subject, base, reviewed string, r Reduction, extra string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Prism review: %s\n\nfacets: %s\nverdict: %s\nsubject: %s\nbase: %s\n", change, strings.Join(r.Facets, ", "), r.Verdict, subject, base)
 	if reviewed != "" {
 		fmt.Fprintf(&b, "reviewed: %s\n", reviewed)
 	}
+	b.WriteString(extra)
 	findingSections(&b, "##", r)
 	return b.String()
 }

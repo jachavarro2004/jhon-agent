@@ -11,8 +11,12 @@ func AcceptedNotes(root, change string) []string {
 	}
 	_, _, _, applied := SliceChecks(root, change)
 	var out []string
-	for _, a := range applied {
-		out = append(out, a.Kind+" of "+change+" at "+short(a.Subject)+": accepted with `jhon accept` on "+a.AcceptedAt[:min(10, len(a.AcceptedAt))]+": "+a.Reason)
+	for _, a := range append(applied, PrismAcceptances(root, change)...) {
+		out = append(out, acceptedNote(change, a))
 	}
 	return out
+}
+
+func acceptedNote(change string, a grant.Acceptance) string {
+	return a.Kind + " of " + change + " at " + short(a.Subject) + ": accepted with `jhon accept` on " + a.AcceptedAt[:min(10, len(a.AcceptedAt))] + ": " + a.Reason
 }

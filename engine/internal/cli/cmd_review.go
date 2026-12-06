@@ -22,7 +22,8 @@ import (
 //
 // `start`, `refute`, `validate` and `record` are the native Prism review
 // (cmd_review_native.go); `run` is all of it through `claude -p`, Claude
-// Code's variant (cmd_review_claude.go).
+// Code's variant (cmd_review_claude.go); `close` closes a warning once
+// (cmd_review_close.go).
 func init() { register("review", runReview) }
 
 const reviewUsage = "usage: jhon review freeze [--base <ref>] [--change <name>] [--json]\n" +
@@ -31,7 +32,8 @@ const reviewUsage = "usage: jhon review freeze [--base <ref>] [--change <name>] 
 	"       jhon review validate --subject <hash> [--base <ref>] [--change <name>] < refuted.json\n" +
 	"       jhon review record --subject <hash> [--base <ref>] [--change <name>] < results.json\n" +
 	"       jhon review record --subject <hash> [--base <ref>] [--change <name>] --facet <answer>... [--challenger <answer>] [--arbiter <answer>]\n" +
-	"       jhon review run [--base <ref>] [--change <name>] [--timeout <seconds>]"
+	"       jhon review run [--base <ref>] [--change <name>] [--timeout <seconds>]\n" +
+	"       jhon review close <id>... --fixed | --accepted --reason \"<why>\" [--in full|confirmation] [--change <name>]"
 
 func runReview(argv []string) (int, error) {
 	if len(argv) > 0 {
@@ -40,6 +42,8 @@ func runReview(argv []string) (int, error) {
 			return runReviewNative(argv[0], argv[1:])
 		case "run":
 			return runReviewClaude(argv[1:])
+		case "close":
+			return runReviewClose(argv[1:])
 		}
 	}
 	return runReviewFreeze(argv)

@@ -53,6 +53,25 @@ the fix is over ~100K tokens or the reviewed commit left the branch's
 history (a rebase, an amend). A record with no `reviewed:` line holds
 only for its subject: a code edit voids it.
 
+A warning or a suggestion is closed once: `jhon review close <id>
+--fixed` (only once the code it names changed) or `--accepted --reason
+"<why>"`, written under `## Closed` by a key of its path and that code; a
+later round that reports it on the same code drops it (`already_closed`),
+a changed line brings it back. A BLOCKER or CRITICAL finding is never
+closed. Every later reviewer is given the closed list as information,
+not as a verdict to repeat.
+
+After a failed confirmation, what it leaves disputed (the correction set
+it did not resolve, its own confirmed severe findings) goes to the owner
+as a list, not to another round: no further confirmation and no new full
+review start, until the owner decides each (`jhon accept finding <name>
+--reason "<why>"`) or allows one more confirmation (`jhon accept round
+--reason "<why>"`); the merge waits. A name decides that finding only,
+never another on the same code. A confirmation the acceptances let run
+names them (`allowed-by:`) and keeps them until a new full review. A full
+review runs only when Jhon says one is due: the history was rewritten, or
+the fix is over the cap.
+
 `facets:` names at least one of `safety`, `failure`, `behavior`,
 `clarity`, and no other; `verdict: pass` once no severe finding remains,
 `verdict: fail` otherwise. A record without a facet, or with `fail` and no
@@ -157,7 +176,8 @@ its `## Allowed edit surfaces`, that fixes only the corroborated severe
 findings; then `jhon-checker` confirms, and the fix is confirmed with
 `--base <reviewed commit>` ("The record"), never a second full review
 unless the fix is too large or the history was rewritten. What remains
-severe goes to the owner. A
+severe after that confirmation goes to the owner (`jhon accept finding`,
+`jhon accept round`). A
 malformed facet result is retried once; an unavailable facet is reported,
 never counted as a pass. Its findings are information; what gates the merge is
 the record's verdict.

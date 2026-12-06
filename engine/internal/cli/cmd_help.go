@@ -744,6 +744,15 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            merge check holds on that line is taken; kept with
                            the grants; run it yourself: the safety guard
                            refuses it from an agent
+  jhon accept finding <name> --reason "<why>" [--change <name>] [--root <path>]
+  jhon accept round --reason "<why>" [--change <name>] [--root <path>]
+                           your decision on what a failed Prism confirmation
+                           leaves disputed (jhon status lists each name):
+                           finding decides one, which the review then reads
+                           as resolved; round allows one more confirmation,
+                           used up by the next failing one. Only what is
+                           disputed now is taken; the merge check and jhon
+                           status note each acceptance; run it yourself
   jhon mode [normal|yolo|super-yolo] [--root <path>] [--json]
                            the owner's permission mode for this project and its
                            worktrees, until you set another: yolo passes every
@@ -1550,6 +1559,22 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            names the prism-* facet agents as the fallback,
                            with the base, the subject and the record command;
                            so does a prompt over ~100K tokens
+  jhon review close <id>... --fixed | --accepted --reason "<why>" [--in full|confirmation] [--change <name>]
+                           closes a warning or a suggestion of the change's
+                           review-prism.md once, under ## Closed, by a key of
+                           its path and the code its location names: --fixed
+                           only once that code changed, --accepted with why;
+                           a later round reporting it on the same code drops
+                           it (already_closed), a changed line brings it back,
+                           and the reviewers' prompts carry the closed list.
+                           Refused (exit 1, nothing written): a BLOCKER or
+                           CRITICAL finding, an unknown id, an id both the
+                           full review and its confirmation hold without
+                           --in, a record with no reviewed: commit.
+                           After a failed confirmation, start and record
+                           refuse any further review (exit 1) and list what
+                           it leaves disputed, unless the history was
+                           rewritten or the fix is over the cap
   jhon audit --all [--since <n>d | <YYYY-MM-DD>] [--json] [--draft [<dir>] [--min <n>] [--refresh]]
                            every Claude Code session and Jhon pi session changed
                            since then (default 30d), audited in parallel and
