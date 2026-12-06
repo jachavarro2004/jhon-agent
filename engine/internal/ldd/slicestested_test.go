@@ -61,7 +61,7 @@ func TestMergeCheckJudgesASlicesDataReachFromItsRecord(t *testing.T) {
 		t.Errorf("as at the commit, a reach that could not be read is not refused: %q", got)
 	}
 	root, slice := committed(t, `{"checked": true, "reached": []}`)
-	want := "Slice 1: a of c1, committed at " + slice[:12] + ", changes app/repo/query.py under a declared data-access path (executions_data_access), and no test declared as real-database (executions_database_tests) reached it in the run that tested its tree: a run of that tree cannot reach it without a new test, so it is the owner's to decide; tell the owner, and never rewrite the branch for it."
+	want := "Slice 1: a of c1, committed at " + slice[:12] + ", changes app/repo/query.py under a declared data-access path (executions_data_access), and no test declared as real-database (executions_database_tests) reached it in the run that tested its tree: a run of that tree cannot reach it without a new test, so it is the owner's to decide: the owner accepts it with `jhon accept data-access " + slice[:12] + " --change c1 --reason \"<why>\"` (an agent cannot), or a new test declared as real-database reaches it; never rewrite the branch for it."
 	if got := UntestedSlices(root, "c1"); len(got) != 1 || got[0] != want {
 		t.Errorf("not reached:\n got %q\nwant %q", got, want)
 	}

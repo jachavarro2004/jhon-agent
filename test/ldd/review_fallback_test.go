@@ -67,7 +67,7 @@ func TestReviewStartOverTheCapGoesToTheFacetAgents(t *testing.T) {
 	env := nativeEnv(t, "")
 	r := reviewRun(t, root, env, "", "start", "--json")
 	equal(t, r.Code, 0, "over the cap is the facet agents' review, not a refusal: "+r.Stderr)
-	equal(t, r.Stderr, "")
+	equal(t, r.Stderr, "jhon review start: note: the tree is not committed, so this review could not be confirmed later and every fix would need a full review: commit first, then `jhon review start`\n", "an uncommitted tree: the note (T350 E)")
 	noMatch(t, r.Stdout+r.Stderr, `split`, "no message says split the slice")
 	o := object(t, r.Stdout)
 	equal(t, keys(t, []byte(r.Stdout)), []string{"base", "candidate", "facets_due", "fallback", "subject"}, "start's keys over the cap")

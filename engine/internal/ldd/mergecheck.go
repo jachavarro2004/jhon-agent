@@ -3,10 +3,13 @@ package ldd
 import (
 	"encoding/json"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/execution"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/grant"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/vcs"
 )
 
@@ -29,35 +32,52 @@ func DefaultBranches(root string) []string { return gitReads(nil).defaultBranche
 // them; never one a commit carries. A record of commit itself is looked for
 // first, with no git run: one diff per record before it made a merge's cost
 // grow with the records on disk until the watchdog refused it (T343, L371).
+// A record that names acceptances (`jhon accept`) holds only while each is
+// in the owner's state as this process reads it, one file read each (T350
+// B2): one an agent's check read from a state its line named does not.
 func MergeChecked(root, commit string) bool {
 	if !isSha(commit) {
 		return false
 	}
-	records := mergeRecords(root)
+	records, main := mergeRecordsIn(root)
+	owned := func(r mergeRecord) bool {
+		return !slices.ContainsFunc(r.accepted, func(a AcceptedRef) bool { return !grant.AcceptanceHeld(main, a.Change, a.Kind, a.Subject) })
+	}
 	for _, r := range records {
-		if r.head == commit {
+		if r.head == commit && owned(r) {
 			return true
 		}
 	}
 	for _, r := range records {
-		if paths, ok := outsideRecord(root, r.change, r.head, commit); ok && len(paths) == 0 {
+		if paths, ok := outsideRecord(root, r.change, r.head, commit); ok && len(paths) == 0 && owned(r) {
 			return true
 		}
 	}
 	return false
 }
 
-// mergeRecord is a ready merge check on record: its change, and the commit it saw.
-type mergeRecord struct{ change, head string }
+// mergeRecord is a ready merge check on record: its change, the commit it
+// saw, and the acceptances it relied on.
+type mergeRecord struct {
+	change, head string
+	accepted     []AcceptedRef
+}
 
 func mergeRecords(root string) []mergeRecord {
+	out, _ := mergeRecordsIn(root)
+	return out
+}
+
+// mergeRecordsIn are the ready merge checks on record, and the main
+// worktree of root's repository (grant.Root's, from the common dir it reads).
+func mergeRecordsIn(root string) ([]mergeRecord, string) {
 	var out []mergeRecord
 	add := func(change string, b []byte) {
 		var d Delivery
 		if json.Unmarshal(b, &d) != nil || d.Action != Merge() || !isSha(d.HeadCommit) {
 			return
 		}
-		out = append(out, mergeRecord{change, d.HeadCommit})
+		out = append(out, mergeRecord{change, d.HeadCommit, d.Accepted})
 	}
 	// glob reads every <changes>/<change>/delivery.json under dir, active and archived.
 	glob := func(dir string) {
@@ -94,10 +114,14 @@ func mergeRecords(root string) []mergeRecord {
 			glob(filepath.Join(t, changes))
 		}
 	}
+	main := ""
 	if common, ok := gitOK(root, "rev-parse", "--path-format=absolute", "--git-common-dir"); ok {
 		glob(filepath.Join(common, "jhon", "changes"))
+		if filepath.Base(common) == ".git" {
+			main = project.Realish(filepath.Dir(common))
+		}
 	}
 	// A record a commit carries is not read: a commit can carry a forged one
 	// (T219 L5); a record committed after its check is still on disk.
-	return out
+	return out, main
 }

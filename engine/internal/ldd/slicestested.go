@@ -10,6 +10,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/contract"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/execution"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/grant"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd/layout"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
@@ -48,17 +49,27 @@ type sliceCommit struct {
 // one reason per commit: each names the run that repairs it. None but
 // under `delivery: change`, or when every slice commit is tested.
 func UntestedSlices(root, change string) []string {
+	out, _, _, _ := SliceChecks(root, change)
+	return out
+}
+
+// SliceChecks is UntestedSlices (held), the notes of the slice commits the
+// owner accepted with `jhon accept data-access` (T350 R6), which no longer
+// hold it, and the slice commits the data-access line names, accepted or
+// not: the ones `jhon accept data-access` takes; applied are the
+// acceptances the check relied on.
+func SliceChecks(root, change string) (held, accepted, dataAccess []string, applied []grant.Acceptance) {
 	if DeliveryUnit(root) != "change" {
-		return nil
+		return nil, nil, nil, nil
 	}
 	g := gitReads(nil)
 	base, _, ok := g.baseOf(root, nil)
 	if !ok {
-		return nil
+		return nil, nil, nil, nil
 	}
 	commits := g.sliceCommits(root, change, base)
 	if len(commits) == 0 {
-		return nil
+		return nil, nil, nil, nil
 	}
 	runs := g.recordedRuns(root, change, base)
 	diff := func(a, b string) ([]string, bool) { return vcs.TreeDiff(root, a, b) }
@@ -83,22 +94,31 @@ func UntestedSlices(root, change string) []string {
 			out = append(out, sliceRepair(root, change, c, "has no passing run of its tree on record (a run that passed, complete and undisturbed, not a unit's, on that tree: its record committed then or later, or kept in a worktree of it)"))
 			continue
 		}
-		why := g.sliceReach(root, change, c, ordered[first].run)
+		why, unreached := g.sliceReach(root, change, c, ordered[first].run)
 		if why != "" && ordered[first].run.DataReach == nil {
 			// A run with no reach on record gives way to a later run of the
 			// same tree that has it: the repair run the reason names.
 			for _, r := range ordered[first+1:] {
 				if r.run.DataReach != nil && tests(r) {
-					why = g.sliceReach(root, change, c, r.run)
+					why, unreached = g.sliceReach(root, change, c, r.run)
 					break
 				}
+			}
+		}
+		if unreached {
+			dataAccess = append(dataAccess, c.commit)
+			if a, ok := grant.Accepted(root, change, grant.AcceptDataAccess, c.commit); ok {
+				applied = append(applied, a)
+				accepted = append(accepted, fmt.Sprintf("%s of %s, committed at %s: its data-access files with no real-database test reaching them were accepted with `jhon accept` on %s: %s",
+					strings.Join(c.slices, ", "), change, short(c.commit), a.AcceptedAt[:min(10, len(a.AcceptedAt))], a.Reason))
+				continue
 			}
 		}
 		if why != "" {
 			out = append(out, why)
 		}
 	}
-	return out
+	return out, accepted, dataAccess, applied
 }
 
 // sliceCommits are the commits of base..HEAD at root that closed slices of
@@ -178,15 +198,16 @@ func boolRank(b bool) int {
 
 // sliceReach is why slice commit c's data-access files hold its merge: a
 // file under a declared data-access path the slice changes that the run
-// which tested its tree records no declared real-database test reaching.
-func (g gitReads) sliceReach(root, change string, c sliceCommit, run *execution.LastRun) string {
+// which tested its tree records no declared real-database test reaching;
+// unreached when it is that line, the one the owner may accept.
+func (g gitReads) sliceReach(root, change string, c sliceCommit, run *execution.LastRun) (why string, held bool) {
 	config, err := project.ReadLddConfig(root)
 	if err != nil {
-		return ""
+		return "", false
 	}
 	access := contract.InlineList(contract.Scalar(config, "executions_data_access"))
 	if len(access) == 0 {
-		return ""
+		return "", false
 	}
 	top := vcs.GitTopLevel(root)
 	changed, _ := g.git(top, "diff", "--name-only", "--no-renames", c.from, c.commit, "--")
@@ -198,12 +219,12 @@ func (g gitReads) sliceReach(root, change string, c sliceCommit, run *execution.
 	}
 	switch {
 	case len(touched) == 0:
-		return ""
+		return "", false
 	case run.DataReach == nil:
-		return sliceRepair(root, change, c, "changes "+strings.Join(touched, ", ")+" under a declared data-access path (executions_data_access), and the run that tested its tree records no real-database reach (an earlier jhon ran it)")
+		return sliceRepair(root, change, c, "changes "+strings.Join(touched, ", ")+" under a declared data-access path (executions_data_access), and the run that tested its tree records no real-database reach (an earlier jhon ran it)"), false
 	case !run.DataReach.Checked:
 		// As at the commit: whether it was reached could not be read.
-		return ""
+		return "", false
 	}
 	var unreached []string
 	for _, f := range touched {
@@ -212,10 +233,10 @@ func (g gitReads) sliceReach(root, change string, c sliceCommit, run *execution.
 		}
 	}
 	if len(unreached) == 0 {
-		return ""
+		return "", false
 	}
-	return fmt.Sprintf("%s of %s, committed at %s, changes %s under a declared data-access path (executions_data_access), and no test declared as real-database (executions_database_tests) reached it in the run that tested its tree: a run of that tree cannot reach it without a new test, so it is the owner's to decide; tell the owner, and never rewrite the branch for it.",
-		strings.Join(c.slices, ", "), change, short(c.commit), strings.Join(unreached, ", "))
+	return fmt.Sprintf("%s of %s, committed at %s, changes %s under a declared data-access path (executions_data_access), and no test declared as real-database (executions_database_tests) reached it in the run that tested its tree: a run of that tree cannot reach it without a new test, so it is the owner's to decide: the owner accepts it with `jhon accept data-access %s --change %s --reason \"<why>\"` (an agent cannot), or a new test declared as real-database reaches it; never rewrite the branch for it.",
+		strings.Join(c.slices, ", "), change, short(c.commit), strings.Join(unreached, ", "), short(c.commit), change), true
 }
 
 // sliceRepair is the reason slice commit c of change holds the merge, with

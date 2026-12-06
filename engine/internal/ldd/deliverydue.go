@@ -168,6 +168,10 @@ func BranchDue(top string, r Route, reviews func() []Review, reads *Reads) (due 
 			}
 			due = append(due, Due{DueChecker, named, "checker is due before delivery (" + why + "): launch the `jhon-checker` agent and record its verify-report.md (`verdict: pass`) under openspec/changes/" + named + "/ (contracts/ldd.md, \"Delivery\")."})
 		case ReviewPrism:
+			if v.Pending != "" {
+				due = append(due, Due{DuePrism, named, "Prism review is due before delivery (" + why + "): " + v.Pending + "."})
+				continue
+			}
 			due = append(due, Due{DuePrism, named, "Prism review is due before delivery (" + why + "): run the pertinent facets (" + strings.Join(r.Facets, ", ") + ") with the native review (`jhon_review` in pi, `jhon review run` in Claude Code; the facet agents when it cannot run), only those its diff calls for (contracts/review-prism.md, \"Facets\"), and record openspec/changes/" + named + "/review-prism.md with the facets it ran (`facets: " + strings.Join(r.Facets, ", ") + "`) and `verdict: pass`."})
 		}
 	}

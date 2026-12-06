@@ -119,6 +119,8 @@ type DeliverCheck struct {
 	// Members are a workspace primary's change's members' deliveries
 	// (WithMembers); absent for a change with none.
 	Members []MemberDelivery `json:"members,omitempty"`
+	// accepted are the acceptances the check relied on, which its record names.
+	accepted []AcceptedRef
 }
 
 // listed is the first five paths, and how many more there are.
@@ -248,6 +250,7 @@ func checkDelivery(t deliverTarget, action string, artifact *string) (DeliverChe
 		now = vcs.CandidateOf(root, exempt)
 	}
 	reasons, notes := []string{}, []string{}
+	var refs []AcceptedRef
 	// The run a reason names, read once and only when one does (T278).
 	var evidence *string
 	evidenceRun := func() string {
@@ -463,7 +466,8 @@ func checkDelivery(t deliverTarget, action string, artifact *string) (DeliverChe
 	}
 	// The merge holds every step a commit or a PR runs without (T272, S5).
 	if action == Merge() {
-		reasons = append(reasons, mergeDue(t, risk.Tier)...)
+		due, accepted, relied := mergeDue(t, risk.Tier)
+		reasons, notes, refs = append(reasons, due...), append(notes, accepted...), relied
 	}
 	var testedTree, testedCommit *string
 	if run != nil {
@@ -474,7 +478,7 @@ func checkDelivery(t deliverTarget, action string, artifact *string) (DeliverChe
 		HeadCommit: now.Commit, HeadTree: now.Tree,
 		TestedTree: testedTree, TestedCommit: testedCommit,
 		Risk: DeliverRisk{risk.Tier, risk.Base}, VerifiedBy: verified,
-		Reasons: reasons, Notes: notes,
+		Reasons: reasons, Notes: notes, accepted: refs,
 	}, nil
 }
 
@@ -482,11 +486,12 @@ func checkDelivery(t deliverTarget, action string, artifact *string) (DeliverChe
 // and the PR only noted (T272): in a project, the branch's (BranchDue) but
 // what the check above already judges (the slices left, and verify at risk
 // high), and each slice commit's tested tree (UntestedSlices); in a joined
-// member, its primary change's (MemberDue).
-func mergeDue(t deliverTarget, tier Level) []string {
+// member, its primary change's (MemberDue). accepted are the notes of the
+// slice commits the owner accepted (SliceChecks).
+func mergeDue(t deliverTarget, tier Level) (out, accepted []string, refs []AcceptedRef) {
 	r, err := RouteOf(t.root)
 	if err != nil {
-		return []string{"the route cannot be read: " + err.Error()}
+		return []string{"the route cannot be read: " + err.Error()}, nil, nil
 	}
 	var due []Due
 	if t.member {
@@ -497,7 +502,6 @@ func mergeDue(t deliverTarget, tier Level) []string {
 		reads := NewReads()
 		due, _ = BranchDue(t.root, r, func() []Review { return BranchReviews(t.root, r, reads) }, reads)
 	}
-	var out []string
 	for _, d := range due {
 		if d.Rule == DueSlicesLeft || d.Rule == DueVerify && tier == High && !t.member {
 			continue
@@ -505,9 +509,13 @@ func mergeDue(t deliverTarget, tier Level) []string {
 		out = append(out, d.Text)
 	}
 	if !t.member {
-		out = append(out, UntestedSlices(t.root, t.change)...)
+		held, notes, _, applied := SliceChecks(t.root, t.change)
+		out, accepted = append(out, held...), notes
+		for _, a := range applied {
+			refs = append(refs, AcceptedRef{a.Kind, a.Change, a.Subject})
+		}
 	}
-	return out
+	return out, accepted, refs
 }
 
 // Delivery is the record a ready check leaves in delivery.json (DeliveryRecord).
@@ -520,11 +528,21 @@ type Delivery struct {
 	TestedCommit *string `json:"tested_commit"`
 	Risk         Level   `json:"risk"`
 	VerifiedBy   *string `json:"verified_by"`
+	// Accepted are the owner's acceptances the check relied on (T350 B2):
+	// the merge hook holds the record only while each is in its own state.
+	Accepted []AcceptedRef `json:"accepted,omitempty"`
+}
+
+// AcceptedRef names an acceptance (`jhon accept`) a ready check relied on.
+type AcceptedRef struct {
+	Kind    string `json:"kind"`
+	Change  string `json:"change"`
+	Subject string `json:"subject"`
 }
 
 // DeliveryOf is the record of a ready check c, made at timestamp.
 func DeliveryOf(c DeliverCheck, timestamp string) Delivery {
-	return Delivery{timestamp, c.Action, c.Artifact, c.HeadCommit, c.TestedTree, c.TestedCommit, c.Risk.Tier, c.VerifiedBy}
+	return Delivery{timestamp, c.Action, c.Artifact, c.HeadCommit, c.TestedTree, c.TestedCommit, c.Risk.Tier, c.VerifiedBy, c.accepted}
 }
 
 // WriteDelivery writes d to the change's delivery.json (DeliveryRecord),

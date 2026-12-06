@@ -22,7 +22,7 @@ it, with proof_refs (path:line) that show it; otherwise mark it
 
 ## Changed files (candidate content)
 
-{{files}}
+{{files}}{{corrections}}
 
 ## Answer
 

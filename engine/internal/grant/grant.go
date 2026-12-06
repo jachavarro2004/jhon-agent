@@ -54,8 +54,8 @@ func WorkspaceDir() string { return filepath.Join(filepath.Dir(Dir()), "workspac
 var grantsPath = lazyre.New(`[\\/]jhon[\\/](?:` + strings.Join(stateFolders, "|") + `)(?:[\\/]|$)|[\\/]\.local[\\/]state[\\/]jhon[\\/]?$`)
 
 // stateFolders are the folders of jhon's state that hold the owner's
-// grants, always grants, modes, LDD switch and session grants.
-var stateFolders = []string{"grants", "always", "modes", "ldd-switch", "session-grants"}
+// grants, always grants, modes, LDD switch, session grants and acceptances.
+var stateFolders = []string{"grants", "always", "modes", "ldd-switch", "session-grants", "accepted"}
 
 // InGrants is whether abs is in the grants directory or the modes or
 // workspace pointers beside it (the owner's alone), as configured or under any jhon/grants or

@@ -735,6 +735,15 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            but outside-write. pi offers it when it asks
                            about a write there and revokes it at the end;
                            in Claude Code a yes covers that one call
+  jhon accept data-access <slice commit> --reason "<why>" [--change <name>] [--root <path>]
+                           your decision on a slice commit the merge check
+                           holds because no test declared as real-database
+                           reached its data-access files: that commit merges
+                           as it is, the merge check and jhon status note it
+                           with the date and the reason; only a commit the
+                           merge check holds on that line is taken; kept with
+                           the grants; run it yourself: the safety guard
+                           refuses it from an agent
   jhon mode [normal|yolo|super-yolo] [--root <path>] [--json]
                            the owner's permission mode for this project and its
                            worktrees, until you set another: yolo passes every
@@ -1490,7 +1499,15 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            profile-agent, profile-tier or agents.yaml), its bytes and
                            estimated tokens; over ~100K tokens it prints the
                            subject, the base, facets_due and why (fallback),
-                           exit 0: the prism-<facet> agents review it
+                           exit 0: the prism-<facet> agents review it. On a
+                           tree that is not committed it notes on stderr that
+                           the review could not be confirmed later. With
+                           --base the commit the change's full review names
+                           (reviewed:), it is a confirmation: only the diff
+                           since that commit, what a merged default branch
+                           brought left out, the full review's correction
+                           set carried (corrections); over ~100K tokens it
+                           exits 1: a full review is due
   jhon review refute --subject <hash> < facet-results.json
   jhon review validate --subject <hash> < refuted.json
                            the challenger's prompt for the facet findings, and the
@@ -1503,8 +1520,18 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
   jhon review record --subject <hash> --facet <answer>... [--challenger <answer>] [--arbiter <answer>]
                            checks the facet, challenger and arbiter answers,
                            reduces them and writes the change's review-prism.md
-                           with facets:, verdict:, subject: and base:; it holds
-                           while a fresh freeze gives that subject. Each
+                           with facets:, verdict:, subject: and base:, and
+                           reviewed: <commit> when the tree is committed and
+                           no facet was unavailable; it holds while a fresh
+                           freeze gives that subject, and past a fix through
+                           a confirmation (--base <reviewed commit>), written
+                           into the same record as its ## Confirmation:
+                           confirmed: pass when the fix brings no confirmed
+                           severe finding and the arbiter's resolutions
+                           resolve every finding of the full review's
+                           correction set; a --base that is neither the
+                           change's base nor its reviewed commit is refused
+                           (exit 1), as is a rewritten history. Each
                            <answer> is an agent's answer as it returned it, a
                            file or the JSON: the facet agents' review
                            Each refuses (exit 1) a subject the candidate no

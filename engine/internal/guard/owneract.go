@@ -58,14 +58,14 @@ var lineArgPrograms = set("vim", "nvim", "vi", "view", "gvim", "ex", "emacs", "e
 	"awk", "gawk", "mawk", "nawk", "osascript")
 
 // actWords are the subcommand words ownerAct keys on.
-var actWords = set("grant", "mode", "ldd", "workspace")
+var actWords = set("grant", "mode", "ldd", "workspace", "accept")
 
 // computedActs are the acts that give a permission, the ones a computed
 // word fails closed for. `workspace` and `ldd` keep the reading of their
 // literal words: other programs take those subcommands with a computed word
 // every day (`yarn workspace "$pkg" test`, `terraform workspace select
 // "$env"`), and neither act gives the agent a permission.
-var computedActs = set("grant", "mode")
+var computedActs = set("grant", "mode", "accept")
 
 // legacyOwnerAct is ownerAct as main (2d12326) read it: jhon's own options
 // --root <p>, --for <d>, --json and grant's --list skipped, then a mode, an
@@ -79,7 +79,7 @@ func legacyOwnerAct(words []string) string {
 		for j := i + 1; j < len(words); j++ {
 			v := words[j]
 			switch {
-			case v == "--root" || v == "--for":
+			case v == "--root" || v == "--for" || w == "accept" && (v == "--reason" || v == "--change"):
 				j++
 			case v == "--json" || (w == "grant" && v == "--list"):
 			case w == "mode" && slices.Contains(grant.Modes, v):
@@ -90,6 +90,8 @@ func legacyOwnerAct(words []string) string {
 				return "workspace"
 			case w == "grant" && (slices.Contains(grant.Classes, v) || v == "--revoke"):
 				return "grant"
+			case w == "accept" && slices.Contains(grant.AcceptKinds, v):
+				return "accept"
 			default:
 				break next
 			}
@@ -286,6 +288,11 @@ func readsAsAct(words []string) string {
 			return "mode"
 		}
 	}
+	for _, v := range words {
+		if slices.Contains(grant.AcceptKinds, v) {
+			return "accept"
+		}
+	}
 	return ""
 }
 
@@ -357,10 +364,21 @@ func textAct(arg string) string {
 }
 
 // actWhat is what each owner's act changes.
-var actWhat = map[string]string{"grant": "creates or revokes a grant", "mode": "sets a permission mode", "ldd": "turns LDD on or off", "workspace": "joins or leaves a workspace"}
+var actWhat = map[string]string{"grant": "creates or revokes a grant", "mode": "sets a permission mode", "ldd": "turns LDD on or off", "workspace": "joins or leaves a workspace",
+	"accept": "accepts what the merge check holds"}
 
 // actRefusal is main's refusal of each owner's act.
-var actRefusal = map[string]string{"grant": grantAct, "mode": modeAct, "ldd": lddAct, "workspace": workspaceAct}
+var actRefusal = map[string]string{"grant": grantAct, "mode": modeAct, "ldd": lddAct, "workspace": workspaceAct, "accept": acceptAct}
+
+// acceptAct is the refusal of `jhon accept` (T350 R6): the owner's decision
+// on what the merge check holds, refused to every agent as a grant is.
+const acceptAct = "an acceptance is the owner's act; no agent records one: the owner runs `! jhon accept data-access <commit> --reason \"<why>\"`"
+
+// jhonAccepts is whether jhon's own words (by its name) run `jhon accept`
+// but its help: every one is the owner's, as every `jhon grant` is.
+func jhonAccepts(words []string) bool {
+	return len(words) > 0 && words[0] == "accept" && !(len(words) == 2 && (words[1] == "--help" || words[1] == "-h"))
+}
 
 // ownAct is a refusal of this rule (R3): its own words, never the
 // destructive tail (Finding.Plain).
@@ -381,7 +399,11 @@ func ownerActFinding(p sh.Program, name string, argv []string, ctx *Ctx) []Findi
 			words = append(words, a)
 		}
 	}
-	if legacy := legacyOwnerAct(words); legacy != "" {
+	// An acceptance's refusal is its own words, which name the owner's
+	// command (S11), never the destructive tail.
+	if legacy := legacyOwnerAct(words); legacy == "accept" || name == "jhon" && jhonAccepts(words) {
+		return []Finding{ownAct(name+" accept", acceptAct)}
+	} else if legacy != "" {
 		return []Finding{deny(name+" "+legacy, actRefusal[legacy])}
 	}
 	if !quietPrograms[name] && mayBeJhon(p, ctx) {
@@ -410,11 +432,15 @@ func jhonWordsFinding(what string, argv []string, ctx *Ctx) *Finding {
 			plain = append(plain, w)
 		}
 	}
-	if act := ownerAct(plain); act != "" {
+	act := ownerAct(plain)
+	if act == "" && legacyOwnerAct(plain) == "accept" {
+		act = "accept"
+	}
+	if act != "" {
 		f := ownAct(what+" "+act, fmt.Sprintf("it is run by a path or a name the line computes or defines, so it may be jhon under another name, and its words, read as the shell builds them (options in any order, braces expanded), are `jhon %s`'s, which %s: if it is jhon, the owner runs this line; if it is not, the owner runs it too, or name the program by its own name", act, actWhat[act]))
 		return &f
 	}
-	act := computedAct(exp)
+	act = computedAct(exp)
 	if act == "" {
 		bound, _ := ctx.lineTextsOf()
 		act = computedFirstAct(exp, bound)

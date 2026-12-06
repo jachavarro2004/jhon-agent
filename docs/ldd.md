@@ -563,7 +563,36 @@ is never a slice's, so it asks no real-database run (and no slice's size)
 unless the change itself modified that file too (T346). A record
 with no `data_reach` (an earlier jhon wrote it) is repaired by the same
 worktree run: for such a slice, a later run of the same tree that recorded
-its reach counts.
+its reach counts. When no real-database test can reach such a file, the
+slice is the owner's: `jhon accept data-access <commit> --reason "<why>"
+[--change <name>]` (T350), run by the owner (the safety guard refuses it
+from every agent, as `jhon grant`), takes only a slice commit the merge
+check holds on that line and records the decision beside the grants, under
+`$XDG_STATE_HOME/jhon/accepted/<root key>/<change>/`, with a history; the
+merge check then lets that commit through with a note "accepted with `jhon
+accept` on <date>: <reason>", and `jhon status` notes it while the merge
+check applies it (not for a commit a rebase left behind). The delivery
+record a ready merge check writes names each acceptance it relied on
+(`accepted`: kind, change, slice commit; absent when none), and the merge
+hook holds that record only while each is in the owner's state as the
+hook reads it: an acceptance an agent's own check read from a state its
+line named (`XDG_STATE_HOME=…`, `HOME=…`) lifts the line in that check,
+and the merge is still refused.
+
+A Prism review closes once (T350). A full review of a committed tree
+records the commit it reviewed (`reviewed:` in review-prism.md); after it a
+code edit asks for a confirmation of the fix, `jhon review start --base
+<that commit>` (`jhon_review` with that base, `jhon review run --base`): a
+review of only the diff since that commit, what a merged default branch
+brought left out unless the change had changed that file by the reviewed
+commit, written into the same record under `## Confirmation`. It
+passes when the fix brings no new confirmed severe finding and the arbiter
+resolves each finding of the full review's correction set; a confirmation
+with no full review never passes. A full review is due again only when the
+fix is over the ~100K-token cap of one native review (its largest facet
+prompt, one measure for `jhon status`, `start` and `record`) or the reviewed commit
+left the branch's history; `jhon status` and the merge check say which,
+with the command. A record without `reviewed:` reads as before.
 
 Known gaps: the PR body's naming of each member's PR is a note only (the
 gate holds the members' readiness, not the PR's text); the light verify, a
