@@ -195,20 +195,7 @@ func HistoryFile() string { return filepath.Join(Dir(), "history.jsonl") }
 // appendHistory appends rec to the history; a revocation is a record that
 // expires when it is granted.
 func appendHistory(rec Record) error {
-	if err := os.MkdirAll(Dir(), 0o700); err != nil {
-		return err
-	}
-	line, err := json.Marshal(rec)
-	if err != nil {
-		return err
-	}
-	f, err := os.OpenFile(HistoryFile(), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	_, err = f.Write(append(line, '\n'))
-	return err
+	return appendBoundedLine(HistoryFile(), rec)
 }
 
 // History is the history's records in the order written, each grant's
