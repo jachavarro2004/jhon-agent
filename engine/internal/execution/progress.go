@@ -162,11 +162,19 @@ type pytestState struct {
 	// Module is the test module of the last test started.
 	Module string `json:"module"`
 	// RecordedLeft is the seconds the tests not yet finished took when
-	// pytest-testmon last recorded them; UnrecordedLeft how many of them it
-	// has no duration of; Spent the seconds the finished ones took.
+	// pytest-testmon last recorded them in the run's environment;
+	// EarlierLeft the seconds the nearest earlier environment recorded for
+	// EarlierTests of the others (a new uv.lock is a new environment);
+	// UnrecordedLeft how many no environment has a duration of; Earlier
+	// whether another environment recorded any; Spent the seconds the
+	// finished ones took. A plugin from before the earlier environments
+	// sends none of those three: zero.
 	RecordedLeft   float64 `json:"recorded_left"`
 	UnrecordedLeft int     `json:"unrecorded_left"`
 	Spent          float64 `json:"spent"`
+	EarlierLeft    float64 `json:"earlier_left"`
+	EarlierTests   int     `json:"earlier_tests"`
+	Earlier        bool    `json:"earlier"`
 	// Environment is the name of pytest-testmon's environment for the run
 	// (T336), "" when it has none.
 	Environment string `json:"environment"`
@@ -296,23 +304,51 @@ func (p *Progress) Line(now time.Time) string {
 // estimate is what is left of a pytest run with tests left: by the
 // durations pytest-testmon recorded for the tests left in an earlier run
 // (the plugin reads them once, when pytest has collected, before any test of
-// this run finished: never one this run is writing), and for those it has
-// none of, by this run's pace once ProgressPace tests finished; "no estimate
-// yet" before that. A first run has none recorded, so it is never said to
-// be estimated by recorded durations.
+// this run finished: never one this run is writing), of the run's
+// environment, else of the nearest earlier one (new packages, said so), and
+// for those no environment has one of, by this run's pace once ProgressPace
+// tests finished, said with how many when other packages' durations exist;
+// "no estimate yet" before that. A first run has none recorded, so it is
+// never said to be estimated by recorded durations.
 func (st *pytestState) estimate() string {
-	left := max(st.RecordedLeft, 0)
-	switch {
-	case st.UnrecordedLeft <= 0:
-		return "about " + Left(left) + " left by the last recorded durations"
-	case st.Done < ProgressPace || st.Spent <= 0:
-		return "no estimate yet"
+	left := max(st.RecordedLeft, 0) + max(st.EarlierLeft, 0)
+	if st.UnrecordedLeft > 0 {
+		if st.Done < ProgressPace || st.Spent <= 0 {
+			return "no estimate yet"
+		}
+		left += float64(st.UnrecordedLeft) * st.Spent / float64(st.Done)
 	}
-	left += float64(st.UnrecordedLeft) * st.Spent / float64(st.Done)
+	about := "about " + Left(left) + " left "
+	none := Count(st.UnrecordedLeft) + " tests"
+	if st.UnrecordedLeft == 1 {
+		none = "1 test"
+	}
+	if st.EarlierTests <= 0 {
+		switch {
+		case st.UnrecordedLeft <= 0:
+			return about + "by the last recorded durations"
+		case st.RecordedLeft > 0:
+			return about + "by the last recorded durations and this run's pace"
+		case st.Earlier:
+			return about + "at this run's pace (no recorded duration for " + none + ")"
+		}
+		return about + "at this run's pace"
+	}
+	by := "by the durations recorded with the previous packages"
 	if st.RecordedLeft > 0 {
-		return "about " + Left(left) + " left by the last recorded durations and this run's pace"
+		by = "by the last recorded durations and those recorded with the previous packages"
 	}
-	return "about " + Left(left) + " left at this run's pace"
+	if st.UnrecordedLeft <= 0 {
+		return about + by
+	}
+	if st.RecordedLeft > 0 {
+		by = "by the last recorded durations, those recorded with the previous packages"
+	}
+	have := " have none)"
+	if st.UnrecordedLeft == 1 {
+		have = " has none)"
+	}
+	return about + by + " and this run's pace (" + none + have
 }
 
 // Elapsed is a duration as a progress line says it: "45 s", "12 min 30 s",

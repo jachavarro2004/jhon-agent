@@ -15,8 +15,9 @@ its device and inode). Then it:
   collected and finished, the module of the last one started, the seconds
   the tests left took when pytest-testmon recorded them in an earlier run
   (read once, before any test of this run finished, of the run's
-  environment) and how many it has no duration of, the seconds the finished
-  ones took, and the name of pytest-testmon's environment for the run (T336),
+  environment; for a test it has none of there, of the nearest earlier
+  environment: a new uv.lock is a new one) and how many no environment has
+  a duration of, the seconds the finished ones took, and the name of pytest-testmon's environment for the run (T336),
   said even when nothing was selected. No thread: a process
   that forks stays single-threaded;
 - turns the first SIGTERM or SIGINT into the KeyboardInterrupt pytest ends a
@@ -72,7 +73,7 @@ if _raw is not None:
     except (ValueError, OSError):
         _fd = None
 
-_state = {"collected": None, "done": 0, "module": "", "recorded_left": 0.0, "unrecorded_left": 0, "spent": 0.0, "environment": ""}
+_state = {"collected": None, "done": 0, "module": "", "recorded_left": 0.0, "unrecorded_left": 0, "spent": 0.0, "environment": "", "earlier_left": 0.0, "earlier_tests": 0, "earlier": False}
 _left = {}
 _spent = {}
 
@@ -89,8 +90,8 @@ def _send():
             _fd = None
             return
         os.write(_fd, (
-            '{"collected":%s,"done":%d,"module":%s,"recorded_left":%r,"unrecorded_left":%d,"spent":%r,"environment":%s}\n'
-            % ("null" if _state["collected"] is None else "%d" % _state["collected"], _state["done"], json.dumps(_state["module"]), float(_state["recorded_left"]), _state["unrecorded_left"], float(_state["spent"]), json.dumps(_state["environment"][:64]))
+            '{"collected":%s,"done":%d,"module":%s,"recorded_left":%r,"unrecorded_left":%d,"spent":%r,"environment":%s,"earlier_left":%r,"earlier_tests":%d,"earlier":%s}\n'
+            % ("null" if _state["collected"] is None else "%d" % _state["collected"], _state["done"], json.dumps(_state["module"]), float(_state["recorded_left"]), _state["unrecorded_left"], float(_state["spent"]), json.dumps(_state["environment"][:64]), float(_state["earlier_left"]), _state["earlier_tests"], "true" if _state["earlier"] else "false")
         ).encode())
     except BlockingIOError:
         pass
@@ -103,25 +104,48 @@ def _send():
         _fd = None
 
 
-def _recorded(environment):
+# The other environments' rows with a duration, the nearest last: an
+# environment is the nearer the later its rows were written (its highest id).
+_EARLIER = (
+    "select t.test_name, t.duration from test_execution t"
+    " join (select environment_id, max(id) last from test_execution group by environment_id) w using (environment_id)"
+    " where t.duration is not null and t.environment_id not in (select id from environment where environment_name = ?)"
+    " order by w.last, t.id"
+)
+
+
+def _recorded(environment, ids):
     """Each test's last recorded duration in pytest-testmon's record, by node
-    id, in the run's environment (T336)."""
+    id, in the run's environment (T336); for the tests of ids it has none of
+    there, the duration the nearest earlier environment that has one
+    recorded (read only then); and whether another environment recorded any
+    duration. Read only; on an error, what was read before it."""
     path = os.environ.get("TESTMON_DATAFILE")
     if not path or not os.path.exists(path):
-        return {}
+        return {}, {}, False
+    current = {}
     try:
         import sqlite3
 
         c = sqlite3.connect("file:" + path + "?mode=ro", uri=True, timeout=1)
         try:
             try:
-                return dict(c.execute("select test_name, duration from test_execution where duration is not null and environment_id in (select id from environment where environment_name = ?) order by id", (environment,)))
+                current = dict(c.execute("select test_name, duration from test_execution where duration is not null and environment_id in (select id from environment where environment_name = ?) order by id", (environment,)))
             except sqlite3.OperationalError:
-                return dict(c.execute("select test_name, duration from test_execution where duration is not null order by id"))
+                return dict(c.execute("select test_name, duration from test_execution where duration is not null order by id")), {}, False
+            missing = set(ids).difference(current)
+            if not environment or not missing:
+                return current, {}, False
+            earlier, other = {}, False
+            for name, duration in c.execute(_EARLIER, (environment,)):
+                other = True
+                if name in missing:
+                    earlier[name] = duration
+            return current, earlier, other
         finally:
             c.close()
     except Exception:
-        return {}
+        return current, {}, False
 
 
 def _environment(config):
@@ -133,12 +157,16 @@ def _environment(config):
 
 
 def _collected(ids):
-    recorded = _recorded(_state["environment"])
+    recorded, earlier, other = _recorded(_state["environment"], ids)
     for i in ids:
-        _left[i] = recorded.get(i)
+        # (duration, of an earlier environment), or None.
+        _left[i] = (recorded[i], False) if i in recorded else (earlier[i], True) if i in earlier else None
     _state["collected"] = len(ids)
-    _state["recorded_left"] = sum(v for v in _left.values() if v is not None)
+    _state["recorded_left"] = sum(v[0] for v in _left.values() if v is not None and not v[1])
+    _state["earlier_left"] = sum(v[0] for v in _left.values() if v is not None and v[1])
+    _state["earlier_tests"] = sum(1 for v in _left.values() if v is not None and v[1])
     _state["unrecorded_left"] = sum(1 for v in _left.values() if v is None)
+    _state["earlier"] = other
     _send()
 
 
@@ -228,8 +256,11 @@ def pytest_runtest_logreport(report):
         v = _left.pop(report.nodeid)
         if v is None:
             _state["unrecorded_left"] -= 1
+        elif v[1]:
+            _state["earlier_left"] -= v[0]
+            _state["earlier_tests"] -= 1
         else:
-            _state["recorded_left"] -= v
+            _state["recorded_left"] -= v[0]
     _send()
 
 
