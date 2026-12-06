@@ -16,7 +16,14 @@ type lockedRecorder struct {
 	delay   time.Duration
 	exited  *atomic.Bool
 	lmu     sync.Mutex
-	written []string // decisions written before the exit
+	written []recordedDecision // decisions written before the exit
+}
+
+type recordedDecision struct{ decision, status string }
+
+func refusalRecordsOK(records []recordedDecision) bool {
+	return len(records) == 0 || len(records) == 1 && (records[0].decision == "deny" ||
+		records[0].decision == "allow" && records[0].status == "provisional")
 }
 
 func (l *lockedRecorder) Record(_, _ string, attrs map[string]any) {
@@ -27,15 +34,16 @@ func (l *lockedRecorder) Record(_, _ string, attrs map[string]any) {
 	}
 	if !l.exited.Load() {
 		l.lmu.Lock()
-		l.written = append(l.written, attrs["jhon.decision"].(string))
+		status, _ := attrs["jhon.decision.status"].(string)
+		l.written = append(l.written, recordedDecision{attrs["jhon.decision"].(string), status})
 		l.lmu.Unlock()
 	}
 }
 
-func (l *lockedRecorder) decisions() []string {
+func (l *lockedRecorder) decisions() []recordedDecision {
 	l.lmu.Lock()
 	defer l.lmu.Unlock()
-	return append([]string(nil), l.written...)
+	return append([]recordedDecision(nil), l.written...)
 }
 
 // watchedWithRecorder is watchedRun with the watchdog recording its deny
@@ -78,8 +86,8 @@ func TestT275V2ARecordLongerThanTheGraceEndsInOneRefusal(t *testing.T) {
 				if took > 100*time.Millisecond+recordGrace+expiryRecordTime+200*time.Millisecond {
 					t.Errorf("exited %v after the start", took)
 				}
-				if d := rec.decisions(); len(d) > 1 || len(d) == 1 && d[0] != "deny" {
-					t.Errorf("records written before the exit: %v; want the deny alone or none: the runtime got the refusal", d)
+				if d := rec.decisions(); !refusalRecordsOK(d) {
+					t.Errorf("records written before the exit: %+v; want only a deny, only a provisional allow, or none: the runtime got the refusal", d)
 				}
 			case code := <-done:
 				t.Errorf("Answer returned %d with stdout %q before any exit", code, out.String())
@@ -100,7 +108,8 @@ func TestT275V2DisarmTwiceAndAnswerAfterASelfDisarm(t *testing.T) {
 	current = nil
 	// Twice on purpose: a second Disarm is as good as the first.
 	first, second := Disarm(), Disarm()
-	if !first || !second || !beginRecord() {
+	ok, _ := beginRecord()
+	if !first || !second || !ok {
 		t.Fatal("unarmed Disarm or beginRecord is false")
 	}
 	var errw syncBuffer

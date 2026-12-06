@@ -9,10 +9,10 @@ import (
 
 // `jhon telemetry [--days N] [--json]`: what Jhon recorded of its own
 // decisions and runs (engine/internal/telemetry) over the last N days (7 by
-// default, at most telemetry.Keep): each hook's decisions and durations, the
-// commands, test runs and delivery checks, the sub-agents and how they
-// ended, the compactions, and the latest refusals. Read-only; exit 2 on
-// an unknown argument.
+// default, at most telemetry.Keep): each hook's decisions and durations
+// (provisional allows counted separately), commands, test runs and delivery
+// checks, sub-agents and how they ended, compactions, and the latest
+// refusals. Read-only; exit 2 on an unknown argument.
 func init() { register("telemetry", runTelemetry) }
 
 func runTelemetry(argv []string) (int, error) {

@@ -477,15 +477,15 @@ refusal and a timeout (Claude Code's hook error and pi's blocked call are
 errors), not for a sandbox stop, whose command may exit 0 after the
 refused write (`|| true`, a later command of the line).
 
-The telemetry record of a gating run says what the runtime got (T275, L193
-A2): a run whose git read stalled is recorded as `deny`, exit 2, its refusal
-as the reason and `jhon.hook.stalled: true`, where it said `allow`, exit 0.
-The record is given while the watch is still armed, then the watch is
-disarmed, then the answer is written: a record that cannot be written is
-refused at the deadline as any run that does not answer, and a watchdog that
-fires first leaves its own deny as the run's only record (an expiry that
-comes while the record is given waits up to 200 ms for it, and past it the run is refused with no record, never an allow then a deny). The record
-itself never waits: telemetry opens the day's file without blocking and
+A gating run whose git read stalled is recorded as `deny`, exit 2, with the
+refusal as its reason and `jhon.hook.stalled: true` (T275, L193 A2). The
+record is handed off before disarm and before the answer is written, so an
+allow recorded while the watch is still armed is [provisional](telemetry.md)
+(T335). A watchdog that fires first can record its own deny instead. If the
+deadline arrives during handoff, the watchdog waits up to 200 ms for the
+record and disarm. If it then refuses the run, it does not add a second
+record; a provisional allow may be visible. Telemetry
+opens the day's file without blocking and
 writes only a regular file of the user's (boundedfile.Append); a FIFO, a
 link, a device or a folder there is no record. A FIFO at that file made
 every guarded call wait for the watchdog (9 s, then refused) on 0.5.0-rc.2.

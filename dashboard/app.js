@@ -1062,6 +1062,11 @@ export function telemetryFigures(t) {
 
 const msText = (ms) => ms == null ? "-" : ms < 1000 ? `${Math.round(ms)}ms` : secs(ms);
 
+export function telemetryHooksTable(hooks) {
+  const rows = hooks.map((h) => `<tr><td><code>${esc(h.name)}</code></td><td class="n">${h.count}</td><td class="n">${h.allow}</td><td class="n">${h.provisional_allow ?? 0}</td><td class="n"${h.deny ? ' style="color:var(--broken)"' : ""}>${h.deny}</td><td class="n">${h.ask}</td><td class="n">${h.context}</td><td class="n">${h.error}</td><td class="n">${msText(h.p50_ms)}</td><td class="n">${msText(h.p95_ms)}</td></tr>`);
+  return table([["Hook"], ["Records", 1], ["Allow", 1], ["Provisional allow", 1], ["Deny", 1], ["Ask", 1], ["Note", 1], ["Error", 1], ["p50", 1], ["p95", 1]], rows);
+}
+
 async function renderTelemetry() {
   setNav("telemetry");
   const days = state.tdays;
@@ -1071,7 +1076,6 @@ async function renderTelemetry() {
   if (got.error) return showError("Could not read the telemetry", got.error, renderTelemetry);
   const t = got.data;
   const f = telemetryFigures(t);
-  const hooks = (t.hooks || []).map((h) => `<tr><td><code>${esc(h.name)}</code></td><td class="n">${h.count}</td><td class="n">${h.allow}</td><td class="n"${h.deny ? ' style="color:var(--broken)"' : ""}>${h.deny}</td><td class="n">${h.ask}</td><td class="n">${h.context}</td><td class="n">${h.error}</td><td class="n">${msText(h.p50_ms)}</td><td class="n">${msText(h.p95_ms)}</td></tr>`);
   const agents = (t.subagents || []).map((a) => `<tr><td><code>${esc(a.agent)}</code></td><td class="n">${a.count}</td><td class="n">${a.completed}</td><td class="n"${a.turn_cap ? ' style="color:var(--gold)"' : ""}>${a.turn_cap}</td><td class="n">${a.timeout + a.cancelled}</td><td class="n"${a.failed ? ' style="color:var(--broken)"' : ""}>${a.failed}</td><td class="n">${msText(a.p50_ms)}</td><td class="n">${a.p50_turns ?? "-"}</td></tr>`);
   const commands = (t.commands || []).map((c) => `<tr><td><code>${esc(`${c.command} ${c.verb}`.trim())}</code></td><td class="n">${c.count}</td><td class="n"${c.failed ? ' style="color:var(--gold)"' : ""}>${c.failed}</td><td class="n">${msText(c.p50_ms)}</td></tr>`);
   const denials = (t.denials || []).map((d) => `<li style="--c:var(--broken)"><span class="k" aria-hidden="true">止</span><div><b>${esc(d.hook)} · ${esc(d.agent || "main")}${d.tool ? ` · ${esc(d.tool)}` : ""}</b><p>${esc(d.reason)}</p></div><span class="go">${whenOf(d.time)}</span></li>`).join("");
@@ -1079,18 +1083,18 @@ async function renderTelemetry() {
   const perDay = (t.per_day || []).map((d) => `<div class="pr"><span class="n">${esc(d.day)}</span><span class="pbar"><i style="width:${(d.events / top * 100).toFixed(1)}%"></i></span><span class="v">${d.events}</span>${d.denies ? `<span class="s" style="color:var(--broken)">止 ${d.denies}</span>` : ""}</div>`).join("");
   const empty = !t.events;
   $("detail").innerHTML = `<div class="page home">
-    <div class="hrow"><div><div class="kick">TELEMETRY · 測定</div><h1>What Jhon <em>decided and ran</em></h1>
+    <div class="hrow"><div><div class="kick">TELEMETRY · 測定</div><h1>What Jhon <em>recorded</em></h1>
       <p class="sub">${t.events} event(s) in the last ${t.days} day(s), recorded by Jhon itself: its guards, its commands, the pi shell's sub-agents and compactions.${t.skipped ? ` ${t.skipped} unreadable line(s) skipped.` : ""}</p></div>
       <div class="range seg" role="group" aria-label="Range">${[[1, "Today"], [7, "7 days"], [30, "30 days"]].map(([v, l]) => `<button type="button" data-tdays="${v}" aria-pressed="${days === v}">${l}</button>`).join("")}</div></div>
     ${empty ? '<p class="muted">Nothing recorded in this range. Events arrive as Jhon works: each guard decision, each test run and delivery check, each sub-agent pi runs.</p>' : `
     <section class="kpis" aria-label="Figures">
-      <div><small>Guard decisions <span aria-hidden="true">守</span></small><b>${f.decisions}</b><em>${f.denies} refused (${pct(f.denyShare)})</em></div>
+      <div><small>Hook records <span aria-hidden="true">守</span></small><b>${f.decisions}</b><em>${f.denies} refused (${pct(f.denyShare)})</em></div>
       <div><small>Test runs <span aria-hidden="true">検</span></small><b>${f.tests.green}/${f.tests.runs}</b><em>passed · ${f.deliveries.ready}/${f.deliveries.checks} delivery checks ready</em></div>
       <div><small>Sub-agents <span aria-hidden="true">隊</span></small><b>${f.subagents}</b><em>${f.capped} at their turn cap (${pct(f.cappedShare)})</em></div>
       <div><small>Slowest hook <span aria-hidden="true">遅</span></small><b>${f.slowest ? msText(f.slowest.p95_ms) : "-"}</b><em>${f.slowest ? `${esc(f.slowest.name)}, p95` : "no duration recorded"}</em></div>
     </section>
     <div class="cards">
-      <section class="card span2" aria-labelledby="g-h"><div class="ch"><h2 id="g-h">Guards${jp("守")}</h2><span class="ab">every decision, and what it cost each call</span></div><div class="cb">${table([["Hook"], ["Calls", 1], ["Allow", 1], ["Deny", 1], ["Ask", 1], ["Note", 1], ["Error", 1], ["p50", 1], ["p95", 1]], hooks)}</div></section>
+      <section class="card span2" aria-labelledby="g-h"><div class="ch"><h2 id="g-h">Guards${jp("守")}</h2><span class="ab">Allow excludes provisional allows. Neither count proves a tool ran.</span></div><div class="cb">${telemetryHooksTable(t.hooks || [])}</div></section>
       <section class="card span2" aria-labelledby="sa-h"><div class="ch"><h2 id="sa-h">Sub-agents${jp("隊")}</h2><span class="ab">pi's runs and how they ended</span></div><div class="cb">${table([["Agent"], ["Runs", 1], ["Done", 1], ["Turn cap", 1], ["Stopped", 1], ["Failed", 1], ["p50 time", 1], ["p50 turns", 1]], agents)}</div></section>
       <section class="card" aria-labelledby="c-h"><div class="ch"><h2 id="c-h">Commands${jp("令")}</h2><span class="ab">what acted or decided</span></div><div class="cb">${table([["Command"], ["Runs", 1], ["Failed", 1], ["p50", 1]], commands)}</div></section>
       <section class="card${denials ? " hot" : ""}" aria-labelledby="d-h"><div class="ch"><h2 id="d-h">Latest refusals${jp("止")}</h2><span class="ab">newest first</span></div><div class="cb">${denials ? `<ul class="att">${denials}</ul>` : '<p class="muted">No guard refused a call.</p>'}</div></section>
