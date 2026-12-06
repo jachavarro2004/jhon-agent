@@ -2,10 +2,10 @@ package boundedfile
 
 import "testing"
 
-// TestT309TheTableHoldsEachCallersLimit: the table of limits (T309) holds,
+// TestTheTableHoldsEachCallersLimit: the table of limits (T309) holds,
 // for each caller, the limit it read with before T309; a change here
 // changes what Jhon reads and must be meant.
-func TestT309TheTableHoldsEachCallersLimit(t *testing.T) {
+func TestTheTableHoldsEachCallersLimit(t *testing.T) {
 	for _, c := range []struct {
 		name     string
 		got, was int64

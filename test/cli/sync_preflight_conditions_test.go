@@ -45,8 +45,8 @@ func TestPreflightsInteractiveShellsRunFromATerminal(t *testing.T) {
 	inTerminal := func(args []string) []string {
 		return []string{script, "-q", "-e", "-c", strings.Join(args, " "), "/dev/null"}
 	}
-	code, out := goTestIn(t, inTerminal, "'^TestT308vInteractive'", "./engine/internal/typed")
-	if code != 0 || !strings.Contains(out, "--- PASS: TestT308vInteractiveHistoryExpansion") || !strings.Contains(out, "--- PASS: TestT308vInteractiveEveryWord") {
+	code, out := goTestIn(t, inTerminal, "'^TestInteractive'", "./engine/internal/typed")
+	if code != 0 || !strings.Contains(out, "--- PASS: TestInteractiveHistoryExpansion") || !strings.Contains(out, "--- PASS: TestInteractiveEveryWord") {
 		t.Errorf("the interactive-shell tests on a terminal: exit %d\n%s", code, out)
 	}
 	if strings.Contains(out, "SKIPPED SHELL: bash") {

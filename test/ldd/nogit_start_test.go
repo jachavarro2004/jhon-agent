@@ -11,7 +11,7 @@ import (
 // for a small change to start on: status's start note says a change starts
 // as its folder there, and that git needs the owner's consent, never to run
 // `git switch -c`; the next step stays start-change. A repository keeps
-// T146g's commands (TestT146gStatusOnTheDefaultBranchNamesTheSmallChangeCommands).
+// T146g's commands (TestStatusOnTheDefaultBranchNamesTheSmallChangeCommands).
 func TestStartOutsideGitNamesTheFolderNotABranch(t *testing.T) {
 	t.Parallel()
 	root := temp(t)

@@ -2,7 +2,7 @@ package cli
 
 import "testing"
 
-// T250 (post-rebase TestT248V2RaceTheProject): bubblewrap's own refusals of
+// T250 (post-rebase TestV2RaceTheProject): bubblewrap's own refusals of
 // a folder that changed while it mounted it are read as a race, so the run
 // ends refused with the race note rather than as an unexplained failure; an
 // ordinary bubblewrap error is not.
