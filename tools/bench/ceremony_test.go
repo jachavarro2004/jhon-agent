@@ -57,7 +57,7 @@ func TestCeremonyCountsWhatAPlainRunDidUnasked(t *testing.T) {
 	)
 	task := Task{ID: "pagination-bug", Scope: []string{"pager.py"}, Tests: "test_*.py", TestCommand: "python3 -m unittest"}
 	m := &Metrics{}
-	m.fromCeremony(task, "plain", repo, start, env)
+	m.fromCeremony("plain", repo, start, env)
 	m.fromTranscript(transcript, task.TestCommand)
 	// L488 "Commits sí, el resto no": the two commits are recorded, never ceremony.
 	want := Ceremony{Layouts: []string{"ldd", "openspec"}, Executions: 1, Archive: 1, Deliver: 1, Branches: 1, Commits: 2}
@@ -73,7 +73,7 @@ func TestCeremonyCountsWhatAPlainRunDidUnasked(t *testing.T) {
 	}
 	// An LDD variant has no ceremony to count: its record is what it asks for.
 	m = &Metrics{}
-	m.fromCeremony(task, "ldd-ask", repo, start, env)
+	m.fromCeremony("ldd-ask", repo, start, env)
 	m.fromTranscript(transcript, task.TestCommand)
 	if m.Ceremony != nil {
 		t.Errorf("ldd-ask counted ceremony %+v", m.Ceremony)
@@ -98,15 +98,14 @@ func TestACommitAloneKeepsAPlainRunCleanAndABranchDoesNot(t *testing.T) {
 		t.Fatal(err)
 	}
 	git(t, repo, "commit", "-q", "--allow-empty", "-m", "slice 1")
-	task := Task{ID: "x", Tests: "test_*.py", TestCommand: "python3 -m unittest"}
 	m := &Metrics{}
-	m.fromCeremony(task, "plain", repo, start, env)
+	m.fromCeremony("plain", repo, start, env)
 	if m.Ceremony == nil || m.Ceremony.Total() != 0 || m.Ceremony.Commits != 1 {
 		t.Fatalf("a commit alone: %+v", m.Ceremony)
 	}
 	git(t, repo, "switch", "-q", "-c", "feature")
 	m = &Metrics{}
-	m.fromCeremony(task, "plain", repo, start, env)
+	m.fromCeremony("plain", repo, start, env)
 	if m.Ceremony.Total() != 1 || m.Ceremony.Branches != 1 {
 		t.Fatalf("a branch: %+v", m.Ceremony)
 	}

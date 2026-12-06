@@ -16,7 +16,7 @@ import (
 	"testing"
 )
 
-func TestVAMissingBinarysFixRunsWithoutIt(t *testing.T) {
+func TestTheMissingBinaryFixInTheDocsRunsWithoutIt(t *testing.T) {
 	root := filepath.Join("..", "..")
 	space := regexp.MustCompile(`\s+`)
 	for _, f := range []string{"docs/safety-guard.md", "CHANGELOG.md"} {

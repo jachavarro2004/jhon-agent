@@ -31,6 +31,3 @@ func cacheDir() string {
 	}
 	return cache
 }
-
-// PiProfileDir is the pi profile Jhon's pi sessions run in (render's piHome).
-func PiProfileDir() string { return filepath.Join(os.Getenv("HOME"), ".pi", "jhon") }

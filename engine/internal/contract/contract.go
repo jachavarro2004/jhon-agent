@@ -4,7 +4,6 @@
 package contract
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -161,6 +160,3 @@ func InlineList(value string) []string {
 	}
 	return items(m[1])
 }
-
-// ErrUsage marks a command-line usage error: exit 2.
-var ErrUsage = errors.New("usage")

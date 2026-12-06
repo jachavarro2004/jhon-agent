@@ -165,16 +165,11 @@ func Pointers() []Pointer {
 	return out
 }
 
-// Members are the members primary's LDD config lists, in its order, and the
-// notes on the entries it ignores or cannot follow; ok is false when the
-// config has no `workspace:` key. A path is followed only to a git
-// repository's top, never up from it.
-func Members(primary string) (members []Listed, notes []string, ok bool) {
-	return membersOf(primary, Main)
-}
-
-// membersOf is Members with mainOf giving each listed repository's main
-// worktree.
+// membersOf are the members primary's LDD config lists, in its order, and
+// the notes on the entries it ignores or cannot follow, with mainOf giving
+// each listed repository's main worktree; ok is false when the config has
+// no `workspace:` key. A path is followed only to a git repository's top,
+// never up from it.
 func membersOf(primary string, mainOf func(string) string) (members []Listed, notes []string, ok bool) {
 	text, err := project.ReadLddConfig(primary)
 	if err != nil {

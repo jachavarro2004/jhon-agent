@@ -83,15 +83,3 @@ func Review(value string) (string, bool) {
 func Warning(where, what, old, now string) string {
 	return fmt.Sprintf("%s: %s %q is now %q; the old name is read until %s (jhon settings migrate rewrites it)", where, what, old, now, RemovedIn)
 }
-
-// AgentOld are the retired agent names, for a reader that must find a
-// record written under one.
-func AgentOld(now string) []string {
-	var out []string
-	for old, n := range agents {
-		if n == now {
-			out = append(out, old)
-		}
-	}
-	return out
-}

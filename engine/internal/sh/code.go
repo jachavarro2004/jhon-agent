@@ -169,8 +169,8 @@ func Words(s string) []string {
 	return out
 }
 
-// A Write is a segment that writes a target path, and why.
-type Write struct{ Segment, Why string }
+// A Write is a segment that writes a target path.
+type Write struct{}
 
 var (
 	segments     = lazyre.New(`&&|\|\||;|\||\n`)
@@ -209,11 +209,11 @@ func ShellWrites(cmd string, isTarget func(string) bool) []Write {
 			}
 		}
 		if redirected {
-			out = append(out, Write{seg, "a redirection"})
+			out = append(out, Write{})
 			continue
 		}
 		if CodeInterpreter.MatchString(prog) && CodeWrites(seg, isTarget) {
-			out = append(out, Write{seg, prog + " code"})
+			out = append(out, Write{})
 			continue
 		}
 		if len(ws) < 2 || !slices.ContainsFunc(ws[1:], func(w string) bool { return !strings.HasPrefix(w, "-") && isTarget(w) }) {
@@ -231,7 +231,7 @@ func ShellWrites(cmd string, isTarget func(string) bool) []Write {
 			why = prog
 		}
 		if why != "" {
-			out = append(out, Write{seg, why})
+			out = append(out, Write{})
 		}
 	}
 	return out

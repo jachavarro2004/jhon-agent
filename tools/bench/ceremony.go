@@ -94,7 +94,7 @@ var ceremonyCommand = regexp.MustCompile(`(?:^|[;&|(\n])\s*(?:\w+=\S*\s+)*jhon\s
 // layouts it created, its new branches, and its commits since start
 // (recorded, no ceremony). The
 // commands come from the transcript (fromTranscript).
-func (m *Metrics) fromCeremony(t Task, variant, repo, start string, env []string) {
+func (m *Metrics) fromCeremony(variant, repo, start string, env []string) {
 	if variant != "plain" {
 		return
 	}

@@ -537,7 +537,7 @@ func (w *mergeWalk) push(g sh.Git, form, root string) string {
 	// A push to a repository the guard cannot name may be a local one.
 	somewhere := unnamed.MatchString(repo)
 	if _, local := w.localRepo(root, repo); !local && !somewhere {
-		return w.pushRemote(a, form, root, repo)
+		return w.pushRemote(a, form, root)
 	}
 	for _, spec := range a.ops[1:] {
 		if unnamed.MatchString(spec) {
@@ -575,7 +575,7 @@ func (w *mergeWalk) push(g sh.Git, form, root string) string {
 // merge gate holds as it holds a local move: to a commit the default branch
 // or its remote-tracking branch already holds, or one a ready merge check
 // covers. A deletion is the safety guard's.
-func (w *mergeWalk) pushRemote(a gitArgs, form, root, remote string) string {
+func (w *mergeWalk) pushRemote(a gitArgs, form, root string) string {
 	if a.has("--all", "--mirror", "--tags", "-d", "--delete", "--dry-run", "-n") {
 		return ""
 	}

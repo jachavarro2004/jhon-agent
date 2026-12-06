@@ -263,7 +263,7 @@ func (m *Metrics) treeFacts(o *Options, r *Run, start string, env []string, igno
 		}
 		m.fromChanges(r.Task, r.Variant, r.Cond.Name(), files)
 	}
-	m.fromCeremony(r.Task, r.Variant, dir, start, env)
+	m.fromCeremony(r.Variant, dir, start, env)
 	if (isLDD(r.Variant) || setsUpLDD(r.Cond.Name(), r.Variant)) && !isClean(r.Cond.Name()) {
 		m.lddFacts(o, r, t, dir, start, env)
 	}

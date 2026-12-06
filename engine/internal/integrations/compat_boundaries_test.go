@@ -2,10 +2,10 @@ package integrations
 
 import "testing"
 
-// The independent verify's boundary probes (studio-integration-v1 T2, S5/T237):
+// Judge's boundaries (studio-integration-v1 T2, S5/T237):
 // pre-releases order below their release, ranges jhon cannot read turn the
 // tool off on every build, and null fields load as missing ones.
-func TestJudgeProbeBoundaries(t *testing.T) {
+func TestJudgeBoundaries(t *testing.T) {
 	cases := []struct {
 		requires, jhon string
 		off            bool
@@ -25,7 +25,7 @@ func TestJudgeProbeBoundaries(t *testing.T) {
 	}
 }
 
-func TestAskIntegrationProbeNullFieldsLoad(t *testing.T) {
+func TestAskIntegrationLoadsNullFieldsAsMissing(t *testing.T) {
 	fakeCLI(t, "clifixture-bin", `{"version":"0.1.0","plugin_dir":"/p","skill":"/p/SKILL.md","requires_jhon":null,"contract":null}`, 0, "", 0)
 	a, err := AskIntegration(cliFixture)
 	if err != nil {

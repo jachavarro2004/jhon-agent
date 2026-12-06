@@ -45,10 +45,8 @@ type speedConfig struct {
 	env         []string
 }
 
-// call is one timed command: its name in the record, its words after the
-// binary, and its stdin.
+// call is one timed command: its words after the binary, and its stdin.
 type call struct {
-	name  string
 	args  []string
 	stdin []byte
 }
@@ -111,20 +109,20 @@ func measureProject(c speedConfig, index int, p string, hooks [][]string) []Proj
 	for b, bin := range c.bins {
 		hook := hooks[b]
 		calls[b] = map[string]call{
-			"status":            {"status", []string{"status", "--json"}, nil},
-			"risk":              {"risk", []string{"risk"}, nil},
-			"hook-git-status":   {"hook-git-status", hook, bash("git status")},
-			"hook-gh-pr-create": {"hook-gh-pr-create", hook, bash("gh pr create --fill")},
+			"status":            {[]string{"status", "--json"}, nil},
+			"risk":              {[]string{"risk"}, nil},
+			"hook-git-status":   {hook, bash("git status")},
+			"hook-gh-pr-create": {hook, bash("gh pr create --fill")},
 		}
 		if file != "" {
-			calls[b]["hook-edit"] = call{"hook-edit", hook, payload(p, "Edit", map[string]any{"file_path": filepath.Join(p, file), "old_string": "phasegate-old", "new_string": "phasegate-new"})}
+			calls[b]["hook-edit"] = call{hook, payload(p, "Edit", map[string]any{"file_path": filepath.Join(p, file), "old_string": "phasegate-old", "new_string": "phasegate-new"})}
 		} else {
 			pss[b].Skipped["hook-edit"] = "the project has no tracked file"
 		}
 		if why := sandboxCannotRun(bin, p, env); why != "" {
 			pss[b].Skipped["sandbox-run"] = why
 		} else {
-			calls[b]["sandbox-run"] = call{"sandbox-run", []string{"sandbox", "run", "--", "true"}, nil}
+			calls[b]["sandbox-run"] = call{[]string{"sandbox", "run", "--", "true"}, nil}
 		}
 	}
 	for _, name := range speedCommands {

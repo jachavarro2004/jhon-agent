@@ -63,9 +63,8 @@ const NoPhase = "none"
 var ContextKeys = []string{"context_id", "resolved_at", "head", "project_root", "change", "phase", "vcs"}
 
 type contextVocabulary struct {
-	phases     []string
-	fields     map[string][]string
-	fieldOrder []string
+	phases []string
+	fields map[string][]string
 }
 
 var contextVocab = sync.OnceValue(func() contextVocabulary {
@@ -81,7 +80,7 @@ var contextVocab = sync.OnceValue(func() contextVocabulary {
 			panic(fmt.Errorf("contracts/vocabulary.yaml: phase_context_fields names unknown phase '%s'", p))
 		}
 	}
-	return contextVocabulary{phases, fields, keys}
+	return contextVocabulary{phases, fields}
 })
 
 // ContextPhases are every `--phase` value: the LDD phases, the project phases, and none.
@@ -228,22 +227,15 @@ var (
 	lineBreak = lazyre.New("[\n\r  ]")
 )
 
-// engramTimeout is the budget of DecisionsFor's two searches together, and
+// engramTimeout is the budget of decisionsWithin's two searches together, and
 // engramMaxBuffer spawnSync's default maxBuffer.
 const (
 	engramTimeout   = 15 * time.Second
 	engramMaxBuffer = 1024 * 1024
 )
 
-// DecisionsFor is the decisions and architecture Engram holds for query;
-// ok is false when Engram cannot be asked.
-func DecisionsFor(root, query string) (decisions []Decision, ok bool) {
-	d, why := decisionsWithin(context.Background(), root, query)
-	return d, why == ""
-}
-
-// decisionsWithin is DecisionsFor, ended by parent too; why is the reason
-// Engram could not be asked, or "".
+// decisionsWithin is the decisions and architecture Engram holds for query,
+// ended by parent too; why is the reason Engram could not be asked, or "".
 func decisionsWithin(parent context.Context, root, query string) (decisions []Decision, why string) {
 	bin := os.Getenv("JHON_ENGRAM")
 	if bin == "" {
@@ -254,7 +246,8 @@ func decisionsWithin(parent context.Context, root, query string) (decisions []De
 	return decisionsWhy(ctx, bin, root, query)
 }
 
-// decisionsFor is DecisionsFor through bin, both searches within ctx: eight
+// decisionsFor is the decisions and architecture Engram holds for query,
+// through bin, both searches within ctx: eight
 // results of each of the two types at most.
 func decisionsFor(ctx context.Context, bin, root, query string) (decisions []Decision, ok bool) {
 	d, why := decisionsWhy(ctx, bin, root, query)

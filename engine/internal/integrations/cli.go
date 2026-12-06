@@ -59,12 +59,6 @@ func AskIntegration(m Manifest) (Answer, error) {
 	return askIntegration(m, m.Doctor.Binary)
 }
 
-// AskIntegrationAt is AskIntegration of the program at path, named by m's
-// binary: an unpacked release's, before it is installed (T242).
-func AskIntegrationAt(m Manifest, path string) (Answer, error) {
-	return askIntegration(m, path)
-}
-
 func askIntegration(m Manifest, path string) (Answer, error) {
 	out, err := askAt(m.Doctor.Binary, path, "integration", "--json")
 	if err != nil {
