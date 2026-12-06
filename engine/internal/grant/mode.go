@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/isodate"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 )
@@ -123,7 +124,7 @@ func SetMode(root, mode string) (ModeRecord, error) {
 	if err := os.Rename(tmp, file); err != nil {
 		return rec, err
 	}
-	return rec, appendLine(ModeHistoryFile(), ModeChange{Mode: mode, Root: root, At: rec.Since, By: "owner"})
+	return rec, appendBoundedLine(ModeHistoryFile(), ModeChange{Mode: mode, Root: root, At: rec.Since, By: "owner"})
 }
 
 // Questions are the asks no grant answers, with the modes that pass them
@@ -187,7 +188,7 @@ type Noted struct {
 }
 
 // RecordNoted appends a delivery note to its log.
-func RecordNoted(n Noted) error { return appendLine(NotedFile(), n) }
+func RecordNoted(n Noted) error { return appendBoundedLine(NotedFile(), n) }
 
 // NotedCalls is the delivery notes' log in the order written.
 func NotedCalls() []Noted {
@@ -202,7 +203,7 @@ func NotedCalls() []Noted {
 }
 
 // RecordAllowed appends a call a mode let through to the log.
-func RecordAllowed(a Allowed) error { return appendLine(AllowedFile(), a) }
+func RecordAllowed(a Allowed) error { return appendBoundedLine(AllowedFile(), a) }
 
 // AllowedCalls is the log's calls in the order written.
 func AllowedCalls() []Allowed {
@@ -224,12 +225,9 @@ func lines(file string) []string {
 	return strings.Split(string(b), "\n")
 }
 
-// appendLine appends v to file as one JSON line.
+// appendLine keeps the existing append behavior for bridge and always history.
 func appendLine(file string, v any) error {
-	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
-		return err
-	}
-	line, err := json.Marshal(v)
+	line, err := prepareJSONLine(file, v)
 	if err != nil {
 		return err
 	}
@@ -238,6 +236,34 @@ func appendLine(file string, v any) error {
 		return err
 	}
 	defer f.Close()
-	_, err = f.Write(append(line, '\n'))
+	_, err = f.Write(line)
 	return err
+}
+
+// appendBoundedLine appends one mode or grant history line without a waiting open.
+func appendBoundedLine(file string, v any) error {
+	line, err := prepareJSONLine(file, v)
+	if err != nil {
+		return err
+	}
+	err = boundedfile.Append(file, line, 0o600)
+	// Keep the ordinary open error exposed by these writers without
+	// discarding boundedfile's refusals or descriptor-check errors.
+	if bounded, ok := err.(*boundedfile.Error); ok {
+		if cause, ok := bounded.Cause.(*os.PathError); ok && cause.Op == "open" {
+			return cause
+		}
+	}
+	return err
+}
+
+func prepareJSONLine(file string, v any) ([]byte, error) {
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		return nil, err
+	}
+	line, err := json.Marshal(v)
+	if err != nil {
+		return nil, err
+	}
+	return append(line, '\n'), nil
 }
