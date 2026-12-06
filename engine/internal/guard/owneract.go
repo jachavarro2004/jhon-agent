@@ -90,7 +90,7 @@ func legacyOwnerAct(words []string) string {
 				return "workspace"
 			case w == "grant" && (slices.Contains(grant.Classes, v) || v == "--revoke"):
 				return "grant"
-			case w == "accept" && slices.Contains(grant.AcceptKinds, v):
+			case w == "accept" && acceptKind(words, v):
 				return "accept"
 			default:
 				break next
@@ -289,11 +289,19 @@ func readsAsAct(words []string) string {
 		}
 	}
 	for _, v := range words {
-		if slices.Contains(grant.AcceptKinds, v) {
+		if acceptKind(words, v) {
 			return "accept"
 		}
 	}
 	return ""
+}
+
+// acceptKind is whether v, one of words, reads as a kind of `jhon accept`:
+// finding and round are common words, so they read as one only with
+// accept's own --reason (`echo accept round` is no act, as on main).
+func acceptKind(words []string, v string) bool {
+	return v == grant.AcceptDataAccess || slices.Contains(grant.AcceptKinds, v) &&
+		slices.ContainsFunc(words, func(w string) bool { return w == "--reason" || strings.HasPrefix(w, "--reason=") })
 }
 
 // computedFirstAct is R1's second half: sub's first word that is no option
@@ -374,6 +382,14 @@ var actRefusal = map[string]string{"grant": grantAct, "mode": modeAct, "ldd": ld
 // on what the merge check holds, refused to every agent as a grant is.
 const acceptAct = "an acceptance is the owner's act; no agent records one: the owner runs `! jhon accept data-access <commit> --reason \"<why>\"`"
 
+// acceptRefusal is acceptAct naming the kind words type (S11).
+func acceptRefusal(words []string) string {
+	if i := slices.IndexFunc(words, func(w string) bool { return slices.Contains(grant.AcceptKinds, w) }); i >= 0 && words[i] != grant.AcceptDataAccess {
+		return strings.Replace(acceptAct, "data-access <commit>", words[i]+map[string]string{grant.AcceptFinding: " <name>"}[words[i]], 1)
+	}
+	return acceptAct
+}
+
 // jhonAccepts is whether jhon's own words (by its name) run `jhon accept`
 // but its help: every one is the owner's, as every `jhon grant` is.
 func jhonAccepts(words []string) bool {
@@ -402,7 +418,7 @@ func ownerActFinding(p sh.Program, name string, argv []string, ctx *Ctx) []Findi
 	// An acceptance's refusal is its own words, which name the owner's
 	// command (S11), never the destructive tail.
 	if legacy := legacyOwnerAct(words); legacy == "accept" || name == "jhon" && jhonAccepts(words) {
-		return []Finding{ownAct(name+" accept", acceptAct)}
+		return []Finding{ownAct(name+" accept", acceptRefusal(words))}
 	} else if legacy != "" {
 		return []Finding{deny(name+" "+legacy, actRefusal[legacy])}
 	}

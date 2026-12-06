@@ -58,7 +58,10 @@ a guess from the files changed.
 A Prism review's correction is one bounded `jhon-builder`, then `jhon-checker` confirms
 (`contracts/review-prism.md`). The fix is confirmed by a review of its diff since
 the reviewed commit, never a second full review unless it is too large or the
-history was rewritten.
+history was rewritten. Close a warning once with `jhon review close`; never a
+severe one. What a failed confirmation leaves disputed is the owner's: tell the
+owner the list Jhon prints and start no further review; the owner runs `jhon
+accept finding <name> --reason "<why>"` or `jhon accept round --reason "<why>"`.
 A slice commit the merge check holds because no real-database test reached its
 data-access files is the owner's: the owner runs `jhon accept data-access
 <commit> --reason "<why>"`; no agent can, and never rewrite the branch for it.

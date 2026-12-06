@@ -1691,7 +1691,12 @@ func Human(s Status) string {
 			out = append(out, fmt.Sprintf("slice       slice %s adds %d lines of code (advisory %d)", sl.Slice, sl.Lines, sl.Advisory))
 		}
 		for _, v := range s.Route.Reviews {
-			out = append(out, "review      "+typed.Shown(v.Line()))
+			// A list of disputed findings is one line each (T350 R5).
+			lines := strings.Split(v.Line(), "\n")
+			for i, l := range lines {
+				lines[i] = typed.Shown(l)
+			}
+			out = append(out, "review      "+strings.Join(lines, "\n"))
 		}
 	}
 	out = append(out, "", "tests       "+typed.Shown(testsLine(s.Tests)))

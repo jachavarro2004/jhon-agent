@@ -514,6 +514,10 @@ func mergeDue(t deliverTarget, tier Level) (out, accepted []string, refs []Accep
 		for _, a := range applied {
 			refs = append(refs, AcceptedRef{a.Kind, a.Change, a.Subject})
 		}
+		// The Prism review's: a round it ran on, findings the owner decided (T350 R5).
+		for _, a := range PrismAcceptances(t.root, t.change) {
+			refs, accepted = append(refs, AcceptedRef{a.Kind, a.Change, a.Subject}), append(accepted, acceptedNote(t.change, a))
+		}
 	}
 	return out, accepted, refs
 }

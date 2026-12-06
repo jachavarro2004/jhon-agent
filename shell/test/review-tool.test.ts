@@ -411,3 +411,19 @@ test("PRESERVE: a full review through the tool keeps main's calls and record inp
 	assert.deepEqual(Object.keys(stdin(dir, "record").arbiter), ["subject_hash", "role", "results"]);
 	assert.doesNotMatch(r.text, /Confirmation/);
 });
+
+test("start refused because a failed confirmation's findings are disputed: the answer lists them and names the owner's two commands, no completion runs", async () => {
+	const list = [
+		"jhon review start: the confirmation of the fix since r0r0r0r0r0r0 failed and leaves 2 finding(s) disputed, which go to the owner, not to another review round:",
+		"    - 0123456789ab CRITICAL a.ts:3: the guard never runs",
+		"    - ba9876543210 CRITICAL b.ts:9: the retry never ends",
+		"the owner decides each with `jhon accept finding <name> --change c --reason \"<why>\"`, or allows one more confirmation with `jhon accept round --change c --reason \"<why>\"`",
+	];
+	const { bin, dir } = fakeJhon({ start: { err: list.join("\n") + "\n", code: 1 } });
+	const c = fakeCompleter(() => { throw new Error("no completion"); });
+	const r = await runReview({ base: REVIEWED }, { bin, cwd: dir, completer: c });
+	assert.deepEqual(calls(dir), [`review start --json --base ${REVIEWED}`]);
+	assert.equal(c.log.length, 0);
+	assert.equal(r.details.status, "refused");
+	assert.equal(r.text, ["jhon_review did not start; tell the owner:", list[0].replace("jhon review start: ", ""), ...list.slice(1)].join("\n"));
+});

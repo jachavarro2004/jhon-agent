@@ -30,7 +30,7 @@ Unreachable code is at most WARNING.
 
 ## Changed files (candidate content)
 
-{{files}}{{corrections}}
+{{files}}{{corrections}}{{earlier}}
 
 ## Answer
 

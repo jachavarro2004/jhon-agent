@@ -16,7 +16,9 @@
  * T350: a confirmation of the fix since a full review (`base` the record's
  * reviewed commit) whose correction set is not empty (start's
  * `corrections`): the arbiter is always asked, its `resolutions` of that set
- * go to record, and the result says whether the fix is confirmed.
+ * go to record, and the result says whether the fix is confirmed. When start
+ * refuses because a failed confirmation's findings are disputed, the result
+ * is their list and the owner's two commands, as the engine words them.
  */
 
 import { spawn } from "node:child_process";
@@ -194,6 +196,9 @@ async function review(params: { base?: string; change?: string }, deps: ReviewDe
 		({ text: bounded([`jhon review ${what} refused (exit ${r.code}): ${clip(one(r.stderr || r.stdout || "no output"), 1_200)}`]), details: { status: "refused" } });
 
 	const started = await jhonCall(bin, ["review", "start", "--json", ...opts], cwd);
+	// What a failed confirmation leaves disputed goes to the owner, never to another round (T350 R5): its list, line by line.
+	if (started.code !== 0 && started.stderr.includes("`jhon accept round "))
+		return { text: bounded(["jhon_review did not start; tell the owner:", ...started.stderr.trim().split("\n").map((l) => clip(l.replace(/^jhon review start: /, ""), 300))]), details: { status: "refused" } };
 	let start: any;
 	try { start = JSON.parse(started.stdout); } catch { /* Below. */ }
 	const over = started.code === 0 && start && typeof start.fallback === "string" && Array.isArray(start.facets_due);

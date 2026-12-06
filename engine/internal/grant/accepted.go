@@ -15,15 +15,21 @@ import (
 // change, kind and subject under ${XDG_STATE_HOME}/jhon/accepted/<sha256
 // of the root>/<change>/<kind>-<subject>.json, beside the grants and as
 // much the owner's (InGrants), each appended to accepted/history.jsonl.
-// Delivery 1 knows one kind: data-access, whose subject is a slice commit;
-// another kind keeps the same record.
+// Kinds: data-access, whose subject is a slice commit; finding and round,
+// whose subject is a key of the change's Prism record. Each keeps the same
+// record.
 
 // AcceptDataAccess is the kind that accepts a slice commit's data-access
 // files that no real-database test reached.
 const AcceptDataAccess = "data-access"
 
+// AcceptFinding decides one finding a failed Prism confirmation leaves
+// disputed (its stable key); AcceptRound allows one more confirmation
+// after a failed one (the failing block's key) (T350 R5).
+const AcceptFinding, AcceptRound = "finding", "round"
+
 // AcceptKinds are the kinds `jhon accept` records.
-var AcceptKinds = []string{AcceptDataAccess}
+var AcceptKinds = []string{AcceptDataAccess, AcceptFinding, AcceptRound}
 
 // AcceptOptions are `jhon accept`'s options, every one it accepts.
 var AcceptOptions = []Option{{Name: "--reason", Value: true}, {Name: "--change", Value: true}, {Name: "--root", Value: true}}

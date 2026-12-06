@@ -23,7 +23,7 @@ cites path:line.
 
 ## Changed files (candidate content)
 
-{{files}}
+{{files}}{{earlier}}
 
 ## Answer
 
