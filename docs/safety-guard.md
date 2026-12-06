@@ -311,7 +311,7 @@ file and byte read; odd/tasks/phase2-guards.md L197, L198): every hook was
 already under budget (the highest p95 165 ms, on a loaded machine), and three
 costs were paid on calls that did not need them. They are gone, and no
 verdict changed (tools/guarddiff: 0 of 6,385 lines; 2,817 removals aimed at a
-linked worktree, test/guards/testdata/t276_worktree_removals.golden.gz, judged as
+linked worktree, test/guards/testdata/worktree_removal_decisions.golden.gz, judged as
 main judged them) but in one state, the stalled list below:
 
 - **The worktrees are listed when a judgement needs them.** safety-guard
@@ -2039,7 +2039,7 @@ behind any of these words stays allowed, and so do a variable the line sets
 to a one-word program (`X=rm; $X`), zsh's precommands and qualifiers,
 path-shaped words (`$HOME/bin/x`, `"$dir"/script.sh`, `./$x`, read by their
 last part as before), eval, and a verifier's `$J version` or `"$J" hook …`
-with `J` set on an earlier line (test/guards/t228_owner_shapes_test.go
+with `J` set on an earlier line (test/guards/owner_command_shapes_test.go
 pins 45 such shapes allowed with no output).
 
 Bounds, per line: the texts the line hands the word are at most 64, with
@@ -2059,7 +2059,7 @@ Jhon's own verifiers drop the class rule's question, as the line's value
 Judging every quoted string, as the adversarial round first proposed,
 refused 3 lines outside Jhon's repository (an ssh helper given a remote
 command that holds sudo); the owner chose the texts the line hands the word
-(phase2-guards L135), and test/guards/t228_ssh_helper_test.go keeps that
+(phase2-guards L135), and test/guards/ssh_helper_arguments_test.go keeps that
 shape's verdict. Cost, `jhon hook safety-guard`, median of 20 runs, main
 against the change: an ordinary 2k line 62.0 and 63.4 ms; 42 commands
 behind unread words 67.1 and 84.9 ms; 500 such commands joined by `;`

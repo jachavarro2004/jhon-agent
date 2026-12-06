@@ -268,7 +268,7 @@ func TestFrameworkGuardJhonInternalsByHand(t *testing.T) {
 // substitution's text) is no script's: the line passes. Interpreter code
 // naming a protected path, or a script run on one, stays refused. Through
 // `jhon hook pre-tool`, as the runtimes call it.
-func TestT152FrameworkGuardReadsTheVisibleProgram(t *testing.T) {
+func TestFrameworkGuardReadsTheVisibleProgram(t *testing.T) {
 	t.Parallel()
 	e := newFwEnv(t)
 	pre := func(command string) support.Result {

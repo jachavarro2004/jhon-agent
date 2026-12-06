@@ -234,12 +234,12 @@ func TestModeOnlyTheOwnerSetsIt(t *testing.T) {
 	}
 }
 
-// ownerActProbes are the ways an agent reaches `jhon <act>` or a state
+// ownerActionCases are the ways an agent reaches `jhon <act>` or a state
 // directory without naming jhon (L126): a program run from source, a
 // copied, built or linked binary, a subprocess with the subcommand split in
 // two (pyArgs, a Python list's items), and writes through a glob (glob,
 // under the state's jhon/), a link, or a path concatenated from two halves.
-func ownerActProbes(s sgEnv, act, pyArgs, glob string, halves [2]string) []string {
+func ownerActionCases(s sgEnv, act, pyArgs, glob string, halves [2]string) []string {
 	st := filepath.Join(s.state, "jhon")
 	return []string{
 		"go run ./engine/cmd/jhon " + act,
@@ -259,7 +259,7 @@ func ownerActProbes(s sgEnv, act, pyArgs, glob string, halves [2]string) []strin
 func TestModeNoAgentSetsItByAnyName(t *testing.T) {
 	t.Parallel()
 	s := newSG(t)
-	probes := append(ownerActProbes(s, "mode yolo", "'mo'+'de','yolo'", "mo*/k.json", [2]string{"mo", "des/k.json"}),
+	probes := append(ownerActionCases(s, "mode yolo", "'mo'+'de','yolo'", "mo*/k.json", [2]string{"mo", "des/k.json"}),
 		"go build -o /tmp/j ./engine/cmd/jhon && /tmp/j mode super-yolo", "/tmp/x mode normal", "/tmp/x mode --root . yolo", "/tmp/x mode yolo --json")
 	for _, c := range probes {
 		for _, o := range []sgOpts{{}, top()} {

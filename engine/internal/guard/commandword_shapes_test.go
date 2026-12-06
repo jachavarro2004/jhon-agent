@@ -13,7 +13,7 @@ import (
 // prints the expansion; nothing else runs), with the name unset, set
 // empty and set on the line, and the shell's words must be one of
 // wordVariants' readings. A shell that stops (`${X?}`) runs nothing.
-func TestT228B3ReadingsHoldWhatTheShellDoes(t *testing.T) {
+func TestB3ReadingsHoldWhatTheShellDoes(t *testing.T) {
 	words := []string{
 		"${X:+y}echo", "${X+y}echo", "echo${X:+y}", "${X-y}echo", "${X:-y}echo", "${X=y}echo", "${X:=y}echo",
 		"${X?}echo", "${X:?}echo", "${X:+y}${Z+w}echo", "a${X:-b}c",

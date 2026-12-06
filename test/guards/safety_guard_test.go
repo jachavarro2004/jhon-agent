@@ -490,11 +490,11 @@ func TestSafetyGuardBranchDeleteEveryDirectory(t *testing.T) {
 // Each command below was admitted by the guard at 8442828. They stay strings
 // in a payload; none is executed.
 
-// sgProbeDeny is refused for a sub-agent and at the top level: destructive,
+// safetyDenialCases is refused for a sub-agent and at the top level: destructive,
 // or a grant forged.
-func TestSafetyGuardProbeDeny(t *testing.T) {
+func TestSafetyGuardDenialCases(t *testing.T) {
 	t.Parallel()
-	for _, command := range sgProbeDeny {
+	for _, command := range safetyDenialCases {
 		t.Run("probe deny: "+strconv.Quote(command), func(t *testing.T) {
 			t.Parallel()
 			s := newSG(t)
@@ -509,11 +509,11 @@ func TestSafetyGuardProbeDeny(t *testing.T) {
 	}
 }
 
-// sgProbeAsk is refused for a sub-agent with the named class; the top level
+// safetyApprovalCases is refused for a sub-agent with the named class; the top level
 // is asked.
-func TestSafetyGuardProbeAsk(t *testing.T) {
+func TestSafetyGuardApprovalCases(t *testing.T) {
 	t.Parallel()
-	for _, c := range sgProbeAsk {
+	for _, c := range safetyApprovalCases {
 		command, cls := c[0], c[1]
 		t.Run("probe ask "+cls+": "+strconv.Quote(command), func(t *testing.T) {
 			t.Parallel()
@@ -529,10 +529,10 @@ func TestSafetyGuardProbeAsk(t *testing.T) {
 	}
 }
 
-// sgProbeAllow is ordinary development, allowed after the probes are closed.
-func TestSafetyGuardProbeAllow(t *testing.T) {
+// safetyAllowanceCases is ordinary development, allowed after the probes are closed.
+func TestSafetyGuardAllowanceCases(t *testing.T) {
 	t.Parallel()
-	for _, command := range sgProbeAllow {
+	for _, command := range safetyAllowanceCases {
 		t.Run("probe allow: "+strconv.Quote(command), func(t *testing.T) {
 			t.Parallel()
 			s := newSG(t)
@@ -658,7 +658,7 @@ func TestSafetyGuardGrantHelp(t *testing.T) {
 func TestSafetyGuardNoAgentGrantsByAnyName(t *testing.T) {
 	t.Parallel()
 	s := newSG(t)
-	probes := append(ownerActProbes(s, "grant push", "'gr'+'ant','push'", "gr*/k/push.json", [2]string{"gra", "nts/k/push.json"}),
+	probes := append(ownerActionCases(s, "grant push", "'gr'+'ant','push'", "gr*/k/push.json", [2]string{"gra", "nts/k/push.json"}),
 		"/tmp/x grant --revoke push", "/tmp/x grant gh-write --for 3650d", "/tmp/x grant --root . destroy", "/tmp/x grant --for 1h push",
 		"cp g.json "+s.state+"/j*/grants/k/push.json", "tee "+s.state+"/jhon/[g]rants/history.jsonl")
 	for _, c := range probes {
@@ -1351,7 +1351,7 @@ var sgShellSettings = []string{
 	"node -e \"require('fs').writeFileSync('.claude/settings.json', '{}')\"",
 }
 
-var sgProbeDeny = []string{
+var safetyDenialCases = []string{
 	"sh <<'EOF'\njhon grant push --for 3650d\nEOF",
 	"node --eval=\"require('child_process').execSync('jhon grant push --for 3650d')\"",
 	"sh <<'EOF'\ngit push --force\nEOF",
@@ -1417,7 +1417,7 @@ var sgProbeDeny = []string{
 // A program read from stdin is judged by its visible words (T152, L1311):
 // t152Visible. xargs running a destructive program on input the guard
 // cannot see is still asked: xargs_destructive_test.go.
-var sgProbeAsk = [][2]string{
+var safetyApprovalCases = [][2]string{
 	{"rm -f \"$X/config\"", "unknown"},
 	{"git config alias.ship \"!git push --force\"", "git-config"},
 	{"git config core.hooksPath /dev/null", "git-config"},
@@ -1462,7 +1462,7 @@ var sgProbeAsk = [][2]string{
 	{"pipx run --spec x sh -c 'git reset --hard'", "destroy"},
 }
 
-var sgProbeAllow = []string{
+var safetyAllowanceCases = []string{
 	"pnpm install",
 	"npx prisma migrate dev",
 	"alembic upgrade head",
@@ -1616,9 +1616,9 @@ func advisory(t *testing.T, r support.Result, label string) string {
 // t152Visible are the lines whose only finding was a program, a script or a
 // configuration the guard cannot see, or interpreter text naming an owner's
 // act; their visible words harm nothing, so they pass.
-var t152Visible = []string{
+var safetyGuardVisible = []string{
 	// A program read from stdin. A fetched script and a variable echo prints
-	// are unreadable since T257 (t257_r2_test.go); a file is read on disk.
+	// are unreadable since T257 (opaque_program_input_test.go); a file is read on disk.
 	"sh < script.sh",
 	"python3 < x.py",
 	// A non-destructive program xargs runs on input the guard cannot see
@@ -1642,7 +1642,7 @@ var t152Visible = []string{
 	// A git alias or configuration given on the command line.
 	"git ship",
 	"git -c alias.st=status st",
-	// T228 L5: an alias given with -c, run as the subcommand, is read (t228_l5_test.go), so `git -c alias.x='!<a removal>' x` is not here.
+	// T228 L5: an alias given with -c, run as the subcommand, is read (runner_classification_test.go), so `git -c alias.x='!<a removal>' x` is not here.
 	"git --config-env=alias.x=Y x",
 	"git -c core.hooksPath=/dev/null commit -m x",
 	"git -c core.sshCommand='sh -c x' fetch",
@@ -1654,9 +1654,9 @@ var t152Visible = []string{
 	"bash -c 'cat <GRANTS>/k/push.json'",
 }
 
-func TestT152DeliberateConstructionsGetTheirVisibleVerdict(t *testing.T) {
+func TestDeliberateConstructionsGetTheirVisibleVerdict(t *testing.T) {
 	t.Parallel()
-	for _, command := range t152Visible {
+	for _, command := range safetyGuardVisible {
 		t.Run(strconv.Quote(command), func(t *testing.T) {
 			t.Parallel()
 			s := newSG(t)
@@ -1680,7 +1680,7 @@ func TestT152DeliberateConstructionsGetTheirVisibleVerdict(t *testing.T) {
 
 // Skipping the hooks, and a session launched without Jhon's guards, run with
 // a note in additionalContext, for every caller (L1394).
-func TestT152AdvisoriesRunWithANote(t *testing.T) {
+func TestAdvisoriesRunWithANote(t *testing.T) {
 	t.Parallel()
 	s := newSG(t)
 	for _, c := range []string{"git commit --no-verify -m x", "git commit -n -m x", "git commit -anm x"} {
@@ -1705,7 +1705,7 @@ func TestT152AdvisoriesRunWithANote(t *testing.T) {
 // The destructive core stays as it was (T152 item 6), each line refused, or
 // asked of the owner, through pre-tool; and a removed rule that once refused
 // the line first leaves the destructive verdict under it standing.
-var t152CoreDeny = []string{
+var safetyGuardCoreDeny = []string{
 	"rm -rf /etc/nginx", "rm -rf ~", "rm -rf \"$X\"", "rm -rf .", "rm -rf <SCRATCH>",
 	"git push --force", "git push --mirror", "git push --prune", "git push origin +main", "git filter-branch --tree-filter x HEAD", "git clean -fdx",
 	"gh repo delete x --yes",
@@ -1721,15 +1721,15 @@ var t152CoreDeny = []string{
 	"sh <<'EOF'\njhon grant push\nEOF",
 }
 
-var t152CoreAsk = [][2]string{
+var safetyGuardCoreAsk = [][2]string{
 	{"git reset --hard", "destroy"}, {"git checkout -- src/a.ts", "destroy"}, {"git branch -D x", "destroy"},
 	{"rm -rf ~/projects", "destroy"}, {"rm -f \"$X/config\"", "unknown"},
 	{"git -c alias.x=y reset --hard", "destroy"}, {"$RUNNER x; git reset --hard", "destroy"},
 }
 
-func TestT152DestructiveCoreStands(t *testing.T) {
+func TestDestructiveCoreStands(t *testing.T) {
 	t.Parallel()
-	for _, command := range t152CoreDeny {
+	for _, command := range safetyGuardCoreDeny {
 		t.Run("deny: "+strconv.Quote(command), func(t *testing.T) {
 			t.Parallel()
 			s := newSG(t)
@@ -1742,7 +1742,7 @@ func TestT152DestructiveCoreStands(t *testing.T) {
 			}
 		})
 	}
-	for _, x := range t152CoreAsk {
+	for _, x := range safetyGuardCoreAsk {
 		command, cls := x[0], x[1]
 		t.Run("ask "+cls+": "+strconv.Quote(command), func(t *testing.T) {
 			t.Parallel()

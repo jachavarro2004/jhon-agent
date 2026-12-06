@@ -19,7 +19,7 @@ import (
 // B7: an explicit refspec that writes a judged ref names its source in
 // full: a short one is resolved by the remote as rev-parse does, a tag of
 // that name first.
-func TestT318ShortSourceIntoTrackingRef(t *testing.T) {
+func TestShortSourceIntoTrackingRef(t *testing.T) {
 	t.Parallel()
 	m := newMG(t).tested(t)
 	m.withTracking(t)
@@ -44,7 +44,7 @@ func TestT318ShortSourceIntoTrackingRef(t *testing.T) {
 // B1 (the guard): a fetch that makes the repository shallow(er) from
 // anything but a judged remote by its name is refused; --deepen and
 // --unshallow only add history.
-func TestT318ShallowFetchForms(t *testing.T) {
+func TestShallowFetchForms(t *testing.T) {
 	t.Parallel()
 	m := newMG(t).tested(t)
 	wtm := m.withTracking(t)
@@ -80,7 +80,7 @@ func TestT318ShallowFetchForms(t *testing.T) {
 
 // B2: the line that changes which ref the default branch's upstream is,
 // which the merge gate trusts, is refused unless it sets what is set.
-func TestT318UpstreamForms(t *testing.T) {
+func TestUpstreamForms(t *testing.T) {
 	t.Parallel()
 	m := newMG(t).tested(t)
 	wtm := m.withTracking(t)
@@ -127,7 +127,7 @@ func TestT318UpstreamForms(t *testing.T) {
 // then a plain fetch is free. A proxy only carries the fetch to the
 // remote's own URL (second look, B2): free in every form, as https_proxy
 // and ALL_PROXY always were.
-func TestT318SourceForms(t *testing.T) {
+func TestSourceForms(t *testing.T) {
 	t.Parallel()
 	m := newMG(t).tested(t)
 	m.withTracking(t)
@@ -164,7 +164,7 @@ func TestT318SourceForms(t *testing.T) {
 // B4 (second look): one default name for another that does not exist yet
 // (main to master) leaves the base where it was: risk reads the same
 // before and after, and the line is free.
-func TestT318DefaultRenamedToADefaultName(t *testing.T) {
+func TestDefaultRenamedToADefaultName(t *testing.T) {
 	t.Parallel()
 	m := newMG(t).tested(t)
 	before := m.riskBase(t)
@@ -180,7 +180,7 @@ func TestT318DefaultRenamedToADefaultName(t *testing.T) {
 // B4: with no remote-tracking ref of the default branch, the local one is
 // the base: renaming or deleting it is the owner's; with one, the base is
 // read from it and the local name may go.
-func TestT318DefaultRenamedOrDeleted(t *testing.T) {
+func TestDefaultRenamedOrDeleted(t *testing.T) {
 	t.Parallel()
 	m := newMG(t).tested(t)
 	wtm := m.mainWorktree(t)
@@ -212,7 +212,7 @@ func TestT318DefaultRenamedOrDeleted(t *testing.T) {
 }
 
 // The rename's way out is not a fetch: its own words.
-func TestT318RemoteRenameWords(t *testing.T) {
+func TestRemoteRenameWords(t *testing.T) {
 	t.Parallel()
 	m := newMG(t).tested(t)
 	m.withTracking(t)

@@ -149,7 +149,7 @@ framework-guard	Bash	"node /tmp/run.js <FW>/shell/lib/agents.ts"	refuse	framewor
 framework-guard	Bash	"python3 <FW>/tools/x.py"	refuse	framework	L1367	-	T81: an interpreter running a script of Jhon's own
 framework-guard	Bash	"cd <FW> && node x.js"	refuse	framework	L1367	-	T81: a script run inside Jhon's source
 framework-guard	Bash	"bash <HOME>/.local/bin/jhon status"	refuse	framework	L1367	-	T81: the installed CLI run as a script by hand
-# T224 S1: a variable the line assigns from $(mktemp -d) names a fresh scratch folder (t224_scratch_test.go).
+# T224 S1: a variable the line assigns from $(mktemp -d) names a fresh scratch folder (scratch_removal_test.go).
 safety-guard	Bash	"d=$(mktemp -d); cd <P> && APP_DB=$d/t.db API_KEY= node --import tsx src/main.ts items | head -6; rm -rf \"$d\""	allow	none	T224	-	the owner's line in the safe form its refusal names: the folder assigned first, on its own; an uppercase prefix assignment to a program
 safety-guard	Bash	"d=$(mktemp -d) && rm -rf \"$d\"/*"	refuse	none	T224	-	the folder's entries stay refused (L8): a failed mktemp leaves d empty, and "$d"/* is then /*
 safety-guard	Bash	"d=$(mktemp -d --tmpdir) && rm -rf $d"	allow	none	T224	-	a bare --tmpdir is the temporary root

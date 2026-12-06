@@ -155,7 +155,7 @@ func TestPostToolUsePointsToTheFullContextOnce(t *testing.T) {
 		t.Errorf("the pointer came twice in one session: %q", again)
 	}
 	// T277 C3: a sub-agent launch by itself gives no pointer: with no change
-	// selected in its folder, nothing (t277_launch_test.go: not small, the pointer).
+	// selected in its folder, nothing (subagent_launch_hint_test.go: not small, the pointer).
 	if out := postToolUse(t, "s2", "Agent", map[string]any{"subagent_type": "worker", "prompt": "x"}, map[string]any{}); out != "" {
 		t.Errorf("a sub-agent launch with no change: want nothing, got %q", out)
 	}

@@ -4,7 +4,7 @@ package guards
 // holds, so an agent never runs it. The guard refuses it in an agent's shell
 // line as it refuses `jhon grant`: by jhon's name, through every wrapper,
 // by a program that may be jhon under another name (the forms
-// t274a_owneract_lines_test.go attacks for grant), in every mode and from a
+// shell_owner_actions_test.go attacks for grant), in every mode and from a
 // sub-agent; the refusal names what the owner types (S11). Each line is a
 // string in a hook payload, never run.
 

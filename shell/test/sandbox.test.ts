@@ -402,7 +402,7 @@ function suite(): void {
 		assert.deepEqual(sandboxVerdict({ mode: "on", canRun: true, reason: "", fix: "", project: undefined }), { refuse: "jhon: sandbox.mode is on and `jhon sandbox status --json` names no project to pin, so the command is refused, never run unpinned. Fix: run `jhon sync`" });
 		fake.set(noProject);
 		assert.match((await wireSandbox(fakePi().pi, { jhon: fake.bin }).gate("monitor", d))!, /names no project to pin/);
-		// A session in no repository ("" is no project) runs with no project since T273 (t273-no-project.test.ts).
+		// A session in no repository ("" is no project) runs with no project since T273 (scratch-only-session.test.ts).
 		fake.set(ON);
 		assert.equal(await wireSandbox(fakePi().pi, { jhon: fake.bin }).gate("monitor", bare), undefined);
 		assert.deepEqual(sandboxVerdict({ mode: "on", canRun: true, reason: "", fix: "", project: "" }), { run: "sandbox", project: "" });
