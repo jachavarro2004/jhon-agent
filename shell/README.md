@@ -256,13 +256,18 @@ mark if it fits; a different name is clipped or dropped before the change
 name is cut.
 
 The sidebar follows the exact name chosen with `/jhon-ldd new <name>` or
-`/jhon-ldd continue <name>` for the active session and repository. If the
-named status does not resolve to that active change, the sidebar does not
-substitute another one. Without an explicit choice, a worktree explicitly
-registered to this session or verified writes inside a single change's
-directory can supply the evidence. Sharing a repository, branch, or
-working directory is not enough; the sidebar does not pick among conflicting
-records. The separate LDD detail (`alt+j` or `/jhon:status`) retains its
+`/jhon-ldd continue <name>` for the active session and repository. It looks
+for that name in the session's own folder, then in the worktrees of the same
+repository registered to this session with `session_worktree_register`,
+newest first, and shows it from the one that holds it, with that worktree's
+name. Found nowhere, the sidebar shows no change: it never substitutes
+another one. Without an explicit choice, verified writes inside a single
+change's directory supply the evidence, or else the newest registered
+worktree that is still one of this repository and selects a change; an
+older registration, or one whose worktree is gone or selects nothing, no
+longer hides it. Sharing a repository, branch, or working directory is not
+enough, nor is a sub-agent's worktree; writes to more than one change, or
+writes and a registration of another worktree, show nothing. The separate LDD detail (`alt+j` or `/jhon:status`) retains its
 usual status selection and shows the other worktrees' changes.
 
 FILES (named CHANGES before T303; `lib/ui/changes-data.ts`) counts the
