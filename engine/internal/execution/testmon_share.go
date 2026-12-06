@@ -1220,6 +1220,9 @@ type Watch struct {
 	passed, failed, errors    int
 	summary                   bool
 	refusedBy, collectionLine string
+	// workers is how many pytest-xdist workers it said run the tests, 0
+	// for none.
+	workers int
 	// refusedIn is the first refusal said in the failures (failureLine),
 	// and inFailures whether the output is in their sections.
 	refusedIn  string
@@ -1250,7 +1253,9 @@ func (w *Watch) Write(p []byte) (int, error) {
 
 var (
 	// collectedLine is pytest's `collected 605 items / 28 deselected / 577 selected`.
-	collectedLine  = lazyre.New(`\bcollected (\d+) items?\b`)
+	collectedLine = lazyre.New(`\bcollected (\d+) items?\b`)
+	// workersLine is what pytest-xdist says in its place: `4 workers [577 items]`.
+	workersLine    = lazyre.New(`^(\d+) workers? \[(\d+) items?\]$`)
 	deselectedPart = lazyre.New(`/ (\d+) deselected\b`)
 	selectedPart   = lazyre.New(`/ (\d+) selected\b`)
 	// percentLine is a progress line's `[ 24%]`.
@@ -1288,6 +1293,10 @@ func (w *Watch) scan(s string) {
 		if sel := selectedPart.FindStringSubmatch(s); sel != nil {
 			w.selected, _ = strconv.Atoi(sel[1])
 		}
+	}
+	if m := workersLine.FindStringSubmatch(strings.TrimSpace(s)); m != nil {
+		w.workers, _ = strconv.Atoi(m[1])
+		w.selected, _ = strconv.Atoi(m[2])
 	}
 	if m := percentLine.FindStringSubmatch(s); m != nil {
 		w.percent, _ = strconv.Atoi(m[1])
@@ -1360,8 +1369,10 @@ func (w *Watch) Refusal() string {
 }
 
 // Progress is how far a cut run got, as its output said: "pytest got
-// through about 138 of its 577 selected tests (24%)"; "" when pytest did not
-// say what it selected.
+// through about 138 of its 577 selected tests (24%)", or with no percent
+// said, as its summary counts them (pytest-xdist's dots carry none until a
+// line of them fills): "pytest got through 25 of its 45 selected tests
+// (55%)"; "" when pytest did not say what it selected.
 func (w *Watch) Progress() string {
 	if w == nil {
 		return ""
@@ -1372,7 +1383,25 @@ func (w *Watch) Progress() string {
 		return ""
 	}
 	if w.percent < 0 {
+		if n := w.passed + w.failed + w.errors; w.summary && n > 0 && w.selected > 0 {
+			return fmt.Sprintf("pytest got through %d of its %d selected tests (%d%%)", n, w.selected, n*100/w.selected)
+		}
 		return fmt.Sprintf("pytest selected %d tests and finished none", w.selected)
 	}
 	return fmt.Sprintf("pytest got through about %d of its %d selected tests (%d%%)", w.selected*w.percent/100, w.selected, w.percent)
+}
+
+// Workers is how many pytest-xdist workers the run's output said run its
+// tests (0 for none), and how many tests its summary counts finished (-1
+// with no summary).
+func (w *Watch) Workers() (workers, finished int) {
+	if w == nil {
+		return 0, -1
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !w.summary {
+		return w.workers, -1
+	}
+	return w.workers, w.passed + w.failed + w.errors
 }
