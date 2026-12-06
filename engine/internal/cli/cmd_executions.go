@@ -1258,10 +1258,15 @@ func runExecutions(argv []string) (int, error) {
 			}
 			keptNote := ""
 			refused := ""
+			// A cut run of an environment new to the record that kept none of
+			// what its pytest-xdist workers finished ran no test it records.
+			lost := false
 			if private != nil {
 				if cutShort {
 					if c, ok, why := private.Cut(watch); ok {
 						keptNote = cutKept(p, how, c)
+					} else if n := workersKeptNone(watch); why == "" && private.NewEnvironment() && n != "" {
+						keptNote, lost = p+": "+how+"; "+n, true
 					} else {
 						refused = why
 					}
@@ -1281,11 +1286,13 @@ func runExecutions(argv []string) (int, error) {
 				if end.why != "" {
 					show(fmt.Sprintf("... %s: the first run under pytest-testmon %s, so no record was kept and later runs run only the test modules the change touched; `jhon executions prime --timeout <minutes>` builds it with a longer deadline", p, end.why))
 				}
+				if cutShort && r.Interrupted == nil {
+					how = "the first run under pytest-testmon hit its " + js.NumberString(stepMinutes) + " min deadline"
+				}
 				if end.cut {
-					if r.Interrupted == nil {
-						how = "the first run under pytest-testmon hit its " + js.NumberString(stepMinutes) + " min deadline"
-					}
 					keptNote = cutKept(p, how, end.kept)
+				} else if n := workersKeptNone(watch); cutShort && end.refused == "" && n != "" {
+					keptNote = p + ": " + how + "; " + n
 				}
 			}
 			// Remembered once what the run kept is: its pruning judged this
@@ -1293,7 +1300,7 @@ func runExecutions(argv []string) (int, error) {
 			if s.stamp != "" {
 				execution.Remember(cmp.Or(s.data, s.build), s.stamp, top, env)
 			}
-			if private != nil && private.NewEnvironment() && !s.newEnv {
+			if private != nil && private.NewEnvironment() && !s.newEnv && !lost {
 				keptNote = strings.TrimPrefix(keptNote+"; ", "; ") + newEnvironmentRan(p)
 			}
 			if private != nil && private.Adopted() {

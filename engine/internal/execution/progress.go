@@ -175,6 +175,9 @@ type pytestState struct {
 	EarlierLeft    float64 `json:"earlier_left"`
 	EarlierTests   int     `json:"earlier_tests"`
 	Earlier        bool    `json:"earlier"`
+	// Workers is how many pytest-xdist workers run the tests side by side;
+	// 0 for a serial run, and from a plugin from before workers.
+	Workers int `json:"workers"`
 	// Environment is the name of pytest-testmon's environment for the run
 	// (T336), "" when it has none.
 	Environment string `json:"environment"`
@@ -286,6 +289,11 @@ func (p *Progress) Line(now time.Time) string {
 		if st.Done >= c {
 			return out + "; pytest is ending its session"
 		}
+		// Under workers the last test started is one of several: the line
+		// says how many run instead.
+		if st.Workers > 1 {
+			return out + "; " + st.estimate() + fmt.Sprintf(", with %d workers", st.Workers)
+		}
 		if m := cleanLine(st.Module); m != "" {
 			out += ", now in " + m
 		}
@@ -309,7 +317,9 @@ func (p *Progress) Line(now time.Time) string {
 // for those no environment has one of, by this run's pace once ProgressPace
 // tests finished, said with how many when other packages' durations exist;
 // "no estimate yet" before that. A first run has none recorded, so it is
-// never said to be estimated by recorded durations.
+// never said to be estimated by recorded durations. Under pytest-xdist the
+// seconds left are divided by the workers, which run the tests side by side
+// (with groups, `--dist loadgroup`, only about that).
 func (st *pytestState) estimate() string {
 	left := max(st.RecordedLeft, 0) + max(st.EarlierLeft, 0)
 	if st.UnrecordedLeft > 0 {
@@ -317,6 +327,10 @@ func (st *pytestState) estimate() string {
 			return "no estimate yet"
 		}
 		left += float64(st.UnrecordedLeft) * st.Spent / float64(st.Done)
+	}
+	// Workers run the tests left side by side: about their share each.
+	if st.Workers > 1 {
+		left /= float64(st.Workers)
 	}
 	about := "about " + Left(left) + " left "
 	none := Count(st.UnrecordedLeft) + " tests"

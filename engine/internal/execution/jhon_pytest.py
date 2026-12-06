@@ -17,8 +17,9 @@ its device and inode). Then it:
   (read once, before any test of this run finished, of the run's
   environment; for a test it has none of there, of the nearest earlier
   environment: a new uv.lock is a new one) and how many no environment has
-  a duration of, the seconds the finished ones took, and the name of pytest-testmon's environment for the run (T336),
-  said even when nothing was selected. No thread: a process
+  a duration of, the seconds the finished ones took, the name of pytest-testmon's environment for the run (T336),
+  said even when nothing was selected, and under pytest-xdist how many
+  workers its --tx specs start (0 for a serial run). No thread: a process
   that forks stays single-threaded;
 - turns the first SIGTERM or SIGINT into the KeyboardInterrupt pytest ends a
   session on: at once in a test's setup or call (pytest-testmon writes the
@@ -73,7 +74,7 @@ if _raw is not None:
     except (ValueError, OSError):
         _fd = None
 
-_state = {"collected": None, "done": 0, "module": "", "recorded_left": 0.0, "unrecorded_left": 0, "spent": 0.0, "environment": "", "earlier_left": 0.0, "earlier_tests": 0, "earlier": False}
+_state = {"collected": None, "done": 0, "module": "", "recorded_left": 0.0, "unrecorded_left": 0, "spent": 0.0, "environment": "", "earlier_left": 0.0, "earlier_tests": 0, "earlier": False, "workers": 0}
 _left = {}
 _spent = {}
 
@@ -90,8 +91,8 @@ def _send():
             _fd = None
             return
         os.write(_fd, (
-            '{"collected":%s,"done":%d,"module":%s,"recorded_left":%r,"unrecorded_left":%d,"spent":%r,"environment":%s,"earlier_left":%r,"earlier_tests":%d,"earlier":%s}\n'
-            % ("null" if _state["collected"] is None else "%d" % _state["collected"], _state["done"], json.dumps(_state["module"]), float(_state["recorded_left"]), _state["unrecorded_left"], float(_state["spent"]), json.dumps(_state["environment"][:64]), float(_state["earlier_left"]), _state["earlier_tests"], "true" if _state["earlier"] else "false")
+            '{"collected":%s,"done":%d,"module":%s,"recorded_left":%r,"unrecorded_left":%d,"spent":%r,"environment":%s,"earlier_left":%r,"earlier_tests":%d,"earlier":%s,"workers":%d}\n'
+            % ("null" if _state["collected"] is None else "%d" % _state["collected"], _state["done"], json.dumps(_state["module"]), float(_state["recorded_left"]), _state["unrecorded_left"], float(_state["spent"]), json.dumps(_state["environment"][:64]), float(_state["earlier_left"]), _state["earlier_tests"], "true" if _state["earlier"] else "false", _state["workers"])
         ).encode())
     except BlockingIOError:
         pass
@@ -219,7 +220,13 @@ def pytest_collection_finish(session):
 @pytest.hookimpl(optionalhook=True)
 def pytest_xdist_node_collection_finished(node, ids):
     if _fd is not None and _state["collected"] is None:
-        _state["environment"] = _environment(getattr(node, "config", None))
+        config = getattr(node, "config", None)
+        _state["environment"] = _environment(config)
+        try:
+            # -n N is N specs "popen"; --tx "3*popen" is three.
+            _state["workers"] = sum(int(s.split("*", 1)[0]) if "*" in s else 1 for s in config.getoption("tx", None) or [])
+        except Exception:
+            pass
         _collected(list(ids))
 
 

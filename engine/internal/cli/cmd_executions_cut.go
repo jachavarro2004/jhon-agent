@@ -25,6 +25,23 @@ func keptWhat(c execution.Counts) string {
 	return fmt.Sprintf("kept the record of %s of %s tests; `jhon executions prime --timeout <minutes>` goes on from there", execution.Count(c.Ran), execution.Count(c.Total()))
 }
 
+// workersKeptNone is what a cut run whose output w watched kept of the tests
+// its pytest-xdist workers finished, when none: why, and what keeps them; ""
+// for a run without workers, or that finished none.
+func workersKeptNone(w *execution.Watch) string {
+	workers, finished := w.Workers()
+	if workers < 1 || finished == 0 {
+		return ""
+	}
+	tests := "the tests that finished"
+	if finished == 1 {
+		tests = "the 1 test that finished"
+	} else if finished > 1 {
+		tests = "the " + execution.Count(finished) + " tests that finished"
+	}
+	return "kept none of " + tests + ": under pytest-xdist, pytest-testmon writes a worker's tests only every 250 of them or at the session's end; run it once to its end (`jhon executions prime --timeout <minutes>`), or make its first run serial (its command without `-n`)"
+}
+
 // adoptedNote says the record of p is what a killed run left (execution.Adopt).
 func adoptedNote(p string, c execution.Counts) string {
 	ran := fmt.Sprintf("%s of %s tests ran", execution.Count(c.Ran), execution.Count(c.Total()))

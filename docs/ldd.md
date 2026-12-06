@@ -252,6 +252,69 @@ and its own reading counts the RED before GREEN; elsewhere it stays at
 `apply`, and its note and `command` name the runs. `jhon archive --help`
 prints its own help.
 
+### Tests in parallel (pytest-xdist)
+
+Jhon runs a project's test command as written, `-n` included: a full run
+through `sh -c`, an affected run with pytest-testmon's options added after
+it (`--testmon`, `--rootdir`, its environment), which keeps `-n` and
+`--dist`. A project has one test command (`test_command_override`), its unit
+and its integration tests alike, so the tests that share one database decide
+how that command can run in parallel. With workers, the progress line counts
+every test once and divides the seconds left by the workers, saying them
+where a serial run names the module it is in (`12 of 30 tests finished
+(40%); about 4 min left by the last recorded durations, with 4 workers`);
+pytest-testmon selects as it does serially, under the serial command's
+environment (the same packages); and a cut run says how far it got from
+pytest's summary (`pytest got through 25 of its 45 selected tests (55%)`).
+
+The recipe for tests that share a database: one command, the tests that
+share it in one `xdist_group`, which `--dist loadgroup` runs on one worker,
+one at a time, while the rest spread over the others:
+
+```yaml
+test_command_override:
+  api: uv run pytest -n 4 --dist loadgroup
+```
+
+```python
+# tests/conftest.py: every test under tests/integration/ in the group "db"
+import pytest
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_collection_modifyitems(config, items):
+    for item in items:
+        if "/tests/integration/" in str(item.path):
+            item.add_marker(pytest.mark.xdist_group("db"))
+```
+
+Limits, measured with pytest 9.2.0 and 8.4.2, pytest-xdist 3.8.0 and
+pytest-testmon 2.4.1:
+
+- `--dist loadgroup` did not group on pytest 9.2 with pytest-xdist 3.8.0,
+  and said nothing: the grouped tests spread over every worker (pytest-xdist
+  names a group by a node id pytest 9 no longer reads). Pin pytest below 9
+  (`pytest<9`), or check with `-v`, which names the worker (`[gw0]`) that
+  ran each test.
+- A session fixture runs once per worker: a database it creates is created
+  by each worker.
+- A run with workers that is cut (a stop, its deadline) records nothing of
+  its tests: pytest-testmon writes a worker's tests only every 250 of them or
+  at the session's end. A first run cut so keeps none, and the run says so:
+  let one run end (`jhon executions prime --timeout <minutes>`), or make the
+  first run serial.
+- With groups, the estimate of the time left is only approximate: a group
+  runs on one worker while the others may be done.
+- Under `--dist loadgroup` pytest names a grouped test with its group
+  (`test_x@db`): a test that moves into or out of a group, or a command that
+  adds or drops `--dist loadgroup`, is a new name to pytest-testmon's record
+  and to the turned-green check (`turned_green`). Until its module runs whole
+  again, the record counts its tests under both names, and a test that failed
+  under one name and still fails under the other is said to have turned green
+  by editing its test. Keep one command.
+- `-n auto` is not always faster: worker start-up and a session fixture per
+  worker can cost more than the parallel run saves. Measure each project.
+
 ## A small change
 
 A change with no folder whose record needs no tasks.md (one component,
