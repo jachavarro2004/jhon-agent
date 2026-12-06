@@ -1271,7 +1271,7 @@ func TestRouteGuardDeliveryMisses(t *testing.T) {
 // The WU2 verify's probes (L791), pinned on both runtimes: slips past the
 // parsed delivery reader stay refused, and help through a line-defined
 // alias stays allowed.
-func TestRouteGuardDeliveryVerifyProbes(t *testing.T) {
+func TestDeliveryRouteDecisionsAcrossRuntimes(t *testing.T) {
 	t.Parallel()
 	repo, env := noLayoutRepo(t)
 	chain := "git"

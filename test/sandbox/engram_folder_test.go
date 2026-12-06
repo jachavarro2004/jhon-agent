@@ -148,7 +148,7 @@ func verifyInside(t *testing.T, b box) support.Result {
 // S1b, the owner's case: `jhon executions verify` inside the sandbox queues
 // the state record and says so; the next tool call's hook, outside, saves
 // it to Engram from the project and empties the queue.
-func TestVerifyInsideTheSandboxQueuesAndTheNextHookSavesIt(t *testing.T) {
+func TestInsideTheSandboxQueuesAndTheNextHookSavesIt(t *testing.T) {
 	b := engramBox(t)
 	verifyProject(t, b)
 	saved := filepath.Join(b.home, ".engram", "saved")

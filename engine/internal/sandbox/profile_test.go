@@ -136,7 +136,7 @@ func TestProfileForLeavesUnsandboxedOnlyGitNetworkCommandsAndGh(t *testing.T) {
 // the shell's brace expansion rewrites words after the check, a gh global
 // option hides the subcommand, and a function defined on the line replaces
 // git.
-func TestProfileForGivesWorkToEveryVerifierCounterexample(t *testing.T) {
+func TestProfileForRoutesCommandsOutsideTheAllowlistToWork(t *testing.T) {
 	for _, line := range []string{
 		"git ls-remote --upl=x /tmp/r",
 		"git fetch --upload-pa=x",
@@ -567,7 +567,7 @@ func TestRunsOutsideRefusesAPlantedDocker(t *testing.T) {
 // quoted options and file reads, and redirects give work; quoted literal
 // templates, globs and the version forms stay unsandboxed; a clone into
 // the home (~/y) gives work.
-func TestT128h2VerifierRows(t *testing.T) {
+func TestProfileClassificationCases(t *testing.T) {
 	for line, want := range map[string]string{
 		"git fetch 'a'$X":                                       Work,
 		`git fetch "$HOME"`:                                     Work,

@@ -15,7 +15,7 @@ import (
 
 // t302Trees are a checkout of Jhon's module (with .git) and another
 // project's module with a cmd/jhon of its own, by their real paths.
-func t302Trees(t *testing.T) (jh, oth, bare string) {
+func gorunTrees(t *testing.T) (jh, oth, bare string) {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -45,7 +45,7 @@ func t302Trees(t *testing.T) (jh, oth, bare string) {
 	return filepath.Join(root, "jh"), filepath.Join(root, "oth"), filepath.Join(root, "bare")
 }
 
-func t302Find(fs []Finding, level, what string) *Finding {
+func gorunFind(fs []Finding, level, what string) *Finding {
 	for i, f := range fs {
 		if f.Level == level && strings.HasPrefix(f.What, what) {
 			return &fs[i]
@@ -54,11 +54,11 @@ func t302Find(fs []Finding, level, what string) *Finding {
 	return nil
 }
 
-func TestT302GoRunOfJhonsCommandAsksApproveHooksAsByName(t *testing.T) {
-	jh, oth, bare := t302Trees(t)
+func TestGoRunOfJhonsCommandAsksApproveHooksAsByName(t *testing.T) {
+	jh, oth, bare := gorunTrees(t)
 	r := strings.NewReplacer("<JH>", jh, "<OTH>", oth)
 	byName := Classify("jhon start --approve-hooks", ContextOf(jh))
-	want := t302Find(byName, "ask", "jhon start --approve-hooks")
+	want := gorunFind(byName, "ask", "jhon start --approve-hooks")
 	if want == nil || want.Cls != "settings" {
 		t.Fatalf("jhon start --approve-hooks by name: %+v, want the settings ask", byName)
 	}
@@ -84,7 +84,7 @@ func TestT302GoRunOfJhonsCommandAsksApproveHooksAsByName(t *testing.T) {
 		{"go run ./engine/cmd/jhon start --approve-hooks", bare},
 	} {
 		fs := Classify(r.Replace(c.line), ContextOf(c.cwd))
-		got := t302Find(fs, "ask", "jhon start --approve-hooks")
+		got := gorunFind(fs, "ask", "jhon start --approve-hooks")
 		if got == nil || got.Cls != want.Cls || got.What != want.What || got.Why != want.Why || got.Alt != want.Alt {
 			t.Errorf("%s (in %s): %+v, want the by-name ask %+v", c.line, filepath.Base(c.cwd), fs, *want)
 		}
@@ -101,16 +101,16 @@ func TestT302GoRunOfJhonsCommandAsksApproveHooksAsByName(t *testing.T) {
 		{"go run ./engine/cmd/jhon status --approve-hooks", jh},
 		{"go build ./engine/cmd/jhon start --approve-hooks", jh},
 	} {
-		if fs := Classify(r.Replace(c.line), ContextOf(c.cwd)); t302Find(fs, "ask", "jhon start --approve-hooks") != nil {
+		if fs := Classify(r.Replace(c.line), ContextOf(c.cwd)); gorunFind(fs, "ask", "jhon start --approve-hooks") != nil {
 			t.Errorf("%s (in %s): %+v, want no --approve-hooks ask", c.line, filepath.Base(c.cwd), fs)
 		}
 	}
 }
 
-func TestT302GoRunSyncIsNotedWithTheTreeItInstallsFrom(t *testing.T) {
+func TestGoRunSyncIsNotedWithTheTreeItInstallsFrom(t *testing.T) {
 	t.Setenv("JHON_ROOT", "")
 	t.Setenv("JHON_SOURCE", "")
-	jh, oth, _ := t302Trees(t)
+	jh, oth, _ := gorunTrees(t)
 	root := filepath.Dir(jh)
 	src, home := filepath.Join(root, "src"), filepath.Join(root, "home")
 	r := strings.NewReplacer("<JH>", jh, "<SRC>", src, "<HOME>", home)

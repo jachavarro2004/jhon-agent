@@ -16,7 +16,7 @@ import (
 // is no go.mod it can read, never a read that blocks the hook (T301's
 // class); the package is then read by its folder, as no go.mod says it is
 // another module's.
-func TestT302AGoModThatIsNoFileNeverBlocksTheGuard(t *testing.T) {
+func TestAGoModThatIsNoFileNeverBlocksTheGuard(t *testing.T) {
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -39,7 +39,7 @@ func TestT302AGoModThatIsNoFileNeverBlocksTheGuard(t *testing.T) {
 		}()
 		select {
 		case fs := <-done:
-			if t302Find(fs, "ask", "jhon start --approve-hooks") == nil {
+			if gorunFind(fs, "ask", "jhon start --approve-hooks") == nil {
 				t.Errorf("%s/go.mod: %+v, want the --approve-hooks ask (the package read by its folder)", d, fs)
 			}
 		case <-time.After(10 * time.Second):
@@ -52,11 +52,11 @@ func TestT302AGoModThatIsNoFileNeverBlocksTheGuard(t *testing.T) {
 // `jhon sync` by name, the note of a go-run sync), is a file the line's
 // HOME or XDG_STATE_HOME may name: a FIFO there is no record, never a read
 // that blocks the hook.
-func TestT302AnInstallRecordThatIsNoFileNeverBlocksTheGuard(t *testing.T) {
+func TestAnInstallRecordThatIsNoFileNeverBlocksTheGuard(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", "")
 	t.Setenv("JHON_ROOT", "")
 	t.Setenv("JHON_SOURCE", "")
-	jh, _, _ := t302Trees(t)
+	jh, _, _ := gorunTrees(t)
 	h, st := filepath.Join(filepath.Dir(jh), "fh"), filepath.Join(filepath.Dir(jh), "fst")
 	t.Setenv("HOME", h)
 	for _, f := range []string{filepath.Join(h, ".local", "state", "jhon", "install.json"), filepath.Join(st, "jhon", "install.json")} {
@@ -76,7 +76,7 @@ func TestT302AnInstallRecordThatIsNoFileNeverBlocksTheGuard(t *testing.T) {
 		go func() { done <- Classify(line, ContextOf(jh)) }()
 		select {
 		case fs := <-done:
-			if f := t302Find(fs, want, ""); f == nil || !strings.Contains(f.What+f.Why, filepath.Join(h, "dev", "jhon")+" (no checkout is recorded here)") {
+			if f := gorunFind(fs, want, ""); f == nil || !strings.Contains(f.What+f.Why, filepath.Join(h, "dev", "jhon")+" (no checkout is recorded here)") {
 				t.Errorf("%s: %+v, want the %s naming ~/dev/jhon (a FIFO is no record)", line, fs, want)
 			}
 		case <-time.After(10 * time.Second):
