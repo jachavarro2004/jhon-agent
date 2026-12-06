@@ -137,6 +137,11 @@ func recordSource(r Roots, o *Out) {
 	}
 }
 
+// BeforeSwitch, when set, runs once a release passed its preflight and
+// before current is switched to it: `jhon sync`'s notice of the guards'
+// changed verdicts (T345). It prints; it decides nothing.
+var BeforeSwitch func(current, release string, o *Out)
+
 // activate is the half sync and an artifact's install share: preflight the
 // release at releases/<commit> (its Go tests too when tests is set, which
 // needs the toolchain an artifact's install does without), switch current
@@ -162,6 +167,9 @@ func activate(r Roots, o *Out, commit, release string, built, tests bool) (int, 
 	}
 	fmt.Fprintf(o.W, "  %s\n", Last(out))
 	current := filepath.Join(r.Share, "current")
+	if BeforeSwitch != nil {
+		BeforeSwitch(current, release, o)
+	}
 	if err := Activate(release, current); err != nil {
 		fmt.Fprintln(o.E, err)
 		return o.Die("cannot switch " + current), false
