@@ -1,10 +1,16 @@
 package cli
 
 import (
-	"github.com/jachavarro2004/jhon-agent/engine/internal/settings"
+	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/grant"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/guardreplay"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/release"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/settings"
 )
 
 // `jhon sync` (docket AV1, internal/release): build a release from the
@@ -15,7 +21,10 @@ import (
 // (T15.16). Before all that, from the owner's terminal, it seeds the
 // launch check's records of the roots `jhon start` never saw (seedHooks,
 // T266 L1768), so the question comes while he is there and the build runs
-// unattended after it.
+// unattended after it. Once the new release passed its preflight and before
+// the switch, the guards of the installed release and the new one judge the
+// owner's recent calls, and each verdict that changed is listed (T345,
+// guardreplay): a notice, never a gate; --no-guard-compare skips it.
 //
 // `jhon render` (docket AV1): rendering from a checkout no longer installs
 // anything; only a sync, from a committed release, activates a change.
@@ -25,8 +34,12 @@ func init() {
 }
 
 func runSync(argv []string) (int, error) {
-	if len(argv) > 0 {
-		return usageError("sync takes no argument: " + strings.Join(argv, " "))
+	compare := len(argv) == 0
+	if len(argv) > 1 || len(argv) == 1 && argv[0] != "--no-guard-compare" {
+		return usageError("sync takes no argument but --no-guard-compare: " + strings.Join(argv, " "))
+	}
+	if compare {
+		release.BeforeSwitch = compareGuards
 	}
 	// Sync reads the integrations from settings.toml: migrate the old
 	// settings first, or a first sync would read telemetry as off.
@@ -38,6 +51,22 @@ func runSync(argv []string) (int, error) {
 		restartDashboards(o.W)
 	}
 	return code, nil
+}
+
+// compareGuards prints the guards' changed verdicts between the release
+// current points at and the new one, over a copy of the owner's modes,
+// grants, always grants, session grants and workspace (guardreplay).
+func compareGuards(current, next string, o *release.Out) {
+	// A first install has no current: nothing to compare.
+	old := ""
+	if _, err := os.Lstat(current); err == nil {
+		old, _ = release.ReadlinkF(current)
+	}
+	state := filepath.Dir(filepath.Dir(grant.Dir()))
+	copied := []string{grant.Dir(), grant.ModesDir(), grant.AlwaysDir(), grant.SessionDir(), grant.WorkspaceDir()}
+	for _, l := range guardreplay.Notice(guardreplay.Defaults(project.Home(), state, copied, old, next)) {
+		fmt.Fprintf(o.W, "  %s\n", l)
+	}
 }
 
 func runRender([]string) (int, error) {

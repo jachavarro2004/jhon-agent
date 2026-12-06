@@ -27,6 +27,7 @@ internal/cli -> internal/discover
 internal/cli -> internal/execution
 internal/cli -> internal/grant
 internal/cli -> internal/guard
+internal/cli -> internal/guardreplay
 internal/cli -> internal/hook
 internal/cli -> internal/integrations
 internal/cli -> internal/isodate
@@ -100,6 +101,10 @@ internal/guard -> internal/project
 internal/guard -> internal/session
 internal/guard -> internal/sh
 internal/guard -> internal/workspace
+internal/guardreplay -> internal/audit
+internal/guardreplay -> internal/guard
+internal/guardreplay -> internal/integrations
+internal/guardreplay -> internal/typed
 internal/hook -> internal/boundedfile
 internal/hook -> internal/discover
 internal/hook -> internal/execution

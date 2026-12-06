@@ -1647,8 +1647,9 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            (validation, settings.json without disableAllHooks),
                            switch ~/.local/share/jhon/current to it, install the
                            runtime projections from it; it pushes nothing and
-                           takes no argument. It records the checkout it ran
-                           from in ~/.local/state/jhon/install.json (in
+                           takes no argument but --no-guard-compare. It
+                           records the checkout it ran from in
+                           ~/.local/state/jhon/install.json (in
                            $XDG_STATE_HOME/jhon when set), which a sandboxed
                            command cannot write: the installed
                            jhon works on that source outside a checkout unless
@@ -1667,7 +1668,14 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            folder and how many files run there, asks [y/N],
                            and never asks again for a folder already
                            recorded; with no terminal it skips that in one
-                           line, and inside the sandbox it never records
+                           line, and inside the sandbox it never records.
+                           Before the switch it judges your calls of the
+                           last 7 days (at most 300, within 20 s) by the
+                           installed release's guards and the new one's, and
+                           lists each verdict that changed, stricter first,
+                           with what allows it: a notice, the install goes on
+  jhon sync [--no-guard-compare]
+                           --no-guard-compare skips that comparison
   jhon publish             push the current branch to origin and mirror; refused
                            unless the tree is clean and HEAD is the active
                            release; it takes no argument
