@@ -2,11 +2,9 @@
  * Everything the agent's todo list shows the model, captured by scripted
  * sessions: the `todo` tool as registered (name, label, description, guidelines,
  * schema) in the main session and in a child, every tool result, the list
- * block and the start rule each run start delivers, and the nudges sent
- * after tool-use turns, plus the pure list functions (lib/todo.ts) and the
- * appended-prompt helpers (lib/ui/append-system-prompt.ts) on fixed inputs.
- * todo-model-text.test.ts compares it with the snapshot taken before the
- * T174-S14 rewrite, so the rewrite changes no word the model reads.
+ * after-compaction list and run-start rule, and the nudges sent after tool-use
+ * turns, plus the pure list functions and appended-prompt helpers on fixed
+ * inputs. todo-model-text.test.ts pins the current model-visible contract.
  *
  * Nothing here reads the clock, the terminal or a path: every input is fixed.
  */
@@ -55,7 +53,7 @@ function context(id: string, branch: unknown[] = []): ExtensionContext {
 const turn = (name: string, args: Record<string, unknown> = {}) => ({ message: { role: "assistant", content: [{ type: "toolCall", id: "c", name, arguments: args }] }, toolResults: [] });
 const quiet = { message: { role: "assistant", content: [{ type: "text", text: "done" }] }, toolResults: [] };
 
-type Step = { call: TodoParams | Record<string, unknown> } | { run: true } | { turn: string; args?: Record<string, unknown> } | { quiet: true } | { end: true };
+type Step = { call: TodoParams | Record<string, unknown> } | { run: true } | { turn: string; args?: Record<string, unknown> } | { quiet: true } | { end: true } | { compact: true };
 
 const SCRIPTS: Array<{ name: string; env?: NodeJS.ProcessEnv; lean?: boolean; branch?: unknown[]; steps: Step[] }> = [
 	{ name: "a list's life", steps: [
@@ -68,7 +66,8 @@ const SCRIPTS: Array<{ name: string; env?: NodeJS.ProcessEnv; lean?: boolean; br
 		{ call: { action: "update", id: 2, status: "done" } },
 		{ call: { action: "update", id: 3, title: "Ship the parser" } },
 		{ call: { action: "update", id: 3, note: "tagging" } },
-		{ call: { action: "list" } },
+		{ call: { action: "update", id: 3, note: " tagging " } },
+		{ call: { action: "list" } }, { compact: true },
 		{ run: true }, { turn: "read" }, { turn: "read" }, { turn: "read" }, { turn: "read" }, { turn: "read" }, { quiet: true },
 		{ run: true }, { run: true }, { run: true },
 		{ call: { action: "write", tasks: [{ id: 3, title: "Ship the parser", status: "done" }, { id: 3, title: "dup id" }, { id: 0, title: "zero id", status: "cancelled" }, { title: "later", status: "dropped" }] } },
@@ -104,7 +103,7 @@ const SCRIPTS: Array<{ name: string; env?: NodeJS.ProcessEnv; lean?: boolean; br
 	{ name: "child", env: { JHON_PI_CHILD: "1", JHON_PI_TOOLS: "read,todo" }, steps: [
 		{ run: true }, { turn: "edit" }, { turn: "read" }, { turn: "read" }, { turn: "read" },
 		{ call: { action: "write", tasks: [{ title: "Scout", status: "in_progress", note: "reading" }] } },
-		{ run: true }, { turn: "read" }, { turn: "read" }, { turn: "read" }, { turn: "read" }, { turn: "read" }, { run: true },
+		{ run: true }, { turn: "read" }, { turn: "read" }, { turn: "read" }, { turn: "read" }, { turn: "read" }, { compact: true }, { run: true },
 	] },
 	{ name: "resumed", branch: [
 		{ type: "message", message: { role: "user" } },
@@ -142,6 +141,7 @@ export async function capture() {
 				} else if ("run" in step) log.push({ run: await fire("before_agent_start", ctx, { prompt: "go", systemPrompt: "base" }) ?? null });
 				else if ("turn" in step) log.push({ turn: step.turn, end: await fire("turn_end", ctx, turn(step.turn, step.args)) ?? null });
 				else if ("quiet" in step) log.push({ quiet: await fire("turn_end", ctx, quiet) ?? null });
+				else if ("compact" in step) log.push({ compact: await fire("session_compact", ctx) ?? null });
 				else log.push({ agentEnd: await fire("agent_end", ctx) ?? null });
 			}
 			await fire("session_shutdown", ctx);

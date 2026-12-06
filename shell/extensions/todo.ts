@@ -15,12 +15,12 @@ import {
 	TODO_DETAILS_KEY,
 	TODO_GLYPH,
 	TODO_TOOL_NAME,
-	todoPromptBlock,
 	todoStartBlock,
 	todoSummary,
 	type TodoParams,
 	type TodoState,
 } from "../lib/todo.ts";
+import { todoResultText } from "../lib/todo-context.ts";
 import { counted } from "../lib/ui-use.ts";
 import { shellSettings } from "../lib/settings.ts";
 import { NOT_THE_OWNER, fromTheShell, withoutTheMark } from "../lib/from-the-shell.ts";
@@ -38,10 +38,11 @@ import { NOT_THE_OWNER, fromTheShell, withoutTheMark } from "../lib/from-the-she
  * (T174-S5b, L1495).
  *
  * For the model, what a tool description alone cannot do: `write` replaces
- * the whole list in one call; each run starts with the open list and its
- * rules, or, with none open, the rule for when to start one; a list left
- * without an update while work is open is stale, for the owner and for the
- * model; after several tool-use turns with no update the model gets one
+ * the whole list in one call. Mutations return a single-line receipt; the
+ * whole list goes to the model on request or after compaction. With nothing
+ * open, the model gets the rule for when to start a list. A list left without
+ * an update while work is open is stale in the panel; after several tool-use
+ * turns with no update the model gets one
  * reminder, and work that changes something without a list gets one nudge
  * per owner message (S34). The list is the agent's own next steps, never the
  * change's tasks, which stay in `jhon status` (L1019), so the start rule and
@@ -53,10 +54,10 @@ import { NOT_THE_OWNER, fromTheShell, withoutTheMark } from "../lib/from-the-she
 
 const WIDGET_KEY = "jhon-todo";
 
-// T115d (L707, L708): the list block, the start rule and the nudges reach the
-// model as persisted custom messages, never in the system prompt and never
-// for one request only, so the cached prefix holds on every turn.
+// The compaction snapshot, start rule and nudges are persisted custom
+// messages, never in the system prompt or injected on every request.
 export const TODO_LIST_MESSAGE = "jhon-todo-list";
+const COMPACTED_LIST_HEADING = "## Todo list after compaction\n";
 export const TODO_REMINDER_MESSAGE = "jhon-todo-reminder";
 export const TODO_START_MESSAGE = "jhon-todo-start";
 
@@ -167,8 +168,10 @@ interface ListSession {
 	top: number;
 	ui: ExtensionContext["ui"] | undefined;
 	tui: TUI | undefined;
-	/** The last list block the model got: an unchanged one is not sent again. */
+	/** The last run-start rule the model got, without the shell mark. */
 	lastBlock?: string;
+	/** Resumed after a compaction that did not save a todo refresh. */
+	needsCompactionList?: boolean;
 }
 
 function newSession(id: string): ListSession {
@@ -179,14 +182,26 @@ function newSession(id: string): ListSession {
 	return list;
 }
 
-/** The last list block a branch carries already, without the shell's mark (a branch from before T194 has none). */
-function lastBlockOn(branch: readonly unknown[]): string | undefined {
-	let last: string | undefined;
+/** A branch retains entries even if compaction removed them from model context. */
+function todoMessagesOn(branch: readonly unknown[]): Pick<ListSession, "lastBlock" | "needsCompactionList"> {
+	let lastBlock: string | undefined;
+	let needsCompactionList = false;
 	for (const item of branch) {
 		const entry = item as { type?: string; customType?: string; content?: unknown };
-		if (entry?.type === "custom_message" && entry.customType === TODO_LIST_MESSAGE && typeof entry.content === "string") last = withoutTheMark(entry.content);
+		if (entry?.type === "compaction") needsCompactionList = true;
+		if (entry?.type !== "custom_message" || entry.customType !== TODO_LIST_MESSAGE || typeof entry.content !== "string") continue;
+		const content = withoutTheMark(entry.content);
+		if (content.startsWith(COMPACTED_LIST_HEADING)) needsCompactionList = false;
+		else lastBlock = content;
 	}
-	return last;
+	return { lastBlock, needsCompactionList };
+}
+
+/** Use the same list and IDs that an explicit todo list returns. */
+function compactedListMessage(list: ListSession) {
+	list.needsCompactionList = false;
+	const { text } = applyTodo(list.state, { action: "list" }, list.turn);
+	return { customType: TODO_LIST_MESSAGE, content: fromTheShell(COMPACTED_LIST_HEADING + text), display: false };
 }
 
 /** Owner messages on a branch: the session's turn count. */
@@ -332,7 +347,9 @@ export default function jhonTodo(pi: ExtensionAPI, env: NodeJS.ProcessEnv = proc
 		},
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 			const list = sessionOf(ctx);
-			const result = applyTodo(list.state, params as TodoParams, list.turn);
+			const before = list.state;
+			const call = params as TodoParams;
+			const result = applyTodo(before, call, list.turn);
 			if (!result.error) {
 				list.state = result.state;
 				list.clearAtNextRun = false;
@@ -346,7 +363,7 @@ export default function jhonTodo(pi: ExtensionAPI, env: NodeJS.ProcessEnv = proc
 				if (list.tui) invalidatePane(list.tui);
 			}
 			const details = { [TODO_DETAILS_KEY]: result.state, ...(result.error ? { error: result.error } : {}) };
-			return { content: [{ type: "text", text: result.text }], details };
+			return { content: [{ type: "text", text: todoResultText(before, call, result) }], details };
 		},
 	});
 
@@ -357,7 +374,7 @@ export default function jhonTodo(pi: ExtensionAPI, env: NodeJS.ProcessEnv = proc
 		const replayed = replayTodo(branch);
 		const finished = replayed.tasks.length > 0 && todoSummary(replayed).open === 0;
 		list.state = finished ? { ...replayed, tasks: [] } : replayed;
-		list.turn = ownerMessages(ctx.sessionManager.getBranch());
+		list.turn = ownerMessages(branch);
 		list.turnsWithoutUpdate = 0;
 		list.reminded = false;
 		list.updatedThisTurn = false;
@@ -365,13 +382,21 @@ export default function jhonTodo(pi: ExtensionAPI, env: NodeJS.ProcessEnv = proc
 		list.ownerChanged = false;
 		list.startSent = false;
 		list.emptiedThisMessage = false;
-		list.lastBlock = lastBlockOn(ctx.sessionManager.getBranch());
+		const { lastBlock, needsCompactionList } = todoMessagesOn(branch);
+		list.lastBlock = lastBlock;
+		// Do not displace an empty legacy session's normal start rule.
+		list.needsCompactionList = needsCompactionList && list.state.tasks.length > 0;
 		list.ui = ctx.hasUI ? ctx.ui : undefined;
 		draw(list);
 	});
 
 	pi.on("session_shutdown", (_event, ctx) => {
 		sessions.delete(ctx.sessionManager.getSessionId() ?? "");
+	});
+
+	pi.on("session_compact", (_event, ctx) => {
+		// Pi has replaced its active context; persist one refresh without starting a turn.
+		pi.sendMessage(compactedListMessage(sessionOf(ctx)), { triggerTurn: false, deliverAs: "steer" });
 	});
 
 	pi.on("before_agent_start", (_event, ctx) => {
@@ -388,12 +413,11 @@ export default function jhonTodo(pi: ExtensionAPI, env: NodeJS.ProcessEnv = proc
 		list.ownerChanged = false;
 		list.startSent = false;
 		list.emptiedThisMessage = false;
-		// The open list; with none, the start rule, which neither a child nor a
-		// lean session (T146h L4) gets.
-		const open = todoPromptBlock(list.state, staleTurns(list.state, list.turn));
-		const block = open ?? (child || contextLevel() === "lean" ? undefined : todoStartBlock(list.state));
-		// T115d: sent as a persisted message when it changed; never in the system prompt.
-		if (!block || block === list.lastBlock) return undefined;
+		if (list.needsCompactionList) return { message: compactedListMessage(list) };
+		// Only the start rule on ordinary runs, never in a child or lean session.
+		const block = todoStartBlock(list.state);
+		if (!block) list.lastBlock = undefined;
+		if (child || contextLevel() === "lean" || !block || block === list.lastBlock) return undefined;
 		list.lastBlock = block;
 		// pi hands it to the model as user text: it says it is not the owner (T194).
 		return { message: { customType: TODO_LIST_MESSAGE, content: fromTheShell(block), display: false } };
