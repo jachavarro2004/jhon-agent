@@ -76,7 +76,7 @@ type watchdog struct {
 // recordGrace is how long an expiry that comes while Answer gives the
 // run's record waits for that record and the disarm after it; a record
 // that takes longer (a hung file system) is refused as any run past its
-// deadline is, with no record (expire). A refused run ends by GateDeadline
+// deadline is, with no additional watchdog record (expire). A refused run ends by GateDeadline
 // plus this or plus expiryRecordTime, never both: a test holds that worst
 // case, with the process's start, half a second under pi's 10 s.
 const recordGrace = 200 * time.Millisecond

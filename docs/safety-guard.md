@@ -482,8 +482,9 @@ refusal as its reason and `jhon.hook.stalled: true` (T275, L193 A2). The
 record is handed off before disarm and before the answer is written, so an
 allow recorded while the watch is still armed is [provisional](telemetry.md)
 (T335). A watchdog that fires first can record its own deny instead. If the
-watchdog refuses a run while its own record is being handed off, it does
-not add a second record; a provisional allow may be visible. Telemetry
+deadline arrives during handoff, the watchdog waits up to 200 ms for the
+record and disarm. If it then refuses the run, it does not add a second
+record; a provisional allow may be visible. Telemetry
 opens the day's file without blocking and
 writes only a regular file of the user's (boundedfile.Append); a FIFO, a
 link, a device or a folder there is no record. A FIFO at that file made
