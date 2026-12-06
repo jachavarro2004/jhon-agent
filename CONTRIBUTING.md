@@ -30,6 +30,10 @@ below keeps every change easy to review.
 
    If you changed the shell, also run `npm test` and `npx tsc --noEmit -p .`
    in `shell/`.
+
+   The Linux `validate` job installs fish and zsh and requires fish, bash, zsh,
+   and sh for the Go shell tests. Missing interpreters are skipped locally;
+   set `JHON_REQUIRE_TEST_SHELLS=1` to require the same coverage as CI.
 5. Update the docs and the help text that describe what you changed.
 6. Use a [Conventional Commits](https://www.conventionalcommits.org) message,
    such as `fix(guards): …` or `docs: …`.

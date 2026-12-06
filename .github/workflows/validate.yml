@@ -58,8 +58,16 @@ jobs:
         timeout-minutes: 5
         run: ./build/jhon validate
 
+      - name: Install fish and zsh for the four-shell tests
+        timeout-minutes: 5
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fish zsh
+
       - name: Go tests, the conformance suite, and every rule in every layer it covers
         timeout-minutes: 40
+        env:
+          JHON_REQUIRE_TEST_SHELLS: '1'
         run: ./build/jhon test
 
       - name: Rendering is reproducible
