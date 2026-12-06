@@ -8,8 +8,9 @@
 // file (`fish --no-config`, `bash --norc --noprofile`, `zsh -f`, `sh -c`),
 // in an empty folder, with a scratch HOME, only PATH and HOME in its
 // environment (never BASH_ENV or ENV), in a process group of its own that is
-// killed past its deadline. A shell that is not installed is skipped and
-// said so in the test's log; with none installed the test is skipped.
+// killed past its deadline. A missing shell is logged and skipped locally;
+// with none installed the test is skipped. With JHON_REQUIRE_TEST_SHELLS=1
+// (set by validate CI), a missing requested shell fails the test.
 package shells
 
 import (
@@ -120,7 +121,8 @@ type Typed struct {
 // holds one).
 const stub = "#!/bin/sh\nprintf '%s\\0' \"$#\" NAME \"$@\" >> \"$TYPED_LOG\"\n"
 
-// Type types line in each installed shell and returns what each ran.
+// Type types line in each available requested shell and returns what each ran.
+// With JHON_REQUIRE_TEST_SHELLS=1, every requested shell must be available.
 func Type(t testing.TB, line string, o Options) []Typed {
 	t.Helper()
 	if o.Timeout == 0 {
@@ -132,6 +134,7 @@ func Type(t testing.TB, line string, o Options) []Typed {
 			t.Fatal(err)
 		}
 	}
+	requireShells := os.Getenv("JHON_REQUIRE_TEST_SHELLS") == "1"
 	var out []Typed
 	for _, sh := range All {
 		if o.Shells != nil && !slices.Contains(o.Shells, sh.Name) {
@@ -139,6 +142,9 @@ func Type(t testing.TB, line string, o Options) []Typed {
 		}
 		path, err := exec.LookPath(sh.Name)
 		if err != nil {
+			if requireShells {
+				t.Fatalf("required shell %s is not available on PATH (JHON_REQUIRE_TEST_SHELLS=1); install %s or add it to PATH", sh.Name, sh.Name)
+			}
 			t.Logf("SKIPPED SHELL: %s is not installed, so no line is typed in it", sh.Name)
 			continue
 		}
