@@ -117,7 +117,17 @@ run says so before it starts; a cut of that run keeps what it ran too, and
 `jhon executions prime` goes on from the cut the same way (T299,
 docs/status-json.md). While a project's command runs,
 the run writes a progress line to stderr, the first after 30 s, then one
-every 60 s.
+every 60 s. Its estimate for a pytest run is by the durations an earlier run
+of the checkout's environment recorded; in an environment new to the record
+(a new `uv.lock`), which holds none, by those the nearest earlier
+environment recorded for the same tests, and it says so (`about 1 h 25 min
+left by the durations recorded with the previous packages`); only the tests
+no environment has a duration of are estimated by this run's pace, and the
+line counts them (`… and this run's pace (12 tests have none)`, or `about 8
+min left at this run's pace (no recorded duration for 40 tests)`). The
+nearest earlier environment is the one whose rows were written last that has
+the test; Jhon's plugin reads them once, read-only, when pytest has
+collected, and only when the checkout's environment lacks a duration.
 
 When no test module changed in a project whose record holds few of its
 modules, the run is never an empty one that passes: pytest-testmon runs
@@ -147,7 +157,9 @@ the checkout and a stamp of the project's test command and its nearest
 last, and one that has used none the environment a checkout of its stamp
 used last;
 the estimate, the modules a record holds, a cut run's counts and the
-plugin's durations read that environment's tests only, and a record no run
+plugin's durations read that environment's tests only (the progress line's
+estimate, for a test it has none of, the nearest earlier environment's
+duration, said as such), and a record no run
 named an environment in is read whole, as before. A run that ends, or is cut
 and kept, never leaves the record holding less than it held for the modules
 it did not collect: their tests (a run narrowed to some modules forgets

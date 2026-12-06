@@ -239,7 +239,11 @@ left by the last recorded durations`: durations an earlier run recorded,
 read once when pytest has collected, never those this run is writing; for
 tests with none, by this run's pace after 10 tests (`about 8 min left at
 this run's pace`), `no estimate yet` before, so a first run never says
-"recorded". Once every collected test finished it says `30 of 30 tests
+"recorded". In a new test environment (a new `uv.lock`) a test with no
+duration there is estimated by the one the nearest earlier environment
+recorded, and the line says so (`by the durations recorded with the
+previous packages`), with the number of tests no environment has a
+duration of. Once every collected test finished it says `30 of 30 tests
 finished (100%); pytest is ending its session`. The plugin sends a line
 when pytest has collected and at each test's setup and teardown (no
 thread, so a test that forks warns of nothing new), so a test that runs for
