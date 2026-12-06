@@ -291,55 +291,79 @@ const sidebarAt = (found: LddStatus | undefined, root: string, here: string, nam
 	found && !found.archived && (!found.root || found.root === root) && (name === undefined || found.change === name)
 		? { ...found, ...(root !== here ? { worktree: basename(root) } : {}), root } : undefined;
 
+/** How many places one sidebar answer reads at most, its walk newest first. */
+const SIDEBAR_READS = 4;
+
 /**
- * Sidebar CHANGE (T348): read the owner's explicit choice first, even when
- * its name is not yet active (never substitute another change). Otherwise
- * accept one explicitly enrolled worktree or one verified change-scoped
- * write. Startup, a child's launch and ordinary prompts are not choices.
+ * The session's own evidence: its explicitly registered roots, newest first
+ * by the last time its history records each (a malformed root is passed
+ * over), and the one change its verified change-scoped writes name;
+ * `conflict` when those writes name more than one change or root.
  */
-export async function lddForSidebar(cwd: string, sessionId: string, entries: readonly SidebarEntry[], read: (root: string) => Promise<LddStatus | undefined>, worktreeOf: WorktreeResolver = resolveSessionWorktree, readNamed: SidebarNamedRead = readSidebarNamed): Promise<LddStatus | undefined> {
-	if (!sessionId) return undefined;
-	try {
-		const scoped = sessionChangeChoice(sessionId, cwd, worktreeOf);
-		if (scoped) {
-			const { choice, here } = scoped;
-			const target = worktreeOf(choice.root, cwd);
-			if (target?.root !== choice.root || target.commonDir !== here.commonDir) return undefined;
-			const found = await readNamed(choice.root, choice.name);
-			// A new choice or session shutdown while status ran cancels this answer.
-			if (sessionChangeChoice(sessionId, cwd, worktreeOf)?.choice !== choice) return undefined;
-			return sidebarAt(found, choice.root, here.root, choice.name);
-		}
-	} catch { return undefined; }
-	const roots = new Set<string>();
+function sidebarEvidence(sessionId: string, entries: readonly SidebarEntry[]) {
+	const explicit: string[] = [];
 	let named: { root: string; name: string; directory: string } | undefined;
+	let conflict = false;
 	for (const entry of entries) {
 		if (entry.type !== "custom" || !entry.data || typeof entry.data !== "object") continue;
 		const { sessionId: owner, root, evidence } = entry.data as Record<string, unknown>;
 		if (owner !== sessionId) continue;
 		if (entry.customType === SESSION_WORKTREE_ENTRY && evidence === "explicit") {
-			if (typeof root !== "string" || !isAbsolute(root)) return undefined;
-			roots.add(root);
+			if (typeof root === "string" && isAbsolute(root)) explicit.push(root);
 		} else if (entry.customType === SESSION_CHANGE_ENTRY && isSessionChangeEvidence(evidence)) {
 			if (evidence.before.kind === "unavailable" || evidence.after.kind !== "text" || sameSnapshot(evidence.before, evidence.after)) continue;
 			const [layout, changes, name, file] = evidence.path.split(sep);
 			if ((layout !== "openspec" && layout !== "ldd") || changes !== "changes" || !name || !isChangeChoiceName(name) || !file) continue;
 			const directory = join(layout, changes, name);
-			if (named && (named.root !== evidence.root || named.directory !== directory)) return undefined;
+			if (named && (named.root !== evidence.root || named.directory !== directory)) conflict = true;
 			named = { root: evidence.root, name, directory };
-			roots.add(evidence.root);
 		}
-		if (roots.size > 1) return undefined;
 	}
-	const [root] = roots;
-	if (!root) return undefined;
+	return { explicit: [...new Set(explicit.reverse())], named, conflict };
+}
+
+/**
+ * Sidebar CHANGE (T348, T355): the owner's explicit choice first, read by its
+ * name at the session's root, then in the session's explicitly registered
+ * worktrees of the same clone, newest first; found nowhere, nothing (never
+ * another change). Otherwise the change of one verified change-scoped write
+ * (an explicit root elsewhere or another written change: nothing), or of the
+ * newest explicit registration still of this clone that selects one. Startup,
+ * a child's launch and ordinary prompts are not choices.
+ */
+export async function lddForSidebar(cwd: string, sessionId: string, entries: readonly SidebarEntry[], read: (root: string) => Promise<LddStatus | undefined>, worktreeOf: WorktreeResolver = resolveSessionWorktree, readNamed: SidebarNamedRead = readSidebarNamed): Promise<LddStatus | undefined> {
+	if (!sessionId) return undefined;
+	const { explicit, named, conflict } = sidebarEvidence(sessionId, entries);
+	// Evidence records a canonical root; don't follow it to a different root or clone.
+	const ofClone = (root: string, commonDir: string) => {
+		try { const target = worktreeOf(root, cwd); return target?.root === root && target.commonDir === commonDir; } catch { return false; }
+	};
+	/** The first place, in order, that shows a change; a read that fails says nothing of its place and passes to the next. */
+	const walk = async (places: string[], here: string, at: (root: string) => Promise<LddStatus | undefined>, name?: string, stands = () => true) => {
+		for (const root of places.slice(0, SIDEBAR_READS)) {
+			const found = await at(root).catch(() => undefined);
+			if (!stands()) return undefined;
+			const shown = sidebarAt(found, root, here, name);
+			if (shown) return shown;
+		}
+		return undefined;
+	};
 	try {
+		const scoped = sessionChangeChoice(sessionId, cwd, worktreeOf);
+		if (scoped) {
+			const { choice, here } = scoped;
+			if (!ofClone(choice.root, here.commonDir)) return undefined;
+			const places = [choice.root, ...explicit.filter((root) => root !== choice.root && ofClone(root, here.commonDir))];
+			// A new choice or session shutdown while status ran cancels this answer.
+			return await walk(places, here.root, (root) => readNamed(root, choice.name), choice.name, () => sessionChangeChoice(sessionId, cwd, worktreeOf)?.choice === choice);
+		}
 		const own = worktreeOf(cwd, cwd);
-		const target = worktreeOf(root, cwd);
-		// Evidence records a canonical root; don't follow it to a different root or clone.
-		if (!own || target?.root !== root || target.commonDir !== own.commonDir) return undefined;
-		const found = named ? await readNamed(root, named.name, named.directory) : await read(root);
-		return sidebarAt(found, root, own.root, named?.name);
+		if (!own) return undefined;
+		if (named) {
+			if (conflict || explicit.some((root) => root !== named.root) || !ofClone(named.root, own.commonDir)) return undefined;
+			return await walk([named.root], own.root, (root) => readNamed(root, named.name, named.directory), named.name);
+		}
+		return await walk(explicit.filter((root) => ofClone(root, own.commonDir)), own.root, read);
 	} catch { return undefined; }
 }
 

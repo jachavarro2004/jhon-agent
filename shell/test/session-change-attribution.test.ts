@@ -74,11 +74,131 @@ test("LB26: missing, ambiguous or archived worktree status never borrows the cwd
 	}
 });
 
-test("LB26: conflicting registered roots do not select by recency", async () => {
+const gone = join(ISOLATED_ROOT, "removed-worktree");
+const child = join(ISOLATED_ROOT, "child-worktree");
+/** Knows one more worktree of this clone, a sub-agent's; `gone` is a folder no clone holds. */
+const withChild: WorktreeResolver = (path, from) => path === child ? { root: child, commonDir: join(cwd, ".git") } : resolveWorktree(path, from);
+/** A raw session entry, as a resumed session's history holds it (the registry adds a root only once). */
+const registered = (ctx: ReturnType<typeof session>, root: unknown, evidence = "explicit") => ctx.sessionManager.getEntries().push({
+	type: "custom", customType: SESSION_WORKTREE_ENTRY, data: { sessionId: ctx.sessionManager.getSessionId(), root, evidence },
+});
+
+test("of two live explicit registrations, the newer one's change is shown", async () => {
 	const ctx = session("two-roots", [linked, parallel]);
 	const r = reader({ [linked]: worked, [parallel]: other });
-	assert.equal(await select(ctx, r.read), undefined);
+	assert.deepEqual(await select(ctx, r.read), { ...other, root: parallel, worktree: "parallel-change" });
+	assert.deepEqual(r.asked, [parallel]);
+});
+
+test("an older explicit registration selecting no change does not hide a newer one's change", async () => {
+	const ctx = session("old-and-new", [linked, parallel]);
+	const r = reader({ [cwd]: unrelated, [linked]: undefined, [parallel]: other });
+	assert.deepEqual(await select(ctx, r.read), { ...other, root: parallel, worktree: "parallel-change" });
+	assert.deepEqual(r.asked, [parallel]);
+});
+
+test("a newer explicit registration that is gone, another clone, archived or selecting nothing passes to the older live one", async () => {
+	for (const [label, newer, newerStatus] of [
+		["gone", gone, worked], ["another clone", foreign, worked], ["archived", parallel, { ...other, archived: "main" }], ["no change", parallel, undefined],
+	] as const) {
+		const ctx = session(`newer-${label}`, [linked]);
+		registered(ctx, newer);
+		const r = reader({ [cwd]: unrelated, [linked]: worked, [newer]: newerStatus });
+		assert.deepEqual(await select(ctx, r.read), { ...worked, root: linked, worktree: "fix-sidebar" }, label);
+		assert.deepEqual(r.asked, newer === parallel ? [parallel, linked] : [linked], `${label}: another clone or a gone folder is never read`);
+	}
+});
+
+test("the newest explicit registration is the last one the session's history records", async () => {
+	const ctx = session("again", [linked, parallel]);
+	registered(ctx, linked);
+	const r = reader({ [linked]: worked, [parallel]: other });
+	assert.deepEqual(await select(ctx, r.read), { ...worked, root: linked, worktree: "fix-sidebar" });
+	assert.deepEqual(r.asked, [linked]);
+});
+
+test("a malformed explicit registration is passed over and never shows a change", async () => {
+	for (const root of ["fix-sidebar", 7, null]) {
+		const ctx = session("malformed", [linked]);
+		registered(ctx, root);
+		const r = reader({ [cwd]: unrelated, [linked]: worked, "fix-sidebar": other });
+		assert.deepEqual(await select(ctx, r.read), { ...worked, root: linked, worktree: "fix-sidebar" }, String(root));
+		assert.deepEqual(r.asked, [linked]);
+	}
+	const only = session("only-malformed");
+	registered(only, "relative/root");
+	const r = reader({ [cwd]: unrelated });
+	assert.equal(await select(only, r.read), undefined);
 	assert.deepEqual(r.asked, []);
+});
+
+test("a choice the session's root does not hold is shown from the registered worktree that holds it", async (t) => {
+	const ctx = session("choice-in-worktree", [linked, parallel]);
+	const id = ctx.sessionManager.getSessionId();
+	rememberSessionChangeChoice(id, { name: "fix-sidebar", root: cwd, commonDir: join(cwd, ".git") });
+	t.after(() => clearSessionChangeChoice(id));
+	const r = reader({ [cwd]: unrelated, [linked]: other, [parallel]: other });
+	const asked: string[][] = [];
+	const named: ReadNamed = async (root, name) => { asked.push([root, name]); return root === linked ? worked : undefined; };
+	assert.deepEqual(await select(ctx, r.read, resolveWorktree, named), { ...worked, root: linked, worktree: "fix-sidebar" });
+	assert.deepEqual(asked, [[cwd, "fix-sidebar"], [parallel, "fix-sidebar"], [linked, "fix-sidebar"]]);
+	assert.deepEqual(r.asked, [], "a choice is read by its name only");
+	asked.length = 0;
+	const refusing: ReadNamed = async (root, name) => { asked.push([root, name]); if (root !== linked) throw new Error("jhon status exited 1: ok false"); return worked; };
+	assert.deepEqual(await select(ctx, r.read, resolveWorktree, refusing), { ...worked, root: linked, worktree: "fix-sidebar" }, "a named status that fails passes to the next place");
+	assert.deepEqual(asked, [[cwd, "fix-sidebar"], [parallel, "fix-sidebar"], [linked, "fix-sidebar"]]);
+});
+
+test("a choice found nowhere shows nothing, and is looked for only at the root and this clone's explicit worktrees", async (t) => {
+	const ctx = session("choice-nowhere", [linked]);
+	registered(ctx, foreign);
+	registered(ctx, gone);
+	registered(ctx, child, SUBAGENT_WORKTREE_EVIDENCE);
+	ctx.write(join("ldd", "changes", "parallel-change", "tasks.md"), parallel);
+	const id = ctx.sessionManager.getSessionId();
+	rememberSessionChangeChoice(id, { name: "ghost", root: cwd, commonDir: join(cwd, ".git") });
+	t.after(() => clearSessionChangeChoice(id));
+	const r = reader({ [cwd]: unrelated, [linked]: worked, [parallel]: other, [child]: other, [foreign]: worked });
+	const asked: string[][] = [];
+	// Every place answers with some other change: none of them is the choice.
+	const named: ReadNamed = async (root, name) => { asked.push([root, name]); return root === linked ? worked : other; };
+	assert.equal(await select(ctx, r.read, withChild, named), undefined);
+	assert.deepEqual(asked, [[cwd, "ghost"], [linked, "ghost"]]);
+	assert.deepEqual(r.asked, []);
+});
+
+test("a new choice while the worktrees are read cancels the answer", async (t) => {
+	const ctx = session("choice-moves", [linked]);
+	const id = ctx.sessionManager.getSessionId();
+	rememberSessionChangeChoice(id, { name: "fix-sidebar", root: cwd, commonDir: join(cwd, ".git") });
+	t.after(() => clearSessionChangeChoice(id));
+	const named: ReadNamed = async (root) => {
+		if (root === cwd) rememberSessionChangeChoice(id, { name: "parallel-change", root: cwd, commonDir: join(cwd, ".git") });
+		return root === linked ? worked : undefined;
+	};
+	assert.equal(await select(ctx, reader({}).read, resolveWorktree, named), undefined);
+});
+
+test("the owner's session: an old registration and a new one, then /jhon-ldd continue, show the change from the new worktree", async (t) => {
+	// The session's root is on the default branch with no change; A was registered for an older change
+	// whose worktree now selects nothing, B for today's change, which only B holds.
+	const [a, b, today] = [linked, parallel, other];
+	const ctx = session("five-days", [a, b]);
+	const r = reader({ [cwd]: undefined, [a]: undefined, [b]: today });
+	const asked: string[][] = [];
+	const named: ReadNamed = async (root, name) => {
+		asked.push([root, name]);
+		if (root !== b) throw new Error("jhon status exited 1: ok false, change null");
+		return today;
+	};
+	const shown = { ...today, root: b, worktree: "parallel-change" };
+	assert.deepEqual(await select(ctx, r.read, resolveWorktree, named), shown, "before the choice");
+	const id = ctx.sessionManager.getSessionId();
+	rememberSessionChangeChoice(id, { name: today.change, root: cwd, commonDir: join(cwd, ".git") });
+	t.after(() => clearSessionChangeChoice(id));
+	assert.deepEqual(await select(ctx, r.read, resolveWorktree, named), shown, "after the choice");
+	assert.deepEqual(asked, [[cwd, today.change], [b, today.change]]);
+	assert.deepEqual(r.asked, [b]);
 });
 
 test("LB26: an absent or replaced registered root cannot authorize another checkout", async () => {
