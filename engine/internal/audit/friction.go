@@ -79,7 +79,7 @@ func (e FrictionEvent) stop() (guard, class string, ok bool) {
 }
 
 // frictionResult is one tool result: its call's id, its time, and
-// whether the phase gate's classify counts it as a stop (t270Stop).
+// whether the phase gate's classify counts it as a stop (phaseGateStop).
 type frictionResult struct {
 	id, at string
 	t270   bool
@@ -133,9 +133,9 @@ var (
 	stallRefusal = regexp.MustCompile(regexp.QuoteMeta(hook.JhonLead) + hookWho + regexp.QuoteMeta(hook.NoRepository) + `[^\n]*?` +
 		regexp.QuoteMeta(hook.Stopped+hookRefusedLead))
 	shellTimeout = regexp.MustCompile(`jhon hook ([\w-]+)` + regexp.QuoteMeta(hook.NoAnswer) + `[0-9][0-9.]*(?:ms|s)` + regexp.QuoteMeta(hookRefusedLead))
-	// t270Timeout is the phase gate's own timeout pattern (tools/phasegate
+	// phaseGateTimeout is the phase gate's own timeout pattern (tools/phasegate
 	// hookTimeout), for the stops as it counts them.
-	t270Timeout = regexp.MustCompile(`did not answer in \d+(?:\.\d+)?s; the call is refused`)
+	phaseGateTimeout = regexp.MustCompile(`did not answer in \d+(?:\.\d+)?s; the call is refused`)
 	// writerAnswer is pi's writer mode routing an edit past its inline lines
 	// to a builder (shell/lib/writer-guard.ts): routing, not a stop.
 	writerAnswer = regexp.MustCompile(`^jhon: writer mode: `)
@@ -343,14 +343,14 @@ func piNoteTexts(parts []string) []string {
 	return out
 }
 
-// t270Stop is whether the phase gate's classify (tools/phasegate, T270)
+// phaseGateStop is whether the phase gate's classify (tools/phasegate, T270)
 // counts a result as a stop: its timeout pattern in the first stopWindow
 // runes, a guard's name and colon in its window, or the sandbox's words.
 // The audit counts more timeouts (watchdogRefusal, stallRefusal); this is
 // for the stops "as T270 counted" beside its own.
-func t270Stop(text string) bool {
+func phaseGateStop(text string) bool {
 	text = strings.TrimSpace(text)
-	if loc := t270Timeout.FindStringIndex(text); loc != nil && utf8.RuneCountInString(text[:loc[0]]) < stopWindow {
+	if loc := phaseGateTimeout.FindStringIndex(text); loc != nil && utf8.RuneCountInString(text[:loc[0]]) < stopWindow {
 		return true
 	}
 	window := stopWindow
@@ -553,7 +553,7 @@ func readFriction(f *Friction, file string, main bool, seen map[string]bool) {
 			seen["result\x00"+id] = true
 		}
 		f.ToolResults++
-		f.results = append(f.results, frictionResult{id, at, t270Stop(text)})
+		f.results = append(f.results, frictionResult{id, at, phaseGateStop(text)})
 		if e, ok := classifyResult(text); ok {
 			e.ID, e.At = id, at
 			add(e)
@@ -780,7 +780,7 @@ type FleetFriction struct {
 	PerRuntime map[string]*FrictionTally
 	LeftOut    map[string]*FrictionTally
 	// StopsAsT270 are the counted results the phase gate's own classify
-	// counts as stops (t270Stop), and Files the transcript files (main and
+	// counts as stops (phaseGateStop), and Files the transcript files (main and
 	// sub-agents') of the sessions counted, near what the phase gate calls
 	// its sessions (BaselineDifferences says how they differ).
 	StopsAsT270, Files int

@@ -89,7 +89,7 @@ type grantArgs struct {
 // grantSet is what each option of grant.GrantOptions does to the
 // arguments, by its name, given its value ("" for one that takes none),
 // or the usage error it gives. The parser reaches an option only through
-// the table and this map (T274a): TestT274aGrantParsesByItsOptionTable holds
+// the table and this map (T274a): TestGrantParsesByItsOptionTable holds
 // the map to the table, and test/architecture holds the parser to no
 // literal option of its own.
 var grantSet = map[string]func(a *grantArgs, v string) string{
