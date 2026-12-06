@@ -147,7 +147,7 @@ func prismState(root, change string) (record, pending string) {
 		return "", ""
 	}
 	facets, verdict := strings.Join(named, ", "), ReportVerdict(src)
-	if verdict == "pass" && subjectHolds(root, change, src) {
+	if verdict == "pass" && subjectHolds(root, src) {
 		return file + " (facets: " + facets + "; verdict: pass)", ""
 	}
 	if r := reviewedOf(src); r != "" {
@@ -158,7 +158,7 @@ func prismState(root, change string) (record, pending string) {
 
 // subjectHolds is whether a Prism record's subject, when it states one, is the
 // subject of a fresh freeze of the change against the record's base.
-func subjectHolds(root, change, src string) bool {
+func subjectHolds(root, src string) bool {
 	m := subjectLine.FindStringSubmatch(src)
 	if m == nil {
 		return true

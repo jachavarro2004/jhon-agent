@@ -87,7 +87,7 @@ func TestContinueThatNeverAnsweredIsUnfinished(t *testing.T) {
 }
 
 // T263 verify (mwy4oq8v) item 2: every genuine stop still counts; glued words are data.
-func TestProbeGenuineStops(t *testing.T) {
+func TestGenuineBudgetStopsCountAndGluedNoticesDoNot(t *testing.T) {
 	ck := "Checkpoint: 1.1 done (a.txt:4); 1.2 remains."
 	u := func(agent string, c pcall) int {
 		return outcomeOf(piAudit(t, pstart("tui"), puser("go"), psub(agent, sliceTask("1.1"), ck, c)), chg).Unfinished
@@ -105,7 +105,7 @@ func TestProbeGenuineStops(t *testing.T) {
 }
 
 // T263 verify (mwy4oq8v) items 4 and 5: the last continue decides; a reload cuts a continue.
-func TestProbeLastContinueDecides(t *testing.T) {
+func TestTheLastContinueDecidesAndAReloadCutsIt(t *testing.T) {
 	asked := []pstep{pstart("tui"), puser("go"), psub("jhon-builder", sliceTask("1.1"), pstarted("agent-1")),
 		pagentNotice("agent-1", "jhon-builder", "stopped: which table?"), pcontinue("toolu_p02", "agent-2")}
 	u := func(xs ...pstep) int {

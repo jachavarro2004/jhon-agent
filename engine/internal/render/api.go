@@ -17,9 +17,7 @@
 //	Check(source, stdout, stderr)          --check on the source
 //	Preflight(release, source, out, err)   --preflight --source <source>, from a release
 //	Install(release, source, out, err)     --install --source <source>, from a release
-//	Print(root, agent, stdout, stderr)     --print <agent>
 //	RuntimeDoctor(root, args, out, err)    jhon doctor --runtime
-//	AlwaysOnBundle(root, runtime)          the always-on layer a runtime without imports receives
 //
 // root is the tree the renderer runs from: the source checkout, or a
 // release under ~/.local/share/jhon/releases/<commit> (symlinks resolved).
@@ -43,22 +41,6 @@ func Validate(source string, stdout, stderr io.Writer) int {
 // repository and what is installed in $HOME; 1 on drift or a problem.
 func Check(source string, stdout, stderr io.Writer) int {
 	return Run(source, []string{"--check"}, stdout, stderr)
-}
-
-// Print is `--print <agent>`: the agent's rendered Claude Code
-// frontmatter; writes nothing.
-func Print(root, agent string, stdout, stderr io.Writer) int {
-	return Run(root, []string{"--print", agent}, stdout, stderr)
-}
-
-// AlwaysOnBundle is the always-on layer as a runtime without imports
-// receives it: every file concatenated, then that runtime's guarantees.
-func AlwaysOnBundle(root, runtime string) (string, error) {
-	e, err := newEngine(resolveRoot(root), args{}, io.Discard, io.Discard)
-	if err != nil {
-		return "", err
-	}
-	return e.alwaysOnBundle(runtime), nil
 }
 
 // resolveRoot is root as node knows a script's directory: absolute, with

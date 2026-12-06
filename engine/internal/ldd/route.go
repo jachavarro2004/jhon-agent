@@ -328,10 +328,10 @@ func OldSwitchUntold(dir string) (string, bool) {
 	return top, top != "" && project.OldSwitchOffUntold(top)
 }
 
-// InactiveFor is the line a session working in dir is told where
-// ProjectBrief has no rules, naming the init steps of the running install
-// (contract.Root: JHON_ROOT, else the release or checkout holding the binary).
-func InactiveFor(dir string) string {
+// InactiveFor is the line a session is told where ProjectBrief has no
+// rules, naming the init steps of the running install (contract.Root:
+// JHON_ROOT, else the release or checkout holding the binary).
+func InactiveFor() string {
 	root, _ := contract.Root()
 	return InactiveLineFor(root)
 }
@@ -483,15 +483,13 @@ func oneLine(src string) bool {
 
 var noSpecChange = lazyre.New(`(?m)^\s*(?:[-*]\s+)?No spec change:\s*\S`)
 
-// UndocumentedProjects are the projects of the change in the repository
+// undocumentedProjects are the projects of the change in the repository
 // whose top level is top that change code but not their own docs/, when
 // openspec/config.yaml sets `docs_with_code: true`: a project that keeps
 // its documentation in docs/ updates it with the code it documents
 // (contracts/ldd.md, "Delivery"). A project with no docs/ directory, a
 // change to tests or documents alone, and a change whose tasks.md states
 // `No docs change: <why>` are left out.
-func UndocumentedProjects(top string) []string { return gitReads(nil).undocumentedProjects(top) }
-
 func (g gitReads) undocumentedProjects(top string) []string {
 	b, err := project.ReadLddConfig(top)
 	if err != nil || contract.Scalar(b, "docs_with_code") != "true" {

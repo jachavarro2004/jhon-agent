@@ -335,11 +335,10 @@ func checkDelivery(t deliverTarget, action string, artifact *string) (DeliverChe
 		// working_tree) is that evidence (T146d, T146e): a record an earlier
 		// binary wrote has no after_working_tree and is refused.
 		// The run of the whole change a reason names: the affected run from
-		// the base, or for a workspace member its own run (T314, T328).
+		// the base. Neither reason that names it is said for a workspace
+		// member: its run is never a unit's, and one whose tree at its end
+		// is not the tree it started on is Dirty (T328).
 		wholeRun := typed.Code("jhon executions run "+typed.Change(change)+" --affected <base>", change)
-		if t.member {
-			wholeRun = typed.Code(t.rerun, change, t.name)
-		}
 		committed := false
 		evidence := (run.Passed || nothing) && run.Complete && !run.Clean && !run.Dirty && isSha(run.WorkingTree)
 		if evidence && !isSha(run.AfterWorkingTree) {

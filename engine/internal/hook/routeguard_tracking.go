@@ -124,7 +124,7 @@ func (w *mergeWalk) remoteOf(root, ref string) string {
 // trackingSubject is how a refusal names ref: what it is to the base. Its
 // names, a remote's and a branch's the repository chose, show in words
 // (typed.Shown, T317).
-func (w *mergeWalk) trackingSubject(root, ref string) string {
+func (w *mergeWalk) trackingSubject(ref string) string {
 	short := shortRef(ref)
 	name := ref[strings.LastIndex(ref, "/")+1:]
 	if name == "HEAD" {
@@ -149,7 +149,7 @@ func trackingFix(remote string, head bool) string {
 // read from, in a way no merge check covers: act says what it does.
 func (w *mergeWalk) trackingStop(root, form, ref, act string) string {
 	head := strings.HasSuffix(ref, "/HEAD")
-	subject := w.trackingSubject(root, ref)
+	subject := w.trackingSubject(ref)
 	short, rest, _ := strings.Cut(subject, ", ")
 	return "`" + clipForm(form) + "` " + act + ", and " + short + " is " + rest + " that Jhon reads a change's base from: update it from the remote with " +
 		trackingFix(w.remoteOf(root, ref), head) + "; any other change of it is the owner's to run."
@@ -159,7 +159,7 @@ func (w *mergeWalk) trackingStop(root, form, ref, act string) string {
 // a way the guard cannot read.
 func (w *mergeWalk) trackingUnknown(root, form, why string) string {
 	ref := "refs/remotes/origin/" + w.defaultOf(root)
-	return "`" + clipForm(form) + "` may move " + w.trackingSubject(root, ref) + " that Jhon reads a change's base from, and the guard cannot read how: " + why +
+	return "`" + clipForm(form) + "` may move " + w.trackingSubject(ref) + " that Jhon reads a change's base from, and the guard cannot read how: " + why +
 		". Write the line out plainly; update it from the remote with " + trackingFix("origin", false) + "; any other change of it is the owner's to run."
 }
 
@@ -182,7 +182,7 @@ func (w *mergeWalk) trackingMove(root, form, ref, rev, dir string) string {
 	if commit == cur || ldd.MergeChecked(root, commit) {
 		return ""
 	}
-	return "`" + clipForm(form) + "` moves " + w.trackingSubject(root, ref) + " that Jhon reads a change's base from, to " + commit[:min(12, len(commit))] +
+	return "`" + clipForm(form) + "` moves " + w.trackingSubject(ref) + " that Jhon reads a change's base from, to " + commit[:min(12, len(commit))] +
 		", and no ready merge check of that commit is on record (a check on the same line never counts: the guard reads the line before it runs): update it from the remote with " +
 		trackingFix(w.remoteOf(root, ref), false) + ", or run " + deliverMergeLine(changeNamed(dir, rev)) + " on its own line, fix what it reports, then merge."
 }

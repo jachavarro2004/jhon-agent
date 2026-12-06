@@ -100,5 +100,3 @@ func (r *Regexp) ReplaceAllStringFunc(s string, repl func(string) string) string
 }
 func (r *Regexp) Split(s string, n int) []string { return r.Regexp().Split(s, n) }
 func (r *Regexp) SubexpNames() []string          { return r.Regexp().SubexpNames() }
-func (r *Regexp) SubexpIndex(name string) int    { return r.Regexp().SubexpIndex(name) }
-func (r *Regexp) NumSubexp() int                 { return r.Regexp().NumSubexp() }

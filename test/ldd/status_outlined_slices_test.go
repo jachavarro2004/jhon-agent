@@ -1,6 +1,7 @@
 package ldd
 
-// T127 verifier probes (scratch only).
+// Status and the merge check over a tasks.md whose later slices are only
+// outlined (T127).
 
 import (
 	"os"
@@ -12,7 +13,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
-func TestProbeT127OutlineCurrentSuggestsTasks(t *testing.T) {
+func TestStatusSuggestsTasksForAnOutlinedCurrentSlice(t *testing.T) {
 	t.Parallel()
 	first := "## Slice 1: a\n\nDelivers: x\n\n- [x] 1.1 a\n\n"
 	for _, c := range []struct {
@@ -45,7 +46,7 @@ func TestProbeT127OutlineCurrentSuggestsTasks(t *testing.T) {
 	}
 }
 
-func TestProbeT127LaterSliceNote(t *testing.T) {
+func TestStatusNotesTasksWrittenForALaterSlice(t *testing.T) {
 	t.Parallel()
 	src := "## Slice 1: a\n\nDelivers: x\n\n- [x] 1.1 a\n\n## Slice 2: b\n\nDelivers: y\n\n## Slice 3: c\n\nDelivers: z\n\n- [ ] 3.1 c\n- [ ] 3.2 c\n"
 	root := tree(t, map[string]string{"openspec/config.yaml": "schema: spec-driven\n", "openspec/changes/c1/tasks.md": src})
@@ -57,7 +58,7 @@ func TestProbeT127LaterSliceNote(t *testing.T) {
 	equal(t, anyMatch(s["notes"], "later slice"), false, s["notes"])
 }
 
-func TestProbeT127RankedChanges(t *testing.T) {
+func TestRankedChangesPutOpenWorkBeforeOutlinesAndDone(t *testing.T) {
 	t.Parallel()
 	root := tree(t, map[string]string{"openspec/config.yaml": "schema: spec-driven\n",
 		"openspec/changes/c-done/tasks.md":    "## Slice 1: a\nDelivers: A\n- [x] 1.1 a\n",
@@ -77,7 +78,7 @@ func TestProbeT127RankedChanges(t *testing.T) {
 	equal(t, s["rankedChanges"], []any{"c-open", "c-bare", "c-outline", "c-done"}, r.Stdout)
 }
 
-func TestProbeT127DeliverCheckMerge(t *testing.T) {
+func TestMergeCheckWaitsForOutlinedSlicesUnderDeliveryChange(t *testing.T) {
 	t.Parallel()
 	cfg := "delivery: change\ntest_command_override:\n  a: \"true\"\n"
 	outline := "## Slice 1: a\nDelivers: A\n- [x] 1.1 a\n\n## Slice 2: b\nDelivers: B\n\n## Slice 3: c\nDelivers: C\n"

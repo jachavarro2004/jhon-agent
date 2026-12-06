@@ -182,7 +182,7 @@ func TestReleaseArtifact(t *testing.T) {
 }
 
 // T3c (L12): the verify's advisories on the artifact, and its probes.
-func TestReleaseArtifactProbes(t *testing.T) {
+func TestReleaseArtifactPackAndInstallBoundaries(t *testing.T) {
 	parallel(t)
 	src := scratchSource(t)
 	first := head(t, src)

@@ -405,10 +405,6 @@ func ModelFor(tiers map[string]map[string]string, profile any, runtime string, a
 	return Model{}, false
 }
 
-// TiersOnly is {tiers: profile.tiers}: the profile without its agent
-// overrides, for a review whose tier passes over judge B's own model.
-func TiersOnly(profile any) any { return js.Obj("tiers", js.Prop(profile, "tiers")) }
-
 // WriteActive writes `active` into the file, keeping the rest of it, in its
 // order; atomic.
 func WriteActive(file, name string) error {

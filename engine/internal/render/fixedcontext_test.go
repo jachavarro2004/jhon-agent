@@ -11,7 +11,7 @@ import (
 )
 
 // fixedContext is the text every first call of runtime carries before any
-// task: the always-on layer as AlwaysOnBundle gives it plus the
+// task: the always-on layer as alwaysOnBundle gives it plus the
 // orchestrator's body as that runtime renders it (T146 FA3).
 func fixedContext(e *engine, runtime string) (bundle, body int) {
 	return len(e.alwaysOnBundle(runtime)), len(e.bodyFor(runtime, e.mainAgent(piMain)))

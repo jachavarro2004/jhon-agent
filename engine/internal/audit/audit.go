@@ -171,11 +171,6 @@ func AnchorStatuses() map[string]string {
 	return out
 }
 
-// RunChecks runs every check over a loaded session.
-func RunChecks(s *Session) ([]Finding, []string) {
-	return runChecks(s, transcriptEvidence(s))
-}
-
 func runChecks(s *Session, ev evidence) ([]Finding, []string) {
 	var findings []Finding
 	notes := []string{}

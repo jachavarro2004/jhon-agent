@@ -43,7 +43,7 @@ func stopAt(t *testing.T, root, base string, env []string) string {
 // B1: a test that failed before a stop cut the first run is run again by
 // the next affected run (main ran the whole first run again), and the run
 // does not end "no project selected" with exit 0.
-func TestVerifierAFailedTestOfACutFirstRunRunsAgain(t *testing.T) {
+func TestAFailedTestOfACutFirstRunRunsAgain(t *testing.T) {
 	t.Parallel()
 	cache := temp(t)
 	env := realUv(t, cache)
@@ -71,7 +71,7 @@ func TestVerifierAFailedTestOfACutFirstRunRunsAgain(t *testing.T) {
 // cut never ran (pytest-testmon forgets the not-run tests of a module it did
 // not collect when that module holds no test that ran): prime still goes on
 // from the cut and runs them.
-func TestVerifierANarrowedRunKeepsWhatACutNeverRan(t *testing.T) {
+func TestANarrowedRunKeepsWhatACutNeverRan(t *testing.T) {
 	t.Parallel()
 	cache := temp(t)
 	env := realUv(t, cache)
@@ -107,7 +107,7 @@ func TestVerifierANarrowedRunKeepsWhatACutNeverRan(t *testing.T) {
 // B3: a test that puts a file of its own on fd 3 (socket activation's first
 // descriptor) reads back only what it wrote: Jhon's plugin never writes into
 // a descriptor the tests reuse.
-func TestVerifierATestThatUsesFd3KeepsIt(t *testing.T) {
+func TestATestThatUsesFd3KeepsIt(t *testing.T) {
 	t.Parallel()
 	cache := temp(t)
 	env := realUv(t, cache)

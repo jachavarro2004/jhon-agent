@@ -516,7 +516,7 @@ func TestOldSwitchOffToldOnce(t *testing.T) {
 	if got := sessionBrief(t, plain); got != want {
 		t.Errorf("session-brief, no layout = %q, want %q", got, want)
 	}
-	if got, want := ldd.InactiveFor(plain), ldd.InactiveLineFor(os.Getenv("JHON_ROOT")); got != want {
+	if got, want := ldd.InactiveFor(), ldd.InactiveLineFor(os.Getenv("JHON_ROOT")); got != want {
 		t.Errorf("InactiveFor(no layout) = %q", got)
 	}
 }

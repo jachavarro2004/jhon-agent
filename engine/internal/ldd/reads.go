@@ -30,7 +30,7 @@ func (r *Reads) FolderlessChange(root string) string {
 	return name
 }
 
-// UndocumentedProjects is UndocumentedProjects, read through r.
+// UndocumentedProjects is undocumentedProjects, read through r.
 func (r *Reads) UndocumentedProjects(top string) []string {
 	return r.reads().undocumentedProjects(top)
 }

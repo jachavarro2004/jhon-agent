@@ -42,7 +42,6 @@ import (
 
 type statusVocabulary struct {
 	missing, partial, done, pass string
-	phases                       []string
 	// routed are the phases status may suggest, those that are also
 	// actions: propose, spec, design, tasks, apply, verify, archive.
 	routed                    []string
@@ -85,7 +84,7 @@ var statusVocab = sync.OnceValues(func() (statusVocabulary, error) {
 	if err != nil {
 		return statusVocabulary{}, err
 	}
-	return statusVocabulary{states[0], states[1], states[2], verdicts[0], phases, routed, other[0], other[1], evidence[1]}, nil
+	return statusVocabulary{states[0], states[1], states[2], verdicts[0], routed, other[0], other[1], evidence[1]}, nil
 })
 
 // StatusVocabulary reads the values status needs, so a command fails up
@@ -1060,13 +1059,9 @@ func EditedChange(root string, active []string) string {
 	return edited
 }
 
-// LaneChange is the active change the branch's own commits touched last,
+// laneChange is the active change the branch's own commits touched last,
 // the commits since it left the default branch, or "" on the default branch
 // itself or when they touched none.
-func LaneChange(root string, active []string) string {
-	return gitReads(nil).laneChange(root, active)
-}
-
 func (g gitReads) laneChange(root string, active []string) string {
 	top, _ := g.git(root, "rev-parse", "--show-toplevel")
 	base, label, ok := g.baseOf(js.Trim(top), nil)

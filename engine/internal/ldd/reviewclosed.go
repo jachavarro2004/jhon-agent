@@ -425,7 +425,7 @@ func PrismAcceptances(root, change string) []grant.Acceptance {
 		return nil
 	}
 	src := readRecord(root, change)
-	if PrismDone(root, change) == "" || ReportVerdict(src) == "pass" && subjectHolds(root, change, src) {
+	if PrismDone(root, change) == "" || ReportVerdict(src) == "pass" && subjectHolds(root, src) {
 		return nil
 	}
 	_, conf := recordParts(src)

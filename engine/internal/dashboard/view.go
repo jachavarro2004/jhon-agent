@@ -37,15 +37,6 @@ var Checks = []struct {
 	{"inline-not-small", Check{"Not-small change built inline", "After jhon status called the change not small, the main agent edited its code itself instead of handing it to a jhon-builder; inline work is for a small change. A heuristic: the session does not record writer mode or a blocked writer, so a person reads it."}},
 }
 
-// Severities explains each severity, for the legend.
-var Severities = struct {
-	Violation string `json:"violation"`
-	Suspect   string `json:"suspect"`
-}{
-	"A verified check found the rule broken.",
-	"A heuristic or not yet validated check matched; it needs a person to look.",
-}
-
 func checkOf(name any) (Check, bool) {
 	for _, c := range Checks {
 		if s, ok := name.(string); ok && c.Name == s {

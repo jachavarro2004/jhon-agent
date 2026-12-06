@@ -124,7 +124,7 @@ func SessionBrief(args []string, io IO) int {
 	brief := ldd.ProjectBrief(p.Cwd())
 	notice := oldSwitchNotice(p.Cwd())
 	if brief == "" {
-		fmt.Fprint(io.Out, marshal(map[string]string{"inactive": ldd.InactiveFor(p.Cwd()) + notice(" "), "context": ContextLean}))
+		fmt.Fprint(io.Out, marshal(map[string]string{"inactive": ldd.InactiveFor() + notice(" "), "context": ContextLean}))
 		return 0
 	}
 	fmt.Fprint(io.Out, marshal(map[string]string{"lead": fmt.Sprintf(bindingLead, strings.TrimSpace(args[0])), "brief": brief + notice("\n\n"), "context": startContext(p.Cwd())}))
@@ -397,7 +397,7 @@ func AgentHooks(args []string, io IO) int {
 			if brief := ldd.ProjectBrief(p.Cwd()); brief != "" && err == nil {
 				parts = append(parts, brief)
 			} else if err == nil {
-				parts = append(parts, ldd.InactiveFor(p.Cwd()))
+				parts = append(parts, ldd.InactiveFor())
 			}
 			if err != nil || part != 1 || len(parts) == 0 {
 				return 0
@@ -423,7 +423,7 @@ func AgentHooks(args []string, io IO) int {
 				parts[len(parts)-1] += "\n\n" + brief
 			}
 		} else if err == nil && len(parts) > 0 {
-			parts[len(parts)-1] = strings.TrimRight(parts[len(parts)-1], "\n") + "\n\n" + ldd.InactiveFor(p.Cwd())
+			parts[len(parts)-1] = strings.TrimRight(parts[len(parts)-1], "\n") + "\n\n" + ldd.InactiveFor()
 		}
 		if err != nil || part == 0 || part > len(parts) {
 			return 0
