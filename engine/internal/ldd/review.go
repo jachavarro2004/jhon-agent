@@ -59,6 +59,10 @@ type Review struct {
 	// Why is why an unreadable entry cannot be read (ReviewUnreadable,
 	// whose By is its line).
 	Why string `json:"why,omitempty"`
+	// Pending is why a Prism review with a full review of a commit on
+	// record is due, and its command (T350): a fix to confirm, a
+	// confirmation that failed, a fix too large, a rebase; "" otherwise.
+	Pending string `json:"pending,omitempty"`
 }
 
 // Line is the review as status reads it: due and how, or done and by what.
@@ -70,6 +74,9 @@ func (v Review) Line() string {
 	why := strings.Join(v.By, "; ")
 	if v.Done {
 		return name + " done (" + why + "): " + v.Record
+	}
+	if v.Pending != "" {
+		return name + " due (" + why + "): " + v.Pending
 	}
 	return name + " due (" + why + "): " + map[string]string{
 		ReviewChecker: "launch the jhon-checker agent and record verify-report.md with `verdict: pass`",
@@ -93,29 +100,60 @@ var (
 // since the review is a stale record. One without it is read as before.
 // A review-4r.md written before T177 holds when review-prism.md is absent,
 // its lens names read as their facets.
+// A record naming the commit its full review reviewed (`reviewed:`) also
+// holds through a confirmation of the fix since it (reviewconfirm.go).
 func PrismDone(root, change string) string {
+	record, _ := prismState(root, change)
+	return record
+}
+
+// readRecord is change's Prism record and its file name: review-prism.md,
+// else review-4r.md; "" when neither can be read.
+func readRecordFile(root, change string) (src, file string) {
 	dir := layout.At(root, layout.For(root).ChangeDir(change))
-	file := ReviewFile
-	src, err := boundedfile.ReadFile(filepath.Join(dir, file))
+	file = ReviewFile
+	b, err := boundedfile.ReadFile(filepath.Join(dir, file))
 	if errors.Is(err, os.ErrNotExist) {
 		file = legacyReviewFile
-		src, err = boundedfile.ReadFile(filepath.Join(dir, file))
+		b, err = boundedfile.ReadFile(filepath.Join(dir, file))
 	}
-	if err == nil && ReportVerdict(string(src)) == "pass" && subjectHolds(root, change, string(src)) {
-		if m := facetsLine.FindStringSubmatch(string(src)); m != nil {
-			named := contract.InlineList(m[1])
-			if named == nil {
-				named = strings.FieldsFunc(m[1], func(r rune) bool { return r == ',' || r == ' ' || r == '\t' || r == '\r' })
-			}
-			for i, l := range named {
-				named[i] = rename.FacetNow(l)
-			}
-			if len(named) > 0 && !slices.ContainsFunc(named, func(l string) bool { return !slices.Contains(Facets, l) }) {
-				return file + " (facets: " + strings.Join(named, ", ") + "; verdict: pass)"
-			}
-		}
+	if err != nil {
+		return "", file
 	}
-	return ""
+	return string(b), file
+}
+
+func readRecord(root, change string) string {
+	src, _ := readRecordFile(root, change)
+	return src
+}
+
+// prismState is PrismDone, and when it is "" why the review is due past a
+// full review of a commit (Review.Pending), "" for the words of before.
+func prismState(root, change string) (record, pending string) {
+	src, file := readRecordFile(root, change)
+	m := facetsLine.FindStringSubmatch(src)
+	if m == nil {
+		return "", ""
+	}
+	named := contract.InlineList(m[1])
+	if named == nil {
+		named = strings.FieldsFunc(m[1], func(r rune) bool { return r == ',' || r == ' ' || r == '\t' || r == '\r' })
+	}
+	for i, l := range named {
+		named[i] = rename.FacetNow(l)
+	}
+	if len(named) == 0 || slices.ContainsFunc(named, func(l string) bool { return !slices.Contains(Facets, l) }) {
+		return "", ""
+	}
+	facets, verdict := strings.Join(named, ", "), ReportVerdict(src)
+	if verdict == "pass" && subjectHolds(root, change, src) {
+		return file + " (facets: " + facets + "; verdict: pass)", ""
+	}
+	if r := reviewedOf(src); r != "" {
+		return confirmedState(root, change, file, src, facets, verdict, r)
+	}
+	return "", ""
 }
 
 // subjectHolds is whether a Prism record's subject, when it states one, is the
@@ -536,9 +574,13 @@ func ReviewsOf(top string, changes []string, r Route) []Review {
 		}
 		v := Review{Review: kind, By: by[kind]}
 		for _, c := range changes {
-			if v.Record = recordOf(top, c, kind); v.Record != "" {
-				v.Done = true
+			record, pending := recordOf(top, c, kind)
+			if record != "" {
+				v.Record, v.Done, v.Pending = record, true, ""
 				break
+			}
+			if v.Pending == "" {
+				v.Pending = pending
 			}
 		}
 		out = append(out, v)
@@ -546,17 +588,18 @@ func ReviewsOf(top string, changes []string, r Route) []Review {
 	return out
 }
 
-// recordOf is what holds review kind for change, "" when nothing does.
-func recordOf(top, change, kind string) string {
+// recordOf is what holds review kind for change, "" when nothing does, and
+// then why a Prism review is due (prismState).
+func recordOf(top, change, kind string) (record, pending string) {
 	switch kind {
 	case ReviewChecker:
 		if v := IndependentVerification(top, change); v != nil {
-			return v.By
+			return v.By, ""
 		}
 	case ReviewPrism:
-		return PrismDone(top, change)
+		return prismState(top, change)
 	}
-	return ""
+	return "", ""
 }
 
 // RenamedReviews are the warnings for the retired review_required values

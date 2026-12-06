@@ -12,6 +12,11 @@
  * its agents instead, with the base they freeze against, the subject and the
  * `jhon review record` that takes their answers. The model gets a compact
  * result, never the prompts.
+ *
+ * T350: a confirmation of the fix since a full review (`base` the record's
+ * reviewed commit) whose correction set is not empty (start's
+ * `corrections`): the arbiter is always asked, its `resolutions` of that set
+ * go to record, and the result says whether the fix is confirmed.
  */
 
 import { spawn } from "node:child_process";
@@ -194,6 +199,7 @@ async function review(params: { base?: string; change?: string }, deps: ReviewDe
 	const over = started.code === 0 && start && typeof start.fallback === "string" && Array.isArray(start.facets_due);
 	if (!over && (started.code !== 0 || !start || !Array.isArray(start.facets))) return refused("start", started);
 	const subject: string = start.subject;
+	const corrections: string[] = Array.isArray(start.corrections) ? start.corrections.map(String) : [];
 	const facets: Facet[] = over ? [] : start.facets;
 	const facetAgents = over ? start.facets_due.map((f: string) => `prism-${f}`) : facets.map((l) => l.routing_key);
 	// What the facet agents are given, and the one command that records their answers.
@@ -258,18 +264,22 @@ async function review(params: { base?: string; change?: string }, deps: ReviewDe
 		try { text = await ask(key, out.model, out.effort ?? "", out.prompt); } catch (e) { return fallback(`the ${name} completion failed: ${(e as Error).message}`, agents, findings); }
 		const v = jsonLine(text);
 		if (!v || !Array.isArray(v.results)) return fallback(`the ${name}'s answer was not one line of JSON`, agents, findings);
-		return { subject_hash: v.subject_hash, role: name, results: v.results };
+		// A confirmation's arbiter also resolves the full review's correction set.
+		const resolutions = name === "arbiter" && corrections.length && Array.isArray(v.resolutions) ? { resolutions: v.resolutions } : {};
+		return { subject_hash: v.subject_hash, role: name, results: v.results, ...resolutions };
 	};
 	const isOutcome = (x: any): x is ReviewOutcome => x && typeof x.text === "string" && x.details;
 
 	// No finding: nothing to refute or validate.
 	let challenger: any = { subject_hash: subject, role: "challenger", results: [] };
 	let arbiter: any = { subject_hash: subject, role: "arbiter", results: [] };
-	if (findings.length) {
-		challenger = await role("challenger", "refute", results);
-		if (isOutcome(challenger)) return challenger;
+	if (findings.length || corrections.length) {
+		if (findings.length) {
+			challenger = await role("challenger", "refute", results);
+			if (isOutcome(challenger)) return challenger;
+		}
 		const refutedIds = new Set(challenger.results.filter((v: any) => v?.outcome === "refuted").map((v: any) => v.finding_id));
-		if (findings.some((f) => !refutedIds.has(f.id))) {
+		if (corrections.length || findings.some((f) => !refutedIds.has(f.id))) {
 			arbiter = await role("arbiter", "validate", { facets: results, challenger });
 			if (isOutcome(arbiter)) return arbiter;
 		}
@@ -305,6 +315,8 @@ async function review(params: { base?: string; change?: string }, deps: ReviewDe
 		...(correction.length ? ["Correction set:", ...findingLines(correction, out.record)] : []),
 		...(out.for_verify?.length ? [`For verify: ${clip(out.for_verify.join(", "), 200)}`] : []),
 		...(out.unavailable?.length ? [`Unavailable: ${clip(one(out.unavailable.join("; ")), 300)}`] : []),
+		...(typeof out.confirms === "string" ? [`Confirmation of the fix since ${out.confirms.slice(0, 12)}: ${out.verdict === "pass" ? "confirmed"
+			: "not confirmed: " + (Array.isArray(out.unresolved) && out.unresolved.length ? `unresolved ${clip(out.unresolved.join(", "), 200)}` : "a severe finding of the fix, or an unavailable facet")}`] : []),
 	];
 	return { text: bounded(lines), details: { status: "recorded", record: out.record, verdict: out.verdict, ...card } };
 }

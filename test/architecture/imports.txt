@@ -129,6 +129,7 @@ internal/ldd -> internal/boundedfile
 internal/ldd -> internal/contract
 internal/ldd -> internal/discover
 internal/ldd -> internal/execution
+internal/ldd -> internal/grant
 internal/ldd -> internal/isodate
 internal/ldd -> internal/js
 internal/ldd -> internal/lazyre

@@ -29,6 +29,7 @@ run and the verdict, each on its own line:
 subject: <SUBJECT>
 facets: safety, behavior
 verdict: pass
+reviewed: <COMMIT>
 
 ## Findings
 ```
@@ -36,11 +37,26 @@ verdict: pass
 The subject leaves out every active change's folder, as the delivery
 check's tree identity leaves out the change's own, whichever change is
 named: ticking a task or writing the verifier's report after
-the review leaves it standing; a code edit stales it.
+the review leaves it standing.
+
+A full review of a committed tree records the commit it reviewed
+(`reviewed:`), so commit before the review (`jhon review start` notes an
+uncommitted tree). After it a code edit asks for a confirmation of the
+fix: a review of only the diff since that commit, `jhon review start
+--base <commit>` (`jhon_review` with that base in pi, `jhon review run
+--base <commit>` in Claude Code), written into the same record under
+`## Confirmation`; a later edit asks for a new one, which replaces it.
+It passes when each finding of the full review's correction set, which
+its prompts carry, is resolved and the fix brings no new severe one. A
+confirmation alone never passes. A full review is due again only when
+the fix is over ~100K tokens or the reviewed commit left the branch's
+history (a rebase, an amend). A record with no `reviewed:` line holds
+only for its subject: a code edit voids it.
 
 `facets:` names at least one of `safety`, `failure`, `behavior`,
 `clarity`, and no other; `verdict: pass` once no severe finding remains,
-`verdict: fail` otherwise. A record without a facet, or with `fail`, is no Prism review.
+`verdict: fail` otherwise. A record without a facet, or with `fail` and no
+passing confirmation, is no Prism review.
 
 ## Native review
 
@@ -138,8 +154,10 @@ A facet that cannot read the tree returns `inspection.status:
 
 The correction set gets one bounded correction by a `jhon-builder`, launched with
 its `## Allowed edit surfaces`, that fixes only the corroborated severe
-findings; then `jhon-checker` confirms, not a second full review. It runs
-anyway when the risk is high. What remains severe goes to the owner. A
+findings; then `jhon-checker` confirms, and the fix is confirmed with
+`--base <reviewed commit>` ("The record"), never a second full review
+unless the fix is too large or the history was rewritten. What remains
+severe goes to the owner. A
 malformed facet result is retried once; an unavailable facet is reported,
 never counted as a pass. Its findings are information; what gates the merge is
 the record's verdict.

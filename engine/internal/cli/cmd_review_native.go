@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -87,7 +88,13 @@ func reviewFreeze(top string, a *reviewArgs) (ldd.Risk, vcs.Frozen, error) {
 	if !a.baseSet {
 		a.base = risk.Base
 	}
-	f, err := vcs.FreezeExempt(top, a.base, ldd.ReviewExempt(top))
+	exempt := ldd.ReviewExempt(top)
+	if r := ldd.ConfirmBase(top, a.change, a.base); a.baseSet && r != "" {
+		// A confirmation: the change's own edits since its full review (T350 D).
+		exempt = ldd.ConfirmExempt(top, r)
+		risk = ldd.ConfirmRisk(risk, exempt)
+	}
+	f, err := vcs.FreezeExempt(top, a.base, exempt)
 	return risk, f, err
 }
 
@@ -150,6 +157,44 @@ func reviewNative(sub string, argv []string, stdin io.Reader, stdout, stderr io.
 	if sub != "start" && f.Subject != a.subject {
 		return fail(1, "subject mismatch: --subject %s, but the candidate freezes to %s now; the bytes changed since `jhon review start`: start the review again", a.subject, f.Subject)
 	}
+	// A confirmation of the fix since the change's full review (T350): its
+	// base is the commit that review names, still in the branch's history;
+	// any other base than the change's own is no full review (G1).
+	reviewed, prior := "", ""
+	if a.baseSet {
+		reviewed = ldd.ConfirmBase(top, a.change, a.base)
+	}
+	confirming := reviewed != "" && f.Base == reviewed
+	var set []ldd.Correction
+	if confirming {
+		prior, _ = readReviewRecord(top, a.change)
+		set = ldd.Corrections(prior)
+	}
+	if sub == "record" {
+		switch base, _, _ := ldd.ChangeBase(top); {
+		case reviewed != "" && !confirming:
+			return fail(1, "%s; nothing written", ldd.Rebased(short(reviewed)))
+		case a.baseSet && !confirming && f.Base != base:
+			return fail(1, "the base %s is not the change's base (%s), and no full review of that commit is on record: a confirmation counts only after a full review: %s; nothing written", f.Base[:12], base[:min(12, len(base))], ldd.FullCmds)
+		}
+	}
+	if sub == "start" && !confirming && ldd.ReviewedCommit(top) == "" {
+		fmt.Fprintln(stderr, "jhon review start: note: the tree is not committed, so this review could not be confirmed later and every fix would need a full review: commit first, then `jhon review start`")
+	}
+	corrections := func(arbiter bool) string {
+		if !confirming {
+			return ""
+		}
+		return ldd.CorrectionsBlock(short(reviewed), set, arbiter)
+	}
+	// One measure of a confirmation, as status takes it (T350 S1).
+	if confirming && (sub == "start" || sub == "record") {
+		if n := ldd.ConfirmTokens(top, a.change, f, risk, corrections(false)); n > ldd.PromptTokenCap && sub == "record" {
+			return fail(1, "%s; nothing written", ldd.TooLarge(short(reviewed), n))
+		} else if n > ldd.PromptTokenCap {
+			return fail(1, "%s", ldd.TooLarge(short(reviewed), n))
+		}
+	}
 	root, _ := Root()
 	template := func(name string) (string, error) {
 		b, err := os.ReadFile(filepath.Join(root, "prose", "review", name+".md"))
@@ -158,7 +203,7 @@ func reviewNative(sub string, argv []string, stdin io.Reader, stdout, stderr io.
 	files := ldd.FilesBlock(top, f)
 	switch sub {
 	case "start":
-		return reviewStart(stdout, fail, root, template, risk, f, files, ldd.TestsToJudgeBlock(execution.TurnedGreenOf(top, a.change)))
+		return reviewStart(stdout, fail, root, template, risk, f, files, ldd.TestsToJudgeBlock(execution.TurnedGreenOf(top, a.change)), short(reviewed), corrections(false), set)
 	case "refute", "validate":
 		raw, _ := io.ReadAll(stdin)
 		var findings []ldd.Finding
@@ -190,7 +235,7 @@ func reviewNative(sub string, argv []string, stdin io.Reader, stdout, stderr io.
 			return fail(2, "its prompt template cannot be read: %v", err)
 		}
 		list, _ := json.MarshalIndent(nonNil(findings), "", "  ")
-		prompt := ldd.Fill(t, map[string]string{"subject": f.Subject, "findings": string(list), "diff": f.Diff, "files": files})
+		prompt := ldd.Fill(t, map[string]string{"subject": f.Subject, "findings": string(list), "diff": f.Diff, "files": files, "corrections": corrections(sub == "validate")})
 		agent := map[string]string{"refute": "prism-challenger", "validate": "prism-arbiter"}[sub]
 		if n := ldd.EstTokens(len(prompt)); n > ldd.PromptTokenCap {
 			reviewJSON(stdout, map[string]any{"subject": f.Subject, "base": f.Base, "candidate": f.Candidate,
@@ -246,18 +291,60 @@ func reviewNative(sub string, argv []string, stdin io.Reader, stdout, stderr io.
 	}
 	red := ldd.Reduce(rr)
 	rel := filepath.Join(layout.For(top).ChangeDir(a.change), ldd.ReviewFile)
-	if err := writeAtomic(layout.At(top, rel), ldd.RecordText(a.change, f.Subject, f.Base, red)); err != nil {
+	verdict, extra := red.Verdict, map[string]any{}
+	text := ""
+	if confirming {
+		resolved, unresolved, err := ldd.Resolve(rr.Arbiter, set)
+		if err != nil {
+			return fail(1, "%v: give the arbiter the prompt `jhon review validate --subject %s --base %s` prints and record its answer; nothing written", err, f.Subject, short(reviewed))
+		}
+		var conf string
+		verdict, conf = ldd.ConfirmationText(reviewed, f, red, resolved, unresolved)
+		text = ldd.WithConfirmation(prior, conf)
+		extra["confirms"], extra["unresolved"] = reviewed, nonNilIDs(unresolved)
+	} else {
+		done := ""
+		if len(red.Unavailable) == 0 {
+			// The commit a confirmation of a later fix starts from (T350 R1).
+			done = ldd.ReviewedCommit(top)
+		}
+		text = ldd.RecordText(a.change, f.Subject, f.Base, done, red)
+		if done != "" {
+			extra["reviewed"] = done
+		}
+	}
+	if err := writeAtomic(layout.At(top, rel), text); err != nil {
 		return fail(2, "%v", err)
 	}
-	reviewJSON(stdout, map[string]any{"record": filepath.ToSlash(rel), "subject": f.Subject, "base": f.Base, "facets": red.Facets, "verdict": red.Verdict,
+	out := map[string]any{"record": filepath.ToSlash(rel), "subject": f.Subject, "base": f.Base, "facets": red.Facets, "verdict": verdict,
 		"correction_set": ldd.IDs(red.CorrectionSet), "for_verify": ldd.IDs(red.ForVerify), "follow_ups": ldd.IDs(red.FollowUps),
-		"information": ldd.IDs(red.Information), "refuted": ldd.IDs(red.Refuted), "unavailable": red.Unavailable})
+		"information": ldd.IDs(red.Information), "refuted": ldd.IDs(red.Refuted), "unavailable": red.Unavailable}
+	maps.Copy(out, extra)
+	reviewJSON(stdout, out)
 	return 0
+}
+
+// readReviewRecord is change's review-prism.md at top, "" when unread.
+func readReviewRecord(top, change string) (string, error) {
+	b, err := boundedfile.ReadFile(layout.At(top, filepath.Join(layout.For(top).ChangeDir(change), ldd.ReviewFile)))
+	return string(b), err
+}
+
+func short(sha string) string { return sha[:min(12, len(sha))] }
+
+func nonNilIDs(ids []string) []string {
+	if ids == nil {
+		return []string{}
+	}
+	return ids
 }
 
 // reviewStart prints `jhon review start`'s object. judge is the change's
 // tests to judge (T137), which each facet prompt ends with; "" for none.
-func reviewStart(stdout io.Writer, fail func(int, string, ...any) int, root string, template func(string) (string, error), risk ldd.Risk, f vcs.Frozen, files, judge string) int {
+// confirms is the reviewed commit a confirmation confirms the fix since, ""
+// for a full review; corrections what its facet prompts carry of that
+// review's correction set (set, T350 C).
+func reviewStart(stdout io.Writer, fail func(int, string, ...any) int, root string, template func(string) (string, error), risk ldd.Risk, f vcs.Frozen, files, judge, confirms, corrections string, set []ldd.Correction) int {
 	t, err := template("facet")
 	if err != nil {
 		return fail(2, "its prompt template cannot be read: %v", err)
@@ -276,12 +363,12 @@ func reviewStart(stdout io.Writer, fail func(int, string, ...any) int, root stri
 			scope, _ = m.Agents[i].Vars.Get("scope")
 		}
 		model, effort, source := reviewModel(m, profile, agent)
-		prompt := ldd.Fill(t, map[string]string{"facet": facet, "scope": scope, "reasons": reasons, "subject": f.Subject, "diff": f.Diff, "files": files})
+		prompt := ldd.Fill(t, map[string]string{"facet": facet, "scope": scope, "reasons": reasons, "subject": f.Subject, "diff": f.Diff, "files": files, "corrections": corrections})
 		if judge != "" {
 			prompt += "\n\n" + judge
 		}
 		n := ldd.EstTokens(len(prompt))
-		if n > ldd.PromptTokenCap {
+		if n > ldd.PromptTokenCap && confirms == "" {
 			// Too large for one completion: the facet agents, which read the
 			// frozen tree with tools, review it (T340).
 			reviewJSON(stdout, map[string]any{"subject": f.Subject, "base": f.Base, "candidate": f.Candidate, "facets_due": append([]string{}, risk.Facets...),
@@ -291,7 +378,15 @@ func reviewStart(stdout io.Writer, fail func(int, string, ...any) int, root stri
 		facets = append(facets, map[string]any{"facet": facet, "routing_key": agent, "model": model, "effort": effort, "model_source": source,
 			"prompt": prompt, "bytes": len(prompt), "est_tokens": n})
 	}
-	reviewJSON(stdout, map[string]any{"subject": f.Subject, "base": f.Base, "candidate": f.Candidate, "facets": facets})
+	out := map[string]any{"subject": f.Subject, "base": f.Base, "candidate": f.Candidate, "facets": facets}
+	if len(set) > 0 {
+		var ids []string
+		for _, c := range set {
+			ids = append(ids, c.ID)
+		}
+		out["corrections"] = ids
+	}
+	reviewJSON(stdout, out)
 	return 0
 }
 

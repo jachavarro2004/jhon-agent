@@ -138,6 +138,10 @@ type RoleResult struct {
 	SubjectHash string    `json:"subject_hash"`
 	Role        string    `json:"role"`
 	Results     []Verdict `json:"results"`
+	// Resolutions are the arbiter's, in a confirmation after a full review
+	// with a correction set: each finding of it resolved or unresolved
+	// (T350 C).
+	Resolutions []Verdict `json:"resolutions,omitempty"`
 }
 
 // ReviewResults is what `jhon review validate` and `record` read: the facet
@@ -353,24 +357,34 @@ func Reduce(rr ReviewResults) Reduction {
 func flatLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 // RecordText is review-prism.md for change: the facets, the verdict, the
-// subject and base it binds to, then the findings by where the reduction
-// put them.
-func RecordText(change, subject, base string, r Reduction) string {
+// subject and base it binds to, the commit it reviewed when it names one
+// (T350), then the findings by where the reduction put them.
+func RecordText(change, subject, base, reviewed string, r Reduction) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Prism review: %s\n\nfacets: %s\nverdict: %s\nsubject: %s\nbase: %s\n", change, strings.Join(r.Facets, ", "), r.Verdict, subject, base)
+	if reviewed != "" {
+		fmt.Fprintf(&b, "reviewed: %s\n", reviewed)
+	}
+	findingSections(&b, "##", r)
+	return b.String()
+}
+
+// findingSections writes r's findings, by where the reduction put them,
+// each section under a heading of level.
+func findingSections(b *strings.Builder, level string, r Reduction) {
 	section := func(title string, fs []Finding) {
 		if len(fs) == 0 {
 			return
 		}
-		fmt.Fprintf(&b, "\n## %s\n\n", title)
+		fmt.Fprintf(b, "\n%s %s\n\n", level, title)
 		for _, f := range fs {
-			fmt.Fprintf(&b, "- [%s] %s %s: %s", f.ID, f.Severity, flatLine(f.Location), flatLine(f.Claim))
+			fmt.Fprintf(b, "- [%s] %s %s: %s", f.ID, f.Severity, flatLine(f.Location), flatLine(f.Claim))
 			if len(f.ProofRefs) > 0 {
 				refs := make([]string, len(f.ProofRefs))
 				for i, p := range f.ProofRefs {
 					refs[i] = flatLine(p)
 				}
-				fmt.Fprintf(&b, " (proof: %s)", strings.Join(refs, "; "))
+				fmt.Fprintf(b, " (proof: %s)", strings.Join(refs, "; "))
 			}
 			b.WriteString("\n")
 		}
@@ -381,10 +395,9 @@ func RecordText(change, subject, base string, r Reduction) string {
 	section("Findings (information)", r.Information)
 	section("Refuted", r.Refuted)
 	if len(r.Unavailable) > 0 {
-		b.WriteString("\n## Unavailable facets\n\n")
+		fmt.Fprintf(b, "\n%s Unavailable facets\n\n", level)
 		for _, u := range r.Unavailable {
-			fmt.Fprintf(&b, "- %s\n", u)
+			fmt.Fprintf(b, "- %s\n", u)
 		}
 	}
-	return b.String()
 }

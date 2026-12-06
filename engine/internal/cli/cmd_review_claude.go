@@ -130,6 +130,9 @@ func runReviewClaude(argv []string) (int, error) {
 		Facets    []reviewFacetCall `json:"facets"`
 		FacetsDue []string          `json:"facets_due"`
 		Fallback  string            `json:"fallback"`
+		// A confirmation's full review's correction set: the arbiter
+		// judges it whatever the facets find (T350 C).
+		Corrections []string `json:"corrections"`
 	}
 	if err := json.Unmarshal(raw, &start); err != nil {
 		return 2, fmt.Errorf("jhon review start's output: %v", err)
@@ -273,12 +276,14 @@ func runReviewClaude(argv []string) (int, error) {
 		return b
 	}
 	challenger, arbiter := empty("challenger"), empty("arbiter")
-	if findings > 0 {
+	if findings > 0 || len(start.Corrections) > 0 {
 		var code int
-		if challenger, code, err = role("challenger", "refute", facets); challenger == nil {
-			return code, err
+		if findings > 0 {
+			if challenger, code, err = role("challenger", "refute", facets); challenger == nil {
+				return code, err
+			}
 		}
-		if standing(facets, challenger, start.Subject) > 0 {
+		if standing(facets, challenger, start.Subject) > 0 || len(start.Corrections) > 0 {
 			if arbiter, code, err = role("arbiter", "validate", map[string]any{"facets": facets, "challenger": challenger}); arbiter == nil {
 				return code, err
 			}
@@ -495,12 +500,17 @@ func roleAnswer(text, name string) (json.RawMessage, error) {
 	var a struct {
 		SubjectHash string            `json:"subject_hash"`
 		Results     []json.RawMessage `json:"results"`
+		Resolutions []json.RawMessage `json:"resolutions"`
 	}
 	if v == nil || json.Unmarshal(v, &a) != nil || a.Results == nil {
 		return nil, errors.New("its answer is not one line of JSON with results")
 	}
-	b, err := json.Marshal(map[string]any{"subject_hash": a.SubjectHash, "role": name, "results": a.Results})
-	return b, err
+	out := map[string]any{"subject_hash": a.SubjectHash, "role": name, "results": a.Results}
+	if a.Resolutions != nil {
+		// The arbiter's word on a full review's correction set (T350 C).
+		out["resolutions"] = a.Resolutions
+	}
+	return json.Marshal(out)
 }
 
 // oneLine is s with its whitespace collapsed, at most n bytes.

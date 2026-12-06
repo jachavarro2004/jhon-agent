@@ -56,7 +56,13 @@ record: read them there. For a wide or long run, tell the owner the
 a guess from the files changed.
 
 A Prism review's correction is one bounded `jhon-builder`, then `jhon-checker` confirms
-(`contracts/review-prism.md`). Ask the owner only before a Prism review that is not
+(`contracts/review-prism.md`). The fix is confirmed by a review of its diff since
+the reviewed commit, never a second full review unless it is too large or the
+history was rewritten.
+A slice commit the merge check holds because no real-database test reached its
+data-access files is the owner's: the owner runs `jhon accept data-access
+<commit> --reason "<why>"`; no agent can, and never rewrite the branch for it.
+Ask the owner only before a Prism review that is not
 due and the owner did not ask for; when the owner asked, run it: the
 guard's own confirmation is the single ask.
 

@@ -1224,6 +1224,7 @@ func (g gitReads) derive(root, change, branch string, tdd StrictTdd, resolved di
 		route.Reviews = ReviewsOf(root, []string{change}, *route)
 	}
 	notes = append(notes, RenamedReviews(root)...)
+	notes = append(notes, AcceptedNotes(root, change)...)
 	var needs *Needs
 	if route != nil {
 		n := g.needsOf(root, *route)

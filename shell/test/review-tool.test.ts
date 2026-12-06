@@ -363,3 +363,51 @@ test("the details carry what the card draws: the change, each facet's state, eve
 	assert.deepEqual(r2.details.facets, [{ facet: "safety", status: "completed" }, { facet: "clarity", status: "unavailable", reason: "the completion failed: provider 503" }]);
 	assert.doesNotMatch(JSON.stringify(r.details), /PROMPT/, "never the prompts");
 });
+
+// T350 C: a confirmation of the fix since a full review whose correction set
+// is not empty (start names it as `corrections`): the arbiter is always asked,
+// its `resolutions` reach `jhon review record`, and the result says whether
+// the fix is confirmed or names what it left unresolved.
+const REVIEWED = "r0r0r0r0r0r0r0r0r0r0r0r0r0r0r0r0r0r0r0r0";
+const CONFIRM_START = { ...START, base: REVIEWED, corrections: ["safety-1"] };
+const arbiterResolving = (outcome: string) => (r: CompletionRequest) => r.routingKey === "prism-arbiter"
+	? JSON.stringify({ subject_hash: SUBJECT, role: "arbiter", results: [], resolutions: [{ finding_id: "safety-1", outcome, reason: "a.ts:3" }] })
+	: facetAnswer(r.routingKey.slice(6));
+const confirmRecord = (verdict: string, unresolved: string[]) =>
+	({ ...RECORD, base: REVIEWED, verdict, correction_set: [], information: [], refuted: [], confirms: REVIEWED, unresolved });
+
+test("a confirmation with a correction set: the arbiter is asked with no finding, its resolutions reach record, and the result says confirmed", async () => {
+	const { bin, dir } = fakeJhon({ start: { out: CONFIRM_START }, validate: { out: VALIDATE }, record: { out: confirmRecord("pass", []) } });
+	const c = fakeCompleter(arbiterResolving("resolved"));
+	const r = await runReview({ base: REVIEWED }, { bin, cwd: dir, completer: c });
+	assert.deepEqual(calls(dir), [
+		`review start --json --base ${REVIEWED}`,
+		`review validate --json --subject ${SUBJECT} --base ${REVIEWED}`,
+		`review record --json --subject ${SUBJECT} --base ${REVIEWED}`,
+	]);
+	assert.deepEqual(c.log.map((x) => x.routingKey), ["prism-safety", "prism-clarity", "prism-arbiter"]);
+	assert.deepEqual(stdin(dir, "validate").challenger, { subject_hash: SUBJECT, role: "challenger", results: [] });
+	assert.deepEqual(stdin(dir, "record").arbiter, { subject_hash: SUBJECT, role: "arbiter", results: [], resolutions: [{ finding_id: "safety-1", outcome: "resolved", reason: "a.ts:3" }] });
+	assert.match(r.text, /^Confirmation of the fix since r0r0r0r0r0r0: confirmed$/m);
+	assert.equal(r.details.status, "recorded");
+});
+
+test("a confirmation that leaves a finding of the correction set unresolved names it", async () => {
+	const { bin, dir } = fakeJhon({ start: { out: CONFIRM_START }, validate: { out: VALIDATE }, record: { out: confirmRecord("fail", ["safety-1"]) } });
+	const r = await runReview({ base: REVIEWED }, { bin, cwd: dir, completer: fakeCompleter(arbiterResolving("unresolved")) });
+	assert.equal(stdin(dir, "record").arbiter.resolutions[0].outcome, "unresolved");
+	assert.match(r.text, /^Confirmation of the fix since r0r0r0r0r0r0: not confirmed: unresolved safety-1$/m);
+});
+
+test("PRESERVE: a full review through the tool keeps main's calls and record input: no arbiter without a finding, no resolutions passed on", async () => {
+	const quiet = fakeJhon({ start: { out: START }, record: { out: { ...RECORD, verdict: "pass", correction_set: [], information: [], refuted: [] } } });
+	const r1 = await runReview({}, { bin: quiet.bin, cwd: quiet.dir, completer: fakeCompleter(arbiterResolving("resolved")) });
+	assert.deepEqual(calls(quiet.dir), ["review start --json", `review record --json --subject ${SUBJECT}`]);
+	assert.doesNotMatch(r1.text, /Confirmation/);
+	const { bin, dir } = fakeJhon({ start: { out: START }, refute: { out: REFUTE }, validate: { out: VALIDATE }, record: { out: RECORD } });
+	const base = happyAnswers();
+	const r = await runReview({}, { bin, cwd: dir, completer: fakeCompleter((x) => x.routingKey === "prism-arbiter"
+		? JSON.stringify({ ...JSON.parse(base(x)), resolutions: [{ finding_id: "safety-1", outcome: "resolved", reason: "x" }] }) : base(x)) });
+	assert.deepEqual(Object.keys(stdin(dir, "record").arbiter), ["subject_hash", "role", "results"]);
+	assert.doesNotMatch(r.text, /Confirmation/);
+});

@@ -123,7 +123,7 @@ func TestReviewStartRefusals(t *testing.T) {
 	support.Write(t, big, map[string]string{"src/big.py": strings.Repeat("x = 'a long enough line of code to fill the prompt'\n", 9000)})
 	r := reviewRun(t, big, env, "", "start", "--json")
 	equal(t, r.Code, 0, "a prompt over ~100K tokens goes to the facet agents (T340)")
-	equal(t, r.Stderr, "")
+	equal(t, r.Stderr, "jhon review start: note: the tree is not committed, so this review could not be confirmed later and every fix would need a full review: commit first, then `jhon review start`\n", "an uncommitted tree: the note (T350 E)")
 	match(t, object(t, r.Stdout)["fallback"].(string), `^the safety facet prompt is ~\d+ tokens, over the 100000-token cap: the facet agents review this$`)
 
 	empty := temp(t)
