@@ -75,7 +75,7 @@ func gatesOf(repo string, env []string) []Gate {
 		{Name: "go suite", Dir: repo, Argv: nice("go", "test", "-p", "1", "./..."), Env: env},
 		// The shell's devDependencies, installed (npm ci) when missing or stale (L564).
 		{Name: "shell deps", Dir: repo, Argv: nice("sh", filepath.Join(repo, "tools", "shell-deps.sh"), shell), Env: env},
-		{Name: "shell suite", Dir: shell, Argv: nice("sh", "-c", "node --experimental-strip-types --test test/*.test.ts"), Env: env},
+		{Name: "shell suite", Dir: shell, Argv: nice("sh", "-c", `node --experimental-strip-types --test "test/**/*.test.ts"`), Env: env},
 		{Name: "tsc", Dir: shell, Argv: nice("npx", "--no-install", "tsc", "-p", "."), Env: env},
 	}
 }
