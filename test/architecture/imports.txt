@@ -201,10 +201,17 @@ internal/workflow/ldd -> internal/safety/sandbox
 internal/workflow/ldd -> internal/testrun/discover
 internal/workflow/ldd -> internal/testrun/execution
 internal/workflow/ldd -> internal/workflow/ldd/layout
+internal/workflow/ldd -> internal/workflow/lddconfig
 internal/workflow/ldd -> internal/workflow/requirements
 internal/workflow/ldd -> internal/workflow/workspace
 internal/workflow/ldd/layout -> internal/distribution/integrations
 internal/workflow/ldd/layout -> internal/foundation/lazyregexp
+internal/workflow/lddconfig -> internal/foundation/contract
+internal/workflow/lddconfig -> internal/foundation/jscompat
+internal/workflow/lddconfig -> internal/foundation/lazyregexp
+internal/workflow/lddconfig -> internal/foundation/project
+internal/workflow/lddconfig -> internal/testrun/discover
+internal/workflow/lddconfig -> internal/workflow/ldd/layout
 internal/workflow/mutate -> internal/foundation/jscompat
 internal/workflow/mutate -> internal/foundation/lazyregexp
 internal/workflow/mutate -> internal/foundation/project

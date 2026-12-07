@@ -1,4 +1,4 @@
-package ldd
+package lddconfig
 
 import (
 	"errors"

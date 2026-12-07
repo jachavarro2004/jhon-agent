@@ -18,7 +18,7 @@ import (
 
 // projectSettingValues are the keys the product reads, with their values.
 var projectSettingValues = map[string][]string{
-	"worktree_per_change": {"true", "false"}, // engine/internal/workflow/ldd/config.go (T85a)
+	"worktree_per_change": {"true", "false"}, // engine/internal/workflow/lddconfig/config.go (T85a)
 }
 
 // settingsSep joins a cell's model identity and its project settings.

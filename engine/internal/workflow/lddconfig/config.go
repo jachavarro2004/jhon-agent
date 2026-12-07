@@ -1,4 +1,4 @@
-package ldd
+package lddconfig
 
 import (
 	"fmt"
@@ -27,9 +27,9 @@ func WorktreePerChange(config, file string) (bool, string) {
 	}
 }
 
-// worktreeOf is root's setting and its note; off when root has no
+// WorktreePerChangeOf is root's setting and its note; off when root has no
 // readable LDD config.
-func worktreeOf(root string) (bool, string) {
+func WorktreePerChangeOf(root string) (bool, string) {
 	b, err := project.ReadLddConfig(root)
 	if err != nil {
 		return false, ""

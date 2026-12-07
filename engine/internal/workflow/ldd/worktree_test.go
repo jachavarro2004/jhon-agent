@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/jachavarro2004/jhon-agent/engine/internal/workflow/lddconfig"
 )
 
 // T85a (L609, L615): a worktree per change is a per-project setting,
@@ -25,7 +27,7 @@ func TestWorktreePerChangeConfig(t *testing.T) {
 		{"worktree_per_change: true  # owner asked\n", true, ""},
 		{"worktree_per_change: yes\n", false, "openspec/config.yaml sets worktree_per_change to 'yes'; it takes true or false, so a worktree per change is off"},
 	} {
-		got, note := WorktreePerChange(c.config, "openspec/config.yaml")
+		got, note := lddconfig.WorktreePerChange(c.config, "openspec/config.yaml")
 		if got != c.want || note != c.note {
 			t.Errorf("%q: got %t %q, want %t %q", c.config, got, note, c.want, c.note)
 		}

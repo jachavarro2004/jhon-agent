@@ -15,6 +15,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/testrun/discover"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/testrun/execution"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/workflow/ldd/layout"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/workflow/lddconfig"
 )
 
 // The status tests that call the package directly. Each
@@ -306,8 +307,8 @@ func TestStrictTddInStatus(t *testing.T) {
 	for _, config := range []*string{cfg("strict_tdd: true\n"), cfg("strict_tdd: false\n"), nil} {
 		root := strictProject(t, config)
 		src, _ := os.ReadFile(filepath.Join(os.Getenv("JHON_ROOT"), "prose/contracts/tdd.md"))
-		mode, _ := TddContractMode(string(src))
-		want := ResolveStrictTdd(config, mode, discover.Discover(root))
+		mode, _ := lddconfig.TddContractMode(string(src))
+		want := lddconfig.ResolveStrictTdd(config, mode, discover.Discover(root))
 		if !reflect.DeepEqual(statusOf(t, root, s("to-apply")).StrictTdd, want) || !reflect.DeepEqual(statusOf(t, root, s("to-verify")).StrictTdd, want) {
 			t.Errorf("fixture 8: status carries the resolution for %v", config)
 		}
@@ -433,8 +434,8 @@ func TestStrictTddResolutionsInStatus(t *testing.T) {
 	for _, config := range []*string{cfg("strict_tdd: true\n"), cfg("strict_tdd: false\n"), nil} {
 		root := strictProject(t, config)
 		src, _ := os.ReadFile(filepath.Join(os.Getenv("JHON_ROOT"), "prose/contracts/tdd.md"))
-		mode, _ := TddContractMode(string(src))
-		want := jsonValue(t, ResolveStrictTdd(config, mode, discover.Discover(root)))
+		mode, _ := lddconfig.TddContractMode(string(src))
+		want := jsonValue(t, lddconfig.ResolveStrictTdd(config, mode, discover.Discover(root)))
 		out, err := jscompat.Stringify(statusOf(t, root, s("to-apply")))
 		var printed map[string]any
 		json.Unmarshal([]byte(out), &printed)

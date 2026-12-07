@@ -18,6 +18,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/jscompat"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/testrun/discover"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/testrun/execution"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/workflow/lddconfig"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/workflow/requirements"
 )
 
@@ -381,7 +382,7 @@ func ProjectBrief(dir string) string {
 	if contract.Scalar(config, "docs_with_code") == "true" {
 		lines = append(lines, "- docs_with_code: a project with docs/ updates them with its code before the PR, or its tasks.md states `No docs change: <why>`.")
 	}
-	if on, _ := WorktreePerChange(config, layout.For(top).Config()); on {
+	if on, _ := lddconfig.WorktreePerChange(config, layout.For(top).Config()); on {
 		lines = append(lines, "- Worktree per change: `worktree_per_change: true`. Each change works in its own git worktree outside the repository (`<repo>-worktrees/<change>`) on its branch: create it once, then start each command with `cd <its absolute path> &&` (the shell may reset the directory between calls) and nothing else repeated; run RED once. A change building on another's undelivered work branches from that change's branch, and the final message names the branch holding the whole delivery. Delivery puts the work on the default branch (merged locally when there is no remote or PR flow); after delivery and archive, `git worktree remove <that path>` and delete the merged branch: never remove the worktrees' container or anything outside the change's own worktree. Handoff files go outside the repository.")
 	}
 	return strings.Join(lines, "\n")
