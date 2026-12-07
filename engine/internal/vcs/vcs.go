@@ -14,6 +14,7 @@
 package vcs
 
 import (
+	"bufio"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -455,11 +456,44 @@ func lines(s string) []string {
 func TreeDiff(root, a, b string) (paths []string, ok bool) { return treeDiff(gitEnv, root, a, b) }
 
 func treeDiff(run runner, root, a, b string) (paths []string, ok bool) {
-	r := run(nil, project.Resolve("", root), "diff", "--name-only", "--no-renames", a, b, "--")
+	r := run(nil, project.Resolve("", root), treeDiffArgs(a, b)...)
 	if !r.ok {
 		return nil, false
 	}
 	return lines(r.out), true
+}
+
+func treeDiffArgs(a, b string) []string {
+	return []string{"diff", "--name-only", "--no-renames", a, b, "--"}
+}
+
+// TreeDiffEach hands each path TreeDiff lists, in its order, to each until
+// each returns false; then git, run as TreeDiff's, is ended and the rest of
+// the diff is not read. ok is false when git fails, a tree does not
+// resolve, or git is cut at its deadline (its stall recorded), never for
+// the stop.
+func TreeDiffEach(root, a, b string, each func(path string) bool) (ok bool) {
+	c := project.ReadGitCmd(project.Resolve("", root), treeDiffArgs(a, b)...)
+	out, err := c.StdoutPipe()
+	if err != nil || c.Start() != nil {
+		return false
+	}
+	r := bufio.NewReader(out)
+	for {
+		line, err := r.ReadString('\n')
+		stop := false
+		if p := strings.TrimSpace(line); p != "" {
+			stop = !each(p)
+		}
+		if stop || (err != nil && err != io.EOF) {
+			_ = c.Process.Kill()
+			_ = c.Wait()
+			return stop
+		}
+		if err == io.EOF {
+			return c.Wait() == nil
+		}
+	}
 }
 
 // WorkingDiff is the paths, relative to the git top level, whose content
