@@ -176,8 +176,8 @@ func outsideRecordBy(treeDiff treeDiffer, root, change, a, b string) ([]string, 
 var toolDataTest = layout.ToolDataTest
 
 // outsideOwn is outsideRecordBy with the change's own paths, own, and
-// layout.ToolData's test, toolData, read by a caller that compares many
-// trees once for all of them (MergeChecked, L23).
+// layout.ToolData's test, toolData, given; MergeChecked, which needs only
+// whether the list is empty, stops at its first path (onlyOwn).
 func outsideOwn(treeDiff treeDiffer, own map[string]bool, toolData func(string) bool, a, b string) ([]string, bool) {
 	diff, ok := treeDiff(a, b)
 	outside := []string{}

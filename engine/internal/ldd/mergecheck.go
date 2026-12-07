@@ -52,15 +52,13 @@ func MergeChecked(root, commit string) bool {
 			return true
 		}
 	}
-	treeDiff := func(a, b string) ([]string, bool) { return vcs.TreeDiff(root, a, b) }
 	toolData := toolDataTest()
 	covers := map[[2]string]bool{}
 	for _, r := range records {
 		pair := [2]string{r.change, r.head}
 		covered, judged := covers[pair]
 		if !judged {
-			paths, ok := outsideOwn(treeDiff, changeOwnPathsUnder(top, root, r.change), toolData, r.head, commit)
-			covered = ok && len(paths) == 0
+			covered = onlyOwn(root, changeOwnPathsUnder(top, root, r.change), toolData, r.head, commit)
 			covers[pair] = covered
 		}
 		if covered && owned(r) {
@@ -68,6 +66,18 @@ func MergeChecked(root, commit string) bool {
 		}
 	}
 	return false
+}
+
+// onlyOwn is whether trees a and b in root differ only in own's paths and a
+// tool's own data: outsideOwn's list is empty. The first other path already
+// answers no, so the diff is read no further; a yes reads it whole.
+func onlyOwn(root string, own map[string]bool, toolData func(string) bool, a, b string) bool {
+	outside := false
+	ok := vcs.TreeDiffEach(root, a, b, func(p string) bool {
+		outside = !owned(own, p) && !toolData(p)
+		return !outside
+	})
+	return ok && !outside
 }
 
 // mergeRecord is a ready merge check on record: its change, the commit it

@@ -3,12 +3,18 @@ package ldd
 import (
 	"encoding/json"
 	"fmt"
+	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/grant"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd/layout"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/vcs"
 )
 
 // T343 (L371, L372): MergeChecked compared the merged commit with every
@@ -353,5 +359,222 @@ func TestOutsideOwnUsesTheToolDataTestItIsGiven(t *testing.T) {
 	diff := func(a, b string) ([]string, bool) { return []string{"src/a.py", "x/.codegraph/i"}, true }
 	if got, _ := outsideOwn(diff, map[string]bool{}, func(string) bool { return false }, "", ""); len(got) != 2 {
 		t.Errorf("outside = %v; want both paths: the test given marks no path as tool data", got)
+	}
+}
+
+// countedPaths replaces the tool-data test MergeChecked gets with one that
+// records each path it is asked about: a path a comparison tests outside the
+// change's own paths.
+func countedPaths(t *testing.T) *[]string {
+	t.Helper()
+	var asked []string
+	was := toolDataTest
+	t.Cleanup(func() { toolDataTest = was })
+	toolDataTest = func() func(string) bool {
+		test := layout.ToolDataTest()
+		return func(p string) bool {
+			asked = append(asked, p)
+			return test(p)
+		}
+	}
+	return &asked
+}
+
+// manyPathsCommit commits n new files under src/many in root, each a path
+// outside every change, and is the commit.
+func manyPathsCommit(t *testing.T, root string, n int) string {
+	t.Helper()
+	for i := range n {
+		write(t, filepath.Join(root, "src", "many", fmt.Sprintf("f%04d.py", i)), "x\n")
+	}
+	gitT(t, root, "add", "-A")
+	gitT(t, root, "commit", "-q", "-m", "many")
+	return revOf(t, root, "HEAD")
+}
+
+// A record that has nothing to do with the merged commit is answered by the
+// first path of its diff: 30 records whose diffs hold 2,001 paths each, the
+// first outside the change, test one path each, not every path.
+func TestAMergeTestsOnlyTheFirstOutsidePathOfARecord(t *testing.T) {
+	root, base, _ := mergeCheckRepo(t)
+	merged := manyPathsCommit(t, root, 2000)
+	for i := range 30 {
+		writeMergeRecord(t, root, fmt.Sprintf("c%02d", i), base)
+	}
+	asked := countedPaths(t)
+	log := countGit(t)
+	if MergeChecked(root, merged) {
+		t.Fatal("MergeChecked = true; want false: every record's tree differs from the merged commit in src/")
+	}
+	if n := gitDiffCount(t, log); n != 30 {
+		t.Errorf("%d git diff runs; want 30, one per record", n)
+	}
+	if len(*asked) != 30 {
+		t.Errorf("%d paths tested for 30 records whose diffs hold 2,001 paths, the first outside; want 30, one each", len(*asked))
+	}
+}
+
+// A yes needs the whole list: a record whose diff is only the change's own
+// paths and a tool's data is read to its last path.
+func TestAMergeReadsTheWholeDiffOfARecordOfOnlyItsOwnPaths(t *testing.T) {
+	root, _, merged := mergeCheckRepo(t)
+	writeMergeRecord(t, root, "c", merged)
+	write(t, filepath.Join(root, "openspec", "changes", "c", "tasks.md"), "## Slice 1: a\n\n- [x] a\n")
+	write(t, filepath.Join(root, "openspec", "changes", "c", "notes.md"), "n\n")
+	write(t, filepath.Join(root, "zz", ".jhon", "studio", "render.mp4"), "v\n")
+	gitT(t, root, "add", "-A")
+	gitT(t, root, "commit", "-q", "-m", "own paths and tool data")
+	asked := countedPaths(t)
+	if !MergeChecked(root, revOf(t, root, "HEAD")) {
+		t.Fatal("MergeChecked = false; want true: the tree differs only in the change's folder and a tool's data")
+	}
+	if want := []string{"zz/.jhon/studio/render.mp4"}; !slices.Equal(*asked, want) {
+		t.Errorf("paths tested = %q; want %q, the diff's last path", *asked, want)
+	}
+}
+
+// failingDiffGit puts a git on PATH whose diff writes printed and exits 1;
+// every other git is the real one.
+func failingDiffGit(t *testing.T, printed string) {
+	t.Helper()
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("git is not on PATH")
+	}
+	bin := t.TempDir()
+	script := "#!/bin/sh\ncase \" $* \" in *\" diff \"*) printf '%s\\n' '" + printed + "'; exit 1;; esac\nexec '" + real + "' \"$@\"\n"
+	write(t, filepath.Join(bin, "git"), script)
+	if err := os.Chmod(filepath.Join(bin, "git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+// A diff git could not write whole never covers; a record stopped at its
+// first outside path is not covered, and does not keep a later record that
+// covers from answering.
+func TestAMergeIsNeverCoveredByADiffGitCouldNotWrite(t *testing.T) {
+	ticked := func(t *testing.T, root string) string {
+		t.Helper()
+		write(t, filepath.Join(root, "openspec", "changes", "c", "tasks.md"), "## Slice 1: a\n\n- [x] a\n")
+		gitT(t, root, "commit", "-q", "-am", "tick the task")
+		return revOf(t, root, "HEAD")
+	}
+	// noCommit is a well-formed sha no commit has.
+	noCommit := strings.Repeat("e", 40)
+	t.Run("a record whose head does not resolve", func(t *testing.T) {
+		root, _, merged := mergeCheckRepo(t)
+		writeMergeRecord(t, root, "a-missing", noCommit)
+		after := ticked(t, root)
+		if MergeChecked(root, after) {
+			t.Error("covered by a record whose head does not resolve")
+		}
+		writeMergeRecord(t, root, "c", merged)
+		if !MergeChecked(root, after) {
+			t.Error("not covered: a later record's tree differs only in the change's own folder")
+		}
+	})
+	t.Run("a git that fails after writing the change's own path", func(t *testing.T) {
+		root, _, merged := mergeCheckRepo(t)
+		writeMergeRecord(t, root, "c", merged)
+		after := ticked(t, root)
+		if !MergeChecked(root, after) {
+			t.Fatal("not covered with git working: the tree differs only in the change's own folder")
+		}
+		failingDiffGit(t, "openspec/changes/c/tasks.md")
+		if MergeChecked(root, after) {
+			t.Error("covered by a diff whose git failed")
+		}
+	})
+	t.Run("a record stopped at its first outside path, then one that covers", func(t *testing.T) {
+		root, base, _ := mergeCheckRepo(t)
+		writeMergeRecord(t, root, "a-unrelated", base)
+		writeMergeRecord(t, root, "c", manyPathsCommit(t, root, 2000))
+		asked := countedPaths(t)
+		if !MergeChecked(root, ticked(t, root)) {
+			t.Error("not covered: the later record of c differs from the commit only in the change's own folder")
+		}
+		if len(*asked) != 1 {
+			t.Errorf("%d paths tested; want 1: the unrelated record stops at its first outside path, c's diff is all its own", len(*asked))
+		}
+	})
+}
+
+// Wherever the one outside path lies in a record's diff, it is not covered:
+// first, before the change's own paths, or last, after them, where the
+// whole diff is read to find it.
+func TestMergeCheckedIsFalseWhereverTheOutsidePathLies(t *testing.T) {
+	for _, tc := range []struct{ name, outside string }{
+		{"an outside path first and own paths after", "a.py"},
+		{"own paths first and one outside path last", "zz.py"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root, _, merged := mergeCheckRepo(t)
+			writeMergeRecord(t, root, "c", merged)
+			write(t, filepath.Join(root, "openspec", "changes", "c", "tasks.md"), "## Slice 1: a\n\n- [x] a\n")
+			write(t, filepath.Join(root, "openspec", "changes", "c", "notes.md"), "n\n")
+			write(t, filepath.Join(root, tc.outside), "Y = 1\n")
+			gitT(t, root, "add", "-A")
+			gitT(t, root, "commit", "-q", "-m", "own paths and one outside")
+			asked := countedPaths(t)
+			if MergeChecked(root, revOf(t, root, "HEAD")) {
+				t.Errorf("covered: %s differs outside the change", tc.outside)
+			}
+			if want := []string{tc.outside}; !slices.Equal(*asked, want) {
+				t.Errorf("paths tested = %q; want %q", *asked, want)
+			}
+		})
+	}
+}
+
+// Every other reader of a record's comparison (deliver check, the slice
+// commit and slices-tested checks, status) shows the outside paths: it
+// still gets every one of them, in the diff's order.
+func TestOutsideRecordListsEveryOutsidePathInOrder(t *testing.T) {
+	root, base, _ := mergeCheckRepo(t)
+	write(t, filepath.Join(root, "a.py"), "A = 1\n")
+	write(t, filepath.Join(root, "openspec", "changes", "c", "tasks.md"), "## Slice 1: a\n\n- [x] a\n")
+	write(t, filepath.Join(root, "src", "b.py"), "B = 1\n")
+	write(t, filepath.Join(root, "zz", ".jhon", "studio", "render.mp4"), "v\n")
+	write(t, filepath.Join(root, "zz", "c.py"), "C = 1\n")
+	gitT(t, root, "add", "-A")
+	gitT(t, root, "commit", "-q", "-m", "several outside")
+	after := revOf(t, root, "HEAD")
+	want := []string{"a.py", "src/a.py", "src/b.py", "zz/c.py"}
+	if got, ok := outsideRecord(root, "c", base, after); !ok || !slices.Equal(got, want) {
+		t.Errorf("outsideRecord = %q, %v; want %q, true", got, ok, want)
+	}
+	diff := func(a, b string) ([]string, bool) { return vcs.TreeDiff(root, a, b) }
+	if got, ok := outsideRecordBy(diff, root, "c", base, after); !ok || !slices.Equal(got, want) {
+		t.Errorf("outsideRecordBy = %q, %v; want %q, true", got, ok, want)
+	}
+}
+
+// A record whose diff's first path lies outside its change answers the
+// merge check without waiting for the rest of git's output: git is ended
+// at that path, and no stall is recorded.
+func TestAMergeEndsTheDiffOfARecordAtItsFirstOutsidePath(t *testing.T) {
+	root, base, merged := mergeCheckRepo(t)
+	writeMergeRecord(t, root, "c", base)
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("git is not on PATH")
+	}
+	bin := t.TempDir()
+	script := "#!/bin/sh\ncase \" $* \" in *\" diff \"*) printf 'src/a.py\\n'; exec sleep 30;; esac\nexec '" + real + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	stalls := len(project.GitStalls())
+	start := time.Now()
+	if MergeChecked(root, merged) {
+		t.Error("covered: the record's tree differs from the merged commit in src/a.py")
+	}
+	if took := time.Since(start); took > 5*time.Second {
+		t.Errorf("took %v; want the diff ended at its first outside path", took)
+	}
+	if n := len(project.GitStalls()); n != stalls {
+		t.Errorf("%d stalls recorded; want %d: a diff ended at its answer is no stall", n, stalls)
 	}
 }
