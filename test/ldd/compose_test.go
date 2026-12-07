@@ -1,6 +1,6 @@
 // `jhon compose <main-spec> <delta-spec>`, run as the binary. Composition
 // itself, against the hand-written fixtures under test/testdata/compose/, is
-// unit-tested in internal/compose. Refusals run the CLI against a temporary
+// unit-tested in internal/workflow/compose. Refusals run the CLI against a temporary
 // copy and assert that the main spec's bytes did not change.
 package ldd
 

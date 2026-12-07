@@ -1,6 +1,6 @@
 // The VCS state of a project root (contracts/vocabulary.yaml, `vcs_state`), as
 // `jhon init --json` reports it and `jhon doctor` warns about. The detection
-// itself is unit-tested in internal/vcs. Every tree is built in a temporary
+// itself is unit-tested in internal/foundation/vcs. Every tree is built in a temporary
 // directory outside any repository.
 package ldd
 

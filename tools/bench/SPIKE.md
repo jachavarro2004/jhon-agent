@@ -42,7 +42,7 @@ real tasks will also need Bash to run their tests. That needs an allow list
 
 ## 1. With Jhon
 
-`engine/internal/cli/cmd_start.go:39-40` execs
+`engine/internal/entry/cli/cmd_start.go:39-40` execs
 `claude --agent jhon-orchestrator --plugin-dir <release>/runtimes/claude-code/plugin <argv…>`.
 It also sets `CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS=60000` unless that is
 already set. Every other argument goes through unchanged. `jhon start` only

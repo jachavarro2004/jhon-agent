@@ -91,7 +91,7 @@ jobs:
     # packages that compile for GOOS=windows build, vet and pass their tests,
     # and install.ps1 parses and fails cleanly, in PowerShell 7 and 5.1, on a
     # machine where it cannot install. The rest of the module is Linux-only
-    # today (engine/internal/js's signal table, test/support's syscall.Stat_t,
+    # today (engine/internal/foundation/jscompat's signal table, test/support's syscall.Stat_t,
     # tools/bench's process groups, and everything that imports them); the
     # job lists it rather than hiding it. install.ps1 has no local source (it
     # runs install.sh from GitHub inside WSL), so no install runs here.
@@ -100,12 +100,12 @@ jobs:
     env:
       # Every package that `GOOS=windows go vet` accepts; test/release checks the list.
       PORTABLE: >-
-        ./engine/internal/auditcheck ./engine/internal/contract
-        ./engine/internal/isodate ./engine/internal/lazyre
-        ./engine/internal/palette ./engine/internal/project
-        ./engine/internal/settings ./engine/internal/setupui
-        ./engine/internal/sh ./engine/internal/telemetry
-        ./engine/internal/version ./test/hygiene ./tools/coverage
+        ./engine/internal/record/auditcheck ./engine/internal/foundation/contract
+        ./engine/internal/foundation/isodate ./engine/internal/foundation/lazyregexp
+        ./engine/internal/entry/palette ./engine/internal/foundation/project
+        ./engine/internal/distribution/settings ./engine/internal/entry/setupui
+        ./engine/internal/safety/shellparse ./engine/internal/record/telemetry
+        ./engine/internal/distribution/version ./test/hygiene ./tools/coverage
     defaults:
       run:
         shell: bash

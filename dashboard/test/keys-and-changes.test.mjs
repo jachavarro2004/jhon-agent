@@ -119,7 +119,7 @@ test("app.css takes every color from the palette: no hex outside the fallback bl
 test("app.css's fallback is rose ink and its mono is FiraCode Nerd (odd/tasks/presentation-identity.md S6)", () => {
   const css = readFileSync(fileURLToPath(new URL("../app.css", import.meta.url)), "utf8");
   const root = css.match(/:root\{[^}]*\}/)[0];
-  // palette.CSS(palette.Fallback) in engine/internal/palette/palette.go: the frame, the page,
+  // palette.CSS(palette.Fallback) in engine/internal/entry/palette/palette.go: the frame, the page,
   // the boxes, and rose ink's roles without a desktop palette.
   const want = {
     "--rail": "#161618", "--bg": "#1f1f28", "--panel": "#161618", "--surface": "#2a2a37", "--surface-hi": "#363646",

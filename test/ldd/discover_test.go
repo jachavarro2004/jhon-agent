@@ -1,5 +1,5 @@
 // Conformance tests for `jhon init [dir] [--json]`. The discovery rules
-// themselves are unit-tested in internal/discover.
+// themselves are unit-tested in internal/testrun/discover.
 //
 // `jhon init` is a read-only diagnostic: it reports what discovery finds.
 // The init step is the only writer of openspec/config.yaml, so every case here also

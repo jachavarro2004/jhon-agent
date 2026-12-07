@@ -7,7 +7,7 @@
 // alternative (`{git,} push`, bash's reading: the empty word is dropped).
 // Each was a program of its own name: the line behind it passed in every
 // mode. Each form runs once through the hook here (t228Sample); every cell
-// is judged in process by engine/internal/guard's command_form_classification_test.go. No
+// is judged in process by engine/internal/safety/guard's command_form_classification_test.go. No
 // command here is run: each is a string in a hook payload.
 
 package guards

@@ -2,7 +2,7 @@
 
 Each integration Jhon works with is described by one manifest,
 `integrations/<name>/manifest.yaml`, schema `jhon.integration/v1` (T58a).
-The engine reads them through `engine/internal/integrations` (compiled in by
+The engine reads them through `engine/internal/distribution/integrations` (compiled in by
 `embed.go`) and names no integration itself; `jhon validate` refuses a
 malformed manifest, naming the file and the field.
 
@@ -86,7 +86,7 @@ jhon installs a `cli` program from its own signed GitHub releases (T242),
 as it installs itself, with no `git clone`. v1 has no field for where the
 releases are and who signs them, and adding one needs v2 (below), so jhon
 reads both from what v1 has, by one convention the engine holds
-(`engine/internal/update/tool.go`):
+(`engine/internal/distribution/update/tool.go`):
 
 | What | From |
 |---|---|

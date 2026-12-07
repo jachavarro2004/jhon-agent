@@ -75,7 +75,7 @@ out="$(scrubbed go test -p 4 ./test/... 2>&1)" || refuse "the conformance suite 
 # tag commit, into the cache.
 tag="$(git describe --tags --abbrev=0 "$main" 2>/dev/null)" || refuse "no release tag to diff the guards against" "git describe --tags --abbrev=0 $main found none"
 tagc="$(git rev-parse "$tag^{commit}")" || refuse "the tag $tag names no commit" "$tag"
-if [ -n "$(git diff --name-only "$tagc" "$main" -- engine/internal/guard engine/internal/sh engine/internal/hook engine/internal/project engine/internal/settings test/guards/corpus tools/guarddiff)" ]; then
+if [ -n "$(git diff --name-only "$tagc" "$main" -- engine/internal/safety/guard engine/internal/safety/shellparse engine/internal/entry/hook engine/internal/foundation/project engine/internal/distribution/settings test/guards/corpus tools/guarddiff)" ]; then
   cache="${XDG_CACHE_HOME:-$HOME/.cache}/jhon/guarddiff/$tagc"
   if [ ! -x "$cache/jhon" ]; then
     out="$(mkdir -p "$cache/src" && git archive "$tagc" | tar -x -C "$cache/src" && cd "$cache/src" && go build -o "$cache/jhon.tmp" ./engine/cmd/jhon 2>&1 && mv "$cache/jhon.tmp" "$cache/jhon")" ||

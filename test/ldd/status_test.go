@@ -1,5 +1,5 @@
 // `jhon status [change] [--json]`. The status object itself is unit-tested in
-// internal/ldd (status_test.go); these cases run the binary.
+// internal/workflow/ldd (status_test.go); these cases run the binary.
 //
 // Each fixture under test/testdata/status/ is a project root holding an
 // openspec/ tree. Status is informational: it reports facts and one advisory
@@ -114,7 +114,7 @@ func TestStatusBrief(t *testing.T) {
 
 // ── strict_tdd: the one resolution apply and verify read ───────────────────
 // Fixtures 7 and 8 of the Strict TDD resolution (contracts/tdd.md); the
-// resolutions themselves are asserted in internal/ldd. Built in temporary
+// resolutions themselves are asserted in internal/workflow/ldd. Built in temporary
 // directories: a project with openspec/config.yaml, two unrelated projects
 // (coverage unknown), and two changes copied from the cycle fixtures, one
 // routed to apply and one to verify.

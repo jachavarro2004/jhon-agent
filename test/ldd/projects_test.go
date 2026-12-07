@@ -1,7 +1,7 @@
 // Conformance test for the resolved projects (docket M, decision 1) as
 // `jhon status --json` exposes them: the live discovery of `jhon init` with
 // `test_command_override` from openspec/config.yaml applied. The resolution
-// itself is unit-tested in internal/discover.
+// itself is unit-tested in internal/testrun/discover.
 package ldd
 
 import "testing"

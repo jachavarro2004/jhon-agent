@@ -3,7 +3,7 @@
  * orchestrator in a project that uses LDD (T31 D): the binding lead Claude
  * Code's session gets at SessionStart, and the project's rules from its
  * openspec/config.yaml, both from `jhon hook session-brief <agent>`
- * (engine/internal/hook/agenthooks.go). Where LDD is not set up yet the
+ * (engine/internal/entry/hook/agenthooks.go). Where LDD is not set up yet the
  * engine prints instead the one line that says so (its key stays
  * `inactive`), the text Claude Code's session start gets (T64, T72). A
  * child never asks (extensions/jhon.ts).

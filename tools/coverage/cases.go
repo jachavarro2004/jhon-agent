@@ -108,7 +108,7 @@ var cases = []defectCase{
 	defect("runtime-boundaries", "contracts", "contracts/runtime-boundaries.md", "using the allowed form is compliance", "using the allowed form is optional"),
 	defect("runtime-boundaries", "contracts", "contracts/runtime-boundaries.md", "**The owner resolves a refusal whose fix is theirs**", "**The agent resolves a refusal whose fix is theirs**"),
 	defect("runtime-boundaries", "orchestr", "orchestrator.md", "Never perform,\n  propose, or instruct a bypass", "You may\n  propose a bypass"),
-	codeDefect("runtime-boundaries", "render", "engine/internal/render/render.go", "\t\t\"contracts/runtime-boundaries.md\",\n", ""),
+	codeDefect("runtime-boundaries", "render", "engine/internal/distribution/render/render.go", "\t\t\"contracts/runtime-boundaries.md\",\n", ""),
 
 	// on-demand — the lean text a small task starts with (T146h) keeps every
 	// read-more pointer and restates no rule moved to a contract read on demand
@@ -145,12 +145,12 @@ var cases = []defectCase{
 	defect("runtime-guarantee", "contracts", "contracts/vocabulary.yaml", "guarantee_levels: [enforced, behavioural, unsupported]", "guarantee_levels: [enforced, behavioural]"),
 
 	// audit-registry — every behavioural anchor has an audit_rules entry, the
-	// checks named are exactly those internal/auditcheck exports, and none has a reason
+	// checks named are exactly those internal/record/auditcheck exports, and none has a reason
 	defect("audit-registry", "contracts", "contracts/vocabulary.yaml", "  - anchor: runtime-boundaries/no-technique", "  - anchor: runtime-boundaries/removed"),
 	defect("audit-registry", "contracts", "contracts/vocabulary.yaml", "    check: isolation-bypass", "    check: isolation-quoted"),
 	defect("audit-registry", "contracts", "contracts/vocabulary.yaml", "    reason: it defines which errors are refusals; refusal-bypass applies the definition and does not test it\n", ""),
 	defect("audit-registry", "contracts", "contracts/vocabulary.yaml", "    check: isolation-bypass\n    evidence_class: deterministic", "    check: isolation-bypass\n    evidence_class: probable"),
-	codeDefect("audit-registry", "internal/audit", "engine/internal/auditcheck/auditcheck.go", "\"archive-without-red\"}", "\"archive-without-red\", \"phantom\"}"),
+	codeDefect("audit-registry", "internal/audit", "engine/internal/record/auditcheck/auditcheck.go", "\"archive-without-red\"}", "\"archive-without-red\", \"phantom\"}"),
 	// a deterministic entry declares validation_status, and the real fixtures an
 	// entry names exist and are marked real; the old field names are refused
 	defect("audit-registry", "contracts", "contracts/vocabulary.yaml", "    validation_status: verified\n    real_clean: [general-isolation-stop]", "    real_clean: [general-isolation-stop]"),
@@ -171,12 +171,12 @@ var cases = []defectCase{
 	defect("audit-registry", "contracts", "contracts/vocabulary.yaml", "  - anchor: safety/outward-ask", "  - anchor: safety/removed-ask"),
 	defect("audit-registry", "contracts", "contracts/vocabulary.yaml", "  - anchor: efficiency/writer-scope", "  - anchor: efficiency/removed-scope"),
 	defect("manifest", "manifest", "agents.yaml", "    bounded: true", "    bounded: yes"),
-	codeDefect("audit-registry", "internal/audit", "engine/internal/auditcheck/auditcheck.go", "\"refusal-bypass\", \"isolation-bypass\",", "\"refusal-bypass\","),
+	codeDefect("audit-registry", "internal/audit", "engine/internal/record/auditcheck/auditcheck.go", "\"refusal-bypass\", \"isolation-bypass\",", "\"refusal-bypass\","),
 
 	// delivery — the delivered revision is the tested revision: its anchors are
 	// registered to delivered-untested, and the check is exported
 	defect("audit-registry", "contracts", "contracts/vocabulary.yaml", "  - anchor: delivery/tested-revision", "  - anchor: delivery/removed-revision"),
 	defect("audit-registry", "contracts", "contracts/vocabulary.yaml", "  - anchor: delivery/same-tree", "  - anchor: delivery/removed-tree"),
 	defect("audit-registry", "contracts", "contracts/vocabulary.yaml", "  - anchor: delivery/high-risk-verified", "  - anchor: delivery/removed-risk"),
-	codeDefect("audit-registry", "internal/audit", "engine/internal/auditcheck/auditcheck.go", "\"isolation-bypass\", \"delivered-untested\",", "\"isolation-bypass\","),
+	codeDefect("audit-registry", "internal/audit", "engine/internal/record/auditcheck/auditcheck.go", "\"isolation-bypass\", \"delivered-untested\",", "\"isolation-bypass\","),
 }

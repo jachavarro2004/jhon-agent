@@ -6,7 +6,7 @@
  * large window never comes) after a reply, and once per change `jhon archive` archived. T155
  * (L1394) derived both from the compaction keys. The ladder's middle rung
  * (T115e, L715): after the context backstop (lib/context-backstop.ts), before
- * compaction. A notice, never a block. The wording is engine/internal/hook
+ * compaction. A notice, never a block. The wording is engine/internal/entry/hook
  * FreshSession's, which `jhon archive` prints and Claude Code's
  * context-notice gives.
  */

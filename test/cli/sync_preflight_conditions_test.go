@@ -45,7 +45,7 @@ func TestPreflightsInteractiveShellsRunFromATerminal(t *testing.T) {
 	inTerminal := func(args []string) []string {
 		return []string{script, "-q", "-e", "-c", strings.Join(args, " "), "/dev/null"}
 	}
-	code, out := goTestIn(t, inTerminal, "'^TestInteractive'", "./engine/internal/typed")
+	code, out := goTestIn(t, inTerminal, "'^TestInteractive'", "./engine/internal/foundation/typed")
 	if code != 0 || !strings.Contains(out, "--- PASS: TestInteractiveHistoryExpansion") || !strings.Contains(out, "--- PASS: TestInteractiveEveryWord") {
 		t.Errorf("the interactive-shell tests on a terminal: exit %d\n%s", code, out)
 	}
@@ -67,7 +67,7 @@ func TestPreflightsAlwaysFolderTestHoldsUnderVarTmp(t *testing.T) {
 	home := filepath.Join(work, "home")
 	must(t, os.MkdirAll(home, 0o700))
 	same := func(args []string) []string { return args }
-	code, out := goTestIn(t, same, "^TestAlwaysFolderHoldsTheHardLine$", "./engine/internal/grant",
+	code, out := goTestIn(t, same, "^TestAlwaysFolderHoldsTheHardLine$", "./engine/internal/safety/grant",
 		"TMPDIR="+work, "GOTMPDIR="+work, "HOME="+home, "XDG_STATE_HOME="+filepath.Join(work, "state"))
 	if code != 0 || !strings.Contains(out, "--- PASS: TestAlwaysFolderHoldsTheHardLine") {
 		t.Errorf("the always-folder test under /var/tmp: exit %d\n%s", code, out)

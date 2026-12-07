@@ -1,7 +1,7 @@
 // `jhon doctor --runtime <name>`, run as the binary: the runtime capability
 // model (docket AG) as agents.yaml declares it. The matrix reader, its
 // problems, the contract delivery budget, the report, and the declaration the
-// render derives are unit-tested in internal/manifest.
+// render derives are unit-tested in internal/distribution/manifest.
 package render
 
 import (

@@ -10,7 +10,7 @@ repository: no second repository and no deploy key.
 
 The workflow's path matters: `jhon update` trusts signatures from
 `https://github.com/jachavarro2004/jhon-agent/.github/workflows/release.yml@refs/tags/vX.Y.Z[-rc.N]`
-(`IdentityPattern` in `engine/internal/update/verify.go`), the one signer it
+(`IdentityPattern` in `engine/internal/distribution/update/verify.go`), the one signer it
 trusts, and `install.sh` verifies the same identity. Moving or renaming the workflow, or changing its
 identity check, needs the same change in both. Each of its jobs runs only
 when `github.repository` is `jachavarro2004/jhon-agent`, so a tag pushed to a
@@ -32,7 +32,7 @@ Per arch (amd64, arm64), ten assets in all:
 | `jhon-X.Y.Z-linux-<arch>.tar.gz` | the release: the source at the tag and `build/jhon` |
 | `jhon-X.Y.Z-linux-<arch>.tar.gz.sha256` | its checksum, for `sha256sum -c` |
 | `jhon-X.Y.Z-linux-<arch>.tar.gz.sigstore.json` | its cosign keyless bundle |
-| `jhon-X.Y.Z-linux-<arch>.spdx.json` | its SBOM, SPDX 2.3 JSON, written by `jhon release pack` (`engine/internal/release/sbom.go`) from the module list go embeds in the binary (go.mod and go.sum, replaces included), the Go standard library, and `shell/package-lock.json`'s packages that are not dev-only (none today) |
+| `jhon-X.Y.Z-linux-<arch>.spdx.json` | its SBOM, SPDX 2.3 JSON, written by `jhon release pack` (`engine/internal/distribution/release/sbom.go`) from the module list go embeds in the binary (go.mod and go.sum, replaces included), the Go standard library, and `shell/package-lock.json`'s packages that are not dev-only (none today) |
 | `jhon-X.Y.Z-linux-<arch>.spdx.json.sigstore.json` | the SBOM's cosign keyless bundle, the same identity as the tarball's |
 
 The SBOM needs no third-party tool or action: pack writes it, so it describes

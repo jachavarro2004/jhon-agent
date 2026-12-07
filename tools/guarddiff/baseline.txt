@@ -20,6 +20,6 @@ and the docs; none changes a guard:
   a359502 feat(sandbox): docker lines run outside the sandbox (T128h)
   37be387 fix(sandbox): quoted words are literal when judging a line's profile (T128h)
   fe91a1b feat(sandbox): on by default on Linux (T128f slice 1): the default guarddiff overrides
-Their only changes outside engine/internal/sandbox and the sandbox command are hook/sandboxwrap.go (the wrap that
+Their only changes outside engine/internal/safety/sandbox and the sandbox command are hook/sandboxwrap.go (the wrap that
 follows the guards' decision, off here), sh.DefinesFunction (one caller: sandbox/profile.go), and slice 1's
 sandbox.mode default (settings.go, sandbox/mode.go) and its setup hint (setupui/system.go).

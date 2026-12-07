@@ -3,7 +3,7 @@
 // framework. A profile overrides a runtime's tier, or one agent's model in one
 // runtime; `default` is agents.yaml itself. `jhon profile use` activates one
 // and re-renders every runtime from the active release. Reading, resolving,
-// and checking profiles is unit-tested in internal/profiles.
+// and checking profiles is unit-tested in internal/distribution/profiles.
 package render
 
 import (

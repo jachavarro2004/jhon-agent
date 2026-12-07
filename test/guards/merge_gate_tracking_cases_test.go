@@ -183,7 +183,7 @@ func TestMergeGateOpenLoopbackURLs(t *testing.T) {
 
 // Finding B5 (on 7448246 too): inline code that builds the ref name.
 func TestMergeGateOpenInlineCode(t *testing.T) {
-	t.Skip("known limit (T318, recorded, not fixed): code the guard cannot read (a script file, words built at run time inside another language) writes refs/remotes with no git-side gate behind it, and the sandbox keeps .git writable (engine/internal/sandbox/sandbox.go ~:288-292)")
+	t.Skip("known limit (T318, recorded, not fixed): code the guard cannot read (a script file, words built at run time inside another language) writes refs/remotes with no git-side gate behind it, and the sandbox keeps .git writable (engine/internal/safety/sandbox/sandbox.go ~:288-292)")
 	t.Parallel()
 	m := newMG(t).tested(t)
 	m.withTracking(t)

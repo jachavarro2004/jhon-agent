@@ -13,7 +13,7 @@
 <text x="56" y="64" font-family="&apos;Noto Sans CJK JP&apos;, sans-serif" font-size="29" font-weight="700" fill="#f2c5d2" text-anchor="middle">力</text>
 <text x="98" y="44" font-family="&apos;FiraCode Nerd Font Mono&apos;, &apos;CaskaydiaCove Nerd Font Mono&apos;, &apos;Noto Sans CJK JP&apos;, monospace" font-size="14" font-weight="600" fill="#e7bbc8" text-anchor="start" letter-spacing="1.68">JHON HOOK PRE-TOOL</text>
 <text x="98" y="76" font-family="Fraunces, Georgia, serif" font-size="30" font-weight="500" fill="#e9e0e1" text-anchor="start">Around every tool call</text>
-<text x="1248" y="76" font-family="&apos;FiraCode Nerd Font Mono&apos;, &apos;CaskaydiaCove Nerd Font Mono&apos;, &apos;Noto Sans CJK JP&apos;, monospace" font-size="15" font-weight="400" fill="#9b8d90" text-anchor="end">engine/internal/guard</text>
+<text x="1248" y="76" font-family="&apos;FiraCode Nerd Font Mono&apos;, &apos;CaskaydiaCove Nerd Font Mono&apos;, &apos;Noto Sans CJK JP&apos;, monospace" font-size="15" font-weight="400" fill="#9b8d90" text-anchor="end">engine/internal/safety/guard</text>
 <line x1="32" y1="98" x2="1248" y2="98" stroke="#4f4447" stroke-width="1"/>
 <rect x="36" y="154" width="196" height="160" fill="#000000"/>
 <rect x="32" y="150" width="196" height="160" fill="#2a2a37" stroke="#4f4447" stroke-width="1"/>

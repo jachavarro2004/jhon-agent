@@ -5,7 +5,7 @@ import { basename } from "node:path";
  * them, read from SHELL. pi has no `!` for the owner (L222): the command is a
  * plain line for their own terminal, written for their shell, so a POSIX
  * shell (or none) gets the line too. Claude Code's note, which keeps `!`, is
- * engine/internal/hook OwnerShellNote.
+ * engine/internal/entry/hook OwnerShellNote.
  */
 export function ownerShellNote(shell: string | undefined): string {
   const lead = "pi has no `!`: a command you hand the owner is a plain line they run in their own terminal, written for";

@@ -6,7 +6,7 @@
 // log; any other is asked at the top level and refused from a sub-agent.
 // What is refused stays refused in every mode (TestModeEveryModeStillRefuses).
 //
-// A new ask site, or a new class, fails engine/internal/hook's
+// A new ask site, or a new class, fails engine/internal/entry/hook's
 // TestAskSitesAreListed until it is listed here.
 
 package guards

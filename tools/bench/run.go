@@ -135,7 +135,7 @@ func steadyState(task, cond, v string) bool {
 // --setting-sources does not keep out a CLAUDE.md found on the way up from
 // the run's repo (SPIKE.md R3: the owner's ~/.claude/CLAUDE.md loaded as a
 // "Project" memory, since the results live under the owner's HOME). Jhon's
-// own text is in its plugin, never in a CLAUDE.md (engine/internal/render
+// own text is in its plugin, never in a CLAUDE.md (engine/internal/distribution/render
 // claude.go), and no task ships one. Claude Code 2.1.323 reads both
 // variables (CLAUDE_CODE_DISABLE_CLAUDE_MDS: no Managed, User, Project or
 // Local memory).

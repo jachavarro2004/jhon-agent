@@ -1,5 +1,5 @@
 // `jhon context [<change>] --phase <phase|none> [--json]` (docket Y). The
-// resolution itself is unit-tested in internal/ldd (context_test.go).
+// resolution itself is unit-tested in internal/workflow/ldd (context_test.go).
 //
 // The launch context the orchestrator pastes into a delegation is this
 // command's output, verbatim (orchestrator.md, "Resolve context"). Its derived

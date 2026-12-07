@@ -31,7 +31,7 @@ export const NVIM_SPEC_PATH = (env: NodeJS.ProcessEnv = process.env) =>
 
 /**
  * The roles rose ink reads, with its values without a desktop palette: generated from
- * engine/internal/palette's Fallback, never edited here (its
+ * engine/internal/entry/palette's Fallback, never edited here (its
  * TestShellFallbackIsTheEngines fails on drift and prints this line).
  */
 export const FALLBACK: Record<string, string> = { surface: "#161313", surfaceContainerLowest: "#100d0e", surfaceContainerLow: "#1e1b1b", surfaceContainer: "#221f1f", surfaceContainerHigh: "#2d292a", surfaceContainerHighest: "#383434", onSurface: "#e9e0e1", onSurfaceVariant: "#d2c3c6", outline: "#9b8d90", outlineVariant: "#4f4447", primary: "#e7bbc8", primaryContainer: "#53343f", onPrimaryContainer: "#f2c5d2", secondary: "#d8c1c7", secondaryContainer: "#534247", tertiary: "#b6cdae", tertiaryContainer: "#2f422b", error: "#ffb4ab", errorContainer: "#93000a" };

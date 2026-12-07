@@ -1,7 +1,7 @@
 /**
  * shell/lib/telemetry.ts — the jhon shell's own events, beside the engine's:
  * one JSON line each, appended to ~/.local/share/jhon/telemetry/<UTC day>.jsonl
- * in the engine's format (engine/internal/telemetry): an OpenTelemetry log
+ * in the engine's format (engine/internal/record/telemetry): an OpenTelemetry log
  * record, `{time, name, severity, attributes}`. It records what only the
  * shell sees: a sub-agent's run and how it ended, and the compaction it
  * starts. Telemetry is an opt-in integration (T55): it records only when

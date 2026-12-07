@@ -29,7 +29,7 @@ var inputWordAccessCredentialLines = []string{
 func TestCredentialsToAnUnreadWordAreRefused(t *testing.T) {
 	t.Parallel()
 	// Each line once through the hook, in mode i%3 for caller i%4; every
-	// mode and caller in process (engine/internal/guard's
+	// mode and caller in process (engine/internal/safety/guard's
 	// TestCredentialsToAnUnreadWordInProcess).
 	var w commandWordClassificationWorld
 	callers := sandboxRunCommandReviewCallers()

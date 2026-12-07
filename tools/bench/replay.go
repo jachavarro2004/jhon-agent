@@ -26,7 +26,7 @@ import (
 // replay cannot judge it, it counts as before, with no margin.
 
 // guardedTools are the Claude Code tools Jhon's guards judge
-// (engine/internal/guard/matchers.go ToolOrder): a denial of any other tool
+// (engine/internal/safety/guard/matchers.go ToolOrder): a denial of any other tool
 // is Claude Code's own, not a guard's.
 var guardedTools = []string{"Read", "Grep", "Glob", "Edit", "MultiEdit", "Write", "NotebookEdit", "Bash", "Agent", "SendMessage", "Task"}
 

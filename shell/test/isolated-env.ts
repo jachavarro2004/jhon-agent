@@ -13,7 +13,7 @@
  *   - no JHON_SANDBOX_PROJECT (a sandbox pin of the session that runs the
  *     suite), no JHON_INTEGRATIONS_OFF (the tools `jhon start pi` kept off
  *     for that session, T237) and none of the variables that override a
- *     setting (engine/internal/settings/settings.go, `env:`).
+ *     setting (engine/internal/distribution/settings/settings.go, `env:`).
  *
  *   - the side column's folds (lib/ui/fold-store.ts, T288) in a file of
  *     each test's own under that directory: a fold one test makes is never

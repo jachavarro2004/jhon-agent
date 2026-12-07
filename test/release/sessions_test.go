@@ -1,7 +1,7 @@
 // The stale-session report in `jhon doctor`, run as the binary: stale-session
 // detection against the install record (docket AI1). `jhon sessions` folded
 // into doctor (T157) and is an unknown command now. The install record, the
-// guard note, and the report are unit-tested in internal/session.
+// guard note, and the report are unit-tested in internal/distribution/session.
 //
 // Every source is a fixture built here under a temporary directory: a HOME
 // with `.claude/projects/<project>/<session>.jsonl` transcripts and

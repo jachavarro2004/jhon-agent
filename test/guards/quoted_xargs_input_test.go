@@ -1,7 +1,7 @@
 // T300, second adversarial round: GNU xargs (without -0 or -d) reads quotes
 // and backslashes in its input and strips an -I line's leading blanks, so
 // `'-i'`, `"-i"`, `\-i` and ` -i` reach sed as -i. The guard's reading of a
-// visible feed (engine/internal/sh/read.go, xargs) splits on blanks only and
+// visible feed (engine/internal/safety/shellparse/read.go, xargs) splits on blanks only and
 // handed sed `'-i'`, an operand; the line passed and the real sed truncated
 // victim (21 bytes -> 0). sed was refused on main 8098af2, so these lines
 // are new writes. Each must be refused in both runtimes.

@@ -82,7 +82,7 @@ export interface GrantsPaint {
 	bold(text: string): string;
 }
 
-/** What each class lets an agent do, in the owner's words (internal/guard). */
+/** What each class lets an agent do, in the owner's words (internal/safety/guard). */
 export const CLASS_WORDS: Record<string, string> = {
 	push: "git push: push or delete branches",
 	"gh-write": "write to GitHub with gh: PRs, issues, api",

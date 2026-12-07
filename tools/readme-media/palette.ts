@@ -1,7 +1,7 @@
 /**
  * tools/readme-media/palette.ts — rose ink for the media, asked of its one source.
  *
- * Rose ink is made by the engine (engine/internal/palette); no surface keeps
+ * Rose ink is made by the engine (engine/internal/entry/palette); no surface keeps
  * a copy of it. The media build compiles the engine from this checkout and
  * asks `jhon palette --pi` (pi's theme, what the shell paints with) and
  * `jhon palette --json` (the semantic tokens: page, frame, ink, accent…) in

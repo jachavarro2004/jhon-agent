@@ -11,7 +11,7 @@ import (
 )
 
 // glmProfiles is an owner-supplied profiles.json: one all-GLM profile, in
-// internal/profiles' shape (tiers.<runtime>.<tier>).
+// internal/distribution/profiles' shape (tiers.<runtime>.<tier>).
 const glmProfiles = `{
   "profiles": {
     "glm": {
