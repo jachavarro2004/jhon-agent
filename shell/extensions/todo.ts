@@ -19,8 +19,8 @@ import {
 	todoSummary,
 	type TodoParams,
 	type TodoState,
-} from "../lib/todo.ts";
-import { todoResultText } from "../lib/todo-context.ts";
+} from "../lib/workflow/todo.ts";
+import { todoResultText } from "../lib/workflow/todo-context.ts";
 import { counted } from "../lib/ui-use.ts";
 import { shellSettings } from "../lib/settings.ts";
 import { NOT_THE_OWNER, fromTheShell, withoutTheMark } from "../lib/from-the-shell.ts";

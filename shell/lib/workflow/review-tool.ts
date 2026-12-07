@@ -1,5 +1,5 @@
 /**
- * shell/lib/review-tool.ts — T118c (L726, L727, L730, L731): the native Prism review in
+ * shell/lib/workflow/review-tool.ts — T118c (L726, L727, L730, L731): the native Prism review in
  * one tool call. `jhon review start` freezes the candidate once and gives one
  * self-contained, tool-less prompt per facet; each runs as one completion
  * through pi's model registry (a single user message, no tools, no system

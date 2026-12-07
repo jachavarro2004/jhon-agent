@@ -3,13 +3,13 @@
  * registered in main and child sessions, results and refusals, the start
  * rule and compaction refresh, nudges, and the pure list and prompt helpers.
  */
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { capture } from "./todo-capture.ts";
+import { capture } from "../support/todo-capture.ts";
 
-const snapshot = JSON.parse(readFileSync(new URL("./fixtures/todo-model-text.json", import.meta.url), "utf8"));
+const snapshot = JSON.parse(readFileSync(new URL("../fixtures/todo-model-text.json", import.meta.url), "utf8"));
 
 test("the todo tool is registered as before, byte for byte, schema key order included", async () => {
 	const now = await capture();

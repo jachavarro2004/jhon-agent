@@ -521,7 +521,7 @@ test("no todo text, nor the sources, tells the agent to copy the change's tasks 
 	await toolTurns(r, s.ctx, 2);
 	const nudge = r.nudge()?.message.content ?? "";
 	const tool = r.tool();
-	const sources = ["../extensions/todo.ts", "../lib/todo.ts"].map((file) => readFileSync(new URL(file, import.meta.url), "utf8"));
+	const sources = ["../extensions/todo.ts", "../lib/workflow/todo.ts"].map((file) => readFileSync(new URL(file, import.meta.url), "utf8"));
 	for (const text of [tool.description, tool.promptSnippet, ...tool.promptGuidelines, rule, nudge, ...sources]) assert.doesNotMatch(text, copying);
 	assert.ok(rule && nudge);
 });

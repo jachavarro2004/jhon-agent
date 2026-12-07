@@ -1,4 +1,4 @@
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -13,9 +13,9 @@ import {
 	todoSummary,
 	type TodoParams,
 	type TodoState,
-} from "../lib/todo.ts";
+} from "../../lib/workflow/todo.ts";
 
-// lib/todo.ts on its own: every change to the list is a pure function of the
+// lib/workflow/todo.ts on its own: every change to the list is a pure function of the
 // list before it, the list comes back from the branch, and staleness is a
 // count of turns.
 

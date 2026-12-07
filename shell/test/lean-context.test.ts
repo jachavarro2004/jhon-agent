@@ -9,7 +9,7 @@ import jhon, { CONFIG_FILE } from "../extensions/jhon.ts";
 import { FULL_MESSAGE, changeMoment, contextLevel, fullOnBranch, fullTrigger, leanDeferred } from "../lib/lean-context.ts";
 import { parseSessionBrief } from "../lib/session-brief.ts";
 import { ToolPolicy, toolsMoreTool } from "../lib/tools-deferred.ts";
-import { LDD_REMINDER } from "../lib/ldd-reminder.ts";
+import { LDD_REMINDER } from "../lib/workflow/ldd-reminder.ts";
 
 // T146h (L1278, L1280): pi's session starts lean when no change is active or
 // the active one is small, and loads the full context once, as one

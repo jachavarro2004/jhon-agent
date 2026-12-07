@@ -6,15 +6,15 @@
  *
  *   jhon test
  */
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 // pi's own template loader and expansion, the code that ran the template.
-import { expandPromptTemplate, loadPromptTemplates } from "../node_modules/@earendil-works/pi-coding-agent/dist/core/prompt-templates.js";
-import { LDD_SKILL, lddActions, lddCompletions, lddPrompt } from "../lib/ldd-command.ts";
+import { expandPromptTemplate, loadPromptTemplates } from "../../node_modules/@earendil-works/pi-coding-agent/dist/core/prompt-templates.js";
+import { LDD_SKILL, lddActions, lddCompletions, lddPrompt } from "../../lib/workflow/ldd-command.ts";
 
 const skill = readFileSync(LDD_SKILL, "utf8");
 

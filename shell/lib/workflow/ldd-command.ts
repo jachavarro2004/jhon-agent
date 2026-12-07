@@ -1,19 +1,19 @@
 /**
- * shell/lib/ldd-command.ts — pi's /jhon-ldd (L194): the release plugin's
+ * shell/lib/workflow/ldd-command.ts — pi's /jhon-ldd (L194): the release plugin's
  * jhon-ldd skill (runtimes/claude-code/plugin/skills/jhon-ldd/SKILL.md),
  * which the render used to copy to <agent dir>/prompts/jhon-ldd.md as a
  * prompt template. A template cannot list its actions; a command can. Its
  * prompt is what pi made of that template, byte for byte: the body after
  * the frontmatter, trimmed, with pi's argument substitution
  * (dist/core/prompt-templates.js, not exported, so its two functions are
- * carried here; test/ldd-command.test.ts holds them equal to pi's).
+ * carried here; test/workflow/ldd-command.test.ts holds them equal to pi's).
  */
 import { fileURLToPath } from "node:url";
 import { parseFrontmatter } from "@earendil-works/pi-coding-agent";
-import { completeWord, type Completion } from "./ui/jhon-commands.ts";
+import { completeWord, type Completion } from "../ui/jhon-commands.ts";
 
 /** The skill in this release; the shell sits beside it (shell/ and runtimes/ in one tree). */
-export const LDD_SKILL = fileURLToPath(new URL("../../runtimes/claude-code/plugin/skills/jhon-ldd/SKILL.md", import.meta.url));
+export const LDD_SKILL = fileURLToPath(new URL("../../../runtimes/claude-code/plugin/skills/jhon-ldd/SKILL.md", import.meta.url));
 
 /**
  * pi's parseCommandArgs (1.5.1, #11861): bash-style words, quotes kept

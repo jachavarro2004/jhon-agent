@@ -7,7 +7,7 @@
  *     ✗ critical  billing/api/export.py:88  an empty range answers 200 …
  *     record      odd/changes/add-invoice-export/review-prism.md
  *
- * Drawn from jhon_review's result details (lib/review-tool.ts): the change,
+ * Drawn from jhon_review's result details (lib/workflow/review-tool.ts): the change,
  * each facet's state, every finding with the set the engine put it in, the
  * challenger's and the arbiter's counts and the record. Collapsed, the
  * findings that block (the correction set, ✗) or wait for verify (◐), each

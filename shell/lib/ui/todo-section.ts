@@ -18,7 +18,7 @@
  * width out, with the scroll position clamped to what can be shown.
  */
 import { visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import { STALE_AFTER_TURNS, TODO_STATUS, todoSummary, type TodoState, type TodoTask, type TodoStatus } from "../todo.ts";
+import { STALE_AFTER_TURNS, TODO_STATUS, todoSummary, type TodoState, type TodoTask, type TodoStatus } from "../workflow/todo.ts";
 import { asciiText, clip, fit, glyph, renderRule, STATES, THEME_NAME, themePainter, type ThemeLike } from "./primitives/index.ts";
 import { renderPanelHeader, renderPanelRow, type PanelTheme } from "./shell-panel.ts";
 
@@ -36,7 +36,7 @@ export interface TodoView {
 	collapsed: boolean;
 	/** The first task row shown. */
 	top: number;
-	/** Turns since the agent last wrote open work (lib/todo.ts staleTurns). */
+	/** Turns since the agent last wrote open work (lib/workflow/todo.ts staleTurns). */
 	staleTurns: number;
 	/** The fold key, named on the title; none when off. */
 	key?: string;

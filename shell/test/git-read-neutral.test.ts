@@ -21,7 +21,7 @@ import { folderlessRecordDir, lddInWorktrees, lddLanes, lddWatchTargets } from "
 import { projectRoot } from "../lib/memory.ts";
 import { codegraphIndexRoot, codegraphRoot } from "../lib/codegraph.ts";
 import { resolveSessionWorktreeWithGit, resolveWorktreeHeadWithGit } from "../lib/ui/session-worktree-registry.ts";
-import { createWorktree, sameRepoWorktree } from "../lib/worktree.ts";
+import { createWorktree, sameRepoWorktree } from "../lib/workflow/worktree.ts";
 import { gitReadEnv } from "../lib/git-read.ts";
 
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), "jhon-git-neutral-")));

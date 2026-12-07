@@ -113,7 +113,7 @@ const MODE_GRANT: Array<[string, string[]]> = [
 
 /*
  * The Prism review of slice 2, as jhon_review's result carries it to the card
- * (shell/lib/review-tool.ts's details, the shape shell/test/ui-agent-cards-rows.test.ts
+ * (shell/lib/workflow/review-tool.ts's details, the shape shell/test/ui-agent-cards-rows.test.ts
  * draws): the four facets, one finding the challenger kept and the arbiter
  * confirmed, one it refuted, the verdict and the record. The findings are
  * invented, for the invented project.

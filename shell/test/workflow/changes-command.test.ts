@@ -3,15 +3,15 @@
  * pi's command list, opening the changes view; and the owner's editor opened
  * at a line (lib/ui/jhon-panel-editor.ts), which the view's enter uses.
  *
- *   cd shell && node --experimental-strip-types --test test/changes-command.test.ts
+ *   cd shell && node --experimental-strip-types --test test/workflow/changes-command.test.ts
  */
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
-import { openInExternalEditor } from "../lib/ui/jhon-panel-editor.ts";
-import { stripAnsi } from "../lib/ui/primitives/index.ts";
-import { prompt, session, shell } from "./shell-harness.ts";
+import { openInExternalEditor } from "../../lib/ui/jhon-panel-editor.ts";
+import { stripAnsi } from "../../lib/ui/primitives/index.ts";
+import { prompt, session, shell } from "../shell-harness.ts";
 
 const ESC = "\x1b";
 

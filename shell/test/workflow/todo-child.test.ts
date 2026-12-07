@@ -5,13 +5,13 @@
  * alone (no card, no rail, nothing in the parent's list) and a child's
  * bounded task gets no start rule and no nudge.
  */
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { join } from "node:path";
 import { SessionManager, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { ISOLATED_ROOT } from "./isolated-env.ts";
-import jhonTodo, { todoEnabled } from "../extensions/todo.ts";
+import { ISOLATED_ROOT } from "../isolated-env.ts";
+import jhonTodo, { todoEnabled } from "../../extensions/todo.ts";
 
 type Handler = (event: unknown, ctx: ExtensionContext) => unknown;
 type Tool = { name: string; execute(id: string, params: unknown, signal: undefined, onUpdate: undefined, ctx: ExtensionContext): Promise<{ content: Array<{ text: string }>; details: Record<string, unknown> }> };

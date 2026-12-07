@@ -4,14 +4,14 @@
  * default; the other worktrees' changes are ranked by pending work, then
  * their latest movement; umbrellas come last, marked, never with ◆.
  *
- *   node --experimental-strip-types --test test/ldd-umbrella.test.ts
+ *   node --experimental-strip-types --test test/workflow/ldd-umbrella.test.ts
  */
 
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { changeCount, estadoLines, lddLanes, readLddStatus, umbrellasAt, type LddStatus } from "../lib/ui/ldd-status.ts";
-import { changeCardLines } from "../lib/ui/jhon-panel-change.ts";
+import { changeCount, estadoLines, lddLanes, readLddStatus, umbrellasAt, type LddStatus } from "../../lib/ui/ldd-status.ts";
+import { changeCardLines } from "../../lib/ui/jhon-panel-change.ts";
 
 const plain = { fg: (_r: string, t: string) => t, bold: (t: string) => t, value: (t: string) => t, label: (t: string) => t };
 

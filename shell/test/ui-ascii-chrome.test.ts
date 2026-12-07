@@ -18,7 +18,7 @@ import { renderStatusBar, renderTopRow, type BarModel } from "../lib/ui/bars.ts"
 import { CARD_STYLE, renderCard, setCardStyle, cardStyle, CARD_TONE } from "../lib/ui/primitives/index.ts";
 import { framePrompt, PROMPT_STATE, renderWorkingLine } from "../lib/ui/shell-prompt.ts";
 import { renderTodoRail } from "../extensions/todo.ts";
-import type { TodoState } from "../lib/todo.ts";
+import type { TodoState } from "../lib/workflow/todo.ts";
 import { stripAnsi } from "../lib/ui/terminal-theme.ts";
 import { useMemorySettings } from "./fake-jhon-settings.ts";
 
