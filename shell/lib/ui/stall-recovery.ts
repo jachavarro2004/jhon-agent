@@ -15,7 +15,7 @@
 import { shellSettings, type ShellSettings } from "../settings.ts";
 import type { ApiWait } from "./api-wait.ts";
 import { CLAUDE_BRIDGE } from "./usage.ts";
-import { fromTheShell } from "../from-the-shell.ts";
+import { fromTheShell } from "../conversation/from-the-shell.ts";
 
 /** The threshold in seconds, shell.behaviour.stall_seconds (JHON_SHELL_STALL_SECONDS overrides it): 0 turns recovery off; a child never recovers. */
 export function stallSeconds(env: NodeJS.ProcessEnv, settings: ShellSettings = shellSettings(env)): number {

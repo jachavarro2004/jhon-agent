@@ -573,7 +573,7 @@ const EmptyReplyReason = "Jhon: your turn ended with an empty reply. Continue th
 // the same owner turn (stop_hook_active), never in a sub-agent (agent_id,
 // or SubagentStop), never with agents.act_on_announce off or settings that
 // cannot be read. pi's shell calls it with the same payload
-// (shell/lib/announce-stop.ts). Advisory: it always exits 0, and a failure
+// (shell/lib/conversation/announce-stop.ts). Advisory: it always exits 0, and a failure
 // (a reply that cannot be read) sends nothing back.
 func AnnounceStop(_ []string, io IO) int {
 	p, ok := read(io.In)

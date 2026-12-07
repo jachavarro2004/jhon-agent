@@ -39,7 +39,7 @@
  * - The main session records how it runs (SESSION_ENTRY: pi's mode, the
  *   orchestrator and its delegation mode; DELEGATION_ENTRY at a mode switch,
  *   T289 D6) so `jhon audit` states its kind and mode.
- * - A session may use a profile of its own (T120, lib/session-profile.ts):
+ * - A session may use a profile of its own (T120, lib/conversation/session-profile.ts):
  *   the panel's `u` records it in the session, and its sub-agents, its
  *   orchestrator's model, its delegation mode and its header follow it; the
  *   default profile, which `d` sets, is what every other session reads.
@@ -79,9 +79,9 @@ import { wireSandbox } from "../lib/sandbox.ts";
 import { childSession, continuation, continuedScope, knownAgents, refuseTask, resolveAgent, runAgent, type AgentDef, type ChildEvent, type ChildResult, type ChildSession, type RunOptions } from "../lib/agents.ts";
 import { activityLine } from "../lib/background-tasks.ts";
 import { askUser, parseQuestions, MAX_HEADER, MAX_OPTIONS, MAX_QUESTIONS, MIN_OPTIONS } from "../lib/ask.ts";
-import { activeProfileName, profileDelegation } from "../lib/profiles.ts";
+import { activeProfileName, profileDelegation } from "../lib/conversation/profiles.ts";
 import { INLINE_AGAIN, delegationPrompt, followMode, leanDelegationPrompt, profileModeActions, writerFile, type Delegation } from "../lib/delegation-mode.ts";
-import { ORCHESTRATOR, SESSION_PROFILE_CHANGED, SESSION_PROFILE_ENTRY, SESSION_PROFILE_ENV, SessionProfile, lostProfileNotice, orchestratorSwitchNotice, piRows, sessionMark, sessionProfileOnBranch, unavailableRefusal, type PiRow } from "../lib/session-profile.ts";
+import { ORCHESTRATOR, SESSION_PROFILE_CHANGED, SESSION_PROFILE_ENTRY, SESSION_PROFILE_ENV, SessionProfile, lostProfileNotice, orchestratorSwitchNotice, piRows, sessionMark, sessionProfileOnBranch, unavailableRefusal, type PiRow } from "../lib/conversation/session-profile.ts";
 import { WriterBudget } from "../lib/writer-guard.ts";
 import { ChildContextBudget, ChildReadBudget, readBudgetApplies, readBudgetKind } from "../lib/child-budget.ts";
 import { waitingForOwner } from "../lib/attention.ts";
@@ -100,14 +100,14 @@ import { completeWord, lddChanges, PROFILE_ACTIONS } from "../lib/ui/jhon-comman
 import { LDD_SKILL, lddCompletions, lddPrompt } from "../lib/workflow/ldd-command.ts";
 import { commandPrompts } from "../lib/workflow/command-prompt.ts";
 import { STUDIO_SETTING, VIDEO_DESCRIPTION, offForSession, studioSkill, videoPrompt } from "../lib/studio-command.ts";
-import { ModelChoice, settingsDefaults, UNCHOSEN_ENDED, UNCHOSEN_HINT, UNCHOSEN_NO, UNCHOSEN_YES, unchosenQuestion } from "../lib/model-choice.ts";
+import { ModelChoice, settingsDefaults, UNCHOSEN_ENDED, UNCHOSEN_HINT, UNCHOSEN_NO, UNCHOSEN_YES, unchosenQuestion } from "../lib/conversation/model-choice.ts";
 import { JhonPanel, jhonPanelKey, modelsOffered, registryModels, type ProfilesData, type View } from "../lib/ui/jhon-panel.ts";
 import { compactAt } from "../lib/ui/bars.ts";
-import { FRESH_SESSION_ENTRY, FreshSessionLatch } from "../lib/fresh-session.ts";
-import { MainCompaction } from "../lib/compaction.ts";
-import { BACKSTOP_ENTRY, ContextBackstop } from "../lib/context-backstop.ts";
+import { FRESH_SESSION_ENTRY, FreshSessionLatch } from "../lib/conversation/fresh-session.ts";
+import { MainCompaction } from "../lib/conversation/compaction.ts";
+import { BACKSTOP_ENTRY, ContextBackstop } from "../lib/conversation/context-backstop.ts";
 import { lddFromStatus, lddLanes, lddOfSession, readLddStatus, refreshSelection, selectedChange, type Lane } from "../lib/ui/ldd-status.ts";
-import { launchContext } from "../lib/launch-context.ts";
+import { launchContext } from "../lib/conversation/launch-context.ts";
 import { recentSessionRoots } from "../lib/ui/session-changes.ts";
 import { clearSessionChangeChoice, lddCommandChoice, rememberSessionChangeChoice } from "../lib/ui/session-change-choice.ts";
 import { registerSubagentWorktree } from "../lib/ui/session-worktree-registry.ts";
@@ -116,17 +116,17 @@ import { openInExternalEditor } from "../lib/ui/jhon-panel-editor.ts";
 import { execFile } from "node:child_process";
 import { recordEvent } from "../lib/telemetry.ts";
 import { lddReminder, reminderAnswer } from "../lib/workflow/ldd-reminder.ts";
-import { parseSessionBrief, sessionBriefs } from "../lib/session-brief.ts";
-import { cleansAtStart, runArchivedCleanup } from "../lib/archived-cleanup.ts";
+import { parseSessionBrief, sessionBriefs } from "../lib/conversation/session-brief.ts";
+import { cleansAtStart, runArchivedCleanup } from "../lib/conversation/archived-cleanup.ts";
 import { codegraphIndexed, withoutCodegraph } from "../lib/codegraph.ts";
-import { ROUTE_MESSAGE, SessionPrompt, compactSkills, memoryIndexPrompt, splitRoute } from "../lib/session-prompt.ts";
-import { ToolPolicy, enabledOnBranch, toolsMoreTool } from "../lib/tools-deferred.ts";
-import { CHANGE_ASK_MS, FULL_MESSAGE, changeMoment, fullOnBranch, fullTrigger, setContextLevel } from "../lib/lean-context.ts";
-import { AnnounceSendBack, engineStopRunner } from "../lib/announce-stop.ts";
-import { fromTheShell } from "../lib/from-the-shell.ts";
+import { ROUTE_MESSAGE, SessionPrompt, compactSkills, memoryIndexPrompt, splitRoute } from "../lib/conversation/session-prompt.ts";
+import { ToolPolicy, enabledOnBranch, toolsMoreTool } from "../lib/conversation/tools-deferred.ts";
+import { CHANGE_ASK_MS, FULL_MESSAGE, changeMoment, fullOnBranch, fullTrigger, setContextLevel } from "../lib/conversation/lean-context.ts";
+import { AnnounceSendBack, engineStopRunner } from "../lib/conversation/announce-stop.ts";
+import { fromTheShell } from "../lib/conversation/from-the-shell.ts";
 
 export { CONFIG_FILE, claudeCall, inspect, judge, loadConfig } from "../lib/guards.ts";
-export { activeProfileName } from "../lib/profiles.ts";
+export { activeProfileName } from "../lib/conversation/profiles.ts";
 export type { CallContext, ClaudeCall, Decision, JhonPiConfig } from "../lib/guards.ts";
 
 /** The entry a main session records at its start: pi's mode and the agent it runs as; `jhon audit` reads it. */
@@ -456,7 +456,7 @@ export default function jhon(pi: any): void {
   const sandbox = wireSandbox(pi, { jhon: config && !mismatch ? config.jhon : undefined });
   // Claude Code's config dir, where the project memory both runtimes share lives.
   const claudeConfig = { CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR };
-  // T115c/T115d: the prompt and the tool list, decided once per session (lib/session-prompt.ts, lib/tools-deferred.ts).
+  // T115c/T115d: the prompt and the tool list, decided once per session (lib/conversation/session-prompt.ts, lib/conversation/tools-deferred.ts).
   const sessionPrompt = new SessionPrompt();
   const toolPolicy = new ToolPolicy(!child, (cwd) => codegraphIndexed(cwd));
   // T146h: whether this session started lean, and whether its full context has loaded since;
@@ -470,7 +470,7 @@ export default function jhon(pi: any): void {
   let leanSkills = "";
   // T115f follow-up (L709): the skills this session resolved, by name; a child gets only the ones its definition names.
   const resolvedSkills = new Map<string, string>();
-  // T130 (L920 B1): the session never calls a model nobody chose (lib/model-choice.ts). A child
+  // T130 (L920 B1): the session never calls a model nobody chose (lib/conversation/model-choice.ts). A child
   // runs on an explicit --model, which pi never replaces.
   // The named defaults are the agent folder's and the project's (L926).
   const modelChoice = child ? undefined : new ModelChoice((cwd) => settingsDefaults(agentDir, cwd));
@@ -492,7 +492,7 @@ export default function jhon(pi: any): void {
   const jhonRun = (args: string[], cwd: string) => new Promise<string>((resolve, reject) =>
     execFile(bin, args, { cwd, encoding: "utf8", maxBuffer: 8 << 20 }, (error, stdout, stderr) =>
       error ? reject(new Error(`${stderr || stdout || error.message}`.trim())) : resolve(stdout)));
-  // T120 (L980): the profile this session uses, apart from the default (lib/session-profile.ts). A
+  // T120 (L980): the profile this session uses, apart from the default (lib/conversation/session-profile.ts). A
   // child hears its parent session's in its environment, so the sub-agents it launches follow it.
   const sessionProfile = new SessionProfile(async (cwd) => JSON.parse(await jhonRun(["profile", "json"], cwd)));
   if (child) sessionProfile.start(process.env[SESSION_PROFILE_ENV]);
@@ -626,7 +626,7 @@ export default function jhon(pi: any): void {
     // pi's reason (startup, reload, new, resume, fork) tells the audit a reload from a reopening.
     // Bridges loaded before this one answer the query; later ones announce themselves.
     if (!child) askHosts(pi.events);
-    // T347: the main session's start removes what archived changes left behind (lib/archived-cleanup.ts).
+    // T347: the main session's start removes what archived changes left behind (lib/conversation/archived-cleanup.ts).
     if (config && cleansAtStart({ child, mode: ctx?.mode, hasUI: ctx?.hasUI, reason: event?.reason })) void runArchivedCleanup({ jhon: config.jhon, cwd: ctx?.cwd ?? process.cwd(), notify: (text) => ctx.ui?.notify?.(text, "info") });
     // T289 D6: and the delegation mode it starts with, as its profile says now; the first turn reads
     // it for the prompt and the writer guard, and records a mode that changed before it.
@@ -856,7 +856,7 @@ export default function jhon(pi: any): void {
   // The main session compacts at shell.behaviour.compact_at of its window (60%
   // by default; JHON_SHELL_COMPACT_AT overrides it) or past shell.behaviour.compact_tokens,
   // whichever is first: after a reply, before an idle prompt and between the turns
-  // of a long run (T121, lib/compaction.ts). A child never compacts here.
+  // of a long run (T121, lib/conversation/compaction.ts). A child never compacts here.
   const compaction = child ? undefined : new MainCompaction({
     at: () => compactAt(),
     budget: () => shellSettings().compactTokens(),
@@ -867,14 +867,14 @@ export default function jhon(pi: any): void {
   // (T115a), whichever is first, the owner and the agent hear once that a
   // fresh session with a handoff would pay.
   const fresh = child ? undefined : new FreshSessionLatch();
-  // T115e (L715): the ladder's first rung, a delegation signal (lib/context-backstop.ts).
+  // T115e (L715): the ladder's first rung, a delegation signal (lib/conversation/context-backstop.ts).
   const backstop = child ? undefined : new ContextBackstop();
   // T117e (L746): per owner request, the writer guard's lines.
   const written = child ? undefined : new WriterBudget();
   // T122 (L762 F2), T125 (L783 F5): a child's own context budget (a wrap-up notice, never a cap: T155), and a scout's or builder's CodeGraph-first read budget (lib/child-budget.ts).
   const childBudget = child ? new ChildContextBudget() : undefined;
   const childReads = child && readBudgetApplies(process.env.JHON_PI_AGENT, limits.tools) ? new ChildReadBudget(readBudgetKind(process.env.JHON_PI_AGENT)) : undefined;
-  // T135 (L1055, L1063): a main-session reply that announces an action and stops, or is empty, is sent back once per owner turn (lib/announce-stop.ts).
+  // T135 (L1055, L1063): a main-session reply that announces an action and stops, or is empty, is sent back once per owner turn (lib/conversation/announce-stop.ts).
   const announce = child || !config ? undefined : new AnnounceSendBack(engineStopRunner(config.jhon));
   if (announce) pi.on("agent_end", async (event: any) => { announce.ended(event?.messages); return undefined; });
   // A request starts with the owner's message (pi's input event, source interactive or rpc);
@@ -925,7 +925,7 @@ export default function jhon(pi: any): void {
     return undefined;
   });
 
-  // T31 D: in a project that uses LDD, the binding lead and the project's rules Claude Code's session gets (lib/session-brief.ts).
+  // T31 D: in a project that uses LDD, the binding lead and the project's rules Claude Code's session gets (lib/conversation/session-brief.ts).
   // timeoutMs bounds a mid-session ask (T192 S7): past it the engine is stopped and the answer is unknown.
   const briefOf = (cwd: string, timeoutMs?: number) => new Promise<string>((resolve, reject) => {
     if (!config) return reject(new Error("no jhon.json"));
@@ -947,7 +947,7 @@ export default function jhon(pi: any): void {
     const options = event.systemPromptOptions;
     const cwd = ctx?.cwd ?? process.cwd();
     // T42c: codegraph's tool and contract only in a repository it indexed;
-    // T115c: the main session's deferred tools stay out (lib/tools-deferred.ts).
+    // T115c: the main session's deferred tools stay out (lib/conversation/tools-deferred.ts).
     if (Array.isArray(options?.selectedTools)) {
       const kept = toolPolicy.filter(options.selectedTools, cwd);
       if (kept) options.selectedTools.splice(0, options.selectedTools.length, ...kept);
@@ -1034,7 +1034,7 @@ export default function jhon(pi: any): void {
   // T146h T3: a lean session's full context loads once, when `jhon status` says the change is not
   // small (through bash, inspect or the jhon MCP server's status tool, T192 S5) or a sub-agent is
   // launched: one persisted message, never a system-prompt swap (T115d), and Jhon's deferred tools come back.
-  // T192 S7: or when the agent makes or selects a change (lib/lean-context.ts changeMoment) and the
+  // T192 S7: or when the agent makes or selects a change (lib/conversation/lean-context.ts changeMoment) and the
   // engine, asked as at the start (session-brief's context), says it is not small: before its next edit.
   const loadFull = (ctx: any) => {
     if (!lean) return;

@@ -1,5 +1,5 @@
 /**
- * shell/lib/tools-deferred.ts — T115c/T115d (L707, L708): the tools the main
+ * shell/lib/conversation/tools-deferred.ts — T115c/T115d (L707, L708): the tools the main
  * session declares to the model, decided once per session so the tool list
  * stays identical across requests.
  *
@@ -17,9 +17,9 @@
  * session never declares them, and tools_more neither lists nor enables them.
  */
 
-import { CODEGRAPH_TOOL } from "./codegraph.ts";
+import { CODEGRAPH_TOOL } from "../codegraph.ts";
 import { leanDeferred } from "./lean-context.ts";
-import { CLAUDE_BRIDGE } from "./ui/usage.ts";
+import { CLAUDE_BRIDGE } from "../ui/usage.ts";
 
 /** The Engram tools the orchestrator keeps declared (L707: the ones it calls; mem_session_summary for its handoff). */
 export const KEPT_ENGRAM = new Set(["mem_search", "mem_save", "mem_get_observation", "mem_context", "mem_judge", "mem_judge_many", "mem_session_summary"].map((t) => `mcp__engram__${t}`));

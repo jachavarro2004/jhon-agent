@@ -1,5 +1,5 @@
 /**
- * shell/lib/from-the-shell.ts — T194 (L1608): who speaks in the shell's own messages.
+ * shell/lib/conversation/from-the-shell.ts — T194 (L1608): who speaks in the shell's own messages.
  *
  * pi hands a custom message (a task notice, the full context, a steer, a
  * route line) and a send-back to the model as user text, so an English

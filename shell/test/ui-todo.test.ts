@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { convertToLlm, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { Component } from "@earendil-works/pi-tui";
 import jhonTodo, { todoEnabled } from "../extensions/todo.ts";
-import { setContextLevel } from "../lib/lean-context.ts";
+import { setContextLevel } from "../lib/conversation/lean-context.ts";
 import { stripAnsi } from "../lib/ui/terminal-theme.ts";
 import { paneSlot, paneState } from "../lib/ui/pane.ts";
 import { lddFromStatus, selectChange, shareSelection } from "../lib/ui/ldd-status.ts";

@@ -1,5 +1,5 @@
 /**
- * shell/lib/session-prompt.ts — T115c/T115d (L707, L708): the main session's
+ * shell/lib/conversation/session-prompt.ts — T115c/T115d (L707, L708): the main session's
  * system prompt is byte-identical across turns, so the provider's prompt
  * cache holds on every turn, and its fixed base stays small.
  *
@@ -16,7 +16,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { MEMORY_INDEX_LINES } from "./memory.ts";
+import { MEMORY_INDEX_LINES } from "../memory.ts";
 
 /** The custom message that carries the brief's route line. */
 export const ROUTE_MESSAGE = "jhon-route";

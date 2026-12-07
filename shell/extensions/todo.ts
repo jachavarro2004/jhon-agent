@@ -6,7 +6,7 @@ import { asciiText } from "../lib/ui/primitives/glyphs.ts";
 import { plainTodoRows, renderTodoBlock, renderTodoPane, todoHeight, TODO_SCROLL_KEYS, TODO_SCROLL_ROWS, type TodoView } from "../lib/ui/todo-section.ts";
 import { selectedChange } from "../lib/ui/ldd-status.ts";
 import { sectionFold, type SectionFold } from "../lib/ui/fold-store.ts";
-import { contextLevel } from "../lib/lean-context.ts";
+import { contextLevel } from "../lib/conversation/lean-context.ts";
 import {
 	applyTodo,
 	emptyTodo,
@@ -23,7 +23,7 @@ import {
 import { todoResultText } from "../lib/workflow/todo-context.ts";
 import { counted } from "../lib/ui-use.ts";
 import { shellSettings } from "../lib/settings.ts";
-import { NOT_THE_OWNER, fromTheShell, withoutTheMark } from "../lib/from-the-shell.ts";
+import { NOT_THE_OWNER, fromTheShell, withoutTheMark } from "../lib/conversation/from-the-shell.ts";
 
 /*
  * The agent's todo list: the `todo` tool and where the list shows.

@@ -344,9 +344,9 @@ func TestAMarkedPiJobNoticeEndsItsRun(t *testing.T) {
 	}
 }
 
-// T194: the bench's mark is the shell's, shell/lib/from-the-shell.ts NOT_THE_OWNER.
+// T194: the bench's mark is the shell's, shell/lib/conversation/from-the-shell.ts NOT_THE_OWNER.
 func TestTheBenchMarkIsTheShells(t *testing.T) {
-	ts, err := os.ReadFile(filepath.Join("..", "..", "shell", "lib", "from-the-shell.ts"))
+	ts, err := os.ReadFile(filepath.Join("..", "..", "shell", "lib", "conversation", "from-the-shell.ts"))
 	if err != nil {
 		t.Fatal(err)
 	}

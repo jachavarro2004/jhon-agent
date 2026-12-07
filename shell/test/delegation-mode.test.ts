@@ -4,7 +4,7 @@
  * orchestrator's marked region with a whole-organic fallback said once; the
  * profiles panel's `w` (jhon profile mode) and `u` (use in this session only,
  * T120: the prompt rebuilt once on a mode change, with a notice, and no
- * `jhon profile use`; test/session-profile.test.ts covers the rest of `u`).
+ * `jhon profile use`; test/conversation/session-profile.test.ts covers the rest of `u`).
  */
 
 import "./isolated-env.ts";

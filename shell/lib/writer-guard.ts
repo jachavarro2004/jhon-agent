@@ -15,7 +15,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
-import { LDD_LAYOUT_DIRS } from "./lean-context.ts";
+import { LDD_LAYOUT_DIRS } from "./conversation/lean-context.ts";
 
 /** The most lines one inline edit or write may change in writer mode. */
 export const WRITER_INLINE_LINES = 20;

@@ -30,7 +30,7 @@ import (
 //
 // pi: mcp.json mounts it `direct`, the only exposure a child's --tools can
 // name; jhon-shell keeps its tools out of the main session
-// (shell/lib/tools-deferred.ts). Claude Code: the capability names the tools
+// (shell/lib/conversation/tools-deferred.ts). Claude Code: the capability names the tools
 // of a server called context7, which the two agents get where the owner's
 // Claude Code has one; Jhon registers none there.
 //

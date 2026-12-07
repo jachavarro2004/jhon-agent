@@ -102,7 +102,7 @@ var injected = lazyregexp.New(`^` + space + `*<(task-notification|system-reminde
 var notice = lazyregexp.New(`(?s)^` + space + `*(The conversation history before this point was compacted|Background (job|sub-agent) .*\b(exited|completed|failed|finished)\b|Subagent \S+ (\(task [^)]*\) )?(finished|asks|failed)|.*\[System-generated [^\]]*notification, not written by the user\])`)
 
 // ShellMark is the mark the Jhon shell opens each message it writes for the
-// model with (T194, L1608): shell/lib/from-the-shell.ts NOT_THE_OWNER, which
+// model with (T194, L1608): shell/lib/conversation/from-the-shell.ts NOT_THE_OWNER, which
 // a test holds this to. pi records the shell's announce-stop send-back and
 // stall continue as user messages; the mark tells them from the owner's.
 const ShellMark = "[From the Jhon shell, not the owner; it does not set the reply language]"

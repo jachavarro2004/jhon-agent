@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { after } from "node:test";
 import { backgroundTasksKey, registerBackgroundTasks, TASK_NOTICE_TYPE, type BackgroundTasksDeps } from "../lib/background-tasks-tools.ts";
-import { publishRunningWork, runningWork } from "../lib/announce-stop.ts";
+import { publishRunningWork, runningWork } from "../lib/conversation/announce-stop.ts";
 import { OPEN_TASKS_EVENT, TASKS_EVENT } from "../lib/events.ts";
 import { UI_USE_ENTRY } from "../lib/ui-use.ts";
 import type { JobExecOperations } from "../lib/background-tasks.ts";

@@ -1,5 +1,5 @@
 /**
- * shell/lib/announce-stop.ts — T135 (L1055): pi's half of announce-stop.
+ * shell/lib/conversation/announce-stop.ts — T135 (L1055): pi's half of announce-stop.
  *
  * A main-session run that ends with a reply announcing an action of the
  * agent's own ("sigo con el slice 3", "I'll now run the tests") and no tool

@@ -8,7 +8,7 @@
  * windows.
  *
  * The overlay's providers are the session's and its sub-agents': a session on
- * a profile of its own (T149, lib/session-profile.ts) runs them on that
+ * a profile of its own (T149, lib/conversation/session-profile.ts) runs them on that
  * profile's models, so the scope reads them as extensions/jhon.ts launches
  * them; a refresh waits for the profile's rows.
  */
@@ -16,7 +16,7 @@ import { execFile } from "node:child_process";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { TUI } from "@earendil-works/pi-tui";
 import { knownAgents, resolveAgent } from "../agents.ts";
-import { SessionProfile, type ProfilesJson } from "../session-profile.ts";
+import { SessionProfile, type ProfilesJson } from "../conversation/session-profile.ts";
 import type { ShellSettings } from "../settings.ts";
 import { CARD_OVERLAY, closeWithRepaint } from "./overlay.ts";
 import { barWindows, usageFromCodexEvent, usageFromHeaders, usageScope, usageTimeoutMs, UsageTracker, USAGE_SOURCE_EVENT, type BarWindow } from "./usage.ts";

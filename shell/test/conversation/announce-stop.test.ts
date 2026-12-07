@@ -6,17 +6,17 @@
  * never in a child, after an abort, with the setting off, or when the check
  * fails. Every text is synthetic.
  */
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import { test, after, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { AnnounceSendBack, engineStopRunner, finalReply, publishRunningWork } from "../lib/announce-stop.ts";
-import jhon, { CONFIG_FILE } from "../extensions/jhon.ts";
+import { AnnounceSendBack, engineStopRunner, finalReply, publishRunningWork } from "../../lib/conversation/announce-stop.ts";
+import jhon, { CONFIG_FILE } from "../../extensions/jhon.ts";
 
-const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 // T194 (L1608): the mark the shell's own messages open with; pi hands each to the model as user text.
 const MARK = "[From the Jhon shell, not the owner; it does not set the reply language]";
 const BIN = process.env.JHON_TEST_BIN || join(REPO, "build", "jhon");

@@ -11,7 +11,7 @@
 import "../isolated-env.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import jhonTodo from "../../extensions/todo.ts";
-import { setContextLevel } from "../../lib/lean-context.ts";
+import { setContextLevel } from "../../lib/conversation/lean-context.ts";
 import { applyTodo, emptyTodo, replayTodo, staleTurns, todoPromptBlock, todoStartBlock, todoSummary, type TodoParams, type TodoState } from "../../lib/workflow/todo.ts";
 import { appendSessionOnce, appendSystemPromptOnce } from "../../lib/ui/append-system-prompt.ts";
 

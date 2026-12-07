@@ -1,5 +1,5 @@
 /**
- * shell/lib/session-brief.ts — what pi's main session receives beside the
+ * shell/lib/conversation/session-brief.ts — what pi's main session receives beside the
  * orchestrator in a project that uses LDD (T31 D): the binding lead Claude
  * Code's session gets at SessionStart, and the project's rules from its
  * openspec/config.yaml, both from `jhon hook session-brief <agent>`

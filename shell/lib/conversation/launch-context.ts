@@ -1,5 +1,5 @@
 /**
- * shell/lib/launch-context.ts — T134 (L1021 H1, H2): what a sub-agent's first
+ * shell/lib/conversation/launch-context.ts — T134 (L1021 H1, H2): what a sub-agent's first
  * message carries besides its brief, appended at its end so the brief, and
  * the `## Allowed edit surfaces` its scope guard reads, stay as written.
  *
@@ -27,7 +27,7 @@
 import { spawn } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
 import { basename, extname, isAbsolute, join, relative } from "node:path";
-import { codegraphIndexRoot, codegraphRoot } from "./codegraph.ts";
+import { codegraphIndexRoot, codegraphRoot } from "../codegraph.ts";
 
 export const DECISIONS_HEADING = "## Decisions on record";
 export const CODE_MAP_HEADING = "## Code map";

@@ -10,7 +10,7 @@ import (
 )
 
 // mark is the Jhon shell's mark on the messages it writes for the model
-// (shell/lib/from-the-shell.ts NOT_THE_OWNER).
+// (shell/lib/conversation/from-the-shell.ts NOT_THE_OWNER).
 const mark = "[From the Jhon shell, not the owner; it does not set the reply language]"
 
 // T194 (L1608): pi records the shell's announce-stop send-back and its

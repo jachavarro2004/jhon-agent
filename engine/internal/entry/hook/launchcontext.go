@@ -24,7 +24,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/workflow/ldd"
 )
 
-// This file is pi's shell/lib/launch-context.ts for Claude Code (T134, L1036
+// This file is pi's shell/lib/conversation/launch-context.ts for Claude Code (T134, L1036
 // K1): what a sub-agent the main session launches through the Agent tool
 // gets after its brief, the same blocks pi's launch appends:
 //
