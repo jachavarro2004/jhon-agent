@@ -2651,7 +2651,7 @@ func TestRenderPi(t *testing.T) {
 		equal(t, exists(filepath.Join(home, ".pi")), false)
 	})
 
-	// L194: pi's /jhon-ldd is jhon-shell's command (shell/lib/ldd-command.ts),
+	// L194: pi's /jhon-ldd is jhon-shell's command (shell/lib/workflow/ldd-command.ts),
 	// which lists its actions; the prompt template that could not goes.
 	t.Run("pi: no prompt template is written; the jhon-ldd.md an earlier release wrote is pruned, the owner's own kept", func(t *testing.T) {
 		t.Parallel()

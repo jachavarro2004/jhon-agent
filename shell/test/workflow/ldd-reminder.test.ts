@@ -3,7 +3,7 @@
  * openspec/config.yaml, or a native ldd/ by its config or its changes/,
  * never a native ldd/ above the file's git repository.
  */
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -12,9 +12,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const HOOK_BIN = process.env.JHON_TEST_BIN || join(REPO, "build", "jhon");
-import { LDD_REMINDER, lddCodeFile, lddReminder, reminderAnswer } from "../lib/ldd-reminder.ts";
+import { LDD_REMINDER, lddCodeFile, lddReminder, reminderAnswer } from "../../lib/workflow/ldd-reminder.ts";
 
 const SCRATCH = realpathSync(mkdtempSync(join(tmpdir(), "jhon-ldd-reminder-")));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));

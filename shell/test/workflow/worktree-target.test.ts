@@ -5,7 +5,7 @@
  * level; another repository's folder or a plain folder is refused. Without it
  * both run in the session's folder, as before.
  */
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -13,10 +13,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test, { after } from "node:test";
-import jhon, { CONFIG_FILE } from "../extensions/jhon.ts";
-import { sameRepoWorktree } from "../lib/worktree.ts";
+import jhon, { CONFIG_FILE } from "../../extensions/jhon.ts";
+import { sameRepoWorktree } from "../../lib/workflow/worktree.ts";
 
-const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const HOOK_BIN = process.env.JHON_TEST_BIN || join(REPO, "build", "jhon");
 const temps: string[] = [];
 after(() => { for (const d of temps) rmSync(d, { recursive: true, force: true }); });

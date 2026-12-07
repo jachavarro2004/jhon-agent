@@ -7,13 +7,13 @@
  *   jhon test
  */
 
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { REVIEW_RESULT_MAX, nativeReviewDisabled, registryCompleter, reviewTimeoutMs, runReview, type Completer, type CompletionRequest } from "../lib/review-tool.ts";
+import { REVIEW_RESULT_MAX, nativeReviewDisabled, registryCompleter, reviewTimeoutMs, runReview, type Completer, type CompletionRequest } from "../../lib/workflow/review-tool.ts";
 
 const temps: string[] = [];
 after(() => { for (const d of temps) rmSync(d, { recursive: true, force: true }); });

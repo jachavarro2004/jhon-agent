@@ -1,11 +1,11 @@
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { convertToLlm, createAgentSessionFromServices, createAgentSessionRuntime, createAgentSessionServices, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
-import { ISOLATED_ROOT } from "./isolated-env.ts";
+import { ISOLATED_ROOT } from "../isolated-env.ts";
 
 // Run the pinned Pi lifecycle; supply its summary in the before-compact event
 // so it does not call a provider. The real session applies the cutoff and
@@ -42,7 +42,7 @@ for (const kind of ["main", "child"] as const) test(`Pi persists one current tod
 		const services = await createAgentSessionServices({ cwd, agentDir, modelRuntime,
 			settingsManager: SettingsManager.inMemory({ compaction: { keepRecentTokens: 1 } }),
 			resourceLoaderOptions: { noExtensions: true, noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true,
-				additionalExtensionPaths: [fileURLToPath(new URL("../extensions/todo.ts", import.meta.url))] },
+				additionalExtensionPaths: [fileURLToPath(new URL("../../extensions/todo.ts", import.meta.url))] },
 		});
 		const { extensions, errors } = services.resourceLoader.getExtensions();
 		assert.deepEqual(errors, []);

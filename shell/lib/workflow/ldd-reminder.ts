@@ -1,12 +1,12 @@
 /**
- * shell/lib/ldd-reminder.ts — pi's LDD reminder (T31 E, L256): where the
+ * shell/lib/workflow/ldd-reminder.ts — pi's LDD reminder (T31 E, L256): where the
  * engine reports LDD active (`jhon status --json`'s ldd.active), the
  * first code file the agent edits or writes while the session has no change
  * selected gets one note on its result, never a block. Once per session, and
  * never again once a change exists; a child never gets one (extensions/jhon.ts).
  */
 import { dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
-import { findUp } from "./ui/ldd-status.ts";
+import { findUp } from "../ui/ldd-status.ts";
 
 export const LDD_REMINDER = "jhon (LDD): this project uses LDD and this session has no change selected. Start with `jhon status`, then write the RED test first and run it through `jhon executions run` while it fails, before the behaviour change. A reminder, not a refusal.";
 

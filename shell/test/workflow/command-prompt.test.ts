@@ -1,12 +1,12 @@
 /**
- * T8f: a headless command's wait for its run (lib/command-prompt.ts) ends on
+ * T8f: a headless command's wait for its run (lib/workflow/command-prompt.ts) ends on
  * every path: a ctx.waitForIdle that throws or rejects at agent_start ends it
  * as a settle does, never leaving `pi -p` held open by a promise nobody settles.
  */
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { commandPrompts } from "../lib/command-prompt.ts";
+import { commandPrompts } from "../../lib/workflow/command-prompt.ts";
 
 /** A pi whose sendUserMessage starts the run at once (agent_start), and records what it was sent. */
 function fakePi() {

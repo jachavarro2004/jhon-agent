@@ -23,7 +23,7 @@ import { createServer } from "node:net";
 import { memoryDir } from "../lib/memory.ts";
 import { continuedScope } from "../lib/agents.ts";
 import { ModelChoice } from "../lib/model-choice.ts";
-import { lddPrompt } from "../lib/ldd-command.ts";
+import { lddPrompt } from "../lib/workflow/ldd-command.ts";
 import { lddForSidebar, type LddStatus } from "../lib/ui/ldd-status.ts";
 import { OWNER_SETTINGS, useMemorySettings } from "./fake-jhon-settings.ts";
 import { SHELL_CONTRACT, contractMismatch, formatEdited, inspectArgv } from "../lib/guards.ts";

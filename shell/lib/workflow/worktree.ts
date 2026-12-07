@@ -1,5 +1,5 @@
 /**
- * shell/lib/worktree.ts — a git worktree of its own for a sub-agent that
+ * shell/lib/workflow/worktree.ts — a git worktree of its own for a sub-agent that
  * writes in parallel with others (`subagent` with worktree: true).
  *
  * It sits where the codegraph contract places worktrees, beside the
@@ -11,7 +11,7 @@
 
 import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
-import { gitSync } from "./git-read.ts";
+import { gitSync } from "../git-read.ts";
 
 export interface AgentWorktree {
   /** The worktree's root. */

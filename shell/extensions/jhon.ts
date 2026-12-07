@@ -91,14 +91,14 @@ import { shellSettings } from "../lib/settings.ts";
 import { FULLSCREEN_OVERLAY } from "../lib/ui/fullscreen-view.ts";
 import { memoryDir, projectRoot } from "../lib/memory.ts";
 import { gitReadEnv } from "../lib/git-read.ts";
-import { nativeReviewDisabled, registryCompleter, runReview } from "../lib/review-tool.ts";
+import { nativeReviewDisabled, registryCompleter, runReview } from "../lib/workflow/review-tool.ts";
 import { m365Read } from "../lib/m365.ts";
 import { delegationRenderers, type DelegationProfile, type DelegationStatus } from "../lib/ui/delegation-card.ts";
 import { reviewRenderers } from "../lib/ui/review-card.ts";
-import { createWorktree, sameRepoWorktree, worktreeNote } from "../lib/worktree.ts";
+import { createWorktree, sameRepoWorktree, worktreeNote } from "../lib/workflow/worktree.ts";
 import { completeWord, lddChanges, PROFILE_ACTIONS } from "../lib/ui/jhon-commands.ts";
-import { LDD_SKILL, lddCompletions, lddPrompt } from "../lib/ldd-command.ts";
-import { commandPrompts } from "../lib/command-prompt.ts";
+import { LDD_SKILL, lddCompletions, lddPrompt } from "../lib/workflow/ldd-command.ts";
+import { commandPrompts } from "../lib/workflow/command-prompt.ts";
 import { STUDIO_SETTING, VIDEO_DESCRIPTION, offForSession, studioSkill, videoPrompt } from "../lib/studio-command.ts";
 import { ModelChoice, settingsDefaults, UNCHOSEN_ENDED, UNCHOSEN_HINT, UNCHOSEN_NO, UNCHOSEN_YES, unchosenQuestion } from "../lib/model-choice.ts";
 import { JhonPanel, jhonPanelKey, modelsOffered, registryModels, type ProfilesData, type View } from "../lib/ui/jhon-panel.ts";
@@ -115,7 +115,7 @@ import { closeWithRepaint, GRANTS_OVERLAY } from "../lib/ui/overlay.ts";
 import { openInExternalEditor } from "../lib/ui/jhon-panel-editor.ts";
 import { execFile } from "node:child_process";
 import { recordEvent } from "../lib/telemetry.ts";
-import { lddReminder, reminderAnswer } from "../lib/ldd-reminder.ts";
+import { lddReminder, reminderAnswer } from "../lib/workflow/ldd-reminder.ts";
 import { parseSessionBrief, sessionBriefs } from "../lib/session-brief.ts";
 import { cleansAtStart, runArchivedCleanup } from "../lib/archived-cleanup.ts";
 import { codegraphIndexed, withoutCodegraph } from "../lib/codegraph.ts";
@@ -757,7 +757,7 @@ export default function jhon(pi: any): void {
   if (!child) {
     // Each view its own /jhon:<option> (L194): the LDD detail, as alt+j, and the grants;
     // the permission mode changes only in Customize → Permissions (L214).
-    // T8f: a command's prompt runs as a typed one; under `pi -p` the command waits for its run (lib/command-prompt.ts).
+    // T8f: a command's prompt runs as a typed one; under `pi -p` the command waits for its run (lib/workflow/command-prompt.ts).
     const sendPrompt = commandPrompts(pi);
     pi.registerCommand("jhon:status", {
       description: "The LDD status of the session's change, or the one named",
@@ -1162,7 +1162,7 @@ export default function jhon(pi: any): void {
     return r;
   });
 
-  // T31 E: the main session's first code edit in an LDD project with no change selected gets one reminder (lib/ldd-reminder.ts).
+  // T31 E: the main session's first code edit in an LDD project with no change selected gets one reminder (lib/workflow/ldd-reminder.ts).
   const remindLdd = child || !config ? undefined : lddReminder(async (cwd) => {
     // The engine says where LDD is active, and whether a change is selected.
     return reminderAnswer(await jhonJson(config.jhon, ["status", "--json"], cwd));

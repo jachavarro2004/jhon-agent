@@ -8,7 +8,7 @@
  * At each use the command asks `jhon-studio integration --json` where the
  * skill is ({version, plugin_dir, skill}), reads it, and sends its body with
  * the user's arguments as the prompt, as /jhon-ldd builds its prompt
- * (lib/ldd-command.ts): the body after the frontmatter with pi's argument
+ * (lib/workflow/ldd-command.ts): the body after the frontmatter with pi's argument
  * substitution. A skill that names no argument placeholder gets them after
  * it as `ARGUMENTS: <args>`, as Claude Code appends them to a skill's body.
  *
@@ -19,7 +19,7 @@
 import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { parseFrontmatter } from "@earendil-works/pi-coding-agent";
-import { lddPrompt } from "./ldd-command.ts";
+import { lddPrompt } from "./workflow/ldd-command.ts";
 
 /** The setting that turns jhon-studio on (integrations/studio/manifest.yaml). */
 export const STUDIO_SETTING = "integrations.studio";

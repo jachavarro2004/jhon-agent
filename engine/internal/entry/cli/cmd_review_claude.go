@@ -21,7 +21,7 @@ import (
 
 // `jhon review run [--base <ref>] [--change <name>] [--timeout <seconds>]`:
 // the native Prism review in one Bash call, Claude Code's variant of pi's jhon_review
-// tool (T118d, L704, L706; shell/lib/review-tool.ts is the shell's). It runs
+// tool (T118d, L704, L706; shell/lib/workflow/review-tool.ts is the shell's). It runs
 // `start`, then each facet prompt as one tool-less `claude -p` call, all
 // facets at once (at most reviewClaudeParallel), then the challenger and the
 // arbiter the same way when there are findings, then `record`: the same
