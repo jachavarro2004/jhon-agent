@@ -8,7 +8,6 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/jachavarro2004/jhon-agent/engine/internal/execution"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/project"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/typed"
@@ -200,17 +199,23 @@ func gateUpdate(root, branch, value string, updates [][3]string) string {
 	case ldd.MergeChecked(root, commit):
 		return ""
 	}
-	change := "<change>"
+	source, confirmed := "", ""
 	if names, _ := project.ReadGit(root, "for-each-ref", "--points-at", commit, "--format=%(refname:short)", "refs/heads/"); names != "" {
 		for _, n := range strings.Split(names, "\n") {
 			if n != branch {
-				change = execution.ChangeOfBranch(n)
+				source = n
+				if !strings.Contains(names, "\n") {
+					confirmed = n
+				}
 				break
 			}
 		}
 	}
-	return "this moves the default branch " + branch + " to " + commit[:min(12, len(commit))] +
-		", and no ready merge check of that commit is on record: " + s4Instruction(change)
+	lead := "this moves the default branch " + branch + " to " + commit[:min(12, len(commit))] + ", and no ready merge check of that commit is on record"
+	if advice := missingBranchChangeAdvice(root, confirmed, false); advice != "" {
+		return lead + ". " + advice
+	}
+	return lead + ": " + s4Instruction(mergeChangeName(source))
 }
 
 // heldByAnotherDefault is whether commit is, or is behind, the tip of a

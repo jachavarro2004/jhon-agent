@@ -302,6 +302,15 @@ func commonChangeFile(root, change, file string) string {
 	return ""
 }
 
+// CommonChangeDir locates a change's shared record directory without creating it.
+// An error means the repository's common directory could not be determined.
+func CommonChangeDir(root, change string) (string, error) {
+	if dir := commonChangeFile(root, change, ""); dir != "" {
+		return dir, nil
+	}
+	return "", errors.New("cannot locate the Git common directory")
+}
+
 // RecordFile is the absolute path of change's execution record (ChangeFile).
 func RecordFile(root, change string) string { return ChangeFile(root, change, recordFile()) }
 

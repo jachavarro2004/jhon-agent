@@ -184,7 +184,7 @@ func (w *mergeWalk) trackingMove(root, form, ref, rev, dir string) string {
 	}
 	return "`" + clipForm(form) + "` moves " + w.trackingSubject(ref) + " that Jhon reads a change's base from, to " + commit[:min(12, len(commit))] +
 		", and no ready merge check of that commit is on record (a check on the same line never counts: the guard reads the line before it runs): update it from the remote with " +
-		trackingFix(w.remoteOf(root, ref), false) + ", or run " + deliverMergeLine(changeNamed(dir, rev)) + " on its own line, fix what it reports, then merge."
+		trackingFix(w.remoteOf(root, ref), false) + ", or run " + deliverMergeLine(mergeChangeName(namedBranch(dir, rev))) + " on its own line, fix what it reports, then merge."
 }
 
 // trackingSymbolic is why making ref a symbolic ref to target is refused:
