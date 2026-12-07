@@ -24,6 +24,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/vcs"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/testrun/discover"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/testrun/execution"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/workflow/lddconfig"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/workflow/requirements"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/workflow/workspace"
 )
@@ -644,7 +645,7 @@ type Status struct {
 	// Tests is the change's last recorded test run (`jhon executions run`), or nil.
 	Tests *execution.LastRun
 	// StrictTdd is the project's Strict TDD preference: what agents follow, never a gate.
-	StrictTdd StrictTdd
+	StrictTdd lddconfig.StrictTdd
 	// Projects are the resolved projects: live discovery with the config's overrides applied.
 	Projects []discover.ResolvedProject
 	// Vcs is the root's VCS state, a fact; below `ready` it is noted.
@@ -835,7 +836,7 @@ func vcsNotes(v vcs.Vcs) []string {
 }
 
 // tddNotes is a Strict TDD preference the project cannot back, as a note.
-func tddNotes(t StrictTdd) []string {
+func tddNotes(t lddconfig.StrictTdd) []string {
 	if t.Value && t.Evidence == sv().invalidEvidence {
 		return []string{fmt.Sprintf("strict_tdd is true but its evidence is %s (%s); correct openspec/config.yaml or re-run /jhon-ldd init", t.Evidence, t.Reason)}
 	}
@@ -846,7 +847,7 @@ func tddNotes(t StrictTdd) []string {
 // none: all of them by name, the candidates ranked, and the umbrellas.
 type changeSet struct{ active, ranked, umbrellas []string }
 
-func idle(ok bool, next, note string, set changeSet, tdd StrictTdd, resolved discover.ResolvedProjects, v vcs.Vcs) Status {
+func idle(ok bool, next, note string, set changeSet, tdd lddconfig.StrictTdd, resolved discover.ResolvedProjects, v vcs.Vcs) Status {
 	notes := slices.Concat([]string{note}, vcsNotes(v), resolved.Notes, tdd.Notes, tddNotes(tdd))
 	return Status{
 		Ok: ok, ActiveChanges: set.active, RankedChanges: set.ranked, Umbrellas: set.umbrellas, Artifacts: []ArtifactStatus{}, Vcs: v,
@@ -871,7 +872,7 @@ func StatusOf(root string, name *string) (Status, error) {
 	}
 	// The project's worktree_per_change (T85a): reported only when true, an
 	// invalid value noted.
-	on, note := worktreeOf(root)
+	on, note := lddconfig.WorktreePerChangeOf(root)
 	s.WorktreePerChange = on
 	if note != "" {
 		s.Notes = append(s.Notes, note)
@@ -902,7 +903,7 @@ func selectStatus(root string, name *string) (Status, error) {
 	if err != nil {
 		return Status{}, err
 	}
-	tdd, err := StrictTddFor(root)
+	tdd, err := lddconfig.StrictTddFor(root)
 	if err != nil {
 		return Status{}, err
 	}
@@ -1078,7 +1079,7 @@ func (g gitReads) laneChange(root string, active []string) string {
 }
 
 // derive is the status of change; branch names it when it has no folder.
-func (g gitReads) derive(root, change, branch string, tdd StrictTdd, resolved discover.ResolvedProjects, state vcs.Vcs) (Status, error) {
+func (g gitReads) derive(root, change, branch string, tdd lddconfig.StrictTdd, resolved discover.ResolvedProjects, state vcs.Vcs) (Status, error) {
 	v := sv()
 	lay := layout.For(root)
 	rel := filepath.Join(changesOf(root), change)

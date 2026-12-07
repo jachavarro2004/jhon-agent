@@ -1,4 +1,4 @@
-package ldd
+package lddconfig
 
 import (
 	"maps"
@@ -18,6 +18,14 @@ func jhonRoot(t *testing.T) {
 	t.Helper()
 	root, _ := filepath.Abs("../../../..")
 	t.Setenv("JHON_ROOT", root)
+}
+
+func write(t *testing.T, path, content string) {
+	t.Helper()
+	os.MkdirAll(filepath.Dir(path), 0o755)
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // tree writes files under a fresh temporary root.

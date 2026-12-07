@@ -68,7 +68,8 @@ allowed (that is `safety/`).
 
 | Package | What it does |
 |---|---|
-| `internal/workflow/ldd` | The LDD records a change carries: `status`, `context`, `risk`, `deliver`, strict TDD, verification, and `archive`. |
+| `internal/workflow/ldd` | The LDD records a change carries: `status`, `context`, `risk`, `deliver`, verification, and `archive`. |
+| `internal/workflow/lddconfig` | A project's LDD config: its strict TDD resolution and `worktree_per_change`. |
 | `internal/workflow/ldd/layout` | Where a project keeps its LDD record: its config, its changes, the archive, and the main specs. |
 | `internal/workflow/requirements` | The structure of a spec file. |
 | `internal/workflow/compose` | Applies a delta spec to a main spec (`jhon compose`). |
