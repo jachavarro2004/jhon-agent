@@ -1,4 +1,4 @@
-package hooks
+package guards
 
 // jhon-studio's own files under a project's .jhon/studio/ (a video's brief,
 // script, screens, review image, renders and state) are its working output,
