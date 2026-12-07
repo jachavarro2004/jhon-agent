@@ -4,6 +4,7 @@ Start here for user and maintainer guides. This folder describes how Jhon works 
 
 | If you want to… | Read |
 | --- | --- |
+| See how the repository fits together | [Architecture](architecture.md) |
 | Set up a work project | [Recommended settings](recommended-settings.md) |
 | Understand what an agent receives at startup | [Lean and full session context](session-context.md) |
 | Follow a change from proposal to delivery | [LDD in a project](ldd.md) |
