@@ -35,11 +35,15 @@ func DefaultBranches(root string) []string { return gitReads(nil).defaultBranche
 // A record that names acceptances (`jhon accept`) holds only while each is
 // in the owner's state as this process reads it, one file read each (T350
 // B2): one an agent's check read from a state its line named does not.
+// Each worktree's tree carries the records its branch was cut with, so one
+// (change, head) is compared once, with the top level and the tool data's
+// folders read once for all, and each record still holds to its own
+// acceptances.
 func MergeChecked(root, commit string) bool {
 	if !isSha(commit) {
 		return false
 	}
-	records, main := mergeRecordsIn(root)
+	records, main, top := mergeRecordsIn(root)
 	owned := func(r mergeRecord) bool {
 		return !slices.ContainsFunc(r.accepted, func(a AcceptedRef) bool { return !grant.AcceptanceHeld(main, a.Change, a.Kind, a.Subject) })
 	}
@@ -48,8 +52,18 @@ func MergeChecked(root, commit string) bool {
 			return true
 		}
 	}
+	treeDiff := func(a, b string) ([]string, bool) { return vcs.TreeDiff(root, a, b) }
+	toolData := toolDataTest()
+	covers := map[[2]string]bool{}
 	for _, r := range records {
-		if paths, ok := outsideRecord(root, r.change, r.head, commit); ok && len(paths) == 0 && owned(r) {
+		pair := [2]string{r.change, r.head}
+		covered, judged := covers[pair]
+		if !judged {
+			paths, ok := outsideOwn(treeDiff, changeOwnPathsUnder(top, root, r.change), toolData, r.head, commit)
+			covered = ok && len(paths) == 0
+			covers[pair] = covered
+		}
+		if covered && owned(r) {
 			return true
 		}
 	}
@@ -64,13 +78,14 @@ type mergeRecord struct {
 }
 
 func mergeRecords(root string) []mergeRecord {
-	out, _ := mergeRecordsIn(root)
+	out, _, _ := mergeRecordsIn(root)
 	return out
 }
 
-// mergeRecordsIn are the ready merge checks on record, and the main
-// worktree of root's repository (grant.Root's, from the common dir it reads).
-func mergeRecordsIn(root string) ([]mergeRecord, string) {
+// mergeRecordsIn are the ready merge checks on record, the main worktree of
+// root's repository (grant.Root's, from the common dir it reads), and its
+// git top level (vcs.GitTopLevel's).
+func mergeRecordsIn(root string) ([]mergeRecord, string, string) {
 	var out []mergeRecord
 	add := func(change string, b []byte) {
 		var d Delivery
@@ -94,7 +109,8 @@ func mergeRecordsIn(root string) ([]mergeRecord, string) {
 	changes := execution.ChangesOf(root)
 	// The project's folder in each worktree, as root is in its own.
 	prefix := ""
-	if top := vcs.GitTopLevel(root); top != "" {
+	top := vcs.GitTopLevel(root)
+	if top != "" {
 		if rel, err := filepath.Rel(top, root); err == nil && rel != "." {
 			prefix = rel
 		}
@@ -123,5 +139,5 @@ func mergeRecordsIn(root string) ([]mergeRecord, string) {
 	}
 	// A record a commit carries is not read: a commit can carry a forged one
 	// (T219 L5); a record committed after its check is still on disk.
-	return out, main
+	return out, main, top
 }
