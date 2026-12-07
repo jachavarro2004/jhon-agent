@@ -28,6 +28,9 @@ func parseDir(t *testing.T, dir string) []*ast.File {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if len(files) == 0 {
+		t.Fatalf("no Go file in %s: a moved package leaves this test reading nothing", dir)
+	}
 	var out []*ast.File
 	fset := token.NewFileSet()
 	for _, f := range files {
