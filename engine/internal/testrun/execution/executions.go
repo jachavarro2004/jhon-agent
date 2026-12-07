@@ -702,6 +702,10 @@ type Run struct {
 	// fd 3 (and the plugin's pipe): a run file's lock (hold), so a jhon killed
 	// while its pytest runs on leaves that file held, never swept under it.
 	Hold []*os.File
+	// Siblings are the environments of the record a pytest-testmon run may
+	// narrow from when its own is new to it, the last used first (Env.From),
+	// which Jhon's plugin is given.
+	Siblings []string
 }
 
 // Outcome is how one command ended. Code is nil when the deadline expired and
@@ -753,7 +757,7 @@ func RunOne(command, cwd string, r Run) Outcome {
 		}
 		if dir != "" {
 			if pr, pw, err := os.Pipe(); err == nil {
-				cmd.Env = pluginEnv(cmd.Env, dir, pw)
+				cmd.Env = pluginEnv(cmd.Env, dir, pw, r.Siblings)
 				cmd.ExtraFiles = append(cmd.ExtraFiles, pw)
 				plugin, pluginW = pr, pw
 				defer pr.Close()

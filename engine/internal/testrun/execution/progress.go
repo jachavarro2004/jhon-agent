@@ -126,8 +126,10 @@ func pluginWanted(command string, env []string) bool {
 // pluginEnv is env with the plugin's folder dir first on PYTHONPATH and the
 // pipe w named for it (JHON_PYTEST_FD 3, ExtraFiles' first; JHON_PYTEST_PIPE
 // its device and inode, so the plugin writes to no other pipe), the
-// command's own PYTHONPATH kept for the plugin to put back.
-func pluginEnv(env []string, dir string, w *os.File) []string {
+// command's own PYTHONPATH kept for the plugin to put back, and the
+// environments the run may narrow from (Run.Siblings) in
+// JHON_PYTEST_SIBLINGS.
+func pluginEnv(env []string, dir string, w *os.File, siblings []string) []string {
 	var st syscall.Stat_t
 	if syscall.Fstat(int(w.Fd()), &st) != nil {
 		return env
@@ -140,10 +142,13 @@ func pluginEnv(env []string, dir string, w *os.File) []string {
 		case "PYTHONPATH":
 			old, had = v, true
 			continue
-		case "JHON_PYTEST_FD", "JHON_PYTEST_PIPE", "JHON_PYTEST_PYTHONPATH":
+		case "JHON_PYTEST_FD", "JHON_PYTEST_PIPE", "JHON_PYTEST_PYTHONPATH", "JHON_PYTEST_SIBLINGS":
 			continue
 		}
 		out = append(out, kv)
+	}
+	if len(siblings) > 0 {
+		out = append(out, "JHON_PYTEST_SIBLINGS="+strings.Join(siblings, " "))
 	}
 	path := dir
 	if had {
@@ -181,6 +186,24 @@ type pytestState struct {
 	// Environment is the name of pytest-testmon's environment for the run
 	// (T336), "" when it has none.
 	Environment string `json:"environment"`
+	// NarrowedFrom is the environment whose tests the plugin copied under
+	// the run's, "" for none; OnlyHere and OnlyThere how many packages only
+	// the run's environment and only that one has, SiblingSkipped how many
+	// of that one's tests its run skipped, which the copy left out.
+	NarrowedFrom   string `json:"narrowed_from"`
+	OnlyHere       int    `json:"only_here"`
+	OnlyThere      int    `json:"only_there"`
+	SiblingSkipped int    `json:"sibling_skipped"`
+}
+
+// Narrowed is the environment a run narrowed from (Progress.NarrowedFrom):
+// From, whose tests Jhon's plugin copied under the run's environment, and
+// how many packages only the run's environment (OnlyHere) and only From
+// (OnlyThere) has; none differs in version. Skipped is how many tests
+// From's run skipped, which the copy left out: pytest-testmon runs them here.
+type Narrowed struct {
+	From                         string
+	OnlyHere, OnlyThere, Skipped int
 }
 
 // Progress is where one command of a run is, for its progress lines: how
@@ -188,12 +211,13 @@ type pytestState struct {
 // loaded Jhon's plugin, the plugin's numbers. Write takes the command's
 // output.
 type Progress struct {
-	mu      sync.Mutex
-	started time.Time
-	line    []byte
-	last    string
-	pytest  *pytestState
-	env     string
+	mu       sync.Mutex
+	started  time.Time
+	line     []byte
+	last     string
+	pytest   *pytestState
+	env      string
+	narrowed Narrowed
 }
 
 // NewProgress is the progress of a command starting now.
@@ -240,6 +264,14 @@ func (p *Progress) Environment() string {
 	return p.env
 }
 
+// NarrowedFrom is the environment the plugin said the run narrowed from,
+// when it is one Jhon's runs give: none (From "") otherwise.
+func (p *Progress) NarrowedFrom() Narrowed {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.narrowed
+}
+
 // read takes the plugin's lines from r until it ends.
 func (p *Progress) read(r io.Reader) {
 	s := bufio.NewScanner(r)
@@ -252,6 +284,9 @@ func (p *Progress) read(r io.Reader) {
 		p.mu.Lock()
 		if envName.MatchString(st.Environment) {
 			p.env = st.Environment
+		}
+		if envName.MatchString(st.NarrowedFrom) {
+			p.narrowed = Narrowed{st.NarrowedFrom, st.OnlyHere, st.OnlyThere, st.SiblingSkipped}
 		}
 		if st.Collected != nil {
 			p.pytest = &st

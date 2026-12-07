@@ -26,24 +26,31 @@ import (
 // harmlessWheel writes in dir a wheel of a pure-Python package nothing
 // imports, `harmless 1.0.0`, which uv installs from the file, offline.
 func harmlessWheel(t *testing.T, dir string) string {
+	return wheelOf(t, dir, "harmless", "1.0.0")
+}
+
+// wheelOf writes in dir a wheel of a pure-Python package nothing imports,
+// name at version, which uv installs from the file, offline.
+func wheelOf(t *testing.T, dir, name, version string) string {
 	t.Helper()
-	path := filepath.Join(dir, "harmless-1.0.0-py3-none-any.whl")
+	info := name + "-" + version + ".dist-info"
+	path := filepath.Join(dir, name+"-"+version+"-py3-none-any.whl")
 	f, err := os.Create(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	w := zip.NewWriter(f)
 	files := [][2]string{
-		{"harmless/__init__.py", "VALUE = 1\n"},
-		{"harmless-1.0.0.dist-info/METADATA", "Metadata-Version: 2.1\nName: harmless\nVersion: 1.0.0\n"},
-		{"harmless-1.0.0.dist-info/WHEEL", "Wheel-Version: 1.0\nGenerator: jhon-test\nRoot-Is-Purelib: true\nTag: py3-none-any\n"},
+		{name + "/__init__.py", "VALUE = 1\n"},
+		{info + "/METADATA", "Metadata-Version: 2.1\nName: " + name + "\nVersion: " + version + "\n"},
+		{info + "/WHEEL", "Wheel-Version: 1.0\nGenerator: jhon-test\nRoot-Is-Purelib: true\nTag: py3-none-any\n"},
 	}
 	record := ""
 	for _, file := range files {
 		sum := sha256.Sum256([]byte(file[1]))
 		record += fmt.Sprintf("%s,sha256=%s,%d\n", file[0], base64.RawURLEncoding.EncodeToString(sum[:]), len(file[1]))
 	}
-	files = append(files, [2]string{"harmless-1.0.0.dist-info/RECORD", record + "harmless-1.0.0.dist-info/RECORD,,\n"})
+	files = append(files, [2]string{info + "/RECORD", record + info + "/RECORD,,\n"})
 	for _, file := range files {
 		fw, err := w.Create(file[0])
 		if err != nil {

@@ -18,9 +18,25 @@ its device and inode). Then it:
   environment; for a test it has none of there, of the nearest earlier
   environment: a new uv.lock is a new one) and how many no environment has
   a duration of, the seconds the finished ones took, the name of pytest-testmon's environment for the run (T336),
-  said even when nothing was selected, and under pytest-xdist how many
-  workers its --tx specs start (0 for a serial run). No thread: a process
-  that forks stays single-threaded;
+  said even when nothing was selected, the environment it narrowed from
+  (below) with how many packages only either side has, and under
+  pytest-xdist how many workers its --tx specs start (0 for a serial run).
+  No thread: a process that forks stays single-threaded;
+- before pytest-testmon reads its record, when the run's environment (the
+  name and packages pytest-testmon's own functions give in this Python) is
+  not in it, copies under that name and those packages the tests and
+  fingerprints of the first environment JHON_PYTEST_SIBLINGS names (those
+  of the checkout's uv.lock, .python-version and test command, the last
+  used first) whose Python is this one and whose packages differ from the
+  run's only by which are installed, none in version: pytest-testmon then
+  narrows from its tests instead of running every test. The tests that
+  environment's runs skipped (for a package missing there, a skip marker or
+  any other reason) are left out of the copy, so they run here once: at the
+  session's end it keeps, in pytest-testmon's metadata table under
+  `jhon:skipped:<environment>`, the tests of the run's environment a run
+  skipped, those an earlier run skipped and this one did not run included,
+  an empty list when none; an environment without that key (recorded by a
+  jhon from before) is never copied from;
 - turns the first SIGTERM or SIGINT into the KeyboardInterrupt pytest ends a
   session on: at once in a test's setup or call (pytest-testmon writes the
   tests it finished and leaves out the one interrupted); in a test's
@@ -46,6 +62,7 @@ start, and it is not listed in pytest's header.
 import fcntl
 import json
 import os
+import re
 import signal
 import stat
 import sys
@@ -58,6 +75,7 @@ sys.path[:] = [p for p in sys.path if os.path.abspath(p or os.curdir) != _here]
 _raw = os.environ.pop("JHON_PYTEST_FD", None)
 _pipe = os.environ.pop("JHON_PYTEST_PIPE", "")
 _old = os.environ.pop("JHON_PYTEST_PYTHONPATH", None)
+_siblings = os.environ.pop("JHON_PYTEST_SIBLINGS", "").split()
 _fd = None
 if _raw is not None:
     if _old is None:
@@ -74,9 +92,11 @@ if _raw is not None:
     except (ValueError, OSError):
         _fd = None
 
-_state = {"collected": None, "done": 0, "module": "", "recorded_left": 0.0, "unrecorded_left": 0, "spent": 0.0, "environment": "", "earlier_left": 0.0, "earlier_tests": 0, "earlier": False, "workers": 0}
+_state = {"collected": None, "done": 0, "module": "", "recorded_left": 0.0, "unrecorded_left": 0, "spent": 0.0, "environment": "", "earlier_left": 0.0, "earlier_tests": 0, "earlier": False, "workers": 0, "narrowed_from": "", "only_here": 0, "only_there": 0, "sibling_skipped": 0}
 _left = {}
 _spent = {}
+_ran, _skipped = set(), set()
+_SKIPPED = "jhon:skipped:"
 
 
 def _send():
@@ -91,8 +111,8 @@ def _send():
             _fd = None
             return
         os.write(_fd, (
-            '{"collected":%s,"done":%d,"module":%s,"recorded_left":%r,"unrecorded_left":%d,"spent":%r,"environment":%s,"earlier_left":%r,"earlier_tests":%d,"earlier":%s,"workers":%d}\n'
-            % ("null" if _state["collected"] is None else "%d" % _state["collected"], _state["done"], json.dumps(_state["module"]), float(_state["recorded_left"]), _state["unrecorded_left"], float(_state["spent"]), json.dumps(_state["environment"][:64]), float(_state["earlier_left"]), _state["earlier_tests"], "true" if _state["earlier"] else "false", _state["workers"])
+            '{"collected":%s,"done":%d,"module":%s,"recorded_left":%r,"unrecorded_left":%d,"spent":%r,"environment":%s,"earlier_left":%r,"earlier_tests":%d,"earlier":%s,"workers":%d,"narrowed_from":%s,"only_here":%d,"only_there":%d,"sibling_skipped":%d}\n'
+            % ("null" if _state["collected"] is None else "%d" % _state["collected"], _state["done"], json.dumps(_state["module"]), float(_state["recorded_left"]), _state["unrecorded_left"], float(_state["spent"]), json.dumps(_state["environment"][:64]), float(_state["earlier_left"]), _state["earlier_tests"], "true" if _state["earlier"] else "false", _state["workers"], json.dumps(_state["narrowed_from"][:64]), _state["only_here"], _state["only_there"], _state["sibling_skipped"])
         ).encode())
     except BlockingIOError:
         pass
@@ -189,9 +209,84 @@ def _cut(signum, frame):
     raise KeyboardInterrupt
 
 
+def _versions(packages):
+    """pytest-testmon's string of packages ("name M.m, ...") as each name's
+    versions, the name normalised as PEP 503 does (`Pillow` is `pillow`,
+    `zope.interface` is `zope-interface`): one distribution spelled two ways
+    is one package."""
+    out = {}
+    for p in (packages or "").split(", "):
+        name, _, version = p.rpartition(" ")
+        out.setdefault(re.sub(r"[-_.]+", "-", name).lower(), set()).add(version)
+    return out
+
+
+def _narrow_from_sibling(config):
+    """Copies, in the run's record, a sibling environment's tests under the
+    run's environment when the record lacks it (the module's docstring)."""
+    path = os.environ.get("TESTMON_DATAFILE")
+    if not _siblings or not path or not os.path.isfile(path):
+        return
+    try:
+        from testmon.common import drop_patch_version, get_system_packages
+        from testmon.testmon_core import eval_environment
+
+        # What pytest-testmon's init_testmon_data and TestmonData store.
+        name = str(config.getoption("environment_expression") or eval_environment(config.getini("environment_expression")))
+        packages = drop_patch_version(get_system_packages(ignore=config.getini("testmon_ignore_dependencies")))
+        python = "%d.%d.%d" % tuple(sys.version_info[:3])
+        if not name:
+            return
+        import sqlite3
+
+        c = sqlite3.connect(path, timeout=5)
+    except Exception:
+        return
+    try:
+        with c:
+            envs = {r[1]: r for r in c.execute("select id, environment_name, system_packages, python_version from environment")}
+            if name in envs:
+                return
+            here = _versions(packages)
+            for sibling in _siblings:
+                e = envs.get(sibling)
+                if e is None or e[3] != python:
+                    continue
+                there = _versions(e[2])
+                if any(here[n] != there[n] for n in here.keys() & there.keys()):
+                    continue
+                try:
+                    row = c.execute("select data from metadata where dataid = ?", (_SKIPPED + sibling,)).fetchone()
+                except sqlite3.OperationalError:
+                    row = None
+                # A sibling whose record does not say which tests its runs
+                # skipped (a jhon from before kept none) is never copied from.
+                if row is None:
+                    continue
+                skipped = set(json.loads(row[0]))
+                left = set()
+                new = c.execute("insert into environment (environment_name, system_packages, python_version) values (?, ?, ?)", (name, packages, python)).lastrowid
+                for tid, test, duration, failed, forced in c.execute("select id, test_name, duration, failed, forced from test_execution where environment_id = ? order by id", (e[0],)).fetchall():
+                    if test in skipped:
+                        left.add(test)
+                        continue
+                    copy = c.execute("insert into test_execution (environment_id, test_name, duration, failed, forced) values (?, ?, ?, ?, ?)", (new, test, duration, failed, forced)).lastrowid
+                    c.execute("insert into test_execution_file_fp (test_execution_id, fingerprint_id) select ?, fingerprint_id from test_execution_file_fp where test_execution_id = ?", (copy, tid))
+                _state.update(narrowed_from=sibling, only_here=len(here.keys() - there.keys()), only_there=len(there.keys() - here.keys()), sibling_skipped=len(left))
+                return
+    except Exception:
+        # The copy is rolled back whole: pytest-testmon runs as it would.
+        _state.update(narrowed_from="", only_here=0, only_there=0, sibling_skipped=0)
+    finally:
+        c.close()
+
+
+# First, so the copy is in the record before pytest-testmon reads it.
+@pytest.hookimpl(tryfirst=True)
 def pytest_configure(config):
     if _raw is None:
         return
+    _narrow_from_sibling(config)
     try:
         signal.signal(signal.SIGTERM, _cut)
         signal.signal(signal.SIGINT, _cut)
@@ -244,6 +339,9 @@ def pytest_runtest_logreport(report):
     when = report.when
     if when == "call" or when == "setup" and not report.passed:
         _phase[0] = "between"
+    _ran.add(report.nodeid)
+    if getattr(report, "skipped", False) and not hasattr(report, "wasxfail"):
+        _skipped.add(report.nodeid)
     if _fd is None:
         return
     _spent[report.nodeid] = _spent.get(report.nodeid, 0.0) + (report.duration or 0.0)
@@ -271,5 +369,30 @@ def pytest_runtest_logreport(report):
     _send()
 
 
+def _note_skipped():
+    """Keeps the tests of the run's environment a run skipped in its record
+    (the module's docstring)."""
+    path, env = os.environ.get("TESTMON_DATAFILE"), _state["environment"]
+    if _raw is None or not path or not env or not os.path.isfile(path):
+        return
+    try:
+        import sqlite3
+
+        c = sqlite3.connect(path, timeout=5)
+        try:
+            with c:
+                row = c.execute("select data from metadata where dataid = ?", (_SKIPPED + env,)).fetchone()
+                old = set(json.loads(row[0])) if row else set()
+                new = (old - _ran) | _skipped
+                # Written even when empty: a record without it says nothing.
+                if row is None or new != old:
+                    c.execute("insert or replace into metadata values (?, ?)", (_SKIPPED + env, json.dumps(sorted(new))))
+        finally:
+            c.close()
+    except Exception:
+        pass
+
+
 def pytest_sessionfinish(session):
+    _note_skipped()
     _send()

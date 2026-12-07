@@ -35,11 +35,16 @@ import (
 // FAKE_UV_SAY_FAILED set, a call that fails names a failed test in each
 // module it was given, as pytest's summary does. With FAKE_UV_ENV set it says
 // on the pipe of Jhon's pytest plugin, as the plugin does, that the run's
-// pytest-testmon environment is that one (T336); with FAKE_UV_RECORD empty
-// it leaves the record it was given as it is.
+// pytest-testmon environment is that one (T336), and with FAKE_UV_FROM set,
+// when Jhon named that environment among those the run may narrow from
+// (JHON_PYTEST_SIBLINGS), that the run narrowed from it with one package
+// present only here and FAKE_UV_SKIPPED of its skipped tests left out; with FAKE_UV_RECORD empty it leaves the record it was
+// given as it is.
 const fakeUvScript = `#!/bin/sh
 printf '%s|%s\n' "${TESTMON_DATAFILE-}" "$*" >> "$FAKE_UV_LOG"
-if [ -n "${FAKE_UV_ENV-}" ] && [ -n "${JHON_PYTEST_FD-}" ]; then printf '{"collected":1,"done":0,"module":"","recorded_left":0,"unrecorded_left":0,"spent":0,"environment":"%s"}\n' "$FAKE_UV_ENV" >&3; fi
+from=
+case " ${JHON_PYTEST_SIBLINGS-} " in *" ${FAKE_UV_FROM-none} "*) from="$FAKE_UV_FROM";; esac
+if [ -n "${FAKE_UV_ENV-}" ] && [ -n "${JHON_PYTEST_FD-}" ]; then printf '{"collected":1,"done":0,"module":"","recorded_left":0,"unrecorded_left":0,"spent":0,"environment":"%s","narrowed_from":"%s","only_here":1,"only_there":0,"sibling_skipped":%s}\n' "$FAKE_UV_ENV" "$from" "${FAKE_UV_SKIPPED:-0}" >&3; fi
 if [ -n "${TESTMON_DATAFILE-}" ] && [ -n "${FAKE_UV_RECORD-}" ]; then cp "$FAKE_UV_RECORD" "$TESTMON_DATAFILE"; fi
 if [ -n "${FAKE_UV_SAY-}" ]; then printf '%b\n' "$FAKE_UV_SAY"; fi
 if [ -n "${FAKE_UV_READY-}" ]; then echo $$ > "$FAKE_UV_READY"; fi

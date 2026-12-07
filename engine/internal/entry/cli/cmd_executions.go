@@ -463,14 +463,17 @@ func runExecutions(argv []string) (int, error) {
 	// runs again the tests the record marks failed): with no --timeout, its
 	// deadline is execution.FirstRunMinutes. notes are said before it starts.
 	// stamp is what the checkout's environment is made of
-	// (execution.EnvStamp), which remembers the environment its run used, and
-	// newEnv a run in an environment new to the record, said before it.
+	// (execution.EnvStamp), which remembers the environment its run used,
+	// newEnv a run in an environment new to the record, said before it, and
+	// siblings the environments of its stamp its run may narrow from
+	// (execution.Env.From).
 	type step struct {
 		kind, command, build, data string
 		long                       bool
 		notes                      []string
 		stamp                      string
 		newEnv                     bool
+		siblings                   []string
 	}
 	var testable, all []string
 	steps := map[string][]step{}
@@ -749,6 +752,12 @@ func runExecutions(argv []string) (int, error) {
 					continue
 				}
 				envs[p] = env.Name
+				steps[p][i].siblings = env.From
+				if env.Sibling {
+					n := siblingNote(p, env.Name)
+					steps[p][i].notes = append(steps[p][i].notes, n)
+					scopeReasons = append(scopeReasons, n)
+				}
 				if c, ok := execution.TestmonCountsIn(read, env.Name); ok && c.Partial() {
 					cutRec[p] = c
 				}
@@ -1239,7 +1248,7 @@ func runExecutions(argv []string) (int, error) {
 			}
 			progress := execution.NewProgress()
 			stopProgress := startProgress(progress, progressWriter(&mu, label(p, s), progress, held == nil))
-			r := execution.RunOne(command, filepath.Join(root, p), execution.Run{Stdout: out, Stderr: errOut, Deadline: execution.Deadline(stepMinutes), Signals: sig, Capture: io.MultiWriter(tail, watch), Progress: progress, Hold: hold})
+			r := execution.RunOne(command, filepath.Join(root, p), execution.Run{Stdout: out, Stderr: errOut, Deadline: execution.Deadline(stepMinutes), Signals: sig, Capture: io.MultiWriter(tail, watch), Progress: progress, Hold: hold, Siblings: s.siblings})
 			stopProgress()
 			close(finished)
 			// The environment the run used, as Jhon's plugin said it: what is
@@ -1249,6 +1258,9 @@ func runExecutions(argv []string) (int, error) {
 			if private != nil {
 				private.Used(env)
 			}
+			// A run that narrowed from another environment's tests is not new.
+			narrowedFrom := progress.NarrowedFrom()
+			newEnv := private != nil && private.NewEnvironment() && narrowedFrom.From == ""
 			// A run its deadline or a signal cut keeps what pytest-testmon
 			// recorded of it when that is worth keeping (T299).
 			cutShort := r.StartError == "" && (r.Interrupted != nil || r.Code == nil)
@@ -1265,7 +1277,7 @@ func runExecutions(argv []string) (int, error) {
 				if cutShort {
 					if c, ok, why := private.Cut(watch); ok {
 						keptNote = cutKept(p, how, c)
-					} else if n := workersKeptNone(watch); why == "" && private.NewEnvironment() && n != "" {
+					} else if n := workersKeptNone(watch); why == "" && newEnv && n != "" {
 						keptNote, lost = p+": "+how+"; "+n, true
 					} else {
 						refused = why
@@ -1300,8 +1312,11 @@ func runExecutions(argv []string) (int, error) {
 			if s.stamp != "" {
 				execution.Remember(cmp.Or(s.data, s.build), s.stamp, top, env)
 			}
-			if private != nil && private.NewEnvironment() && !s.newEnv && !lost {
+			if newEnv && !s.newEnv && !lost {
 				keptNote = strings.TrimPrefix(keptNote+"; ", "; ") + newEnvironmentRan(p)
+			}
+			if narrowedFrom.From != "" {
+				keptNote = strings.TrimPrefix(keptNote+"; ", "; ") + narrowedNote(p, narrowedFrom)
 			}
 			if private != nil && private.Adopted() {
 				keptNote = strings.TrimPrefix(keptNote+"; ", "; ") + adoptedDefault(p)
@@ -1829,6 +1844,29 @@ func newEnvironmentOf(root, p string, env execution.Env, long bool) (firstRunJSO
 // its record held no test of, which Jhon did not know before it.
 func newEnvironmentRan(p string) string {
 	return p + ": " + newEnvironmentSaid + ", so pytest-testmon ran all the tests it collected; they are recorded beside the other environments' and later runs are narrowed"
+}
+
+// siblingNote says, before the run, that p's checkout has no environment
+// of its own in the record and its run narrows from env, another checkout's
+// of its stamp, when Jhon's plugin finds their packages differ only by
+// which are installed.
+func siblingNote(p, env string) string {
+	return p + ": this checkout has no tests of its own in pytest-testmon's record: its run narrows from environment " + env + ", the one a checkout with the same uv.lock, .python-version and test command used last, when its packages differ from that one's only by which are installed; a package of another version runs all its tests once"
+}
+
+// narrowedNote says, after the run, which environment p's run narrowed from,
+// how their packages differ, and how many tests that one's runs skipped run
+// here once.
+func narrowedNote(p string, n execution.Narrowed) string {
+	out := fmt.Sprintf("%s: narrowed from pytest-testmon environment %s (same uv.lock, .python-version and test command): %s present only here, %d only there, no version differs", p, n.From, plural(n.OnlyHere, "package"), n.OnlyThere)
+	if n.Skipped > 0 {
+		verb := "run"
+		if n.Skipped == 1 {
+			verb = "runs"
+		}
+		out += "; " + plural(n.Skipped, "test") + " the sibling skipped " + verb + " here once (skipped there for a missing package, a skip marker or any other reason)"
+	}
+	return out
 }
 
 // adoptedDefault says p's record from before environments were named (T336

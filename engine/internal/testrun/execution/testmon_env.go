@@ -28,7 +28,10 @@ import (
 // tests away on every run. So a run names its environment by its packages
 // and Python: each environment keeps its own tests in the one record, a
 // worktree with the packages of another narrows from that one's tests at
-// once, and a worktree with packages new to the record runs every test once.
+// once, one whose packages differ from those a checkout of its stamp
+// (EnvStamp) used only by which are installed narrows from that one's tests
+// (Jhon's plugin copies them under the run's environment, jhon_pytest.py),
+// and a worktree with other packages runs every test once.
 
 // envExpression is pytest-testmon's `environment_expression` (an ini option
 // it evaluates, so `-o` passes it): the first 12 hex digits of the SHA-256 of
@@ -157,20 +160,27 @@ func Remember(data, stamp, top, env string) {
 // before the run (CurrentEnv): Name, whose tests the readers read (every
 // test when ""), or New, an environment the record holds no test of;
 // Dropped is why, when a run pruned it (in words: "no checkout had used it
-// for 14 days").
+// for 14 days"). From are the environments the record holds that the
+// checkouts of its stamp used, the last used first: a run whose own
+// environment is new to the record narrows from the first whose packages
+// differ from its own only by which are installed (Run.Siblings); Sibling is
+// whether Name is one of those and not one this checkout used.
 type Env struct {
 	Name    string
 	New     bool
 	Dropped string
+	From    []string
+	Sibling bool
 }
 
 // CurrentEnv is the environment of the checkout whose top level is top, of
-// stamp (EnvStamp), for the record data: the one this checkout last used,
-// else, for a checkout that has used none, the one a checkout of its stamp
-// used last (a new worktree narrows from a sibling's tests), when the record
-// holds it; New when it does not (Dropped when a run pruned it, said with
-// why), or no checkout of its stamp used any; and every test (Name "") for a
-// record no run named an environment in (before T336), as runs read it then.
+// stamp (EnvStamp), for the record data: the one this checkout last used
+// while the record holds it, else the one a checkout of its stamp used last
+// that the record holds (a new worktree narrows from a sibling's tests);
+// New when the record holds none of its stamp (Dropped when a run pruned
+// this checkout's or the last used one, said with why), or no checkout of
+// its stamp used any; and every test (Name "") for a record no run named an
+// environment in (before T336), as runs read it then.
 func CurrentEnv(data, stamp, top string) Env {
 	mem, pruned := memories(data), prunedOf(data)
 	if len(mem) == 0 && len(pruned) == 0 {
@@ -181,22 +191,33 @@ func CurrentEnv(data, stamp, top string) Env {
 		return Env{}
 	}
 	key := stamp + "-" + checkoutKey(top)
-	m, found := mem[key]
-	if !found {
-		if why, ok := pruned[key]; ok {
-			return Env{New: true, Dropped: why}
-		}
-		for k, other := range mem {
-			if (k == stamp || strings.HasPrefix(k, stamp+"-")) && (!found || other.used.After(m.used)) {
-				m, found = other, true
-			}
+	var ofStamp []memory
+	for k, m := range mem {
+		if k == stamp || strings.HasPrefix(k, stamp+"-") {
+			ofStamp = append(ofStamp, m)
 		}
 	}
+	slices.SortFunc(ofStamp, func(a, b memory) int { return b.used.Compare(a.used) })
+	var from []string
+	for _, m := range ofStamp {
+		if slices.Contains(names, m.env) && !slices.Contains(from, m.env) {
+			from = append(from, m.env)
+		}
+	}
+	own, found := mem[key]
 	switch {
-	case found && slices.Contains(names, m.env):
-		return Env{Name: m.env}
+	case found && slices.Contains(names, own.env):
+		return Env{Name: own.env, From: from}
+	case len(from) > 0:
+		return Env{Name: from[0], From: from, Sibling: true}
 	case found:
-		return Env{New: true, Dropped: pruned[m.env]}
+		return Env{New: true, Dropped: pruned[own.env]}
+	}
+	if why, ok := pruned[key]; ok {
+		return Env{New: true, Dropped: why}
+	}
+	if len(ofStamp) > 0 {
+		return Env{New: true, Dropped: pruned[ofStamp[0].env]}
 	}
 	return Env{New: true}
 }
@@ -387,6 +408,12 @@ with c:
     c.execute("insert into main.test_execution (environment_id, test_name, duration, failed, forced) select l.env, t.test_name, t.duration, t.failed, t.forced from lost l join s.test_execution t on t.id = l.sid")
     c.execute("insert or ignore into main.file_fp (filename, method_checksums, mtime, fsha) select f.filename, f.method_checksums, max(f.mtime), f.fsha from lost l join s.test_execution_file_fp x on x.test_execution_id = l.sid join s.file_fp f on f.id = x.fingerprint_id where not exists (select 1 from main.file_fp m where m.filename = f.filename and m.fsha is f.fsha and m.method_checksums = f.method_checksums) group by f.filename, f.fsha, f.method_checksums")
     c.execute("insert or ignore into main.test_execution_file_fp (test_execution_id, fingerprint_id) select t.id, m.id from lost l join s.test_execution st on st.id = l.sid join main.test_execution t on t.environment_id = l.env and t.test_name = st.test_name join s.test_execution_file_fp x on x.test_execution_id = st.id join s.file_fp f on f.id = x.fingerprint_id join main.file_fp m on m.filename = f.filename and m.fsha is f.fsha and m.method_checksums = f.method_checksums")
+    # The tests each other environment's runs skipped (jhon_pytest.py), as
+    # the shared record notes them: newer than the copy's.
+    try:
+        c.execute("insert or replace into main.metadata select dataid, data from s.metadata where dataid like 'jhon:skipped:%' and dataid != ?", ("jhon:skipped:" + current,))
+    except sqlite3.OperationalError:
+        pass
     if policy["count"] and current:
         used = policy["used"]
         envs = c.execute("select id, environment_name from main.environment").fetchall()
