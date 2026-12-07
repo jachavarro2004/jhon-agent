@@ -403,7 +403,7 @@ Quality has no margin. A metric the candidate does not know (a run from before T
 
 - `mode matrix`: `go test -p 1 -count=1 -run TestModeMatrix ./test/guards/` (T59);
 - `go suite`: `go test -p 1 ./...`;
-- `shell suite`: `node --experimental-strip-types --test test/*.test.ts` in `shell/`;
+- `shell suite`: `node --experimental-strip-types --test "test/**/*.test.ts"` in `shell/`;
 - `tsc`: `npx --no-install tsc -p .` in `shell/`.
 
 A gate passes on exit 0; its last 20 lines go to certify.json. `--gates` alone certifies the gates only. The tests check the plumbing with a fake runner and never run the real suites.

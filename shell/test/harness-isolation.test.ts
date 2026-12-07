@@ -8,26 +8,65 @@ import "./isolated-env.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ISOLATED_ROOT, ISOLATED_SETTINGS, SETTING_OVERRIDES } from "./isolated-env.ts";
 
 const TEST_DIR = dirname(fileURLToPath(import.meta.url));
 const SHELL = join(TEST_DIR, "..");
 const BIN = process.env.JHON_TEST_BIN || join(SHELL, "..", "build", "jhon");
-const ISOLATION = 'import "./isolated-env.ts";';
+function missingIsolation(testDir: string): string[] {
+	const helper = join(testDir, "isolated-env.ts");
+	const missing: string[] = [];
+	let count = 0;
+	function walk(dir: string) {
+		for (const entry of readdirSync(join(testDir, dir), { withFileTypes: true })) {
+			const file = join(dir, entry.name);
+			if (entry.isDirectory()) {
+				if (entry.name !== "node_modules") walk(file);
+			} else if (entry.name.endsWith(".test.ts")) {
+				const path = join(testDir, file);
+				if (!entry.isFile() && !(entry.isSymbolicLink() && statSync(path, { throwIfNoEntry: false })?.isFile())) continue;
+				const modulePath = entry.isSymbolicLink() ? realpathSync(path) : path;
+				const source = readFileSync(modulePath, "utf8");
+				if (!source.trim()) continue; // A file emptied for deletion runs nothing.
+				count++;
+				const first = source.split("\n").find((line) => /^import\b/.test(line));
+				const specifier = first?.match(/^\s*import\s*(["'])(\.{1,2}\/[^"']+)\1\s*;?\s*$/)?.[2];
+				if (!specifier || resolve(dirname(modulePath), specifier) !== helper) missing.push(file);
+			}
+		}
+	}
+	walk("");
+	assert.ok(count > 1, "no test files found");
+	return missing.sort();
+}
 
-test("every test file imports isolated-env.ts before any other module", () => {
-	// A file emptied for deletion (a slice that replaces it, before its git rm) runs nothing.
-	const files = readdirSync(TEST_DIR).filter((f) => f.endsWith(".test.ts") && readFileSync(join(TEST_DIR, f), "utf8").trim() !== "");
-	assert.ok(files.length > 1, "no test files found");
-	const missing = files.filter((f) => {
-		const first = readFileSync(join(TEST_DIR, f), "utf8").split("\n").find((line) => /^import\b/.test(line));
-		return first !== ISOLATION;
-	});
-	assert.deepEqual(missing, [], `these test files do not start with ${ISOLATION}`);
+test("every test file imports isolated-env.ts before any other module", (t) => {
+	const missing = missingIsolation(TEST_DIR);
+	assert.deepEqual(missing, [], `first import must load isolated-env.ts in: ${missing.join(", ")}`);
+
+	// Check the same scanner on inert files, without loading their contents as modules.
+	const root = mkdtempSync(join(ISOLATED_ROOT, "discovery-"));
+	t.after(() => rmSync(root, { recursive: true, force: true }));
+	mkdirSync(join(root, "family", "node_modules", "package"), { recursive: true });
+	const files = {
+		"isolated-env.ts": "// setup\n",
+		"one.test.ts": 'import "./isolated-env.ts";\n',
+		"two.test.ts": 'import "./isolated-env.ts";\n',
+		"family/ok.test.ts": '/* Example:\n  import "node:path";\n*/\r\nimport \'../isolated-env.ts\'\r\n',
+		"family/missing.test.ts": "export {};\n",
+		"family/wrong.test.ts": 'import "node:path";\nimport "../isolated-env.ts";\n',
+		"family/empty.test.ts": " \n",
+		"family/helper.ts": "export {};\n",
+		"family/node_modules/package/vendor.test.ts": "export {};\n",
+	};
+	for (const [file, text] of Object.entries(files)) writeFileSync(join(root, file), text);
+	symlinkSync("../one.test.ts", join(root, "family", "link.test.ts"), "file");
+	symlinkSync("helper.ts", join(root, "family", "missing-link.test.ts"), "file");
+	assert.deepEqual(missingIsolation(root), [join("family", "missing-link.test.ts"), join("family", "missing.test.ts"), join("family", "wrong.test.ts")]);
 });
 
 // T128f (L1352 F4): the default is on where the sandbox runs, so the file

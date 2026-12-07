@@ -54,7 +54,7 @@ func runTest(argv []string) (int, error) {
 		return o.Die("jhon-shell does not type-check (tsc -p shell)"), nil
 	}
 	// node expands the glob.
-	if release.Run(exec.Command("node", "--experimental-strip-types", "--test", r.Source+"/shell/test/*.test.ts")) != 0 {
+	if release.Run(exec.Command("node", "--experimental-strip-types", "--test", r.Source+"/shell/test/**/*.test.ts")) != 0 {
 		return o.Die("jhon-shell tests failed"), nil
 	}
 	if release.Run(exec.Command("node", "--test", r.Source+"/dashboard/test/*.test.mjs")) != 0 {

@@ -24,8 +24,8 @@
  * needs its own value sets it after this import, as before. The scratch
  * directory is removed when the process exits.
  *
- * `node --test test/*.test.ts` runs each file in a process of its own and has
- * no per-process setup file, so the import is in every file;
+ * The shell test runners find nested test files. Node runs each in its own
+ * process with no per-process setup file, so the import is in every file;
  * harness-isolation.test.ts refuses a test file without it.
  */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
