@@ -19,10 +19,10 @@
  *   read-only lines: the inspect guard admits the line (T271), which
  *   then runs as that same string through `bash --noprofile --norc -c`.
  * - The `subagent` tool runs one of the agents in <agent dir>/agents as a
- *   child pi process (pi/agents.ts); the child loads this file too, so the
+ *   child pi process (lib/agents/agents.ts); the child loads this file too, so the
  *   guards judge its calls. `subagent_continue` runs a saved one again on its
  *   own session.
- * - The main session's background tasks (lib/background-tasks-tools.ts):
+ * - The main session's background tasks (lib/agents/background-tasks-tools.ts):
  *   commands, monitors, and background sub-agents in one registry, read and
  *   stopped with task_list, task_result, and task_stop, and shown by
  *   /jhon:agents (sub-agents) and /jhon:jobs (commands and monitors).
@@ -76,16 +76,16 @@ import { followPalette } from "../lib/rose-ink.ts";
 import { askHosts, listenForHosts } from "../lib/host.ts";
 import { CONFIG_FILE, claudeCall, contractMismatch, formatEdited, inspect, judge, loadConfig, type OwnerAsk } from "../lib/guards.ts";
 import { wireSandbox } from "../lib/sandbox.ts";
-import { childSession, continuation, continuedScope, knownAgents, refuseTask, resolveAgent, runAgent, type AgentDef, type ChildEvent, type ChildResult, type ChildSession, type RunOptions } from "../lib/agents.ts";
-import { activityLine } from "../lib/background-tasks.ts";
+import { childSession, continuation, continuedScope, knownAgents, refuseTask, resolveAgent, runAgent, type AgentDef, type ChildEvent, type ChildResult, type ChildSession, type RunOptions } from "../lib/agents/agents.ts";
+import { activityLine } from "../lib/agents/background-tasks.ts";
 import { askUser, parseQuestions, MAX_HEADER, MAX_OPTIONS, MAX_QUESTIONS, MIN_OPTIONS } from "../lib/ask.ts";
 import { activeProfileName, profileDelegation } from "../lib/conversation/profiles.ts";
-import { INLINE_AGAIN, delegationPrompt, followMode, leanDelegationPrompt, profileModeActions, writerFile, type Delegation } from "../lib/delegation-mode.ts";
+import { INLINE_AGAIN, delegationPrompt, followMode, leanDelegationPrompt, profileModeActions, writerFile, type Delegation } from "../lib/agents/delegation-mode.ts";
 import { ORCHESTRATOR, SESSION_PROFILE_CHANGED, SESSION_PROFILE_ENTRY, SESSION_PROFILE_ENV, SessionProfile, lostProfileNotice, orchestratorSwitchNotice, piRows, sessionMark, sessionProfileOnBranch, unavailableRefusal, type PiRow } from "../lib/conversation/session-profile.ts";
 import { WriterBudget } from "../lib/writer-guard.ts";
-import { ChildContextBudget, ChildReadBudget, readBudgetApplies, readBudgetKind } from "../lib/child-budget.ts";
-import { waitingForOwner } from "../lib/attention.ts";
-import { formatTaskDuration, registerBackgroundTasks } from "../lib/background-tasks-tools.ts";
+import { ChildContextBudget, ChildReadBudget, readBudgetApplies, readBudgetKind } from "../lib/agents/child-budget.ts";
+import { waitingForOwner } from "../lib/agents/attention.ts";
+import { formatTaskDuration, registerBackgroundTasks } from "../lib/agents/background-tasks-tools.ts";
 import { counted } from "../lib/ui-use.ts";
 import { shellSettings } from "../lib/settings.ts";
 import { FULLSCREEN_OVERLAY } from "../lib/ui/fullscreen-view.ts";
@@ -323,7 +323,7 @@ const PROGRESS_LINES = 8;
 /**
  * Run a sub-agent in the foreground. When pi passes onUpdate, the child
  * streams its events and the call shows what it is doing as it works: its
- * elapsed time and its latest activity (lib/background-tasks.ts).
+ * elapsed time and its latest activity (lib/agents/background-tasks.ts).
  */
 function foreground(agent: AgentDef, task: string, cwd: string, options: RunOptions, onUpdate: unknown): Promise<ChildResult> {
   if (typeof onUpdate !== "function") return runAgent(agent, task, cwd, options);
@@ -506,7 +506,7 @@ export default function jhon(pi: any): void {
     pi.events?.emit?.(SESSION_PROFILE_CHANGED, { sessionId: session, ...(name ? { profile: name } : {}) });
     if (headerFacts) headerFacts.profile = sessionMark(name, activeProfileName());
   };
-  /** What a change of the session's profile reaches to keep its delegation mode with it (lib/delegation-mode.ts). */
+  /** What a change of the session's profile reaches to keep its delegation mode with it (lib/agents/delegation-mode.ts). */
   const modeDeps = (ctx: any) => ({
     delegationOf: (name: string) => profileDelegation(name),
     sessionMode: () => sessionPrompt.frozenDelegation(),
@@ -561,7 +561,7 @@ export default function jhon(pi: any): void {
    * u (L980 A1, A3, A7): the profile becomes this session's, and nothing global is written.
    * Refused, with nothing changed, when this pi cannot run one of the profile's models; else the
    * orchestrator switches and the session records the profile. The switch's notice is the
-   * caller's to say, in one notice with the mode's (lib/delegation-mode.ts followMode).
+   * caller's to say, in one notice with the mode's (lib/agents/delegation-mode.ts followMode).
    */
   const useInSession = async (ctx: any, name: string, inSession: (model: string) => boolean): Promise<{ refused?: string; notice?: string }> => {
     const rows = piRows(JSON.parse(await jhonRun(["profile", "json"], ctx?.cwd ?? process.cwd())), name);
@@ -871,7 +871,7 @@ export default function jhon(pi: any): void {
   const backstop = child ? undefined : new ContextBackstop();
   // T117e (L746): per owner request, the writer guard's lines.
   const written = child ? undefined : new WriterBudget();
-  // T122 (L762 F2), T125 (L783 F5): a child's own context budget (a wrap-up notice, never a cap: T155), and a scout's or builder's CodeGraph-first read budget (lib/child-budget.ts).
+  // T122 (L762 F2), T125 (L783 F5): a child's own context budget (a wrap-up notice, never a cap: T155), and a scout's or builder's CodeGraph-first read budget (lib/agents/child-budget.ts).
   const childBudget = child ? new ChildContextBudget() : undefined;
   const childReads = child && readBudgetApplies(process.env.JHON_PI_AGENT, limits.tools) ? new ChildReadBudget(readBudgetKind(process.env.JHON_PI_AGENT)) : undefined;
   // T135 (L1055, L1063): a main-session reply that announces an action and stops, or is empty, is sent back once per owner turn (lib/conversation/announce-stop.ts).
@@ -1224,7 +1224,7 @@ export default function jhon(pi: any): void {
   });
 
   const agents = knownAgents(agentDir);
-  // Background work is the main session's (lib/background-tasks-tools.ts); a child waits on its own.
+  // Background work is the main session's (lib/agents/background-tasks-tools.ts); a child waits on its own.
   const background = registerBackgroundTasks(pi, { sandbox: sandbox.jobOperations });
   // In the main session every sub-agent runs in the background (L649): the
   // owner sees it on the agents rail and keeps talking. A sub-agent has no

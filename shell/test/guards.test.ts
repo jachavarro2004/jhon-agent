@@ -1,7 +1,7 @@
 /**
  * pi's guard spawn and the jhon-scout write scope (T123, L773): judge() runs
  * `jhon hook pre-tool` with the child's environment, so vcs-guard reads the
- * agent from JHON_PI_AGENT (set by childEnv, shell/lib/agents.ts), and pi's
+ * agent from JHON_PI_AGENT (set by childEnv, shell/lib/agents/agents.ts), and pi's
  * payload names no agent_type.
  *
  *   jhon test

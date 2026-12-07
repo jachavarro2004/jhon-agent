@@ -26,7 +26,7 @@
  *
  * Claude Code sessions and `jhon review-native` read the default profile.
  */
-import type { AgentDef } from "../agents.ts";
+import type { AgentDef } from "../agents/agents.ts";
 
 /** The session entry that records the profile a session uses: `{ profile: <name> }`, or `{ profile: null }` once it is back on the default. */
 export const SESSION_PROFILE_ENTRY = "jhon-shell.session-profile/v1";

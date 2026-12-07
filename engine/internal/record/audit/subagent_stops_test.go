@@ -44,7 +44,7 @@ func TestBudgetNoticeIsItsOwnPart(t *testing.T) {
 }
 
 // 4: a /reload restarts the extension, which stops every task and hands the
-// task ids out again from agent-1 (shell/lib/background-tasks-tools.ts
+// task ids out again from agent-1 (shell/lib/agents/background-tasks-tools.ts
 // session_shutdown): a task id from before it names nothing after it.
 func TestReloadForgetsTheEarlierTaskIDs(t *testing.T) {
 	steps := []pstep{pstart("tui"), puser("go"),

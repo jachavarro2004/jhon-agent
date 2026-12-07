@@ -129,7 +129,7 @@ func FrameworkGuard(args []string, io IO) int {
 		}
 		// Interpreter code naming a protected path runs or imports Jhon's own
 		// code by hand (T81, L596: sub-agents launched from inline node code
-		// importing shell/lib/agents.ts, outside every Jhon tool).
+		// importing shell/lib/agents/agents.ts, outside every Jhon tool).
 		interpreter := scriptRunners[p.Name] || pythonName.MatchString(p.Name)
 		if p.Code != nil && interpreter {
 			for _, t := range shellparse.PathTokens.FindAllString(*p.Code, -1) {

@@ -1,5 +1,5 @@
 /**
- * shell/lib/child-budget.ts — T122 (L762 F2, L763): a sub-agent child's own
+ * shell/lib/agents/child-budget.ts — T122 (L762 F2, L763): a sub-agent child's own
  * budget. The main session's ladder (delegation notice, fresh-session notice,
  * compaction) never reaches a child. A child (JHON_PI_CHILD=1) gets:
  *
@@ -26,8 +26,8 @@
  * exploration-budget notice (T117e) is gone since T155 (L1377, L1394).
  */
 
-import { ContextBackstop } from "./conversation/context-backstop.ts";
-import { shellSettings } from "./settings.ts";
+import { ContextBackstop } from "../conversation/context-backstop.ts";
+import { shellSettings } from "../settings.ts";
 
 /** The share of the window, in percent, past which the child budget comes if it is smaller. */
 export const CHILD_BACKSTOP_SHARE = 40;

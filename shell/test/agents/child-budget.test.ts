@@ -19,9 +19,9 @@
  * is gone; how much it reads is the owner's. T166 (L1438): the lookup
  * classifier (read, grep, find, ls, inspect, codegraph, a bash command that
  * only reads) the read budget counts with moved from lib/exploration-budget.ts
- * to lib/child-budget.ts, and its tests here.
+ * to lib/agents/child-budget.ts, and its tests here.
  */
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import { test, after, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -29,14 +29,14 @@ import { chmodSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import jhon, { CONFIG_FILE } from "../extensions/jhon.ts";
-import { parseAgent, runAgent, type AgentDef, type ChildResult } from "../lib/agents.ts";
-import { childBudgetNotice, isLookup, readBudgetNotice, readOnlyBash, workerReadBudgetNotice } from "../lib/child-budget.ts";
-import { installShellSettings, SETTINGS_DEFAULTS, shellSettings } from "../lib/settings.ts";
-import { telemetryDir } from "../lib/telemetry.ts";
-import { memorySettings, OWNER_SETTINGS, useMemorySettings } from "./fake-jhon-settings.ts";
+import jhon, { CONFIG_FILE } from "../../extensions/jhon.ts";
+import { parseAgent, runAgent, type AgentDef, type ChildResult } from "../../lib/agents/agents.ts";
+import { childBudgetNotice, isLookup, readBudgetNotice, readOnlyBash, workerReadBudgetNotice } from "../../lib/agents/child-budget.ts";
+import { installShellSettings, SETTINGS_DEFAULTS, shellSettings } from "../../lib/settings.ts";
+import { telemetryDir } from "../../lib/telemetry.ts";
+import { memorySettings, OWNER_SETTINGS, useMemorySettings } from "../fake-jhon-settings.ts";
 
-const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const temps: string[] = [];
 after(() => { for (const d of temps) rmSync(d, { recursive: true, force: true }); });
 function tempDir(prefix: string): string {
@@ -428,7 +428,7 @@ test("the main session hears no exploration-budget notice however much it reads,
   }
 });
 
-// T166 (L1438): the lookup classifier lives in lib/child-budget.ts, the read budget's module.
+// T166 (L1438): the lookup classifier lives in lib/agents/child-budget.ts, the read budget's module.
 test("lib/child-budget.ts holds the lookup classifiers the sub-agent read budget uses", () => {
   for (const tool of ["read", "grep", "find", "ls", "inspect", "mcp__codegraph__codegraph_explore"]) assert.ok(isLookup(tool, {}), tool);
   assert.ok(isLookup("bash", { command: "cat a.ts" }));
@@ -449,5 +449,5 @@ test("read-only bash: reading pipes and chains count; writes, redirections and a
 
 test("the README documents the child budget key", () => {
   const readme = readFileSync(join(REPO, "shell", "README.md"), "utf8");
-  for (const key of ["child_backstop_tokens", "lib/child-budget.ts"]) assert.ok(readme.includes(key), key);
+  for (const key of ["child_backstop_tokens", "lib/agents/child-budget.ts"]) assert.ok(readme.includes(key), key);
 });

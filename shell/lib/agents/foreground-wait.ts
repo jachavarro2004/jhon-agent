@@ -4,7 +4,7 @@
 // session 25 calls starting with `sleep N` held it for 82.5 minutes. A wait
 // fits a background job better, with its condition inside the command, so the
 // job's end arrives as a message. This module recognises such a command; the
-// main session's guard (lib/background-tasks-tools.ts) lets it run and adds
+// main session's guard (lib/agents/background-tasks-tools.ts) lets it run and adds
 // a note to its result. bash_background and monitor commands are never judged here.
 
 import { BASH_BACKGROUND_TOOL, MONITOR_TOOL } from "./background-tasks.ts";

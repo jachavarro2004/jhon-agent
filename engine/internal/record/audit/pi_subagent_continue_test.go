@@ -92,7 +92,7 @@ func TestPiResumeForgetsTheEarlierTaskIDs(t *testing.T) {
 }
 
 // piBudgetNotice is the shell's notice a pi child hears past its context
-// budget (shell/lib/child-budget.ts childBudgetNotice), riding a tool
+// budget (shell/lib/agents/child-budget.ts childBudgetNotice), riding a tool
 // result's content as its own text part (pheard).
 const piBudgetNotice = "Context budget: this sub-agent's context is at 91K tokens, past its 80K-token budget. Wrap up: finish the step in hand, then return what you found as path:line evidence and decisions, not raw output, and what remains."
 

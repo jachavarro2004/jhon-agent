@@ -1,5 +1,5 @@
 /**
- * shell/lib/attention.ts — an agent waiting for the owner says so on pi's
+ * shell/lib/agents/attention.ts — an agent waiting for the owner says so on pi's
  * event bus as `jhon:owner-wait` (T15.4, T24b): `{ active: true, label }`
  * when the wait starts and `{ active: false }` when it settles, answered,
  * dismissed or failed. Any other extension may read it, such as a

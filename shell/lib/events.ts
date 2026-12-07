@@ -3,7 +3,7 @@
  */
 
 /**
- * A session's running background tasks (lib/background-tasks-tools.ts), for
+ * A session's running background tasks (lib/agents/background-tasks-tools.ts), for
  * the shell UI's bar and sidebar: `{ sessionId, tasks: [{ id, label, startedAt }] }`.
  */
 export const TASKS_EVENT = "jhon-shell:tasks";

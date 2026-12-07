@@ -10,7 +10,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { after } from "node:test";
-import { createTaskRegistry, type JobExecOperations, type TaskRecord } from "../lib/background-tasks.ts";
+import { createTaskRegistry, type JobExecOperations, type TaskRecord } from "../lib/agents/background-tasks.ts";
 import { createMonitorController, MONITOR_BATCH_MS, MONITOR_FLOOD_LINES, MONITOR_FLOOD_WINDOW_MS, MONITOR_LINES_PER_NOTICE, MONITOR_MAX_TIMEOUT_SECONDS, type MonitorNotice } from "../lib/ui/task-monitor.ts";
 
 const dirs: string[] = [];

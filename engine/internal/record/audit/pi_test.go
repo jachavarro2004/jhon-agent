@@ -90,7 +90,7 @@ func psub(agent, task, result string, calls ...pcall) pstep {
 }
 
 // pnotice is the notice Jhon's tasks extension records when a background
-// job ends (shell/lib/background-tasks-tools.ts): its command, its exit
+// job ends (shell/lib/agents/background-tasks-tools.ts): its command, its exit
 // code, and its last output lines.
 func pnotice(command string, exit int, last ...string) pstep {
 	text := fmt.Sprintf("Background job job-3 (\"CI\") exited with code %d after 35s.\nCommand: %s", exit, command)
@@ -169,7 +169,7 @@ func (w *pwriter) write(t *testing.T, path string) {
 }
 
 // piSessionWith writes the pi session steps describe, with a saved child
-// session per subagent call as shell/lib/agents.ts saves it, and returns
+// session per subagent call as shell/lib/agents/agents.ts saves it, and returns
 // the main session's path.
 func piSessionWith(t *testing.T, steps ...pstep) string {
 	t.Helper()
@@ -803,7 +803,7 @@ func TestPiVerifyVerdictIsTheReportsPlainLine(t *testing.T) {
 }
 
 // pagentNotice is the notice Jhon's tasks extension records when a
-// background sub-agent ends (shell/lib/background-tasks-tools.ts taskText):
+// background sub-agent ends (shell/lib/agents/background-tasks-tools.ts taskText):
 // its head line, then its answer.
 func pagentNotice(task, agent, answer string) pstep {
 	return pstep{kind: "agentNotice", agent: agent, task: task, text: "Background sub-agent " + task + " (" + agent + ") completed after 2m 10s.\n\n" + answer}

@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 import test, { after, type TestContext } from "node:test";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import jhon, { CONFIG_FILE } from "../../extensions/jhon.ts";
-import { childEnv, parseAgent } from "../../lib/agents.ts";
+import { childEnv, parseAgent } from "../../lib/agents/agents.ts";
 import { SESSION_PROFILE_CHANGED, SESSION_PROFILE_ENTRY, SESSION_PROFILE_ENV, SessionProfile, piRows, sessionMark, sessionProfileOnBranch } from "../../lib/conversation/session-profile.ts";
 import { useMemorySettings } from "../fake-jhon-settings.ts";
 

@@ -15,7 +15,7 @@ import "./isolated-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { visibleWidth } from "@earendil-works/pi-tui";
-import type { AgentRun, JobRecord, TaskRecord, ThreadItem } from "../lib/background-tasks.ts";
+import type { AgentRun, JobRecord, TaskRecord, ThreadItem } from "../lib/agents/background-tasks.ts";
 import { TasksView, formatViewTime } from "../lib/ui/tasks-view.ts";
 import { stripAnsi } from "../lib/ui/primitives/index.ts";
 import { assertRows, padded, plainTheme, spread, type SnapshotWidth } from "./rows.ts";

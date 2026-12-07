@@ -1,6 +1,6 @@
 /**
- * shell/lib/background-tasks-tools.ts — the main session's background tasks
- * (lib/background-tasks.ts) as the agent and the owner use them.
+ * shell/lib/agents/background-tasks-tools.ts — the main session's background tasks
+ * (lib/agents/background-tasks.ts) as the agent and the owner use them.
  *
  * The agent starts a command with `bash_background` or `monitor`, and a
  * sub-agent with `subagent` (extensions/jhon.ts, through BackgroundTasks);
@@ -22,19 +22,19 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runAgent, type AgentDef } from "./agents.ts";
 import { BASH_BACKGROUND_TOOL, createTaskRegistry, isStandaloneSleep, MAX_RUNNING_TASKS, MONITOR_TOOL, type AgentRun, type AgentStartOptions, type JobExecOperations, type JobRecord, type TaskRecord, type TaskRegistryDeps } from "./background-tasks.ts";
-import { OPEN_TASKS_EVENT, TASKS_EVENT } from "./events.ts";
+import { OPEN_TASKS_EVENT, TASKS_EVENT } from "../events.ts";
 import { foregroundWaitNote } from "./foreground-wait.ts";
-import { shellSettings, type ShellSettings } from "./settings.ts";
-import { recordUse } from "./ui-use.ts";
-import { openInExternalEditor } from "./ui/jhon-panel-editor.ts";
-import { closeWithRepaint } from "./ui/overlay.ts";
-import { JOBS_FINISHED_TTL_MS, shellEnabled } from "./ui/panel.ts";
-import { CARD_TONE, renderCard, type CardTheme } from "./ui/primitives/index.ts";
-import { TasksView } from "./ui/tasks-view.ts";
-import { createMonitorController, MONITOR_BATCH_MS, MONITOR_FLOOD_LINES, MONITOR_FLOOD_WINDOW_MS, MONITOR_LINES_PER_NOTICE, MONITOR_MAX_TIMEOUT_SECONDS, type MonitorBatch, type MonitorNotice, type MonitorStopReason } from "./ui/task-monitor.ts";
-import { sanitizeTerminalText } from "./ui/terminal-theme.ts";
-import { fromTheShell, withoutTheMark } from "./conversation/from-the-shell.ts";
-import { publishRunningWork } from "./conversation/announce-stop.ts";
+import { shellSettings, type ShellSettings } from "../settings.ts";
+import { recordUse } from "../ui-use.ts";
+import { openInExternalEditor } from "../ui/jhon-panel-editor.ts";
+import { closeWithRepaint } from "../ui/overlay.ts";
+import { JOBS_FINISHED_TTL_MS, shellEnabled } from "../ui/panel.ts";
+import { CARD_TONE, renderCard, type CardTheme } from "../ui/primitives/index.ts";
+import { TasksView } from "../ui/tasks-view.ts";
+import { createMonitorController, MONITOR_BATCH_MS, MONITOR_FLOOD_LINES, MONITOR_FLOOD_WINDOW_MS, MONITOR_LINES_PER_NOTICE, MONITOR_MAX_TIMEOUT_SECONDS, type MonitorBatch, type MonitorNotice, type MonitorStopReason } from "../ui/task-monitor.ts";
+import { sanitizeTerminalText } from "../ui/terminal-theme.ts";
+import { fromTheShell, withoutTheMark } from "../conversation/from-the-shell.ts";
+import { publishRunningWork } from "../conversation/announce-stop.ts";
 
 /** The custom message type of every task notice. */
 export const TASK_NOTICE_TYPE = "jhon-tasks.notice";
@@ -259,7 +259,7 @@ export interface BackgroundTasksDeps {
 	 * undefined runs it unwrapped; a refusal is thrown before any job starts.
 	 */
 	sandbox?: (shellPath: string | undefined) => JobExecOperations | undefined;
-	/** How a background sub-agent's child runs; lib/agents.ts by default. */
+	/** How a background sub-agent's child runs; lib/agents/agents.ts by default. */
 	runAgent?: TaskRegistryDeps["runAgent"];
 	now?: () => number;
 	schedule?: (fn: () => void, ms: number) => () => void;

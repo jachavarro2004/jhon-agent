@@ -1,19 +1,19 @@
 /**
- * lib/background-tasks.ts, its commands: a job runs in the shell it is handed,
+ * lib/agents/background-tasks.ts, its commands: a job runs in the shell it is handed,
  * writes its bytes to `<id>.log`, keeps its last 20 lines of at most 2,000
  * characters each, hands a monitor each line, and reports its own end once;
  * a stop reports nothing. Commands and sub-agents share ids, the 25-task
  * limit and the per-session list.
  */
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { after } from "node:test";
 import { createLocalBashOperations } from "@earendil-works/pi-coding-agent";
-import { createOutputTail, createTaskRegistry, MAX_RUNNING_TASKS, MAX_TAIL_LINE_CHARS, TAIL_LINES, type JobExecOperations, type JobRecord, type TaskRecord } from "../lib/background-tasks.ts";
-import type { AgentDef, ChildResult } from "../lib/agents.ts";
+import { createOutputTail, createTaskRegistry, MAX_RUNNING_TASKS, MAX_TAIL_LINE_CHARS, TAIL_LINES, type JobExecOperations, type JobRecord, type TaskRecord } from "../../lib/agents/background-tasks.ts";
+import type { AgentDef, ChildResult } from "../../lib/agents/agents.ts";
 
 const dirs: string[] = [];
 after(() => { for (const d of dirs) rmSync(d, { recursive: true, force: true }); });

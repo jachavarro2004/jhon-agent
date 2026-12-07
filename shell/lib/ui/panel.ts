@@ -24,12 +24,12 @@ import type { LddStatus, Lane } from "./ldd-status.ts";
 import { ago as shortAgo } from "./pane.ts";
 import { formatTokens } from "./bars.ts";
 
-/** A running background task (a job or a sub-agent) as lib/background-tasks-tools.ts reports it. */
+/** A running background task (a job or a sub-agent) as lib/agents/background-tasks-tools.ts reports it. */
 export type RunningJobDisplay = {
 	id: string;
 	/** What runs: a shell command, a monitor, or a sub-agent. */
 	kind?: "command" | "monitor" | "agent";
-	/** A sub-agent's is `<agent>: <what it does>` (its short label, lib/background-tasks.ts agentLabel); a job's, its command or its label. */
+	/** A sub-agent's is `<agent>: <what it does>` (its short label, lib/agents/background-tasks.ts agentLabel); a job's, its command or its label. */
 	label: string;
 	startedAt: number;
 	/** A sub-agent's latest step. */
@@ -43,7 +43,7 @@ export type RunningJobDisplay = {
 	exitCode?: number | null;
 };
 
-/** How long a finished job is reported after it ends (lib/background-tasks-tools.ts). */
+/** How long a finished job is reported after it ends (lib/agents/background-tasks-tools.ts). */
 export const JOBS_FINISHED_TTL_MS = 60 * 1000;
 
 /** The shell draws its chrome unless JHON_SHELL turns it off; never in a jhon child session. */

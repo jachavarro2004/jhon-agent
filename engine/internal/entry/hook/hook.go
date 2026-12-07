@@ -154,7 +154,7 @@ func othersCall(scoped bool, name string, p Payload) bool {
 // caller is the agent making the call: the owner a guard was rendered for
 // (Claude Code, `--agent <name>`), else the payload's agent_type, else, in
 // a pi child (`--agent *`), the agent pi's subagent tool named in
-// JHON_PI_AGENT (shell/lib/agents.ts); "" when none is named.
+// JHON_PI_AGENT (shell/lib/agents/agents.ts); "" when none is named.
 func caller(name string, p Payload) string {
 	if name != "" && name != "*" {
 		return name

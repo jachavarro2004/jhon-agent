@@ -25,7 +25,7 @@
  *
  * After a compaction pi reports the context as unknown until the next reply
  * (getContextUsage, agent-session.js:3607-3634), so nothing recompacts on the
- * stale usage. A child never compacts here (lib/child-budget.ts).
+ * stale usage. A child never compacts here (lib/agents/child-budget.ts).
  */
 import { fromTheShell } from "./from-the-shell.ts";
 

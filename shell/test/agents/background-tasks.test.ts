@@ -1,14 +1,14 @@
 /**
- * lib/background-tasks.ts, its sub-agents: the main session runs them in the
+ * lib/agents/background-tasks.ts, its sub-agents: the main session runs them in the
  * background beside its commands, in one registry. Each settles exactly once
  * (completed or failed), reported through onSettled; a stop cancels it and
  * reports nothing, as it does for a command.
  */
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createTaskRegistry, type AgentRun, type TaskRecord } from "../lib/background-tasks.ts";
-import type { AgentDef, ChildEvent, ChildResult } from "../lib/agents.ts";
+import { createTaskRegistry, type AgentRun, type TaskRecord } from "../../lib/agents/background-tasks.ts";
+import type { AgentDef, ChildEvent, ChildResult } from "../../lib/agents/agents.ts";
 
 const worker: AgentDef = { name: "worker", description: "w", model: "m", tools: [], bounded: true, body: "" };
 

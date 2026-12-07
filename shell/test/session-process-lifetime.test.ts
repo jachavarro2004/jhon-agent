@@ -1,6 +1,6 @@
 /**
  * T273: a sub-agent's processes end with it. A pi child that receives
- * SIGTERM (lib/agents.ts stops a child that way, on a cancel or its
+ * SIGTERM (lib/agents/agents.ts stops a child that way, on a cancel or its
  * timeout) ends every bash command it started, the programs they started
  * too, with the sandbox off as with it on; and it says so to the guards it
  * runs (LINES_END_WITH_AGENT_ENV), which then let a wait loop run. A
@@ -15,7 +15,7 @@ import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { LINES_END_WITH_AGENT_ENV, wireSandbox } from "../lib/sandbox.ts";
-import { waitFor } from "./bounded-wait.ts";
+import { waitFor } from "./support/bounded-wait.ts";
 
 const LIB = join(dirname(fileURLToPath(import.meta.url)), "..", "lib", "sandbox.ts");
 

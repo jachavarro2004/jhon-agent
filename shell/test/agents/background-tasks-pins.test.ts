@@ -6,18 +6,18 @@
  * tasks event, notices of another session, the headless wait setting,
  * session end, the registry's small rules and the output's location.
  */
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { after } from "node:test";
-import { activityLine, applyThreadEvent, createTaskRegistry, executionsResult, runsExecutions, type AgentRun, type JobRecord, type TaskRecord, type ThreadItem } from "../lib/background-tasks.ts";
-import { formatTaskDuration, registerBackgroundTasks, taskOutcome } from "../lib/background-tasks-tools.ts";
-import { isStandaloneSleep, type JobExecOperations } from "../lib/background-tasks.ts";
-import { TASKS_EVENT } from "../lib/events.ts";
-import type { AgentDef, ChildResult } from "../lib/agents.ts";
-import { session } from "./background-tasks-capture.ts";
+import { activityLine, applyThreadEvent, createTaskRegistry, executionsResult, runsExecutions, type AgentRun, type JobRecord, type TaskRecord, type ThreadItem } from "../../lib/agents/background-tasks.ts";
+import { formatTaskDuration, registerBackgroundTasks, taskOutcome } from "../../lib/agents/background-tasks-tools.ts";
+import { isStandaloneSleep, type JobExecOperations } from "../../lib/agents/background-tasks.ts";
+import { TASKS_EVENT } from "../../lib/events.ts";
+import type { AgentDef, ChildResult } from "../../lib/agents/agents.ts";
+import { session } from "../support/background-tasks-capture.ts";
 
 const dirs: string[] = [];
 const scratch = (prefix: string) => { const d = mkdtempSync(join(tmpdir(), prefix)); dirs.push(d); return d; };

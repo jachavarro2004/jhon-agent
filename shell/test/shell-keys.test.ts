@@ -14,7 +14,7 @@ import test from "node:test";
 import { tmpdir } from "node:os";
 import { customizeRows } from "../lib/ui/customize/registry.ts";
 import { KEYS, piReservedAction } from "../lib/ui/customize/keys.ts";
-import { registerBackgroundTasks, jobsKey } from "../lib/background-tasks-tools.ts";
+import { registerBackgroundTasks, jobsKey } from "../lib/agents/background-tasks-tools.ts";
 import { SETTINGS_DEFAULTS } from "../lib/settings.ts";
 import { envOverrides, memorySettings } from "./fake-jhon-settings.ts";
 

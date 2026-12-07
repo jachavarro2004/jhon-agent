@@ -46,7 +46,7 @@ export class ContextBackstop {
   private readonly share: number;
   private readonly notice: (tokens: number, threshold: number) => string;
 
-  /** T122: a child's budget reuses this latch with its own share and notice (lib/child-budget.ts). */
+  /** T122: a child's budget reuses this latch with its own share and notice (lib/agents/child-budget.ts). */
   constructor(budget: () => number = () => shellSettings().backstopTokens(), share = BACKSTOP_SHARE, notice = backstopNotice) {
     this.budget = budget;
     this.share = share;

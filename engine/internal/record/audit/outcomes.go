@@ -383,7 +383,7 @@ func capRefused(text string) bool {
 }
 
 // budgetNotice is the notice a pi child hears once its context is past its
-// budget (shell/lib/child-budget.ts childBudgetNotice, since T122), which the
+// budget (shell/lib/agents/child-budget.ts childBudgetNotice, since T122), which the
 // shell appends to a tool result as its last text part, before only the read
 // budget's reminder (childReads, `Read budget: …`) when both are due, each a
 // text part of its own after the tool's output. Only a result that ends so
@@ -408,7 +408,7 @@ func appendedNotice(r ToolResult) bool {
 // checkpoints is the agents told to stop at the budget notice and return
 // what is done and what remains (prose/agents/jhon-builder.md): a
 // builder-type agent, as the shell's read budget names one
-// (shell/lib/child-budget.ts readBudgetKind). A scout returns what it found
+// (shell/lib/agents/child-budget.ts readBudgetKind). A scout returns what it found
 // there, its finished part; a checker or a review facet is told nothing.
 // The retired jd-fix-agent, a builder in the read budget until T172 removed
 // it, is not one: it never ran on pi (T263).
