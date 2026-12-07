@@ -12,11 +12,6 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/release"
 )
 
-// This file's name sorts after the package's other test files on purpose:
-// a git stopped at its deadline here stays in this process's record
-// (project.GitStalls), which every later command of the test binary prints
-// on stderr, so a test that compares stderr exactly must run before these.
-
 // T301: doctor names a FIFO planted where git reads a file of the
 // repository (here its HEAD), says what it holds and the command that
 // removes it, fails, and runs no git there (git would wait on it).
@@ -70,6 +65,28 @@ func gitRepoWithCommit(t *testing.T) string {
 	return dir
 }
 
+// ownProcessEnv names, in a child of the test binary, the test it runs.
+const ownProcessEnv = "JHON_CLI_TEST_IN_ITS_OWN_PROCESS"
+
+// inItsOwnProcess runs the calling top-level test again in a child process
+// of the test binary, its result the test's, and reports whether this is
+// that child, which runs the test's body: a git the body stops at its
+// deadline stays in the process's record (project.GitStalls), which every
+// later command of the test binary prints on stderr, and dies with the
+// child, so the package's tests pass in any order.
+func inItsOwnProcess(t *testing.T) bool {
+	t.Helper()
+	if os.Getenv(ownProcessEnv) == t.Name() {
+		return true
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$")
+	cmd.Env = append(os.Environ(), ownProcessEnv+"="+t.Name())
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Errorf("%s in its own process: %v\n%s", t.Name(), err, out)
+	}
+	return false
+}
+
 // doctorProject is doctor's project section run in dir, failing the test
 // when it does not return in 15s.
 func doctorProject(t *testing.T, dir string) (string, int) {
@@ -97,6 +114,9 @@ func doctorProject(t *testing.T, dir string) (string, int) {
 // stops a git read of doctor's own at its deadline; doctor names that git
 // and the command that finds the file, fails, and returns.
 func TestDoctorNamesAStalledGitAndHowToFindTheFile(t *testing.T) {
+	if !inItsOwnProcess(t) {
+		return
+	}
 	dir := gitRepoWithCommit(t)
 	sub := filepath.Join(dir, "src")
 	if err := os.Mkdir(sub, 0o755); err != nil {
