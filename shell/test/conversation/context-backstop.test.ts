@@ -10,20 +10,20 @@
  * fresh-session notice (150K), then auto-compaction (200K); two on one reply
  * are one notice.
  */
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import { test, after, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import jhon, { CONFIG_FILE } from "../extensions/jhon.ts";
-import { BACKSTOP_ENTRY } from "../lib/context-backstop.ts";
-import { FRESH_SESSION_ENTRY } from "../lib/fresh-session.ts";
-import { installShellSettings, SETTINGS_DEFAULTS, shellSettings } from "../lib/settings.ts";
-import { memorySettings } from "./fake-jhon-settings.ts";
+import jhon, { CONFIG_FILE } from "../../extensions/jhon.ts";
+import { BACKSTOP_ENTRY } from "../../lib/conversation/context-backstop.ts";
+import { FRESH_SESSION_ENTRY } from "../../lib/conversation/fresh-session.ts";
+import { installShellSettings, SETTINGS_DEFAULTS, shellSettings } from "../../lib/settings.ts";
+import { memorySettings } from "../fake-jhon-settings.ts";
 
-const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 // T194 (L1608): the mark the shell's own messages open with; pi hands each to the model as user text.
 const MARK = "[From the Jhon shell, not the owner; it does not set the reply language]";
 const temps: string[] = [];

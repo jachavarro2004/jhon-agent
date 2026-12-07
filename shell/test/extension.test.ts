@@ -22,7 +22,7 @@ import jhon, { claudeCall, inspect, judge, loadConfig, CONFIG_FILE, SESSION_ENTR
 import { createServer } from "node:net";
 import { memoryDir } from "../lib/memory.ts";
 import { continuedScope } from "../lib/agents.ts";
-import { ModelChoice } from "../lib/model-choice.ts";
+import { ModelChoice } from "../lib/conversation/model-choice.ts";
 import { lddPrompt } from "../lib/workflow/ldd-command.ts";
 import { lddForSidebar, type LddStatus } from "../lib/ui/ldd-status.ts";
 import { OWNER_SETTINGS, useMemorySettings } from "./fake-jhon-settings.ts";
@@ -2181,7 +2181,7 @@ test("the main session suggests a fresh session once at 50% of its context and o
 
 // T115a (L691): on a very large window the token budget (150K by default, three quarters of compact_tokens) comes first.
 test("on a very large window the main session suggests a fresh session once past the token budget", async () => {
-  // T115e's backstop (100K, half of compact_tokens) comes first on this window; it fires at 120K alone (test/context-backstop.test.ts has the ladder).
+  // T115e's backstop (100K, half of compact_tokens) comes first on this window; it fires at 120K alone (test/conversation/context-backstop.test.ts has the ladder).
   const notices: string[] = [];
   const sent: string[] = [];
   const main = loadedWith(agentDir(), {}, { sendMessage: (m: any) => sent.push(m.content) }).handlers;

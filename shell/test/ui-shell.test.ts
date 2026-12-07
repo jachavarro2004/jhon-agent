@@ -8,7 +8,7 @@ import test, { after } from "node:test";
 import { initTheme, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { visibleWidth, VStack, type TUI } from "@earendil-works/pi-tui";
 import { resolveSessionWorktree } from "../lib/ui/session-worktree-registry.ts";
-import { SESSION_PROFILE_CHANGED, SESSION_PROFILE_ENTRY } from "../lib/session-profile.ts";
+import { SESSION_PROFILE_CHANGED, SESSION_PROFILE_ENTRY } from "../lib/conversation/session-profile.ts";
 import installShellUi, { createActiveProfileReader, JhonPromptEditor } from "../extensions/ui.ts";
 import { barModel, renderTopRow } from "../lib/ui/bars.ts";
 import { SANDBOX_EVENT } from "../lib/events.ts";

@@ -1,12 +1,12 @@
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { activeProfileName } from "../lib/profiles.ts";
-import { installShellSettings, ShellSettings } from "../lib/settings.ts";
-import { memoryJhon, useMemorySettings } from "./fake-jhon-settings.ts";
+import { activeProfileName } from "../../lib/conversation/profiles.ts";
+import { installShellSettings, ShellSettings } from "../../lib/settings.ts";
+import { memoryJhon, useMemorySettings } from "../fake-jhon-settings.ts";
 
 function profilesFile(t: test.TestContext, body: string): string {
 	const dir = mkdtempSync(join(tmpdir(), "jhon-profiles-"));

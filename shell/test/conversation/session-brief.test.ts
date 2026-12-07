@@ -1,7 +1,7 @@
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseSessionBrief, sessionBriefs } from "../lib/session-brief.ts";
+import { parseSessionBrief, sessionBriefs } from "../../lib/conversation/session-brief.ts";
 
 // T31 D: pi's main session gets the binding lead and the project's rules
 // `jhon hook session-brief` prints, only in a project that uses LDD;

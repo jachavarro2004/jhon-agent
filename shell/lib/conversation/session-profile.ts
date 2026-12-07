@@ -1,5 +1,5 @@
 /**
- * shell/lib/session-profile.ts — T120 (L979 option A, L980): the profile one
+ * shell/lib/conversation/session-profile.ts — T120 (L979 option A, L980): the profile one
  * session uses, apart from the default for new sessions.
  *
  * The engine keeps one default profile (settings' pi.profile, else
@@ -26,7 +26,7 @@
  *
  * Claude Code sessions and `jhon review-native` read the default profile.
  */
-import type { AgentDef } from "./agents.ts";
+import type { AgentDef } from "../agents.ts";
 
 /** The session entry that records the profile a session uses: `{ profile: <name> }`, or `{ profile: null }` once it is back on the default. */
 export const SESSION_PROFILE_ENTRY = "jhon-shell.session-profile/v1";

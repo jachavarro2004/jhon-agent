@@ -42,7 +42,7 @@ import (
 // notSmallLine is status's line for a change that is not small (ldd.NotSmallNote).
 const notSmallLine = "not small: read "
 
-// fullContext is how pi's shell opens the full context it loads (shell/lib/lean-context.ts FULL_MESSAGE).
+// fullContext is how pi's shell opens the full context it loads (shell/lib/conversation/lean-context.ts FULL_MESSAGE).
 const fullContext = "Jhon: this work needs the full context"
 
 var statusChange = lazyregexp.New(`(?m)^change\s+(\S+)`)

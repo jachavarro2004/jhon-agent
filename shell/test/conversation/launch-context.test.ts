@@ -9,16 +9,16 @@
  * Fakes only: a fake `jhon` (JHON_BIN), a fake `codegraph` first on PATH, a
  * fake pi (JHON_PI_BIN) that records what it was given.
  */
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import test, { after } from "node:test";
-import jhon from "../extensions/jhon.ts";
-import { continuation } from "../lib/agents.ts";
-import { CODE_MAP_HEADING, DECISIONS_HEADING, DECISIONS_LINES, TESTS_TO_JUDGE_HEADING, briefNames, decisionsBlock, launchContext, withoutLaunchContext } from "../lib/launch-context.ts";
+import jhon from "../../extensions/jhon.ts";
+import { continuation } from "../../lib/agents.ts";
+import { CODE_MAP_HEADING, DECISIONS_HEADING, DECISIONS_LINES, TESTS_TO_JUDGE_HEADING, briefNames, decisionsBlock, launchContext, withoutLaunchContext } from "../../lib/conversation/launch-context.ts";
 
 const temps: string[] = [];
 after(() => { for (const d of temps) rmSync(d, { recursive: true, force: true }); });

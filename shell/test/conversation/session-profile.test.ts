@@ -12,7 +12,7 @@
  *
  *   jhon test
  */
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,12 +20,12 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test, { after, type TestContext } from "node:test";
 import { visibleWidth } from "@earendil-works/pi-tui";
-import jhon, { CONFIG_FILE } from "../extensions/jhon.ts";
-import { childEnv, parseAgent } from "../lib/agents.ts";
-import { SESSION_PROFILE_CHANGED, SESSION_PROFILE_ENTRY, SESSION_PROFILE_ENV, SessionProfile, piRows, sessionMark, sessionProfileOnBranch } from "../lib/session-profile.ts";
-import { useMemorySettings } from "./fake-jhon-settings.ts";
+import jhon, { CONFIG_FILE } from "../../extensions/jhon.ts";
+import { childEnv, parseAgent } from "../../lib/agents.ts";
+import { SESSION_PROFILE_CHANGED, SESSION_PROFILE_ENTRY, SESSION_PROFILE_ENV, SessionProfile, piRows, sessionMark, sessionProfileOnBranch } from "../../lib/conversation/session-profile.ts";
+import { useMemorySettings } from "../fake-jhon-settings.ts";
 
-const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const HOOK_BIN = process.env.JHON_TEST_BIN || join(REPO, "build", "jhon");
 const temps: string[] = [];
 after(() => { for (const d of temps) rmSync(d, { recursive: true, force: true }); });

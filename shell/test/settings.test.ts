@@ -6,7 +6,7 @@ import { dirname, join, relative } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { installShellSettings, jhonSettingsBackend, retiredNotice, SETTINGS_DEFAULTS, shellSettings, ShellSettings } from "../lib/settings.ts";
-import { FreshSessionLatch } from "../lib/fresh-session.ts";
+import { FreshSessionLatch } from "../lib/conversation/fresh-session.ts";
 import { fakeJhon, memorySettings } from "./fake-jhon-settings.ts";
 
 const SHELL = join(dirname(fileURLToPath(import.meta.url)), "..");

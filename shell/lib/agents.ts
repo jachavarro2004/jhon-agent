@@ -29,8 +29,8 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { recordEvent, type Attributes } from "./telemetry.ts";
 import { childContext, leanBody } from "./child-context.ts";
-import { SESSION_PROFILE_ENV } from "./session-profile.ts";
-import { withoutLaunchContext } from "./launch-context.ts";
+import { SESSION_PROFILE_ENV } from "./conversation/session-profile.ts";
+import { withoutLaunchContext } from "./conversation/launch-context.ts";
 
 export type AgentDef = {
   name: string;
@@ -199,7 +199,7 @@ export function childArgs(agent: AgentDef, task: string, session?: ChildSession 
  * with the tools it may call and, for a bounded agent, the file holding its
  * task. Nothing the parent inherited from an outer child survives. With
  * `sessionProfile` (T120), the profile the launching session uses, which the
- * child's own sub-agents follow (lib/session-profile.ts); a session on the
+ * child's own sub-agents follow (lib/conversation/session-profile.ts); a session on the
  * default passes none.
  */
 export function childEnv(agent: AgentDef, taskFile?: string, base: NodeJS.ProcessEnv = process.env, sessionProfile?: string): NodeJS.ProcessEnv {

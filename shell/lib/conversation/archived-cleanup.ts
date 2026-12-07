@@ -1,5 +1,5 @@
 /**
- * shell/lib/archived-cleanup.ts — T347: once, at the start of pi's main
+ * shell/lib/conversation/archived-cleanup.ts — T347: once, at the start of pi's main
  * interactive session, the engine removes what archived changes left behind
  * that is all on the default branch (`jhon hook archived-cleanup`,
  * engine/internal/entry/hook/archivedcleanup.go), and the owner reads one line per

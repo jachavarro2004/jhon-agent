@@ -26,7 +26,7 @@
  * exploration-budget notice (T117e) is gone since T155 (L1377, L1394).
  */
 
-import { ContextBackstop } from "./context-backstop.ts";
+import { ContextBackstop } from "./conversation/context-backstop.ts";
 import { shellSettings } from "./settings.ts";
 
 /** The share of the window, in percent, past which the child budget comes if it is smaller. */

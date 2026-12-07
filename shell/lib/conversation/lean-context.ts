@@ -1,5 +1,5 @@
 /**
- * shell/lib/lean-context.ts — T146h (L1278, L1280): a small task starts lean.
+ * shell/lib/conversation/lean-context.ts — T146h (L1278, L1280): a small task starts lean.
  *
  * pi's main session appends the lean prompt (jhon.json `lean`, prose/lean.md
  * rendered) instead of the orchestrator when `jhon hook session-brief` says

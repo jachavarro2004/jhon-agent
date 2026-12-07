@@ -1,15 +1,15 @@
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after } from "node:test";
-import jhon, { CONFIG_FILE } from "../extensions/jhon.ts";
-import { FULL_MESSAGE, changeMoment, contextLevel, fullOnBranch, fullTrigger, leanDeferred } from "../lib/lean-context.ts";
-import { parseSessionBrief } from "../lib/session-brief.ts";
-import { ToolPolicy, toolsMoreTool } from "../lib/tools-deferred.ts";
-import { LDD_REMINDER } from "../lib/workflow/ldd-reminder.ts";
+import jhon, { CONFIG_FILE } from "../../extensions/jhon.ts";
+import { FULL_MESSAGE, changeMoment, contextLevel, fullOnBranch, fullTrigger, leanDeferred } from "../../lib/conversation/lean-context.ts";
+import { parseSessionBrief } from "../../lib/conversation/session-brief.ts";
+import { ToolPolicy, toolsMoreTool } from "../../lib/conversation/tools-deferred.ts";
+import { LDD_REMINDER } from "../../lib/workflow/ldd-reminder.ts";
 
 // T146h (L1278, L1280): pi's session starts lean when no change is active or
 // the active one is small, and loads the full context once, as one

@@ -114,7 +114,7 @@ type toolCall struct {
 var testFailed = regexp.MustCompile(`FAILED \(|"status":\s*"fail`)
 
 // shellMark is the mark the Jhon shell opens each message it writes for
-// the model with (T194, L1608): shell/lib/from-the-shell.ts NOT_THE_OWNER,
+// the model with (T194, L1608): shell/lib/conversation/from-the-shell.ts NOT_THE_OWNER,
 // which a test holds this to. The bench cannot import the audit's copy
 // (engine/internal), so it keeps this one.
 const shellMark = "[From the Jhon shell, not the owner; it does not set the reply language]"

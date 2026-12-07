@@ -33,8 +33,8 @@ import { CARD_TONE, renderCard, type CardTheme } from "./ui/primitives/index.ts"
 import { TasksView } from "./ui/tasks-view.ts";
 import { createMonitorController, MONITOR_BATCH_MS, MONITOR_FLOOD_LINES, MONITOR_FLOOD_WINDOW_MS, MONITOR_LINES_PER_NOTICE, MONITOR_MAX_TIMEOUT_SECONDS, type MonitorBatch, type MonitorNotice, type MonitorStopReason } from "./ui/task-monitor.ts";
 import { sanitizeTerminalText } from "./ui/terminal-theme.ts";
-import { fromTheShell, withoutTheMark } from "./from-the-shell.ts";
-import { publishRunningWork } from "./announce-stop.ts";
+import { fromTheShell, withoutTheMark } from "./conversation/from-the-shell.ts";
+import { publishRunningWork } from "./conversation/announce-stop.ts";
 
 /** The custom message type of every task notice. */
 export const TASK_NOTICE_TYPE = "jhon-tasks.notice";

@@ -170,7 +170,7 @@ export function compactionPercent(contextWindow: number | undefined, at: number 
 }
 
 /**
- * The context tokens at which the main session compacts (lib/compaction.ts):
+ * The context tokens at which the main session compacts (lib/conversation/compaction.ts):
  * Jhon's share of the window or its token budget, whichever comes first, or
  * pi's own point (the window less its reserve) when that comes first or Jhon
  * leaves compaction to pi; undefined for an unknown window.
@@ -238,7 +238,7 @@ export function renderStatusBar(model: BarModel, theme: ThemeLike, cells: number
 	const badge = model.mode ? MODE_BADGES[model.mode] : undefined;
 	const profile = model.profile ? clean(model.profile) : "";
 	const percent = model.contextPercent === null ? null : Math.round(model.contextPercent);
-	// The real compaction point (lib/compaction.ts): the share, the token budget or pi's own, whichever is first.
+	// The real compaction point (lib/conversation/compaction.ts): the share, the token budget or pi's own, whichever is first.
 	const point = compactionTokens(model.contextWindow, options.compactAt === undefined ? compactAt() ?? null : options.compactAt, options.compactTokens ?? shellSettings().compactTokens());
 	const compacts = point === undefined || !model.contextWindow ? undefined : Math.round((100 * point) / model.contextWindow);
 	const note = compacts !== undefined && percent !== null && percent >= compacts - NOTE_FROM;

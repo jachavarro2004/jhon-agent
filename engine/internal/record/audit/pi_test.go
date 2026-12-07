@@ -203,7 +203,7 @@ func piSessionWith(t *testing.T, steps ...pstep) string {
 			w.entry("custom_message", "customType", "jhon-tasks.notice", "content", s.text, "display", true,
 				"details", jscompat.Obj("jhonTasks", jscompat.Obj("id", "job-3", "kind", "command", "status", "exited", "succeeded", s.n == 0, "exitCode", float64(s.n))))
 		case "full":
-			// The shell's message that the full context now binds (shell/lib/lean-context.ts FULL_MESSAGE).
+			// The shell's message that the full context now binds (shell/lib/conversation/lean-context.ts FULL_MESSAGE).
 			w.entry("custom_message", "customType", "jhon-full", "content", "Jhon: this work needs the full context; it binds from now on.\n\n# Orchestrator", "display", false)
 		case "subagentResult":
 			w.entry("custom_message", "customType", "jhon-subagent.result", "content", s.text, "display", true,

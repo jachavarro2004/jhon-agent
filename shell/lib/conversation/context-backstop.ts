@@ -6,7 +6,7 @@
  * that needs several steps, with a short handoff, and keep single small edits
  * and state checks inline. The ladder, all from compact_at and compact_tokens
  * since T155 (L1394): this backstop (100K), the fresh-session notice (150K,
- * lib/fresh-session.ts), auto-compaction (200K).
+ * lib/conversation/fresh-session.ts), auto-compaction (200K).
  *
  * ctx.getContextUsage() is read at most once per BACKSTOP_INTERVAL_MS; a
  * compaction lets the next read come at once, and a read below the threshold
@@ -14,7 +14,7 @@
  * persisted message, never in the system prompt (T115c/d: the cached prefix holds).
  */
 
-import { shellSettings } from "./settings.ts";
+import { shellSettings } from "../settings.ts";
 
 /** The custom message that hands the agent the backstop after a reply. */
 export const BACKSTOP_ENTRY = "jhon-context-backstop";

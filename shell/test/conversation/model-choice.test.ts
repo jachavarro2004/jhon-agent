@@ -1,18 +1,18 @@
 /**
  * A Jhon session never calls a model nobody chose (T130, L920 B1), by the rule
- * the owner reduced (L944): lib/model-choice.ts judges with what the shell
+ * the owner reduced (L944): lib/conversation/model-choice.ts judges with what the shell
  * knows for certain at session start and in the process, and never reads a
  * session's history.
  *
  *   jhon test
  */
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ModelChoice, settingsDefaults, type ChoiceCtx } from "../lib/model-choice.ts";
+import { ModelChoice, settingsDefaults, type ChoiceCtx } from "../../lib/conversation/model-choice.ts";
 import { mkdirSync } from "node:fs";
 
 const NAMED = { provider: "anthropic", id: "claude-opus-4-5" };

@@ -1,5 +1,5 @@
 /**
- * shell/lib/model-choice.ts — a Jhon session never calls a model nobody chose
+ * shell/lib/conversation/model-choice.ts — a Jhon session never calls a model nobody chose
  * (T130, L920 B1; the rule as the owner reduced it, L944).
  *
  * pi picks a session's first model in this order (core/model-resolver.js,

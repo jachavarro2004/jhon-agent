@@ -9,7 +9,7 @@
  *   marker, or markers out of order keep the organic rules whole, never a
  *   half-spliced prompt, and say why once.
  *
- * - A lean session (lib/lean-context.ts) in `writer` mode carries the writer
+ * - A lean session (lib/conversation/lean-context.ts) in `writer` mode carries the writer
  *   rules after the lean text (T289 D2): the guard limits the session's
  *   inline writes whenever the mode is writer, so the model is told why,
  *   lean or full, after a switch to a writer profile too. Back to inline
@@ -17,7 +17,7 @@
  *   (INLINE_AGAIN).
  *
  * The mode is read once per session, with the rest of the prompt's frozen
- * parts (lib/session-prompt.ts), so the prompt stays byte-stable; `u` in the
+ * parts (lib/conversation/session-prompt.ts), so the prompt stays byte-stable; `u` in the
  * profiles panel reads it again once when it changes the mode.
  */
 
@@ -89,7 +89,7 @@ export function modeSwitchNotice(mode: Delegation): string {
 export interface ProfileModeDeps {
 	/** `jhon profile use <name>`: the default for new sessions. */
 	use(name: string): Promise<unknown>;
-	/** T120: makes the profile this session's (lib/session-profile.ts), writing nothing global. `refused`: why it was not, with nothing changed; `notice`: what the owner hears of it (the orchestrator's switch). */
+	/** T120: makes the profile this session's (lib/conversation/session-profile.ts), writing nothing global. `refused`: why it was not, with nothing changed; `notice`: what the owner hears of it (the orchestrator's switch). */
 	useInSession(name: string): Promise<{ refused?: string; notice?: string }>;
 	/** `jhon profile mode <profile> <mode>`. */
 	setMode(profile: string, mode: Delegation): Promise<unknown>;
