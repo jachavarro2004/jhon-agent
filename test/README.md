@@ -17,7 +17,7 @@ jhon-shell's tests in `shell/test/`, and the coverage matrix), or one area with
 | `architecture/` | The engine's package structure: exactly the internal imports `imports.txt` records, `cli` composed only by `cmd/jhon`, and the leaf packages free of internal dependencies. |
 | `render/` | The renderer: what `jhon sync` writes for Claude Code and pi, the validation rules, the runtime matrix, and the model profiles. |
 | `release/` | `jhon sync`, `publish`, `start`, `sessions`, and `doctor`, in scratch homes over a scratch source repository. |
-| `hooks/` | The repository's Git pre-push checks and whether editing studio output triggers an LDD prompt. |
+| `githooks/` | The repository's Git pre-push checks. |
 | `cli/` | Commands outside LDD that have no test folder of their own. |
 | `hygiene/` | Repository-wide conventions for source files, documentation and tests. |
 | `profiles/` | Model profiles exposed by the binary. |

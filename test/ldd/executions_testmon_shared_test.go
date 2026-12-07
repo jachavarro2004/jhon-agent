@@ -12,7 +12,7 @@
 // says how far it got (7).
 //
 // No pytest runs here but in the last test, which needs uv and
-// pytest-testmon offline: the fake uv of executions_unit_test.go.
+// pytest-testmon offline: the fake uv of executions_unit_run_test.go.
 package ldd
 
 import (

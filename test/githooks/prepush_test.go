@@ -1,7 +1,7 @@
-// Package hooks tests the repository's own git hooks (tools/git-hooks) in
+// Package githooks tests the repository's own git hooks (tools/git-hooks) in
 // scratch repositories, with a fake `go` first on PATH that logs each call:
 // no real check runs and nothing is pushed beyond a local bare remote.
-package hooks
+package githooks
 
 import (
 	"os"
