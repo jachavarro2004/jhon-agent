@@ -1,3 +1,5 @@
+// Package dashboard serves the read-only HTTP API and supplies data to the dashboard.
+// The browser page, styles, scripts and their tests belong in the repository's dashboard directory.
 package dashboard
 
 import (

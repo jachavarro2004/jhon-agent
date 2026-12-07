@@ -98,6 +98,12 @@ Not covered: an extension that calls a model itself through pi's registry.
 | `tsconfig.json` | Strict type checking (`npm run check`, `tsc -p shell`), run by `jhon test` and by the pre-commit gate when a commit touches the shell's TypeScript. |
 | `test/` | Its tests: `node --experimental-strip-types --test "shell/test/**/*.test.ts"`, also run by `jhon test`, which first runs `npm ci` here when `node_modules/` is missing (the tests import pi's packages, this package's only devDependencies; at run time pi provides them). |
 
+### Where a shell change belongs
+
+The five entry points in `extensions/` register the shell with Pi. Put the implementation in `lib/`. The engine decides whether an action is permitted; the shell translates the call and presents the answer. Session setup, delegation, permissions, workflow and host integration are separate responsibilities even where their files still share a directory.
+
+Use `lib/ui/` for terminal presentation, `lib/ui/customize/` for theme controls and `lib/ui/primitives/` for low-level rendering. Shell tests live under `test/`, and their input data lives in `test/fixtures/`.
+
 ## How it is loaded
 
 `jhon sync` ships the shell in the release, and the pi render

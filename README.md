@@ -875,7 +875,7 @@ own help.
 
 ### Layout
 
-Each top directory has a README that says what is in it and how it is used.
+Use this map to find the part of Jhon that owns a change.
 
 | Path | Holds |
 |---|---|
@@ -886,7 +886,11 @@ Each top directory has a README that says what is in it and how it is used.
 | `dashboard/` | The dashboard page (`index.html`, `app.css`, `app.js`, no build step), reading only the JSON the binary serves. `dashboard/CONTRACT.md` |
 | `test/` | The conformance suite, black-box tests of the binary by area (`guards/`, `ldd/`, `render/`, `release/`, `audit/`); `shell/test/` holds the shell's. `test/README.md` |
 | `tools/` | The rule coverage matrix (`go run ./tools/coverage`), the git hooks, and the bench. `tools/README.md` |
-| `docs/` | Design records and the README's diagrams; an install carries only `docs/jhon-studio.md`, which the main session's text points to while jhon-studio is on. |
+| `docs/` | User and maintainer guides, diagrams and other README images. Only `docs/jhon-studio.md` ships with an install. |
+| `integrations/` | The integration manifests embedded in the binary. The Go code that reads them belongs in the engine. |
+| `third_party/` | Vendored dependencies that Jhon patches locally. |
+| `openspec/` | The LDD configuration for developing this repository, not the implementation of LDD. |
+| `.github/` | GitHub workflows, contributor templates and code ownership. |
 
 ### How rendering works
 

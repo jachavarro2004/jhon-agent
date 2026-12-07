@@ -24,6 +24,8 @@ code lives here: the engine (`engine/`) reads these files, validates them
 | `agents.yaml` | the engine | The manifest: every agent's tier, capabilities, description, body or body template, and the runtime capability matrix (`jhon doctor --runtime <name>` reports it). |
 | `orchestrator.md` | the `jhon-orchestrator` main agent | Its contract, delivered as its body. |
 | `orchestrator-writer.md` | pi's shell, in writer mode | The writer-mode delegation rules, rendered to `~/.pi/jhon/jhon-orchestrator-writer.md`; the shell puts them in place of the orchestrator's region between `<!-- delegation:begin -->` and `<!-- delegation:end -->`, and keeps that region when the file or a marker is missing. |
+| `lean.md` | the main session in lean mode | Its shorter startup instructions, in place of the full orchestrator text. |
+| `review/` | the engine | Prompts for running and confirming a Prism review. The facet agents’ bodies live separately in `agents/templates/`. |
 | `agents/<name>.md` | that sub-agent | Its body. |
 | `agents/templates/` | the engine | Bodies shared by several agents (the review facets), expanded per agent. |
 | `persona/jhon.md` | every main agent | How Jhon speaks to the owner. Sub-agents get a short identity line instead. |

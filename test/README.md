@@ -17,7 +17,16 @@ jhon-shell's tests in `shell/test/`, and the coverage matrix), or one area with
 | `architecture/` | The engine's package structure: exactly the internal imports `imports.txt` records, `cli` composed only by `cmd/jhon`, and the leaf packages free of internal dependencies. |
 | `render/` | The renderer: what `jhon sync` writes for Claude Code and pi, the validation rules, the runtime matrix, and the model profiles. |
 | `release/` | `jhon sync`, `publish`, `start`, `sessions`, and `doctor`, in scratch homes over a scratch source repository. |
-| `hooks/` | The repository's own git hooks: `tools/git-hooks/pre-push` runs its checks once per sha. |
+| `hooks/` | The repository's Git pre-push checks and whether editing studio output triggers an LDD prompt. |
+| `cli/` | Commands outside LDD that have no test folder of their own. |
+| `hygiene/` | Repository-wide conventions for source files, documentation and tests. |
+| `profiles/` | Model profiles exposed by the binary. |
+| `prose/` | Contracts in the text delivered to agents. |
+| `rename/` | Compatibility with retired names in profiles, settings, records and rendered output. |
+| `sandbox/` | Sandbox configuration, filesystem access, process lifetime and tool integrations. |
+| `settings/` | How the CLI reads, validates and changes settings. |
+| `setup/` | Startup and keyboard interaction in a terminal. |
+| `update/` | The update command and its observable effects. |
 | `audit/` | `jhon audit` on recorded sessions, the dashboard, and the MCP server. |
 | `dashboard/` | `jhon dashboard --port` on a held port: an older Jhon dashboard replaced, one from this release left running, anything not proven Jhon's reported and untouched. |
 | `install/` | The installers, outside Go: `install.sh` runs in full and `install.ps1` is checked statically (`python3 -I -m unittest discover -s test/install -p 'test_*.py'`); its README is the release and install guide. |
