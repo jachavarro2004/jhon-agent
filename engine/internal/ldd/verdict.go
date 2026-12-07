@@ -169,11 +169,20 @@ func outsideRecord(root, change, a, b string) ([]string, bool) {
 }
 
 func outsideRecordBy(treeDiff treeDiffer, root, change, a, b string) ([]string, bool) {
+	return outsideOwn(treeDiff, ChangeOwnPaths(root, change), toolDataTest(), a, b)
+}
+
+// toolDataTest is layout.ToolDataTest, which a test counts the calls of.
+var toolDataTest = layout.ToolDataTest
+
+// outsideOwn is outsideRecordBy with the change's own paths, own, and
+// layout.ToolData's test, toolData, read by a caller that compares many
+// trees once for all of them (MergeChecked, L23).
+func outsideOwn(treeDiff treeDiffer, own map[string]bool, toolData func(string) bool, a, b string) ([]string, bool) {
 	diff, ok := treeDiff(a, b)
-	own := ChangeOwnPaths(root, change)
 	outside := []string{}
 	for _, p := range diff {
-		if !owned(own, p) && !layout.ToolData(p) {
+		if !owned(own, p) && !toolData(p) {
 			outside = append(outside, p)
 		}
 	}
@@ -187,9 +196,16 @@ func outsideRecordBy(treeDiff treeDiffer, root, change, a, b string) ([]string, 
 // (T150). The delivery check (outsideRecord) and the Prism review's subject
 // (ReviewExempt) leave out the same paths (T340).
 func ChangeOwnPaths(root, change string) map[string]bool {
-	out := execution.ChangeRecordPaths(root, change)
+	return changeOwnPathsUnder(vcs.GitTopLevel(root), root, change)
+}
+
+// changeOwnPathsUnder is ChangeOwnPaths with root's git top level, top,
+// read once by a caller that names many changes (MergeChecked, L23).
+func changeOwnPathsUnder(top, root, change string) map[string]bool {
+	dir := execution.ChangeDirUnder(top, root, change)
+	out := execution.RecordPathsIn(dir)
 	if change != "" {
-		out[execution.ChangeDirInRepo(root, change)] = true
+		out[dir] = true
 	}
 	return out
 }

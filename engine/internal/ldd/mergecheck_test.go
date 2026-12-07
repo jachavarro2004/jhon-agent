@@ -1,10 +1,14 @@
 package ldd
 
 import (
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/jachavarro2004/jhon-agent/engine/internal/grant"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/ldd/layout"
 )
 
 // T343 (L371, L372): MergeChecked compared the merged commit with every
@@ -145,4 +149,209 @@ func TestMergeCheckedVerdictsAreUnchanged(t *testing.T) {
 			t.Error("covered for an abbreviated commit")
 		}
 	})
+}
+
+// repeatedMergeRecords is a repository whose 20 trees (its own and 19
+// worktrees) each carry the same 6 merge records, c0 to c5, over 3 heads,
+// none of them the merged commit nor one whose tree differs from it only in
+// the change's folder: 120 records, 6 distinct (change, head), as each
+// worktree of a project carries the records its branch was cut with (L23).
+func repeatedMergeRecords(t *testing.T) (root, merged string) {
+	t.Helper()
+	root, base, merged := mergeCheckRepo(t)
+	heads := []string{base}
+	for _, x := range []string{"3", "4"} {
+		write(t, filepath.Join(root, "src", "a.py"), "X = "+x+"\n")
+		gitT(t, root, "commit", "-q", "-am", "head "+x)
+		heads = append(heads, revOf(t, root, "HEAD"))
+	}
+	trees := []string{root}
+	parent, _ := filepath.EvalSymlinks(t.TempDir())
+	for i := range 19 {
+		wt := filepath.Join(parent, fmt.Sprintf("wt%02d", i))
+		gitT(t, root, "worktree", "add", "-q", "--detach", wt, base)
+		trees = append(trees, wt)
+	}
+	for _, tr := range trees {
+		for i := range 6 {
+			write(t, filepath.Join(tr, "openspec", "changes", fmt.Sprintf("c%d", i), DeliveryFile),
+				fmt.Sprintf(`{"action":%q,"head_commit":%q}`, Merge(), heads[i%3]))
+		}
+	}
+	if n := len(mergeRecords(root)); n != 120 {
+		t.Fatalf("%d merge records; want 120", n)
+	}
+	return root, merged
+}
+
+// gitCallCount is how many runs the log holds whose arguments contain args.
+func gitCallCount(t *testing.T, log, args string) int {
+	t.Helper()
+	n := 0
+	for _, c := range gitCalls(t, log) {
+		if strings.Contains(" "+c+" ", " "+args+" ") {
+			n++
+		}
+	}
+	return n
+}
+
+// When no record names the merged commit, each distinct (change, head) is
+// compared with it once, however many trees carry its record: the number of
+// git diff runs follows the distinct records, not the files (L23, L24 M2,
+// M6).
+func TestAMergeComparesEachDistinctRecordOnce(t *testing.T) {
+	root, merged := repeatedMergeRecords(t)
+	log := countGit(t)
+	if MergeChecked(root, merged) {
+		t.Fatal("MergeChecked = true; want false: every record's tree differs from the merged commit in src/a.py")
+	}
+	if n := gitDiffCount(t, log); n != 6 {
+		t.Errorf("%d git diff runs for 120 records of 6 distinct (change, head); want 6", n)
+	}
+}
+
+// One merge check finds the repository's top level once, not twice for
+// every record it compares (L24 M3).
+func TestAMergeFindsTheTopLevelOnce(t *testing.T) {
+	root, merged := repeatedMergeRecords(t)
+	log := countGit(t)
+	MergeChecked(root, merged)
+	if n := gitCallCount(t, log, "rev-parse --show-toplevel"); n != 1 {
+		t.Errorf("%d top-level lookups for 120 records; want 1", n)
+	}
+}
+
+// mergeRecordAt writes a ready merge check of head for change at path,
+// relying on the acceptances of subjects (kind "k").
+func mergeRecordAt(t *testing.T, path, change, head string, subjects ...string) {
+	t.Helper()
+	d := Delivery{Action: Merge(), HeadCommit: head}
+	for _, s := range subjects {
+		d.Accepted = append(d.Accepted, AcceptedRef{Kind: "k", Change: change, Subject: s})
+	}
+	b, err := json.Marshal(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, path, string(b))
+}
+
+// The answer is today's for every kind of record (L24 M1): judging each
+// distinct (change, head) once reuses its comparison, never a record's own
+// acceptances, so two records of one pair are each held to theirs.
+func TestMergeCheckedAnswersAsBeforeForEachRecord(t *testing.T) {
+	// ticked is the repository with change c's task ticked in a commit after
+	// merged: its tree differs from merged only in the change's folder.
+	ticked := func(t *testing.T, root string) string {
+		t.Helper()
+		write(t, filepath.Join(root, "openspec", "changes", "c", "tasks.md"), "## Slice 1: a\n\n- [x] a\n")
+		gitT(t, root, "commit", "-q", "-am", "tick the task")
+		return revOf(t, root, "HEAD")
+	}
+	common := func(root, change string) string {
+		return filepath.Join(root, ".git", "jhon", "changes", change, DeliveryFile)
+	}
+	worktree := func(root, change string) string {
+		return filepath.Join(root, "openspec", "changes", change, DeliveryFile)
+	}
+	accept := func(t *testing.T, root, subject string) {
+		t.Helper()
+		if err := grant.Accept(grant.Acceptance{Kind: "k", Root: root, Change: "c", Subject: subject, Reason: "r"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		name string
+		// setup writes the records and is the commit merged.
+		setup func(t *testing.T, root, base, merged string) string
+		want  bool
+	}{
+		{"a record naming the commit", func(t *testing.T, root, base, merged string) string {
+			mergeRecordAt(t, common(root, "c"), "c", merged)
+			return merged
+		}, true},
+		{"a record whose tree differs only in the change's own folder", func(t *testing.T, root, base, merged string) string {
+			mergeRecordAt(t, common(root, "c"), "c", merged)
+			return ticked(t, root)
+		}, true},
+		{"a record whose tree differs outside the change", func(t *testing.T, root, base, merged string) string {
+			mergeRecordAt(t, common(root, "c"), "c", base)
+			return merged
+		}, false},
+		{"two records of one pair, only the second's acceptances held", func(t *testing.T, root, base, merged string) string {
+			mergeRecordAt(t, worktree(root, "c"), "c", merged, "not-held")
+			mergeRecordAt(t, common(root, "c"), "c", merged, "held")
+			accept(t, root, "held")
+			return ticked(t, root)
+		}, true},
+		{"two records of one pair, neither's acceptances held", func(t *testing.T, root, base, merged string) string {
+			mergeRecordAt(t, worktree(root, "c"), "c", merged, "not-held")
+			mergeRecordAt(t, common(root, "c"), "c", merged, "held")
+			return ticked(t, root)
+		}, false},
+		{"no record", func(t *testing.T, root, base, merged string) string {
+			return merged
+		}, false},
+		{"not a sha", func(t *testing.T, root, base, merged string) string {
+			mergeRecordAt(t, common(root, "c"), "c", merged)
+			return merged[:12]
+		}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("XDG_STATE_HOME", t.TempDir())
+			root, base, merged := mergeCheckRepo(t)
+			commit := tc.setup(t, root, base, merged)
+			if got := MergeChecked(root, commit); got != tc.want {
+				t.Errorf("MergeChecked = %v; want %v", got, tc.want)
+			}
+		})
+	}
+	// A project in a folder of its repository: the change's own folder is
+	// named from the repository's top level.
+	t.Run("a project in a folder of its repository", func(t *testing.T) {
+		jhonRoot(t)
+		top, _ := filepath.EvalSymlinks(t.TempDir())
+		root := filepath.Join(top, "app")
+		gitT(t, top, "init", "-q")
+		write(t, filepath.Join(root, "openspec", "config.yaml"), "schema: spec-driven\n")
+		write(t, filepath.Join(root, "openspec", "changes", "c", "tasks.md"), "## Slice 1: a\n\n- [ ] a\n")
+		write(t, filepath.Join(root, "src", "a.py"), "X = 1\n")
+		gitT(t, top, "add", "-A")
+		gitT(t, top, "commit", "-q", "-m", "base")
+		mergeRecordAt(t, common(top, "c"), "c", revOf(t, top, "HEAD"))
+		if !MergeChecked(root, ticked(t, root)) {
+			t.Error("not covered: the commit after the check touched only the change's own folder")
+		}
+		write(t, filepath.Join(root, "src", "a.py"), "X = 2\n")
+		gitT(t, top, "commit", "-q", "-am", "code")
+		if MergeChecked(root, revOf(t, top, "HEAD")) {
+			t.Error("covered by a check of a commit whose code differs")
+		}
+	})
+}
+
+// One merge check lists the integrations' data folders once, not once for
+// every path of every diff it reads (L24 M4).
+func TestAMergeListsTheToolDataFoldersOnce(t *testing.T) {
+	root, merged := repeatedMergeRecords(t)
+	listed := 0
+	defer func(was func() func(string) bool) { toolDataTest = was }(toolDataTest)
+	toolDataTest = func() func(string) bool {
+		listed++
+		return layout.ToolDataTest()
+	}
+	MergeChecked(root, merged)
+	if listed != 1 {
+		t.Errorf("the data folders listed %d times for 120 records; want 1", listed)
+	}
+}
+
+// The comparison uses the tool-data test it is given, never one of its own:
+// a caller that lists the folders once is not undone by a listing per path.
+func TestOutsideOwnUsesTheToolDataTestItIsGiven(t *testing.T) {
+	diff := func(a, b string) ([]string, bool) { return []string{"src/a.py", "x/.codegraph/i"}, true }
+	if got, _ := outsideOwn(diff, map[string]bool{}, func(string) bool { return false }, "", ""); len(got) != 2 {
+		t.Errorf("outside = %v; want both paths: the test given marks no path as tool data", got)
+	}
 }

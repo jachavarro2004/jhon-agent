@@ -151,17 +151,24 @@ func StudioOutput(p string) bool {
 // every tree Jhon computes (vcs: the candidate, the working tree, a tree
 // diff) and every LDD reading of a change's edits leaves those files out
 // by, as StudioOutput was (T8g).
-func ToolData(p string) bool {
-	if StudioOutput(p) {
-		return true
-	}
-	wrapped := "/" + strings.Trim(filepath.ToSlash(p), "/") + "/"
-	for _, d := range integrations.DataFolders() {
-		if strings.Contains(wrapped, "/"+d+"/") {
+func ToolData(p string) bool { return ToolDataTest()(p) }
+
+// ToolDataTest is ToolData with integrations.DataFolders listed once, when
+// it is called, for a caller that tests every path of a diff (L23).
+func ToolDataTest() func(p string) bool {
+	folders := integrations.DataFolders()
+	return func(p string) bool {
+		if StudioOutput(p) {
 			return true
 		}
+		wrapped := "/" + strings.Trim(filepath.ToSlash(p), "/") + "/"
+		for _, d := range folders {
+			if strings.Contains(wrapped, "/"+d+"/") {
+				return true
+			}
+		}
+		return false
 	}
-	return false
 }
 
 // RebuiltToolData is whether p is, or is in, a folder of tool data that is

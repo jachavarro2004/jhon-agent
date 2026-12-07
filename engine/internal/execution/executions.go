@@ -357,8 +357,14 @@ func LastTestRun(root, project string) (ms int64, ok bool) {
 
 // ChangeDirInRepo is the change directory relative to the git top level, as git names paths.
 func ChangeDirInRepo(root, change string) string {
+	return ChangeDirUnder(vcs.GitTopLevel(root), root, change)
+}
+
+// ChangeDirUnder is ChangeDirInRepo with root's git top level, top ("" for
+// none), read once by a caller that names many changes (L23).
+func ChangeDirUnder(top, root, change string) string {
 	prefix := ""
-	if top := vcs.GitTopLevel(root); top != "" {
+	if top != "" {
 		prefix = filepath.ToSlash(relReal(top, root))
 	}
 	return path.Join(prefix, layout.For(root).ChangeDir(change))
@@ -367,7 +373,12 @@ func ChangeDirInRepo(root, change string) string {
 // ChangeRecordPaths are the change's record files, relative to the git top
 // level, as vcs.CandidateOf exempts them.
 func ChangeRecordPaths(root, change string) map[string]bool {
-	dir := ChangeDirInRepo(root, change)
+	return RecordPathsIn(ChangeDirInRepo(root, change))
+}
+
+// RecordPathsIn are the record files of the change whose folder, relative to
+// the git top level, is dir.
+func RecordPathsIn(dir string) map[string]bool {
 	out := map[string]bool{}
 	for _, f := range RecordFiles() {
 		out[path.Join(dir, f)] = true
