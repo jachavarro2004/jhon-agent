@@ -11,7 +11,7 @@ import (
 
 // renderDir is the renderer, whose own tests hold the fixed texts to their
 // budgets: TestFixedContextBytes and TestLeanTextFitsBothRuntimes.
-var renderDir = filepath.Join("engine", "internal", "render")
+var renderDir = filepath.Join("engine", "internal", "distribution", "render")
 
 const (
 	// budgetTests are the two tests run; their logs give the values.
@@ -39,7 +39,7 @@ func measureBudgets(repo string, env []string) (b Budgets, skip string) {
 	fixed, err1 := os.ReadFile(filepath.Join(dir, "fixedcontext_test.go"))
 	lean, err2 := os.ReadFile(filepath.Join(dir, "lean_test.go"))
 	if err1 != nil || err2 != nil {
-		return nil, "the repository has no renderer budget tests (engine/internal/render)"
+		return nil, "the repository has no renderer budget tests (engine/internal/distribution/render)"
 	}
 	r := timed(repo, env, nil, budgetTimeout, "nice", "-n", "19", "go", "test", "-run", budgetTests, "-v", "./"+filepath.ToSlash(renderDir))
 	if r.timedOut {

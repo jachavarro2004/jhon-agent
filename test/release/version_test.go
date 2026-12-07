@@ -1,5 +1,5 @@
 // Tests for `jhon version`: the version stamped into the binary at build
-// time (-ldflags -X on engine/internal/version), the one `jhon update` and
+// time (-ldflags -X on engine/internal/distribution/version), the one `jhon update` and
 // the release CI compare against. A plain build is 0.0.0-dev, unstamped.
 package release
 
@@ -12,7 +12,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
-const versionPkg = "github.com/jachavarro2004/jhon-agent/engine/internal/version"
+const versionPkg = "github.com/jachavarro2004/jhon-agent/engine/internal/distribution/version"
 
 // stamped builds the binary with Version, Commit and Date set, as the
 // release CI does.

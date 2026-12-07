@@ -2,7 +2,7 @@
 
 What each runtime needs from Jhon beyond the files the engine renders. The
 engine renders every runtime's agent definitions and settings from `prose/`
-(`engine/internal/render`: `claude.go`, `pi.go`); this directory
+(`engine/internal/distribution/render`: `claude.go`, `pi.go`); this directory
 holds only the parts that run inside a runtime.
 
 | Runtime | Here | Rendered by the engine |

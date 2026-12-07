@@ -1,13 +1,13 @@
 // Command jhon is Jhon's engine, written in Go.
 //
-// Every command and every hook runs in this one binary (internal/cli), and
+// Every command and every hook runs in this one binary (internal/entry/cli), and
 // the whole suite runs against it.
 package main
 
 import (
 	"os"
 
-	"github.com/jachavarro2004/jhon-agent/engine/internal/cli"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/entry/cli"
 )
 
 func main() {

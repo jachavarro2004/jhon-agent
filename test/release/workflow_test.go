@@ -1,6 +1,6 @@
 // Tests for the public release workflow (T7, T7b): what `jhon update`
 // trusts (S9, S10) and what the workflow publishes (S11) must stay one
-// contract, so the file is read here against engine/internal/update's
+// contract, so the file is read here against engine/internal/distribution/update's
 // verify.go (internal to engine, so read as source, not imported).
 package release
 
@@ -26,7 +26,7 @@ var releaseWorkflows = []struct {
 }
 
 func TestReleaseWorkflow(t *testing.T) {
-	v, err := os.ReadFile(filepath.Join(support.Root(), "engine", "internal", "update", "verify.go"))
+	v, err := os.ReadFile(filepath.Join(support.Root(), "engine", "internal", "distribution", "update", "verify.go"))
 	if err != nil {
 		t.Fatal(err)
 	}

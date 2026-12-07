@@ -30,7 +30,7 @@ export type JhonPiConfig = {
   lean?: string;
   full?: string;
   vcsDirs: string[];
-  /** The framework paths framework-guard protects (internal/render, frameworkProtected). */
+  /** The framework paths framework-guard protects (internal/distribution/render, frameworkProtected). */
   protected: string[];
   /** agents.yaml `inspect_allow`. */
   inspectAllow: string[];

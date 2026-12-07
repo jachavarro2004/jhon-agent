@@ -16,7 +16,7 @@ import (
 
 // A Jhon profile (T77b) picks every agent's model per runtime: the
 // orchestrator's and every sub-agent's (jhon-scout, jhon-builder, jhon-checker). It lives
-// in the owner's ~/.config/jhon/profiles.json (internal/profiles.Path, read
+// in the owner's ~/.config/jhon/profiles.json (internal/distribution/profiles.Path, read
 // under HOME, not XDG_CONFIG_HOME), and `jhon profile use <name>` activates
 // it (settings' pi.profile) and re-renders every runtime. `bench prepare
 // --pi-profile FILE --profile NAME` does both in the bench HOME, with the
@@ -66,7 +66,7 @@ func UseProfile(home, file, name string, base []string, out io.Writer) error {
 }
 
 // activeProfile is the bench HOME's active Jhon profile, "" for default:
-// settings' pi.profile (the one source, as internal/render reads it), else
+// settings' pi.profile (the one source, as internal/distribution/render reads it), else
 // profiles.json's active.
 func activeProfile(home string) string {
 	name := settingsProfile(filepath.Join(home, ".config", "jhon", "settings.toml"))

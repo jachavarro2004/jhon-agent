@@ -31,7 +31,7 @@ export function leanDeferred(name: string): boolean {
 	return !DELEGATION_TOOLS.has(name) && (LEAN_DEFERRED.has(name) || name.startsWith("mcp__engram__"));
 }
 
-/** The line `jhon status` prints for a change that is not small (engine/internal/ldd NotSmallNote). */
+/** The line `jhon status` prints for a change that is not small (engine/internal/workflow/ldd NotSmallNote). */
 const NOT_SMALL = "not small: read ";
 const STATUS = /(?:^|[;&|(]\s*|\s)jhon\s+status\b/;
 
@@ -51,7 +51,7 @@ export function fullTrigger(toolName: string, input: Record<string, unknown> | u
 	return (toolName === "bash" || toolName === "inspect") && STATUS.test(command);
 }
 
-/** The LDD layouts' folders, each holding a changes/ folder with one record per change (engine/internal/ldd/layout). */
+/** The LDD layouts' folders, each holding a changes/ folder with one record per change (engine/internal/workflow/ldd/layout). */
 export const LDD_LAYOUT_DIRS: readonly string[] = Object.freeze(["openspec", "ldd"]);
 /** A layout's changes folder: openspec/changes/ or ldd/changes/. */
 const CHANGES = new RegExp(`(?:^|[\\\\/])(?:${LDD_LAYOUT_DIRS.join("|")})[\\\\/]changes[\\\\/]`);

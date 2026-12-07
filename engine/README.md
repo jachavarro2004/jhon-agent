@@ -10,13 +10,13 @@ tree through `JHON_ROOT`.
 
 ## How a call is routed
 
-`cmd/jhon/main.go` hands the arguments to `internal/cli`:
+`cmd/jhon/main.go` hands the arguments to `internal/entry/cli`:
 
-- `jhon hook <name> [args]` runs a hook handler from `internal/hook`
+- `jhon hook <name> [args]` runs a hook handler from `internal/entry/hook`
   (`hook.Handlers`), which reads the runtime's JSON payload on stdin and
   answers with an exit code (2 refuses), a message, or an ask.
 - `jhon <command> [args]` runs a command registered in
-  `internal/cli/cmd_<command>.go`. `jhon help` lists them, and `jhon
+  `internal/entry/cli/cmd_<command>.go`. `jhon help` lists them, and `jhon
   validate` checks that every `jhon <command>` the prose names is one of
   them.
 
@@ -27,7 +27,7 @@ tree through `JHON_ROOT`.
 | `cli` | Routes a call; one `cmd_<name>.go` per command. |
 | `hook` | The hook handlers: `safety-guard`, `vcs-guard`, `framework-guard`, `scope-guard`, `inspect-guard`, `context-notice`, `return-shape`. |
 | `guard` | What the guards decide beyond one hook: the destructive and outward-facing operations, protected paths, a sub-agent's unbounded wait loops, and a writer's edit surfaces (shared with the audit). |
-| `shell` | Reads a shell command line as the guards judge it: parses it (mvdan.cc/sh) and reduces it to programs, arguments, redirections, and inline code. |
+| `shellparse` | Reads a shell command line as the guards judge it: parses it (mvdan.cc/sh) and reduces it to programs, arguments, redirections, and inline code. |
 | `grant` | The owner's time-boxed grants of an ask class (`jhon grant`). |
 | `project` | The project root of a directory, and where a write may land without asking. |
 | `session` | Whether a session predates the last install, so a refusal can say so. |
@@ -47,7 +47,7 @@ tree through `JHON_ROOT`.
 | `dashboard` | `jhon dashboard`: a local read-only page of recent sessions and their audits. |
 | `mcp` | `jhon mcp`: a read-only MCP server exposing `audit` and `status`. |
 | `toml` | A structural TOML reader, enough for `pyproject.toml`. |
-| `isodate`, `js` | Timestamps, JSON, and string rules exactly as Jhon's records and outputs need them. |
+| `isodate`, `jscompat` | Timestamps, JSON, and string rules exactly as Jhon's records and outputs need them. |
 
 ## Layout
 
@@ -61,5 +61,5 @@ tree through `JHON_ROOT`.
   named `*_test.go` would be one, and left out of the binary.
 - The imports between packages are fixed: `test/architecture/imports.txt`
   lists every one, and its test holds the tree to that list. Only
-  `cmd/jhon` imports `cli`; `js`, `isodate`, `contract`, `toml`, and
+  `cmd/jhon` imports `cli`; `jscompat`, `isodate`, `contract`, `toml`, and
   `requirements` are leaves.

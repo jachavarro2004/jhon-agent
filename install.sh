@@ -14,7 +14,7 @@ set -eu
 REPO="jachavarro2004/jhon-agent"
 LATEST_URL="https://api.github.com/repos/${REPO}/releases/latest"
 DOWNLOAD_URL="https://github.com/${REPO}/releases/download"
-# The signer, as engine/internal/update/verify.go (Issuer, IdentityPattern).
+# The signer, as engine/internal/distribution/update/verify.go (Issuer, IdentityPattern).
 ISSUER="https://token.actions.githubusercontent.com"
 IDENTITY='^https://github\.com/jachavarro2004/jhon-agent/\.github/workflows/release\.yml@refs/tags/v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-rc\.(0|[1-9]\d*))?$'
 

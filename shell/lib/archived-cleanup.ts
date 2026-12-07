@@ -2,7 +2,7 @@
  * shell/lib/archived-cleanup.ts — T347: once, at the start of pi's main
  * interactive session, the engine removes what archived changes left behind
  * that is all on the default branch (`jhon hook archived-cleanup`,
- * engine/internal/hook/archivedcleanup.go), and the owner reads one line per
+ * engine/internal/entry/hook/archivedcleanup.go), and the owner reads one line per
  * thing removed or left. Never in a child (a sub-agent), never headless
  * (print, json, rpc), never on a resume, a /new, a reload or a fork. The
  * engine bounds its own pass in time and count, so the shell never kills it

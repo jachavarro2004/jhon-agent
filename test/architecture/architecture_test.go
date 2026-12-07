@@ -79,17 +79,17 @@ func TestTheEngineImportsExactlyTheRecordedDependencies(t *testing.T) {
 
 func TestOnlyTheBinaryComposesAndTheLeavesDependOnNothing(t *testing.T) {
 	leaves := map[string][]string{
-		"internal/js":           {},
-		"internal/isodate":      {},
-		"internal/boundedfile":  {},
-		"internal/typed":        {},
-		"internal/contract":     {"internal/js"},
-		"internal/toml":         {"internal/js"},
-		"internal/requirements": {"internal/contract", "internal/js"},
+		"internal/foundation/jscompat":    {},
+		"internal/foundation/isodate":     {},
+		"internal/foundation/boundedfile": {},
+		"internal/foundation/typed":       {},
+		"internal/foundation/contract":    {"internal/foundation/jscompat"},
+		"internal/foundation/toml":        {"internal/foundation/jscompat"},
+		"internal/workflow/requirements":  {"internal/foundation/contract", "internal/foundation/jscompat"},
 	}
 	for _, e := range imports(t) {
 		from, to, _ := strings.Cut(e, " -> ")
-		if to == "internal/cli" && from != "cmd/jhon" {
+		if to == "internal/entry/cli" && from != "cmd/jhon" {
 			t.Errorf("%s: only cmd/jhon composes the commands", e)
 		}
 		if allowed, leaf := leaves[from]; leaf && !slices.Contains(allowed, to) {
@@ -104,11 +104,11 @@ func TestOnlyTheBinaryComposesAndTheLeavesDependOnNothing(t *testing.T) {
 // in, and an integration may use another (the dashboard paints with rose
 // ink and reads telemetry).
 func TestTheCoreNeverImportsAnIntegration(t *testing.T) {
-	integrations := []string{"internal/telemetry", "internal/palette", "internal/dashboard"}
+	integrations := []string{"internal/record/telemetry", "internal/entry/palette", "internal/entry/dashboard"}
 	for _, e := range imports(t) {
 		from, to, _ := strings.Cut(e, " -> ")
-		if slices.Contains(integrations, to) && from != "internal/cli" && !slices.Contains(integrations, from) {
-			t.Errorf("%s: %s is an opt-in integration; only internal/cli wires it in", e, to)
+		if slices.Contains(integrations, to) && from != "internal/entry/cli" && !slices.Contains(integrations, from) {
+			t.Errorf("%s: %s is an opt-in integration; only internal/entry/cli wires it in", e, to)
 		}
 	}
 }
@@ -147,8 +147,8 @@ func importersOf(t *testing.T, engine, prefix string) []string {
 	return edges
 }
 
-// tuiOutsideSetupUI are the importers that are not internal/setupui.
-func tuiOutsideSetupUI(edges []string) []string { return outside(edges, "internal/setupui") }
+// tuiOutsideSetupUI are the importers that are not internal/entry/setupui.
+func tuiOutsideSetupUI(edges []string) []string { return outside(edges, "internal/entry/setupui") }
 
 // outside are the importers that are not pkg.
 func outside(edges []string, pkg string) []string {
@@ -162,10 +162,10 @@ func outside(edges []string, pkg string) []string {
 }
 
 // TestOnlySetupUIImportsTheTUILibraries holds S7: Bubble Tea and Lip Gloss
-// stay in internal/setupui, the one TUI package.
+// stay in internal/entry/setupui, the one TUI package.
 func TestOnlySetupUIImportsTheTUILibraries(t *testing.T) {
 	for _, e := range tuiOutsideSetupUI(tuiImporters(t, filepath.Join(support.Root(), "engine"))) {
-		t.Errorf("%s: only internal/setupui imports github.com/charmbracelet/*", e)
+		t.Errorf("%s: only internal/entry/setupui imports github.com/charmbracelet/*", e)
 	}
 }
 
@@ -174,8 +174,8 @@ func TestOnlySetupUIImportsTheTUILibraries(t *testing.T) {
 func TestTheTUILockCatchesAnotherPackage(t *testing.T) {
 	engine := t.TempDir()
 	for dir, src := range map[string]string{
-		"internal/setupui": "package setupui\n\nimport _ \"github.com/charmbracelet/bubbletea\"\n",
-		"internal/other":   "package other\n\nimport _ \"github.com/charmbracelet/lipgloss\"\n",
+		"internal/entry/setupui": "package setupui\n\nimport _ \"github.com/charmbracelet/bubbletea\"\n",
+		"internal/other":         "package other\n\nimport _ \"github.com/charmbracelet/lipgloss\"\n",
 	} {
 		if err := os.MkdirAll(filepath.Join(engine, dir), 0o755); err != nil {
 			t.Fatal(err)
@@ -191,10 +191,10 @@ func TestTheTUILockCatchesAnotherPackage(t *testing.T) {
 }
 
 // TestOnlyUpdateImportsSigstore holds S8: sigstore-go and the sigstore
-// modules it brings verify a release's signature in internal/update alone.
+// modules it brings verify a release's signature in internal/distribution/update alone.
 func TestOnlyUpdateImportsSigstore(t *testing.T) {
-	for _, e := range outside(importersOf(t, filepath.Join(support.Root(), "engine"), "github.com/sigstore/"), "internal/update") {
-		t.Errorf("%s: only internal/update imports github.com/sigstore/*", e)
+	for _, e := range outside(importersOf(t, filepath.Join(support.Root(), "engine"), "github.com/sigstore/"), "internal/distribution/update") {
+		t.Errorf("%s: only internal/distribution/update imports github.com/sigstore/*", e)
 	}
 }
 
@@ -203,8 +203,8 @@ func TestOnlyUpdateImportsSigstore(t *testing.T) {
 func TestTheSigstoreLockCatchesAnotherPackage(t *testing.T) {
 	engine := t.TempDir()
 	for dir, src := range map[string]string{
-		"internal/update": "package update\n\nimport _ \"github.com/sigstore/sigstore-go/pkg/verify\"\n",
-		"internal/other":  "package other\n\nimport _ \"github.com/sigstore/sigstore-go/pkg/bundle\"\n",
+		"internal/distribution/update": "package update\n\nimport _ \"github.com/sigstore/sigstore-go/pkg/verify\"\n",
+		"internal/other":               "package other\n\nimport _ \"github.com/sigstore/sigstore-go/pkg/bundle\"\n",
 	} {
 		if err := os.MkdirAll(filepath.Join(engine, dir), 0o755); err != nil {
 			t.Fatal(err)
@@ -213,7 +213,7 @@ func TestTheSigstoreLockCatchesAnotherPackage(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got := outside(importersOf(t, engine, "github.com/sigstore/"), "internal/update")
+	got := outside(importersOf(t, engine, "github.com/sigstore/"), "internal/distribution/update")
 	if len(got) != 1 || got[0] != "internal/other -> github.com/sigstore/sigstore-go/pkg/bundle" {
 		t.Errorf("outside update = %v", got)
 	}
@@ -226,7 +226,7 @@ func TestTheSigstoreLockCatchesAnotherPackage(t *testing.T) {
 // "--perm"` ahead of the table check would let the command take an option
 // the guard does not read.
 func TestOptionParsersHoldNoLiteralOption(t *testing.T) {
-	for _, rel := range []string{"engine/internal/cli/cmd_grant.go", "engine/internal/cli/cmd_mode.go"} {
+	for _, rel := range []string{"engine/internal/entry/cli/cmd_grant.go", "engine/internal/entry/cli/cmd_mode.go"} {
 		for _, at := range literalOptions(t, filepath.Join(support.Root(), rel)) {
 			t.Errorf("%s compares a word with a literal option; reach it through its table and handler map instead", at)
 		}

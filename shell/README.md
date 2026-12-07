@@ -107,7 +107,7 @@ Use `lib/ui/` for terminal presentation, `lib/ui/customize/` for theme controls 
 ## How it is loaded
 
 `jhon sync` ships the shell in the release, and the pi render
-(`engine/internal/render/pi.go`) lists `<release>/shell` among the packages
+(`engine/internal/distribution/render/pi.go`) lists `<release>/shell` among the packages
 in `~/.pi/jhon/settings.json`, so pi loads it from that path.
 `jhon start pi` runs pi on `~/.pi/jhon`.
 
@@ -449,7 +449,7 @@ category (`appearance.ts`, `behaviour.ts`, `keys.ts`, `permissions.ts`). A row f
 1. the row in `shell/lib/ui/customize/<category>.ts`;
 2. the key and its default in `SETTINGS_DEFAULTS`, `shell/lib/settings.ts`
    (the shell's defaults when jhon does not answer);
-3. its schema line in `engine/internal/settings` (`settings.go`), the one
+3. its schema line in `engine/internal/distribution/settings` (`settings.go`), the one
    source of its kind, values and default (`jhon settings list --json`).
 
 A row over a key that already exists is step 1 alone.

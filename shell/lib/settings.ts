@@ -31,7 +31,7 @@ export type SettingValue = boolean | number | string;
 export type SettingSource = "default" | "file" | "env";
 
 /**
- * Every key's default, the engine's schema (engine/internal/settings), in its
+ * Every key's default, the engine's schema (engine/internal/distribution/settings), in its
  * order: the shell's copy for when jhon cannot answer (and SettingsKey's
  * source). test/customize-registry.test.ts holds it equal, key by key, to the
  * `default` `jhon settings list --json` gives; a key the engine lists that is
@@ -71,7 +71,7 @@ export const SETTINGS_DEFAULTS: Readonly<Record<string, SettingValue>> = Object.
 /**
  * The keys `jhon settings list --json` gives that the shell keeps no copy of,
  * reads through no getter and shows in no Customize row: the engine's alone,
- * set with `jhon settings set` (engine/internal/setupui, Elsewhere).
+ * set with `jhon settings set` (engine/internal/entry/setupui, Elsewhere).
  * `sandbox.mode` reaches the shell only through `jhon sandbox status --json`,
  * pinned per session (lib/sandbox.ts), so no default here can stand in for it;
  * `sandbox.allow_write` is a list of folders, `sandbox.deploy_tools` a list of program names and `sandbox.deploy_profiles` a list of AWS profile names, which a SettingValue does not hold;

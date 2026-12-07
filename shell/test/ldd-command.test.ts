@@ -18,7 +18,7 @@ import { LDD_SKILL, lddActions, lddCompletions, lddPrompt } from "../lib/ldd-com
 
 const skill = readFileSync(LDD_SKILL, "utf8");
 
-/** The template as the render wrote it (engine/internal/render, piPromptTemplate): the skill's description, then its body. */
+/** The template as the render wrote it (engine/internal/distribution/render, piPromptTemplate): the skill's description, then its body. */
 function renderedTemplate(text: string): string {
 	const m = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(text)!;
 	const description = /^description:\s*(.+)$/m.exec(m[1]!)![1]!.trim().replace(/^"(.*)"$/, "$1");

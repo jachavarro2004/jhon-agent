@@ -58,7 +58,7 @@ func TestParseBudgetsFailsOnAMissingValueOrLimit(t *testing.T) {
 // The repository's own budget tests still say their limits the way the
 // tool reads them.
 func TestTheRepositoryTestsHoldTheLimitsTheToolReads(t *testing.T) {
-	render := filepath.Join("..", "..", "engine", "internal", "render")
+	render := filepath.Join("..", "..", "engine", "internal", "distribution", "render")
 	f, err := os.ReadFile(filepath.Join(render, "fixedcontext_test.go"))
 	if err != nil {
 		t.Fatal(err)

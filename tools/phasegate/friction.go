@@ -92,7 +92,7 @@ var stopClasses = []struct {
 // sandboxGuard is the guard of a command the sandbox stopped.
 const sandboxGuard = "sandbox"
 
-// The sandbox's stops, by their own words (engine/internal/sandbox and the
+// The sandbox's stops, by their own words (engine/internal/safety/sandbox and the
 // shell's lib/sandbox.ts): readOnly is the kernel's message for EROFS as a
 // program prints it (libc, Rust, Python), the one the sandbox's refusal
 // note keys on.

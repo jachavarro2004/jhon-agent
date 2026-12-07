@@ -25,10 +25,10 @@ import { lddPrompt } from "./ldd-command.ts";
 export const STUDIO_SETTING = "integrations.studio";
 /** jhon-studio's program, found on PATH. */
 export const STUDIO_BIN = "jhon-studio";
-/** How long `jhon-studio integration --json` may take, as the engine's bound (engine/internal/integrations/cli.go). */
+/** How long `jhon-studio integration --json` may take, as the engine's bound (engine/internal/distribution/integrations/cli.go). */
 export const STUDIO_TIMEOUT_MS = 10_000;
 
-/** The variable `jhon start pi` names the settings of the tools off for the session in (engine/internal/cli/cmd_start.go). */
+/** The variable `jhon start pi` names the settings of the tools off for the session in (engine/internal/entry/cli/cmd_start.go). */
 export const INTEGRATIONS_OFF_ENV = "JHON_INTEGRATIONS_OFF";
 
 /** Whether `jhon start pi` kept the integration of `setting` off for this session, comma-separated in JHON_INTEGRATIONS_OFF. */

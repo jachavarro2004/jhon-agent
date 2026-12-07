@@ -1,7 +1,7 @@
 # Context7: library and framework documentation, context7's hosted MCP
 # endpoint over http, for explore and worker (L1000). Nothing is installed or
 # pinned; the render writes its URL and never reaches the network.
-# Schema jhon.integration/v1 (integrations/README.md); engine/internal/integrations reads it.
+# Schema jhon.integration/v1 (integrations/README.md); engine/internal/distribution/integrations reads it.
 schema: jhon.integration/v1
 name: context7
 display: Context7

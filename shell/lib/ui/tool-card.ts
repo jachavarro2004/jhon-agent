@@ -216,7 +216,7 @@ export interface GuardRefusal {
 	more: string[];
 }
 
-// The engine's guards print `<name>-guard: <reason>` (engine/internal/hook);
+// The engine's guards print `<name>-guard: <reason>` (engine/internal/entry/hook);
 // the shell's own refusals start `jhon: ` (lib/guards.ts, lib/sandbox.ts,
 // lib/writer-guard.ts), and an ask the owner declined ends `: the owner did
 // not authorize it` (extensions/jhon.ts).

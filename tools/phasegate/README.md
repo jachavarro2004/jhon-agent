@@ -75,7 +75,7 @@ cannot be read, 0 otherwise. Run it from the owner's terminal, outside Jhon's sa
   both ways in one transcript counted once) where
   `delivery note (not a refusal; the call ran): ` opens a line or follows another note's `; `, each once (a copy
   and the left-out folders not counted); the summary and `compare` show them, never gated.
-- **Budgets.** `go test -run '^(TestFixedContextBytes|TestLeanTextFitsBothRuntimes)$' -v ./engine/internal/render`
+- **Budgets.** `go test -run '^(TestFixedContextBytes|TestLeanTextFitsBothRuntimes)$' -v ./engine/internal/distribution/render`
   in `--repo` (under `nice -n 19`): each runtime's fixed context and lean text from the tests' logs, each limit
   from their source (fix/t145b's bytes times the test's percentage; `leanLimit`).
 - **Hygiene.** The entries left in `--suite-tmp`, the TMPDIR a suite run was given. The tool runs no suite.

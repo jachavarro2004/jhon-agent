@@ -22,7 +22,7 @@ jhon-shell's tests in `shell/test/`, and the coverage matrix), or one area with
 | `hygiene/` | Repository-wide conventions for source files, documentation and tests. |
 | `profiles/` | Model profiles exposed by the binary. |
 | `prose/` | Contracts in the text delivered to agents. |
-| `rename/` | Compatibility with retired names in profiles, settings, records and rendered output. |
+| `retirednames/` | Compatibility with retired names in profiles, settings, records and rendered output. |
 | `sandbox/` | Sandbox configuration, filesystem access, process lifetime and tool integrations. |
 | `settings/` | How the CLI reads, validates and changes settings. |
 | `setup/` | Startup and keyboard interaction in a terminal. |

@@ -1,4 +1,4 @@
-# Machine-read vocabulary. internal/contract reads it line by line (flow lists,
+# Machine-read vocabulary. internal/foundation/contract reads it line by line (flow lists,
 # two-space maps, and lists of flat mappings), so keep to those shapes.
 # Lists whose order carries meaning are read by position.
 

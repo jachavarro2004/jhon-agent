@@ -1,6 +1,6 @@
 // `jhon audit <session-id|path> [--json | --html] [--context]` through the
 // binary: exit codes, the human and --json output, and target resolution.
-// The checks and measurements themselves are unit-tested in internal/audit.
+// The checks and measurements themselves are unit-tested in internal/record/audit.
 //
 // Each directory under test/testdata/audit/ is one Claude Code session: the
 // main transcript `<session>.jsonl` and `<session>/subagents/agent-<id>.jsonl`

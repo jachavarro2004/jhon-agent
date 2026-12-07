@@ -5,7 +5,7 @@
 # repository: no second checkout, no deploy key. The signer identity is this
 # file at that tag:
 #   https://github.com/jachavarro2004/jhon-agent/.github/workflows/release.yml@refs/tags/<tag>
-# `jhon update` (engine/internal/update/verify.go, IdentityPattern) trusts
+# `jhon update` (engine/internal/distribution/update/verify.go, IdentityPattern) trusts
 # exactly that, so renaming or moving this file breaks every update. Every
 # job runs only in jachavarro2004/jhon-agent: a tag pushed to a fork or a
 # private mirror of this repository never builds, signs or publishes.
@@ -27,7 +27,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # engine/internal/update/verify.go's Issuer and IdentityPattern, verbatim.
+  # engine/internal/distribution/update/verify.go's Issuer and IdentityPattern, verbatim.
   SIGNER_ISSUER: https://token.actions.githubusercontent.com
   SIGNER_IDENTITY: ^https://github\.com/jachavarro2004/jhon-agent/\.github/workflows/release\.yml@refs/tags/v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-rc\.(0|[1-9]\d*))?$
 

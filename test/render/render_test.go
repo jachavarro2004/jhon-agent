@@ -609,7 +609,7 @@ func TestRenderValidateRules(t *testing.T) {
 	// saved that as a technique in Engram. Each edit removes one core sentence
 	// of the rule that forbids this, or the contract from the always-on layer,
 	// and must fail the runtime-boundaries rule on the edited file. The
-	// always-on layer is compiled into the renderer; internal/render's own test
+	// always-on layer is compiled into the renderer; internal/distribution/render's own test
 	// holds the rule there.
 	for _, c := range []struct{ name, file, find, repl string }{
 		{"the contract without the stop rule", "contracts/runtime-boundaries.md",
@@ -2393,7 +2393,7 @@ func TestRenderOrchestratorBody(t *testing.T) {
 	})
 }
 
-// pi runs Jhon on its own agent directory, ~/.pi/jhon (internal/render,
+// pi runs Jhon on its own agent directory, ~/.pi/jhon (internal/distribution/render,
 // pi.go): the owner's ~/.pi/agent stays theirs. The spikes behind it are
 // test/testdata/spikes/pi-blocking-hook, pi-named-subagents, and pi-agent-tool-allowlist.
 
@@ -2785,7 +2785,7 @@ func TestRenderPi(t *testing.T) {
 	})
 }
 
-// Every projection reads the owner's active profile (internal/profiles); a
+// Every projection reads the owner's active profile (internal/distribution/profiles); a
 // broken one stops the install before anything is written, naming the file.
 func TestRenderProfiles(t *testing.T) {
 	t.Parallel()

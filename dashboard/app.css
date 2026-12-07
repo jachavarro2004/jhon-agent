@@ -1,5 +1,5 @@
 /* The colors below are the fallback, rose ink without a desktop palette
-   (palette.CSS(palette.Fallback), engine/internal/palette/palette.go):
+   (palette.CSS(palette.Fallback), engine/internal/entry/palette/palette.go):
    palette.css (`jhon palette`, rose ink, or an optional desktop palette)
    follows and wins. The fonts are Jhon's: Fraunces, Space Grotesk, FiraCode
    Nerd (docs/identity.md). Jhon's dashboard in rose ink, the owner's palette, with the rashin

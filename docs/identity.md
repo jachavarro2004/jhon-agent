@@ -40,7 +40,7 @@ jhon-studio adds its own one-liner after the tagline.
 ## Look
 
 Colours are rose ink, from
-[`engine/internal/palette/palette.go`](../engine/internal/palette/palette.go):
+[`engine/internal/entry/palette/palette.go`](../engine/internal/entry/palette/palette.go):
 
 | Role | Hex | palette.go |
 |---|---|---|

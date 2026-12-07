@@ -6,7 +6,7 @@
 //
 // The projects directory is a fixture under a temporary HOME: no test reads
 // ~/.claude. The routes, the cache, and the names are unit-tested in
-// internal/dashboard.
+// internal/entry/dashboard.
 package audit
 
 import (

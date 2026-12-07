@@ -8,7 +8,7 @@
  * would run its program on the host the next time the changes view, the side
  * column or a sub-agent's worktree reads the repository. So every git the
  * shell runs takes the keys Jhon's Go git takes (project.ReadGitCmd and
- * GitReadEnv, engine/internal/project/scope.go; T250), given through
+ * GitReadEnv, engine/internal/foundation/project/scope.go; T250), given through
  * GIT_CONFIG_COUNT after every configuration file, so they win:
  *
  *   - gitNeutral and every hook event of githooks(5) turned off;
@@ -37,7 +37,7 @@ import { resolve } from "node:path";
 
 type Entry = readonly [key: string, value: string];
 
-/** The keys that make git run a program, neutralised: the same list as gitNeutral in engine/internal/project/scope.go. */
+/** The keys that make git run a program, neutralised: the same list as gitNeutral in engine/internal/foundation/project/scope.go. */
 export const GIT_NEUTRAL: readonly Entry[] = Object.freeze([
 	["core.fsmonitor", "false"],
 	["core.hooksPath", "/dev/null"],

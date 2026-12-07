@@ -1,5 +1,5 @@
 # Jhon agent manifest — the only place agent metadata is declared.
-# Bodies live in agents/; internal/render projects this to each runtime.
+# Bodies live in agents/; internal/distribution/render projects this to each runtime.
 # An agent with `template: <t>` has no hand-written body: the renderer expands
 # agents/templates/<t>.md with the agent's `vars:` block ({{name}} -> value)
 # and writes the result to agents/<name>.md, which git ignores. Keys this
@@ -58,7 +58,7 @@ inspect_allow: [codegraph callers, codegraph impact, codegraph affected, codegra
 
 # ── runtime capability model (docket AG) ─────────────────────────────────────
 # Which runtimes Jhon describes, what each one offers, and how strongly each
-# behavioural rule holds in each. internal/manifest reads these sections,
+# behavioural rule holds in each. internal/distribution/manifest reads these sections,
 # the renderer validates them (`runtime-matrix`, `runtime-guarantee`) and derives
 # its per-runtime declarations from them, and `jhon doctor --runtime <name>`
 # reports them.
@@ -86,7 +86,7 @@ runtime_primitives:
     mcp: { capability: true, verification: verified, version: "2.1.280", source: "test/testdata/audit/apply-bypass-archive: a real session calling an mcp__plugin_engram_engram__ tool" }
     plan-mode: { capability: true, verification: documented, version: "2.1.280", source: "Claude Code plan mode documentation: ExitPlanMode and its plan file under ~/.claude/plans (docket AE1)" }
     ask-user: { capability: true, verification: documented, version: "2.1.280", source: "Claude Code tools reference: AskUserQuestion" }
-    readable-transcripts: { capability: true, verification: verified, version: "2.1.280", source: "per-session JSONL read by internal/audit; test/testdata/audit/apply-tdd-evidence and every fixture whose source.json says real" }
+    readable-transcripts: { capability: true, verification: verified, version: "2.1.280", source: "per-session JSONL read by internal/record/audit; test/testdata/audit/apply-tdd-evidence and every fixture whose source.json says real" }
   pi:
     global-instructions: { capability: true, verification: documented, version: "1.4.0", source: "pi configuration: AGENTS.md and APPEND_SYSTEM.md in the agent directory; Jhon appends its prompt through shell/extensions/jhon.ts" }
     named-subagents: { capability: true, verification: verified, version: "1.4.0", source: "test/testdata/spikes/pi-named-subagents/record.json (Jhon's subagent tool ran agents/<name>.md as a child pi process with its model and tools)" }
@@ -96,7 +96,7 @@ runtime_primitives:
     mcp: { capability: true, verification: documented, version: "1.4.0", source: "builtin:mcp with <agent-dir>/mcp.json, which the render writes (Engram, codegraph, jhon, context7)" }
     plan-mode: { capability: false, verification: documented, version: "1.4.0", source: "pi has no plan mode; Jhon's own (/plan, plan-guard) was removed as unused under the owner's methodology (L436, T50d)" }
     ask-user: { capability: true, verification: documented, version: "1.4.0", source: "Jhon's ask_user tool (shell/lib/ask.ts), through pi's extension UI" }
-    readable-transcripts: { capability: true, verification: verified, version: "1.4.0", source: "pi session JSONL, each child's under subagents/, read by internal/audit (pi.go); test/testdata/audit/pi-main-refusal and pi-worker-refusal are real sessions" }
+    readable-transcripts: { capability: true, verification: verified, version: "1.4.0", source: "pi session JSONL, each child's under subagents/, read by internal/record/audit (pi.go); test/testdata/audit/pi-main-refusal and pi-worker-refusal are real sessions" }
 
 # How each runtime takes the always-on contracts. A runtime without imports
 # receives them concatenated, and that bundle must fit max_instruction_bytes

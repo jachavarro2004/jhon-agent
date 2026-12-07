@@ -1,5 +1,5 @@
 # Engram: memory that survives sessions, an MCP server over stdio.
-# Schema jhon.integration/v1 (integrations/README.md); engine/internal/integrations reads it.
+# Schema jhon.integration/v1 (integrations/README.md); engine/internal/distribution/integrations reads it.
 schema: jhon.integration/v1
 name: engram
 display: Engram

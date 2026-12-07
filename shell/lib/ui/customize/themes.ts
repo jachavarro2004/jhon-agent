@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 
 /** shell/themes/: the themes the shell's package registers with pi. */
 export const PACKAGED_THEMES = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "themes");
-/** The theme `jhon palette` writes and the render sets (engine/internal/palette ThemeName). */
+/** The theme `jhon palette` writes and the render sets (engine/internal/entry/palette ThemeName). */
 export const ROSE_INK = "rose-ink";
 
 /** What a theme file may hold: at most 250 KB (256,000 bytes), colours as `#rrggbb`, and names of its own vars to follow. */

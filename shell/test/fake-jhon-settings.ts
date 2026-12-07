@@ -160,7 +160,7 @@ export function memorySettings(file: Record<string, SettingValue> = {}, fail?: s
 	return Object.assign(new ShellSettings(jhon.backend), { jhon });
 }
 
-// The engine's environment overrides (engine/internal/settings), each read as
+// The engine's environment overrides (engine/internal/distribution/settings), each read as
 // the engine reads it, so a test that sets a JHON_SHELL_* variable gets the
 // value `jhon settings` would give the shell.
 const ENV_OVERRIDES: [string, string, (v: string) => SettingValue | undefined][] = [

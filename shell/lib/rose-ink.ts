@@ -1,7 +1,7 @@
 /**
  * shell/lib/rose-ink.ts — the shell follows the wallpaper (S29, L50).
  *
- * Rose ink has one source, `jhon palette` (engine/internal/palette): this
+ * Rose ink has one source, `jhon palette` (engine/internal/entry/palette): this
  * module only asks it to rewrite <agent dir>/themes/rose-ink.json when
  * the desktop palette changes; pi hot-reloads its active theme from there.
  * Each change is said on pi's event bus as `jhon:palette-changed`

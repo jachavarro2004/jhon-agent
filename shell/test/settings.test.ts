@@ -168,7 +168,7 @@ test("no shell module reads the old jhon-shell/*.json files", () => {
 	assert.deepEqual(offenders, []);
 });
 
-// The variables `jhon settings` resolves (engine/internal/settings): the
+// The variables `jhon settings` resolves (engine/internal/distribution/settings): the
 // engine reads them, the shell reads the resolved values (S38).
 const SETTINGS_ENV = [
 	"JHON_SHELL_JHON_KEY", "JHON_SHELL_TASKS_KEY", "JHON_SHELL_TODO_KEY", "JHON_SHELL_CHANGES_KEY", "JHON_SHELL_USAGE_KEY",

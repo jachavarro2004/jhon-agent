@@ -205,7 +205,7 @@ func TestEveryGuardJudgesEveryAgentUnderAgentStar(t *testing.T) {
 // guards allow with ONE JSON object: the input as it came with its brief
 // followed by the decisions on record and the code map (a fake Engram, a
 // fake CodeGraph first on PATH); a sub-agent's own launch is answered as
-// before, with nothing. The cases are pinned in engine/internal/hook.
+// before, with nothing. The cases are pinned in engine/internal/entry/hook.
 func TestPreToolLaunchesTheMainSessionsAgentWithItsContext(t *testing.T) {
 	t.Parallel()
 	fakes := realTemp(t)

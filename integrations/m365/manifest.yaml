@@ -1,7 +1,7 @@
 # Microsoft 365: the owner's claude.ai Microsoft 365 connector, a server
 # claude.ai mounts in Claude Code; a server name grants every tool of it
 # (verified on Claude Code 2.1.304). pi's claude-bridge loads no connector.
-# Schema jhon.integration/v1 (integrations/README.md); engine/internal/integrations reads it.
+# Schema jhon.integration/v1 (integrations/README.md); engine/internal/distribution/integrations reads it.
 schema: jhon.integration/v1
 name: m365
 display: Microsoft 365

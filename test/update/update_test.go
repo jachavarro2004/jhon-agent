@@ -30,7 +30,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
-const versionPkg = "github.com/jachavarro2004/jhon-agent/engine/internal/version"
+const versionPkg = "github.com/jachavarro2004/jhon-agent/engine/internal/distribution/version"
 
 func name(v string) string { return "jhon-" + v + "-linux-" + runtime.GOARCH + ".tar.gz" }
 

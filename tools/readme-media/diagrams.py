@@ -278,7 +278,7 @@ def guards(out):
             "Every tool call of every Jhon agent passes jhon hook pre-tool: inspect, safety, vcs, framework, secrets, scope "
             "and route guards in order. The first refusal answers; otherwise the first ask, which a grant or the project's mode "
             "may pass; otherwise the call is allowed and, with sandbox.mode on, a command runs in the OS sandbox.")
-    s.header("jhon hook pre-tool", "Around every tool call", "engine/internal/guard")
+    s.header("jhon hook pre-tool", "Around every tool call", "engine/internal/safety/guard")
     # call
     s.card(32, 150, 196, 160, "an agent calls", "Tool call", ["Bash · Edit · Write", "Read · Grep · Glob", "Agent"], accent=C["accentSoft"])
     s.line(232, 230, 262, 230)

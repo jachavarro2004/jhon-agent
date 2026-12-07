@@ -25,7 +25,7 @@ import (
 )
 
 // The binaries the tests run are the tests', not the owner's: they record
-// no telemetry (engine/internal/telemetry), and they read the settings of
+// no telemetry (engine/internal/record/telemetry), and they read the settings of
 // the HOME a test gives them (~/.config/jhon/settings.toml), never the
 // owner's through an inherited XDG_CONFIG_HOME or JHON_SETTINGS, nor through
 // the caller's own HOME (isolateSettings, T264). With no

@@ -7,7 +7,7 @@
 // and a glob with no folder, B5 the line's bindings R1 does not read, B6
 // brace sequences and substitutions the reader can know. Each form runs once
 // through the hook here; every cell is judged in process by
-// engine/internal/guard's command_form_classification_test.go. No command here is run: each
+// engine/internal/safety/guard's command_form_classification_test.go. No command here is run: each
 // is a string in a hook payload; the FIFO is made, never opened.
 
 package guards
@@ -24,7 +24,7 @@ import (
 
 // t228vNeverBelow is the verifier's name for t228NeverBelow: each form once
 // through the hook; every form, line, mode and caller in process
-// (engine/internal/guard's TestFormsNeverBelowTheLineAlone, whose
+// (engine/internal/safety/guard's TestFormsNeverBelowTheLineAlone, whose
 // tables are these forms).
 func commandExpansionBoundsNeverBelow(t *testing.T, forms []string) {
 	t.Helper()

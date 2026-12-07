@@ -1,4 +1,4 @@
-// The Strict TDD resolution is unit-tested in internal/ldd. What stays here is
+// The Strict TDD resolution is unit-tested in internal/workflow/ldd. What stays here is
 // the contract data it reads its vocabulary from.
 package ldd
 

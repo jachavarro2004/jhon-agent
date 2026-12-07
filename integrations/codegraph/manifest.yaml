@@ -1,5 +1,5 @@
 # CodeGraph: a code map for search and impact, an MCP server over stdio.
-# Schema jhon.integration/v1 (integrations/README.md); engine/internal/integrations reads it.
+# Schema jhon.integration/v1 (integrations/README.md); engine/internal/distribution/integrations reads it.
 schema: jhon.integration/v1
 name: codegraph
 display: CodeGraph

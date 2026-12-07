@@ -95,7 +95,7 @@ func TestANarrowedRunKeepsWhatACutNeverRan(t *testing.T) {
 	// test the record holds as not run, and says so, so it is the run that
 	// completes the record (the verifier's build left "20 0" here and prime
 	// had nothing to build). keepNotRun's loss of not-run rows is covered by
-	// engine/internal/execution TestARunOverAPartialRecordKeepsWhatItHoldsAsNotRun.
+	// engine/internal/testrun/execution TestARunOverAPartialRecordKeepsWhatItHoldsAsNotRun.
 	match(t, r.Stdout, `pytest-testmon also runs the 20 it never ran`, "the partial note")
 	equal(t, recordCounts(t, data), "40 0", "every test ran once, no not-run row lost")
 	r = support.Jhon(t, root, env, "executions", "prime")

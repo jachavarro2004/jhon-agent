@@ -2,7 +2,7 @@
 // and common shapes of a command word the guard cannot read (the
 // verifier's 46) stay allowed with no output at all: no note, no question,
 // nothing on stderr. Each shape runs once through the hook here; every mode
-// and caller is judged in process by engine/internal/guard's
+// and caller is judged in process by engine/internal/safety/guard's
 // TestLinesThatKeepTheirVerdicts. Each is a string in a hook payload,
 // never run.
 
@@ -65,7 +65,7 @@ var ownerCommandShapesOwnerShapes = []string{
 func TestPreserveTheOwnersShapesWithNoOutput(t *testing.T) {
 	t.Parallel()
 	// Each shape once through the hook, in mode i%3 for caller i%4; every
-	// mode and caller in process (engine/internal/guard's
+	// mode and caller in process (engine/internal/safety/guard's
 	// TestLinesThatKeepTheirVerdicts: no refusal, question or note).
 	var w commandWordClassificationWorld
 	callers := sandboxRunCommandReviewCallers()

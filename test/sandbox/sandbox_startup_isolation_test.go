@@ -378,7 +378,7 @@ func TestTheRuntimeDirIsPrivateAndShowsOnlyTheContainerSockets(t *testing.T) {
 
 // The X authority file is hidden when it exists (F6). The socket folders
 // under /tmp are the machine's own: they are tested against fake folders,
-// through the builder (engine/internal/sandbox), never here.
+// through the builder (engine/internal/safety/sandbox), never here.
 func TestTheXAuthorityFileIsHidden(t *testing.T) {
 	b := newBox(t)
 	support.Write(t, b.home, map[string]string{".Xauthority": secret + "\n"})

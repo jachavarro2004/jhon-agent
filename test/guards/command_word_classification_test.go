@@ -12,7 +12,7 @@
 // shell's (R8).
 //
 // Every form × every line × every mode and caller is judged in process by
-// engine/internal/guard's command_form_classification_test.go (the guard's own walk, turned
+// engine/internal/safety/guard's command_form_classification_test.go (the guard's own walk, turned
 // into the hook's verdict, which matched the hook in each of the 11,232
 // cells of these tables when it was written). Here each form runs once through the built hook
 // (t228Sample): the i-th form with a line whose verdict written alone is a
