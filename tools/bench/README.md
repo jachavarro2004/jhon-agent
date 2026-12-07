@@ -2,7 +2,19 @@
 
 The maintainer's benchmark of Jhon (T39, `odd/proposals/benchmarks-mvp.md`). It is not part of the release.
 
-It runs synthetic tasks in four conditions and compares the results:
+## Benchmark inputs
+
+| Folder | What belongs here |
+| --- | --- |
+| `tasks/` | Task instructions, starting projects and hidden acceptance tests. |
+| `setup/` | The separate one-time setup task. |
+| `review/` | Base and candidate projects used to compare reviews. |
+| `ldd/` | Configuration copied into a benchmark project, not the code that implements LDD. |
+| `testdata/` | Fixtures for checking the benchmark itself, including reference solutions and deliberately incorrect ones. |
+
+## Run conditions
+
+The benchmark runs synthetic tasks in four conditions and compares the results:
 
 | Condition | Command (in the bench HOME) |
 |---|---|
