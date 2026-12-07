@@ -146,16 +146,41 @@ environment, `-o 'environment_expression=…'` after `--rootdir`: the first 12
 hex digits of the SHA-256 of pytest-testmon's own list of the installed
 packages (patch versions dropped, as it stores them) and the Python version.
 A worktree whose packages equal another's narrows from that one's tests at
-once; one whose packages are new to the record runs every test once, under
-the first-run deadline, and says "first run for this checkout's environment:
-its packages differ from the ones the record knew". Jhon knows a checkout's
+once. One whose environment is new to the record narrows from the
+environment a checkout of the same stamp (below) used last, when their
+Python is the same and their packages differ only by which are installed,
+none in version, a package's name compared as PEP 503 normalises it
+(`Pillow` is `pillow`, `zope.interface` is `zope-interface`) (a fresh worktree's `.venv` grows as `uv run` installs each
+project's members, and worktrees that ran different projects hold different
+sets): before pytest-testmon reads the run's copy of the record, Jhon's
+pytest plugin computes in the run's own Python the name and packages
+pytest-testmon will use, with pytest-testmon's own functions, and copies
+that environment's tests and fingerprints under them, but for the tests
+that environment's runs skipped (for a package missing there, a skip marker
+or any other reason; the plugin keeps them in pytest-testmon's metadata
+table, an empty list when none), which run here once; an environment whose
+record keeps no such list (one a jhon from before recorded) is never copied
+from. The dry run says so
+for a checkout with no environment of its own in the record ("its run
+narrows from environment X, the one a checkout with the same uv.lock,
+.python-version and test command used last…"), and the run says what it
+did ("narrowed from pytest-testmon environment X (same uv.lock,
+.python-version and test command): 1 package present only here, 0 only
+there, no version differs"). One whose stamp has no environment in the
+record runs every test once, under the first-run deadline, and says before
+it "first run for this checkout's environment: its packages differ from
+the ones the record knew". One whose packages differ in a version, which
+only the plugin finds once the run started, runs every test once under the
+run's own deadline (the first-run deadline is not given), and says after it
+"first run for this checkout's environment: its packages differ from the
+ones the record knew, so pytest-testmon ran all the tests it collected". Jhon knows a checkout's
 environment without starting a process in it: after each run it remembers,
 beside the record (`<record>.env-<stamp>-<checkout>`, whose time is the last
 use), the environment the run used, which Jhon's pytest plugin reports, by
 the checkout and a stamp of the project's test command and its nearest
 `uv.lock` and `.python-version`; a checkout reads the environment it used
-last, and one that has used none the environment a checkout of its stamp
-used last;
+last while the record holds it, else the one a checkout of its stamp used
+last that the record holds;
 the estimate, the modules a record holds, a cut run's counts and the
 plugin's durations read that environment's tests only (the progress line's
 estimate, for a test it has none of, the nearest earlier environment's
@@ -167,7 +192,9 @@ them) and every other environment's tests, one another run added meanwhile
 included, are kept as they were, while of a module it collected its own
 tests are the record (a parametrization it no longer found is not put
 back); a cut run of an environment new to the record keeps what
-it ran. A record keeps at most 4 environments, those a checkout used last;
+it ran, and one copied from another's keeps that copy. A record keeps at
+most 4 environments, those a checkout used last (one no checkout remembers,
+such as an earlier state of a growing `.venv`, goes first);
 one no checkout used for 14 days goes, never the run's own and never while
 another run holds a copy of the record; the next run of a checkout whose
 environment went says its record was dropped and why (`<record>.pruned`

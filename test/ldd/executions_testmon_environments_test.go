@@ -365,11 +365,16 @@ func ageMemories(t *testing.T, data string, days int) {
 
 // T336 round 2, item 2: a checkout whose environment a run pruned says, on
 // its next run, why its tests run whole: its environment's record was
-// dropped, not that its lock or command are new.
+// dropped, not that its lock or command are new. The worktree that pruned it
+// has another uv.lock, so no checkout of the first one's stamp has an
+// environment it could narrow from.
 func TestExecutionsSaysWhyAPrunedEnvironmentRunsWhole(t *testing.T) {
 	t.Parallel()
 	p := newPytestProject(t)
 	q := p.worktree(t)
+	support.Write(t, q.root, map[string]string{"lib/uv.lock": "version = 1\n# pb 2.0\n"})
+	support.Git(t, q.root, "add", "-A")
+	support.Git(t, q.root, "commit", "-qm", "another lock")
 	x := fakeEnv{Name: envA, Packages: "pa 1.0", Python: "3.12.0", Ran: xs(0, 4), FP: "lib/other.py"}
 	y := fakeEnv{Name: envB, Packages: "pa 1.0, pb 2.0", Python: "3.12.0", Ran: xs(0, 4), FP: "lib/other.py"}
 	envRecord(t, p.data, x)
