@@ -374,7 +374,11 @@ func (w *mergeWalk) gh(p sh.Program, form, root string) string {
 		// method's one refusal (mergeMethod).
 		return ""
 	}
-	return w.ghRefusal(m, form, root, "no ready merge check of "+commit[:min(12, len(commit))]+" is on record")
+	return w.ghRefusal(m, form, root, missingHostCheck(commit))
+}
+
+func missingHostCheck(commit string) string {
+	return "no ready merge check of " + commit[:min(12, len(commit))] + " is on record"
 }
 
 // ghCommit is the commit m names, read in root: a merge's head may name a
@@ -494,21 +498,34 @@ func (w *mergeWalk) ghRefusal(m ghMerge, form, root, why string) string {
 		}
 		none = "and names no commit the guard can check (the merge gate holds the commit it merges to a ready merge check): use the form that names it, `gh pr merge <n> --match-head-commit <sha>`."
 	}
+	byPR := m.kind != ghMerges && m.kind != ghRef && m.kind != ghRefs
 	if why != "" && m.named {
 		// The commit it names: the check of it, then the same merge.
 		commit, _ := project.ReadGit(root, "rev-parse", "--verify", "--quiet", "--end-of-options", m.sha+"^{commit}")
-		change, branch := "<change>", ""
+		change, branch, confirmed := "<change>", "", ""
 		if commit != "" {
 			if names, _ := project.ReadGit(root, "for-each-ref", "--points-at", commit, "--format=%(refname:short)", "refs/heads/"); names != "" {
 				branch = strings.Split(names, "\n")[0]
 				change = execution.ChangeOfBranch(branch)
+				// Keep the legacy suggestion, but do not assert absence for a guessed source.
+				if why == missingHostCheck(commit) && m.kind != ghGraphQL {
+					if m.kind == ghMerges && m.sha != commit {
+						confirmed = namedBranch(root, m.sha)
+					} else if m.sha == commit && !strings.Contains(names, "\n") {
+						confirmed = branch
+					}
+				}
 			}
 		}
 		where := "in the worktree of the branch at " + m.sha
 		if branch != "" {
 			where = "in the worktree of " + typed.Shown(branch)
 		}
-		return lead + "and " + why + " (the merge gate holds the commit it merges to a ready merge check)." + method + " Run, in order:\n1. " + deliverMergeLine(change) + " " + where + ", on its own line, and fix what it reports\n2. `" + merge(m.sha) + "`"
+		prefix := lead + "and " + why + " (the merge gate holds the commit it merges to a ready merge check)." + method
+		if advice := missingBranchChangeAdvice(root, confirmed, byPR); advice != "" {
+			return prefix + " " + advice
+		}
+		return prefix + " Run, in order:\n1. " + deliverMergeLine(change) + " " + where + ", on its own line, and fix what it reports\n2. `" + merge(m.sha) + "`"
 	}
 	if why != "" {
 		lead += "and " + why + ";"
@@ -517,7 +534,6 @@ func (w *mergeWalk) ghRefusal(m ghMerge, form, root, why string) string {
 	}
 	branch, _ := project.ReadGit(root, "symbolic-ref", "--quiet", "--short", "HEAD")
 	head, _ := project.ReadGit(root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
-	byPR := m.kind != ghMerges && m.kind != ghRef && m.kind != ghRefs
 	if branch != "" && head != "" && !w.isDefault(root, branch) {
 		push := ": push it first if the pull request's head is not it.)"
 		if !byPR {

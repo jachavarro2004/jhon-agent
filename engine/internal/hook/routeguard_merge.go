@@ -637,28 +637,30 @@ func (w *mergeWalk) judgePushed(root, form, branch, src string) string {
 	if w.heldByDefault(root, commit) || ldd.MergeChecked(root, commit) {
 		return ""
 	}
-	return w.refusal(form, branch, commit, w.changePushed(root, rev, commit))
+	source, confirmed := w.branchPushed(root, rev, commit)
+	if !confirmed {
+		return w.refusal(form, branch, commit, mergeChangeName(source))
+	}
+	return w.branchRefusal(form, branch, commit, root, source)
 }
 
-// changePushed is the change a push of rev (commit) delivers: the branch rev
-// names, else a branch other than a default one at that commit, else, for
-// HEAD, the branch checked out; "<change>" when none is.
-func (w *mergeWalk) changePushed(root, rev, commit string) string {
-	if c := changeNamed(root, rev); c != "<change>" {
-		return c
+// branchPushed is the source branch used for advice, empty when not known.
+func (w *mergeWalk) branchPushed(root, rev, commit string) (string, bool) {
+	if b := namedBranch(root, rev); b != "" {
+		return b, true
 	}
 	names, _ := project.ReadGit(root, "for-each-ref", "--points-at", commit, "--format=%(refname:short)", "refs/heads/")
 	for _, b := range nonEmptyLines(names) {
 		if !w.isDefault(root, b) {
-			return execution.ChangeOfBranch(b)
+			return b, !strings.Contains(names, "\n")
 		}
 	}
 	if strings.HasPrefix(rev, "HEAD") {
 		if b, _ := project.ReadGit(root, "symbolic-ref", "--quiet", "--short", "HEAD"); b != "" && !w.isDefault(root, b) {
-			return execution.ChangeOfBranch(b)
+			return b, rev == "HEAD"
 		}
 	}
-	return "<change>"
+	return "", false
 }
 
 func nonEmptyLines(s string) []string {
@@ -1118,7 +1120,11 @@ func (w *mergeWalk) judge(root, form, branch, rev, dir string, mode int) string 
 	case ldd.MergeChecked(root, commit):
 		return ""
 	}
-	return w.refusal(form, branch, commit, changeNamed(dir, rev))
+	source := namedBranch(dir, rev)
+	if dir != root {
+		return w.refusal(form, branch, commit, mergeChangeName(source))
+	}
+	return w.branchRefusal(form, branch, commit, root, source)
 }
 
 // judgeRebase is why rebasing branch onto base is refused: allowed onto
@@ -1144,12 +1150,22 @@ func (w *mergeWalk) judgeRebase(root, form, branch, base string, rewrites bool) 
 	case cur != "" && isAncestor(root, cur, commit) && ldd.MergeChecked(root, commit):
 		return ""
 	}
-	return w.refusal(form, branch, commit, changeNamed(root, base))
+	return w.branchRefusal(form, branch, commit, root, namedBranch(root, base))
+}
+
+func moveRefusalLead(form, branch, commit string) string {
+	return "`" + clipForm(form) + "` moves the default branch " + typed.Shown(branch) + " to " + commit[:min(12, len(commit))] + ", and no ready merge check of that commit is on record (a check on the same line never counts: the guard reads the line before it runs)"
+}
+
+func (w *mergeWalk) branchRefusal(form, branch, commit, root, source string) string {
+	if advice := missingBranchChangeAdvice(root, source, false); advice != "" {
+		return moveRefusalLead(form, branch, commit) + ". " + advice
+	}
+	return w.refusal(form, branch, commit, mergeChangeName(source))
 }
 
 func (w *mergeWalk) refusal(form, branch, commit, change string) string {
-	return "`" + clipForm(form) + "` moves the default branch " + typed.Shown(branch) + " to " + commit[:min(12, len(commit))] +
-		", and no ready merge check of that commit is on record (a check on the same line never counts: the guard reads the line before it runs): run " +
+	return moveRefusalLead(form, branch, commit) + ": run " +
 		deliverMergeLine(change) + " on its own line, fix what it reports, then merge."
 }
 
@@ -1172,12 +1188,12 @@ func isAncestor(root, a, b string) bool {
 
 // unknown is the refusal of a move whose commit the guard cannot read.
 func (w *mergeWalk) unknown(root, form, branch, why, rev string) string {
-	change := "<change>"
+	source := ""
 	if rev != "" && root != "" {
-		change = changeNamed(root, rev)
+		source = namedBranch(root, rev)
 	}
-	return "`" + clipForm(form) + "` may move the default branch " + typed.Shown(branch) + ", and the guard cannot read to which commit: " + why +
-		". Name the branch and the commit plainly: run " + deliverMergeLine(change) + " on its own line, fix what it reports, then merge."
+	lead := "`" + clipForm(form) + "` may move the default branch " + typed.Shown(branch) + ", and the guard cannot read to which commit: " + why
+	return lead + ". Name the branch and the commit plainly: run " + deliverMergeLine(mergeChangeName(source)) + " on its own line, fix what it reports, then merge."
 }
 
 func clipForm(s string) string {
@@ -1189,14 +1205,20 @@ func clipForm(s string) string {
 	return s
 }
 
-// changeNamed is the change rev names when it is a local branch
-// (execution.ChangeOfBranch), else "<change>".
-func changeNamed(dir, rev string) string {
+func mergeChangeName(source string) string {
+	if source == "" {
+		return "<change>"
+	}
+	return execution.ChangeOfBranch(source)
+}
+
+// namedBranch keeps the actual branch spelling for diagnostic attribution.
+func namedBranch(dir, rev string) string {
 	name := strings.TrimPrefix(rev, "refs/heads/")
 	if name != "" && !unnamed.MatchString(name) && refExists(dir, "refs/heads/"+name) {
-		return execution.ChangeOfBranch(name)
+		return name
 	}
-	return "<change>"
+	return ""
 }
 
 func refExists(dir, ref string) bool {
