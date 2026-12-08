@@ -94,7 +94,7 @@ func TestAnUnreadableSubagentTranscriptIsAnAuditError(t *testing.T) {
 
 // jhon-shell appends a jhon-ui-use entry each time a command or shortcut of
 // its UI runs, or a click it handles opens a view (T171: "click agents"),
-// (shell/lib/ui-use.ts); the fleet counts them by feature.
+// (shell/lib/platform/ui-use.ts); the fleet counts them by feature.
 func TestUIUsesCountJhonShellEntries(t *testing.T) {
 	f := filepath.Join(t.TempDir(), "s.jsonl")
 	lines := `{"type":"session","id":"s"}

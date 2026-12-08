@@ -18,7 +18,7 @@ import { paneSlot, paneState, PANE_TEXT } from "../lib/ui/pane.ts";
 import { lddFromStatus, selectChange, shareSelection } from "../lib/ui/ldd-status.ts";
 import { stripAnsi } from "../lib/ui/primitives/index.ts";
 import { padded, plainTheme, spread } from "./rows.ts";
-import { useMemorySettings } from "./fake-jhon-settings.ts";
+import { useMemorySettings } from "./support/fake-jhon-settings.ts";
 
 type Handler = (event: unknown, ctx: ExtensionContext) => unknown;
 

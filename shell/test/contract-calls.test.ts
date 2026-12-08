@@ -59,7 +59,7 @@ function callSites(): { name: string; at: string }[] {
     // A wrapper's own call (its argv ends in `...args`) is named by its callers below.
     for (const m of src.matchAll(new RegExp(String.raw`\(${BIN},\s*\[([^\]]*)\]`, "g"))) if (!/\.\.\.args\s*$/.test(m[1])) add(leading(m[1]), m.index!);
     for (const [re, prefix] of WRAPPERS) for (const m of src.matchAll(re)) add([...prefix, ...leading(m[1])], m.index!);
-    if (rel === join("lib", "settings.ts")) for (const m of src.matchAll(/\brun\(\[([^\]]*)\]/g)) add(["settings", ...leading(m[1])], m.index!);
+    if (rel === join("lib", "platform", "settings.ts")) for (const m of src.matchAll(/\brun\(\[([^\]]*)\]/g)) add(["settings", ...leading(m[1])], m.index!);
     for (const m of src.matchAll(/\brunGuard\(config,\s*"([\w-]+)",\s*(\[[^\]]*\])?/g)) add(["hook", m[1], ...(m[2] ? leading(m[2].slice(1, -1)) : [])], m.index!);
     // The binary with an argv that is not a literal: a wrapper's own
     // definition (`args`), or the dashboard's, read from its function.

@@ -13,7 +13,7 @@
  */
 import type { ToolRenderers } from "@earendil-works/pi-coding-agent";
 import type { TaskStatus } from "../agents/background-tasks.ts";
-import { shellSettings } from "../settings.ts";
+import { shellSettings } from "../platform/settings.ts";
 import { asciiText } from "./primitives/glyphs.ts";
 import { stateGlyph } from "./primitives/states.ts";
 import { sanitizeTerminalText } from "./terminal-theme.ts";

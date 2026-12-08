@@ -18,7 +18,7 @@
  */
 import { AskView, type AskItem, type AskViewOptions } from "./ui/ask-view.ts";
 import { DockedView } from "./ui/overlay.ts";
-import { shellSettings } from "./settings.ts";
+import { shellSettings } from "./platform/settings.ts";
 
 /** One call's limits: questions per call, options per question (a range), characters in a header. */
 export const {

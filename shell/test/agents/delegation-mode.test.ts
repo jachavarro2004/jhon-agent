@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import jhon, { CONFIG_FILE, DELEGATION_ENTRY, SESSION_ENTRY } from "../../extensions/jhon.ts";
-import { useMemorySettings } from "../fake-jhon-settings.ts";
+import { useMemorySettings } from "../support/fake-jhon-settings.ts";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const HOOK_BIN = process.env.JHON_TEST_BIN || join(REPO, "build", "jhon");

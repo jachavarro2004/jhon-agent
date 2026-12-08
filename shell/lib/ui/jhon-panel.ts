@@ -20,7 +20,7 @@
  * The audit and the memory are the dashboard's (design/responsibilities.md).
  */
 import { Key, matchesKey, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
-import { shellSettings, type ShellSettings } from "../settings.ts";
+import { shellSettings, type ShellSettings } from "../platform/settings.ts";
 import { ProfilesCard, type ProfilesData } from "./jhon-panel-profiles.ts";
 import { changeCardLines } from "./jhon-panel-change.ts";
 import { GrantsCard, type GrantsData } from "./jhon-panel-grants.ts";

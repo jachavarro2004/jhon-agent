@@ -22,10 +22,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runAgent, type AgentDef } from "./agents.ts";
 import { BASH_BACKGROUND_TOOL, createTaskRegistry, isStandaloneSleep, MAX_RUNNING_TASKS, MONITOR_TOOL, type AgentRun, type AgentStartOptions, type JobExecOperations, type JobRecord, type TaskRecord, type TaskRegistryDeps } from "./background-tasks.ts";
-import { OPEN_TASKS_EVENT, TASKS_EVENT } from "../events.ts";
+import { OPEN_TASKS_EVENT, TASKS_EVENT } from "../platform/events.ts";
 import { foregroundWaitNote } from "./foreground-wait.ts";
-import { shellSettings, type ShellSettings } from "../settings.ts";
-import { recordUse } from "../ui-use.ts";
+import { shellSettings, type ShellSettings } from "../platform/settings.ts";
+import { recordUse } from "../platform/ui-use.ts";
 import { openInExternalEditor } from "../ui/jhon-panel-editor.ts";
 import { closeWithRepaint } from "../ui/overlay.ts";
 import { JOBS_FINISHED_TTL_MS, shellEnabled } from "../ui/panel.ts";
@@ -248,7 +248,7 @@ const reply = (text: string, details: Record<string, unknown> = {}) => ({ conten
 
 export interface BackgroundTasksDeps {
 	env?: NodeJS.ProcessEnv;
-	/** The owner's settings (lib/settings.ts); the process's by default. */
+	/** The owner's settings (lib/platform/settings.ts); the process's by default. */
 	settings?: ShellSettings;
 	/** Where each job's log goes; one jhon-tasks- directory in the system temp directory by default. */
 	outputDir?: () => string;
@@ -606,7 +606,7 @@ export function registerBackgroundTasks(pi: any, deps: BackgroundTasksDeps = {})
 		description: "Jobs: this session's background commands and monitors, running first",
 		handler: async (_args: string, ctx: any) => openView(ctx, "jobs"),
 	});
-	// A click on an Agents, Jobs or Running row asks for a view; each click is counted as a command is (T171, lib/ui-use.ts).
+	// A click on an Agents, Jobs or Running row asks for a view; each click is counted as a command is (T171, lib/platform/ui-use.ts).
 	pi.events?.on?.(OPEN_TASKS_EVENT, (payload: { ctx?: ExtensionContext; view?: unknown } | undefined) => {
 		if (!payload?.ctx) return;
 		const view = payload.view === "jobs" ? "jobs" : "agents";

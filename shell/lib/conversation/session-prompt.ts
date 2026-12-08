@@ -16,7 +16,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { MEMORY_INDEX_LINES } from "../memory.ts";
+import { MEMORY_INDEX_LINES } from "../platform/memory.ts";
 
 /** The custom message that carries the brief's route line. */
 export const ROUTE_MESSAGE = "jhon-route";
@@ -33,7 +33,7 @@ export function splitRoute(brief: string): { rules: string; route?: string } {
 /** A longest index line in the prompt; MEMORY.md keeps the whole line. */
 export const MEMORY_LINE_MAX = 160;
 
-/** The project memory as an index under a short protocol (lib/memory.ts's memoryPrompt carries the long one). */
+/** The project memory as an index under a short protocol (lib/platform/memory.ts's memoryPrompt carries the long one). */
 export function memoryIndexPrompt(dir: string): string {
 	const index = join(dir, "MEMORY.md");
 	let loaded = "";

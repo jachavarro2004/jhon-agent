@@ -1,7 +1,7 @@
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { followPalette, switchToRoseInk } from "../lib/rose-ink.ts";
+import { followPalette, switchToRoseInk } from "../../lib/platform/rose-ink.ts";
 
 test("the shell asks jhon palette for the theme now and on each palette change, and stops watching", () => {
   const calls: string[][] = [];

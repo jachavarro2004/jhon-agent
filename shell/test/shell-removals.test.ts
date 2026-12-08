@@ -20,7 +20,7 @@ import jhonShellUi from "../extensions/ui.ts";
 import jhonTodo from "../extensions/todo.ts";
 import { paneSlot, paneState } from "../lib/ui/pane.ts";
 import { stripAnsi } from "../lib/ui/terminal-theme.ts";
-import { jhonSettingsBackend, SETTINGS_DEFAULTS, ShellSettings } from "../lib/settings.ts";
+import { jhonSettingsBackend, SETTINGS_DEFAULTS, ShellSettings } from "../lib/platform/settings.ts";
 
 type Handler = (event: unknown, ctx: ExtensionContext) => unknown;
 

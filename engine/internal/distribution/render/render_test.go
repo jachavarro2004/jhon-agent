@@ -239,7 +239,7 @@ func TestEachRuntimeGetsItsOwnRulesOnce(t *testing.T) {
 			if n := strings.Count(body, "\n## Routing\n"); n > 1 {
 				t.Errorf("%s: %s has %d `## Routing` headings", r.Runtime(), f.Path, n)
 			}
-			// pi's main session hears it once, from the shell (lib/owner-shell.ts).
+			// pi's main session hears it once, from the shell (lib/platform/owner-shell.ts).
 			if strings.Contains(body, "has no `!`") {
 				t.Errorf("%s: %s says pi has no `!`; the shell's note says it", r.Runtime(), f.Path)
 			}

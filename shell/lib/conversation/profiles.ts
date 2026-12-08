@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { shellSettings } from "../settings.ts";
+import { shellSettings } from "../platform/settings.ts";
 
 /**
  * The owner's active profile, as the engine settles it (T56b): settings'

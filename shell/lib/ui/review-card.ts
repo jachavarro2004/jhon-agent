@@ -18,7 +18,7 @@
  */
 import type { ToolRenderers } from "@earendil-works/pi-coding-agent";
 import { visibleWidth } from "@earendil-works/pi-tui";
-import { shellSettings } from "../settings.ts";
+import { shellSettings } from "../platform/settings.ts";
 import { asciiText } from "./primitives/glyphs.ts";
 import { stateGlyph } from "./primitives/states.ts";
 import { TOOL_FAMILY, toolGlyph } from "./primitives/tool-icons.ts";

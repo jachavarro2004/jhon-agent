@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { customizeRows } from "../lib/ui/customize/registry.ts";
 import { piReservedAction } from "../lib/ui/customize/keys.ts";
-import { memorySettings } from "./fake-jhon-settings.ts";
+import { memorySettings } from "./support/fake-jhon-settings.ts";
 
 const noop = () => {};
 const KEY_SETTINGS = ["shell.keys.panel", "shell.keys.agents", "shell.keys.jobs", "shell.keys.usage", "shell.keys.todos"];

@@ -1,5 +1,5 @@
 /**
- * shell/lib/events.ts — the pi.events channels jhon-shell's extensions share.
+ * shell/lib/platform/events.ts — the pi.events channels jhon-shell's extensions share.
  */
 
 /**

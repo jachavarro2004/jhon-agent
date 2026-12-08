@@ -14,7 +14,7 @@ import { join } from "node:path";
 import test, { after } from "node:test";
 import jhon from "../../extensions/jhon.ts";
 import { TASK_NOTICE_TYPE } from "../../lib/agents/background-tasks-tools.ts";
-import { TASKS_EVENT } from "../../lib/events.ts";
+import { TASKS_EVENT } from "../../lib/platform/events.ts";
 import { renderAgentsSection } from "../../lib/ui/panel.ts";
 
 const temps: string[] = [];

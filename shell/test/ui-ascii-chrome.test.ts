@@ -20,7 +20,7 @@ import { framePrompt, PROMPT_STATE, renderWorkingLine } from "../lib/ui/shell-pr
 import { renderTodoRail } from "../extensions/todo.ts";
 import type { TodoState } from "../lib/workflow/todo.ts";
 import { stripAnsi } from "../lib/ui/terminal-theme.ts";
-import { useMemorySettings } from "./fake-jhon-settings.ts";
+import { useMemorySettings } from "./support/fake-jhon-settings.ts";
 
 const plain = { fg: (_r: string, t: string) => t, bold: (t: string) => t, bg: (_r: string, t: string) => `\x1b[48;5;236m${t}\x1b[49m`, strikethrough: (t: string) => t };
 /** A fixed clock: 5 September 2026, 09:20 UTC. */

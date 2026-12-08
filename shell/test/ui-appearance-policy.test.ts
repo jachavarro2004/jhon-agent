@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import test from "node:test";
 import { ANIMATION_KEY, CHROME_SURFACE, DEFAULT_VISUAL_SETTINGS, DENSITY, resolveAnimationPolicy, resolveVisualSettings, STATUS_PLACEMENT, writeAnimationPolicy, writeVisualSettings } from "../lib/ui/appearance-policy.ts";
-import { fakeSettings, memorySettings } from "./fake-jhon-settings.ts";
+import { fakeSettings, memorySettings } from "./support/fake-jhon-settings.ts";
 
 const STATUS = "shell.appearance.status";
 

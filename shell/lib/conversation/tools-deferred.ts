@@ -17,7 +17,7 @@
  * session never declares them, and tools_more neither lists nor enables them.
  */
 
-import { CODEGRAPH_TOOL } from "../codegraph.ts";
+import { CODEGRAPH_TOOL } from "../platform/codegraph.ts";
 import { leanDeferred } from "./lean-context.ts";
 import { CLAUDE_BRIDGE } from "../ui/usage.ts";
 

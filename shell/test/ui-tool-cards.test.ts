@@ -9,9 +9,9 @@ import test from "node:test";
 import { initTheme, keyHint } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import productionQuietTools from "../extensions/quiet.ts";
-import { installShellSettings } from "../lib/settings.ts";
+import { installShellSettings } from "../lib/platform/settings.ts";
 import { stripAnsi } from "../lib/ui/terminal-theme.ts";
-import { memorySettings } from "./fake-jhon-settings.ts";
+import { memorySettings } from "./support/fake-jhon-settings.ts";
 
 initTheme("dark");
 

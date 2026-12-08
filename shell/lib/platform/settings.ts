@@ -1,5 +1,5 @@
 /**
- * shell/lib/settings.ts — the owner's settings, as the shell reads and
+ * shell/lib/platform/settings.ts — the owner's settings, as the shell reads and
  * writes them: only through `jhon settings` (S38), the binary the guards run
  * (jhon.json's `jhon`, lib/guards/guards.ts).
  *
@@ -21,7 +21,7 @@ import { spawnSync } from "node:child_process";
 import { statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { loadConfig } from "./guards/guards.ts";
+import { loadConfig } from "../guards/guards.ts";
 
 /** How long `jhon settings` may take, as `jhon contract` (lib/guards/guards.ts CONTRACT_TIMEOUT_MS). */
 export const SETTINGS_TIMEOUT_MS = 5_000;
@@ -42,7 +42,7 @@ export const SETTINGS_DEFAULTS: Readonly<Record<string, SettingValue>> = Object.
 	"runtimes.pi": true,
 	"integrations.engram": true,
 	"integrations.codegraph": true,
-	// odd/tasks/jhon-studio.md S3: jhon-studio, off by default; on, /jhon:video is registered (lib/studio-command.ts).
+	// odd/tasks/jhon-studio.md S3: jhon-studio, off by default; on, /jhon:video is registered (lib/platform/studio-command.ts).
 	"integrations.studio": false,
 	"integrations.telemetry": false,
 	"integrations.theme.palette": "rose-ink",

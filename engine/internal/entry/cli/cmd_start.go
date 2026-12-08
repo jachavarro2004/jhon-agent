@@ -119,7 +119,7 @@ func onCLITools() []integrations.Manifest {
 
 // integrationsOffEnv names, for pi's shell, the setting of each cli
 // integration that is on but off for this run (T237): the shell registers
-// nothing of one it names (shell/lib/studio-command.ts).
+// nothing of one it names (shell/lib/platform/studio-command.ts).
 const integrationsOffEnv = "JHON_INTEGRATIONS_OFF"
 
 // toolsOffEnv is env for pi's session: with integrationsOffEnv naming,

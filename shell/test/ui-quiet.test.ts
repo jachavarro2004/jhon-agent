@@ -14,8 +14,8 @@ import { imageFallback, visibleWidth } from "@earendil-works/pi-tui";
 import { stripAnsi } from "../lib/ui/terminal-theme.ts";
 import piPretty from "../extensions/pretty.ts";
 import productionQuietTools, { createQuietToolRenderer } from "../extensions/quiet.ts";
-import { installShellSettings, type ShellSettings } from "../lib/settings.ts";
-import { envOverrides, memorySettings } from "./fake-jhon-settings.ts";
+import { installShellSettings, type ShellSettings } from "../lib/platform/settings.ts";
+import { envOverrides, memorySettings } from "./support/fake-jhon-settings.ts";
 
 initTheme("dark");
 

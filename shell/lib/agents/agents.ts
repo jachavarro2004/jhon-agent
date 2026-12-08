@@ -27,7 +27,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { recordEvent, type Attributes } from "../telemetry.ts";
+import { recordEvent, type Attributes } from "../platform/telemetry.ts";
 import { childContext, leanBody } from "./child-context.ts";
 import { SESSION_PROFILE_ENV } from "../conversation/session-profile.ts";
 import { withoutLaunchContext } from "../conversation/launch-context.ts";

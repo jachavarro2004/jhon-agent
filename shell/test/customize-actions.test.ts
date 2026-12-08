@@ -8,11 +8,11 @@
 import "./isolated-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { SETTINGS_DEFAULTS } from "../lib/settings.ts";
+import { SETTINGS_DEFAULTS } from "../lib/platform/settings.ts";
 import { customizeRows } from "../lib/ui/customize/registry.ts";
 import { SettingsView, type SettingRow } from "../lib/ui/settings-view.ts";
 import { stripAnsi } from "../lib/ui/terminal-theme.ts";
-import { memorySettings } from "./fake-jhon-settings.ts";
+import { memorySettings } from "./support/fake-jhon-settings.ts";
 
 const noop = () => {};
 const plain = { fg: (_c: string, t: string) => t, bold: (t: string) => t };

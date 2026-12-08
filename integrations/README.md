@@ -37,7 +37,7 @@ own, its `doctor.binary`, which answers two questions in JSON:
   <plugin_dir>` (Claude Code takes the flag more than once); when the program
   does not answer, or names no folder, the session starts without it, with one
   note. pi's shell sends the skill's body as a command's prompt
-  (`shell/lib/studio-command.ts`, `/jhon:video`).
+  (`shell/lib/platform/studio-command.ts`, `/jhon:video`).
 - `<binary> doctor --json`: `{"ok", "checks": [{"id", "ok", "detail", "fix"}]}`,
   exit 1 when a check fails. With its setting on, `jhon doctor` shows a section
   headed by its `display` with each check, a failing one as a warning with its

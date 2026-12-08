@@ -1,12 +1,12 @@
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { recordEvent, telemetryLine } from "../lib/telemetry.ts";
-import { subagentAttributes, type AgentDef } from "../lib/agents/agents.ts";
-import { OWNER_SETTINGS, useMemorySettings } from "./fake-jhon-settings.ts";
+import { recordEvent, telemetryLine } from "../../lib/platform/telemetry.ts";
+import { subagentAttributes, type AgentDef } from "../../lib/agents/agents.ts";
+import { OWNER_SETTINGS, useMemorySettings } from "../support/fake-jhon-settings.ts";
 
 const temps: string[] = [];
 after(() => { for (const d of temps) rmSync(d, { recursive: true, force: true }); });

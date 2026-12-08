@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { SHELL } from "./paths.ts";
 
-import { ShellSettings, installShellSettings } from "../../shell/lib/settings.ts";
+import { ShellSettings, installShellSettings } from "../../shell/lib/platform/settings.ts";
 import { renderAgentsSection, renderJobsSection, renderLddPanel, type RunningJobDisplay } from "../../shell/lib/ui/panel.ts";
 import { PANE_TEXT } from "../../shell/lib/ui/pane.ts";
 import type { ThemeLike } from "../../shell/lib/ui/primitives/index.ts";

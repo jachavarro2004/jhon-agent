@@ -19,7 +19,7 @@ import {
 	writeDoubleEscCancelPolicy,
 	type EscPress,
 } from "../lib/ui/double-esc-cancel-policy.ts";
-import { fakeSettings } from "./fake-jhon-settings.ts";
+import { fakeSettings } from "./support/fake-jhon-settings.ts";
 
 test("stopping a turn waits a full second for the second esc; clearing a draft, pi's own half second", () => {
 	assert.equal(DOUBLE_ESC_CANCEL_WINDOW_MS, 1000);

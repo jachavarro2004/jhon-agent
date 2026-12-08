@@ -12,7 +12,7 @@
 // real first-byte stalls happen on the bridge too (T47), so those turns wait
 // the longer shell.behaviour.thinking_stall_seconds instead of stall_seconds.
 
-import { shellSettings, type ShellSettings } from "../settings.ts";
+import { shellSettings, type ShellSettings } from "../platform/settings.ts";
 import type { ApiWait } from "./api-wait.ts";
 import { CLAUDE_BRIDGE } from "./usage.ts";
 import { fromTheShell } from "../conversation/from-the-shell.ts";

@@ -27,7 +27,7 @@
 import { spawn } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
 import { basename, extname, isAbsolute, join, relative } from "node:path";
-import { codegraphIndexRoot, codegraphRoot } from "../codegraph.ts";
+import { codegraphIndexRoot, codegraphRoot } from "../platform/codegraph.ts";
 
 export const DECISIONS_HEADING = "## Decisions on record";
 export const CODE_MAP_HEADING = "## Code map";

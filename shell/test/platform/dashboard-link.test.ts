@@ -3,12 +3,12 @@
  * session, started first when it does not answer; with no display, the URL
  * said instead of a browser.
  *
- *   node --experimental-strip-types --test test/dashboard-link.test.ts
+ *   node --experimental-strip-types --test test/platform/dashboard-link.test.ts
  */
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { hasDisplay, openDashboard, type DashboardDeps } from "../extensions/jhon.ts";
+import { hasDisplay, openDashboard, type DashboardDeps } from "../../extensions/jhon.ts";
 
 const ID = "01a17221-ea5a-7541-b421-e245e0ca439f";
 
@@ -70,14 +70,14 @@ test("a display is X11 or Wayland on Linux, always on macOS", () => {
 });
 
 test("the dashboard starts on JHON_DASHBOARD_URL's port, the default 7480 otherwise (T17d, L142)", async () => {
-	const { dashboardStartArgs } = await import("../extensions/jhon.ts");
+	const { dashboardStartArgs } = await import("../../extensions/jhon.ts");
 	assert.deepEqual(dashboardStartArgs("http://127.0.0.1:17999"), ["dashboard", "--port", "17999"]);
 	assert.deepEqual(dashboardStartArgs("http://127.0.0.1:7480"), ["dashboard", "--port", "7480"]);
 	assert.deepEqual(dashboardStartArgs("http://localhost"), ["dashboard", "--port", "7480"]);
 });
 
 test("the probe answers yes only for a Jhon dashboard, not any 200 (T17d, L142)", async () => {
-	const { probeDashboard } = await import("../extensions/jhon.ts");
+	const { probeDashboard } = await import("../../extensions/jhon.ts");
 	const answer = (ok: boolean, header: string | null) => async () => ({ ok, headers: { get: (k: string) => (k.toLowerCase() === "x-jhon-dashboard" ? header : null) } }) as unknown as Response;
 	assert.equal(await probeDashboard("http://127.0.0.1:1/", answer(true, "1")), true);
 	assert.equal(await probeDashboard("http://127.0.0.1:1/", answer(true, null)), false);
@@ -87,7 +87,7 @@ test("the probe answers yes only for a Jhon dashboard, not any 200 (T17d, L142)"
 
 test("isChild keeps its doc comment, above it", async () => {
 	const { readFileSync } = await import("node:fs");
-	const src = readFileSync(new URL("../extensions/jhon.ts", import.meta.url), "utf8");
+	const src = readFileSync(new URL("../../extensions/jhon.ts", import.meta.url), "utf8");
 	assert.match(src, /\/\*\* True in a child pi process the `subagent` tool started\. \*\/\nexport const isChild/);
 });
 
@@ -118,7 +118,7 @@ test("an older dashboard that is not replaced is still opened, and says how to r
 });
 
 test("a dashboard is older when it has no /api/version or runs another binary than the shell's jhon", async () => {
-	const { dashboardIsStale } = await import("../extensions/jhon.ts");
+	const { dashboardIsStale } = await import("../../extensions/jhon.ts");
 	const answer = (status: number, body: unknown) => async () => new Response(JSON.stringify(body), { status, headers: { "X-Jhon-Dashboard": "1" } });
 	const mine = "/r/fe03226d/build/jhon";
 	assert.equal(await dashboardIsStale("http://127.0.0.1:1", mine, answer(404, "not found")), true);

@@ -1,5 +1,5 @@
 /**
- * shell/lib/memory.ts — the project memory pi shares with Claude Code.
+ * shell/lib/platform/memory.ts — the project memory pi shares with Claude Code.
  *
  * Claude Code keeps a file memory per project under
  * `<config dir>/projects/<slug>/memory/`: one file per memory and an index,

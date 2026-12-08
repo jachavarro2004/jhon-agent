@@ -10,7 +10,7 @@
  * holds; the session's end gives pi its own label back.
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { shellSettings } from "../settings.ts";
+import { shellSettings } from "../platform/settings.ts";
 import { shellEnabled } from "./panel.ts";
 
 /** The label pi draws for a hidden thinking block. */

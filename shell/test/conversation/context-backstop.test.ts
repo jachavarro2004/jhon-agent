@@ -20,8 +20,8 @@ import { fileURLToPath } from "node:url";
 import jhon, { CONFIG_FILE } from "../../extensions/jhon.ts";
 import { BACKSTOP_ENTRY } from "../../lib/conversation/context-backstop.ts";
 import { FRESH_SESSION_ENTRY } from "../../lib/conversation/fresh-session.ts";
-import { installShellSettings, SETTINGS_DEFAULTS, shellSettings } from "../../lib/settings.ts";
-import { memorySettings } from "../fake-jhon-settings.ts";
+import { installShellSettings, SETTINGS_DEFAULTS, shellSettings } from "../../lib/platform/settings.ts";
+import { memorySettings } from "../support/fake-jhon-settings.ts";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 // T194 (L1608): the mark the shell's own messages open with; pi hands each to the model as user text.

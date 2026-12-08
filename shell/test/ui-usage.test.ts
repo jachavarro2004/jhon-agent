@@ -24,7 +24,7 @@ import { UsageOverlay } from "../lib/ui/usage-view.ts";
 import { stripAnsi } from "../lib/ui/primitives/index.ts";
 import jhonShellUi from "../extensions/ui.ts";
 import { assertRows, plainTheme, spread } from "./rows.ts";
-import { useMemorySettings } from "./fake-jhon-settings.ts";
+import { useMemorySettings } from "./support/fake-jhon-settings.ts";
 
 const HOUR = 3_600_000;
 // Thursday 19 November 2026, 14:00 local time.

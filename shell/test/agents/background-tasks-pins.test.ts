@@ -15,7 +15,7 @@ import test, { after } from "node:test";
 import { activityLine, applyThreadEvent, createTaskRegistry, executionsResult, runsExecutions, type AgentRun, type JobRecord, type TaskRecord, type ThreadItem } from "../../lib/agents/background-tasks.ts";
 import { formatTaskDuration, registerBackgroundTasks, taskOutcome } from "../../lib/agents/background-tasks-tools.ts";
 import { isStandaloneSleep, type JobExecOperations } from "../../lib/agents/background-tasks.ts";
-import { TASKS_EVENT } from "../../lib/events.ts";
+import { TASKS_EVENT } from "../../lib/platform/events.ts";
 import type { AgentDef, ChildResult } from "../../lib/agents/agents.ts";
 import { session } from "../support/background-tasks-capture.ts";
 

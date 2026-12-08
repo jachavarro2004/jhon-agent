@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { TOOL_FAMILY, memoryToolRenderers, toolFamily, toolIcon, withToolIcon } from "../lib/ui/tool-icons.ts";
-import { envOverrides, memorySettings } from "./fake-jhon-settings.ts";
+import { envOverrides, memorySettings } from "./support/fake-jhon-settings.ts";
 
 // The settings `jhon settings` would give the shell under an environment (S38).
 const envSettings = (env: NodeJS.ProcessEnv) => memorySettings({}, undefined, envOverrides(env));

@@ -17,7 +17,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import type { TUI } from "@earendil-works/pi-tui";
 import { knownAgents, resolveAgent } from "../agents/agents.ts";
 import { SessionProfile, type ProfilesJson } from "../conversation/session-profile.ts";
-import type { ShellSettings } from "../settings.ts";
+import type { ShellSettings } from "../platform/settings.ts";
 import { CARD_OVERLAY, closeWithRepaint } from "./overlay.ts";
 import { barWindows, usageFromCodexEvent, usageFromHeaders, usageScope, usageTimeoutMs, UsageTracker, USAGE_SOURCE_EVENT, type BarWindow } from "./usage.ts";
 import { UsageOverlay } from "./usage-view.ts";

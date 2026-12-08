@@ -1,7 +1,7 @@
 /**
  * shell/lib/ui/double-esc-cancel-policy.ts — what esc does in the prompt (T174-S8).
  *
- * shell.behaviour.double_esc_cancel (lib/settings.ts; off by default, the
+ * shell.behaviour.double_esc_cancel (lib/platform/settings.ts; off by default, the
  * owner's settings or JHON_SHELL_DOUBLE_ESC_CANCEL as `jhon settings`
  * resolves it; no project layer, so the same key never stops a turn in one
  * repository and not in another) decides whether a running turn stops on the
@@ -11,7 +11,7 @@
  *
  * The gate decides; the prompt (extensions/ui.ts) acts and shows the hint.
  */
-import { shellSettings, type ShellSettings } from "../settings.ts";
+import { shellSettings, type ShellSettings } from "../platform/settings.ts";
 
 /** Whether a running turn waits for a second esc before it stops. */
 export type DoubleEscCancelPolicy = ReturnType<typeof loadDoubleEscCancelPolicy>;

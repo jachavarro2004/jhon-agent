@@ -33,7 +33,7 @@ import { loadDoubleEscCancelPolicy } from "../lib/ui/double-esc-cancel-policy.ts
 import { CARD_STYLE, asciiText, cardStyle, stateGlyph, stripAnsi } from "../lib/ui/primitives/index.ts";
 import { bodyCells, bodyRows, diffCounts, diffRows, guardRefusal, headRows, paintDiff, titleCells, wrapRows, type CardHead, type CardLook, type GuardRefusal } from "../lib/ui/tool-card.ts";
 import { sanitizeTerminalText } from "../lib/ui/terminal-theme.ts";
-import { shellSettings } from "../lib/settings.ts";
+import { shellSettings } from "../lib/platform/settings.ts";
 import { isMemoryTool, memoryToolRenderers, ownsIcon, toolIcon, withToolIcon } from "../lib/ui/tool-icons.ts";
 
 type CardTool = "read" | "bash" | "grep" | "find" | "ls" | "edit" | "write";

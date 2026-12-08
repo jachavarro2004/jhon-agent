@@ -1,6 +1,6 @@
 import type { ToolRenderers } from "@earendil-works/pi-coding-agent";
 import { Text, truncateToWidth, visibleWidth, type Component } from "@earendil-works/pi-tui";
-import { shellSettings, type ShellSettings } from "../settings.ts";
+import { shellSettings, type ShellSettings } from "../platform/settings.ts";
 import { sanitizeTerminalText } from "./terminal-theme.ts";
 import { TOOL_FAMILY, toolGlyph, type IconStyle, type ToolFamily } from "./primitives/tool-icons.ts";
 

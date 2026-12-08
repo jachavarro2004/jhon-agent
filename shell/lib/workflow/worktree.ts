@@ -11,7 +11,7 @@
 
 import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
-import { gitSync } from "../git-read.ts";
+import { gitSync } from "../platform/git-read.ts";
 
 export interface AgentWorktree {
   /** The worktree's root. */
@@ -23,7 +23,7 @@ export interface AgentWorktree {
 
 type Git = (args: string[], cwd: string) => string;
 
-/** git in cwd, neutral (lib/git-read.ts: no hook, filter or fsmonitor the repository names runs); its trimmed output, or a throw carrying stderr. */
+/** git in cwd, neutral (lib/platform/git-read.ts: no hook, filter or fsmonitor the repository names runs); its trimmed output, or a throw carrying stderr. */
 const git: Git = (args, cwd) => {
   const r = gitSync(args, { cwd, stdio: ["ignore", "pipe", "pipe"] });
   if (r.error) throw r.error;
