@@ -2,7 +2,7 @@
 
 Other programs read this output, so the fields below keep their names and
 types. A change to one of them is a breaking change: update its readers in the
-same commit. `test/ldd/status_contract_test.go` holds the fields to this list.
+same commit. `test/ldd/status/status_contract_test.go` holds the fields to this list.
 
 | Reader | File |
 |---|---|
