@@ -25,12 +25,16 @@ var (
 )
 
 // shellTools are the tools the jhon shell registers in pi (shell/extensions,
-// shell/lib), each name resolved from its constant.
+// shell/lib), each name resolved from its constant. A listed folder with no
+// .ts file fails: it was moved or removed, and this list must follow.
 func shellTools(t *testing.T) []string {
 	t.Helper()
 	var src strings.Builder
 	for _, dir := range []string{"shell/extensions", "shell/lib", "shell/lib/ui", "shell/lib/workflow", "shell/lib/conversation", "shell/lib/agents", "shell/lib/guards", "shell/lib/platform"} {
 		files, _ := filepath.Glob(filepath.Join(repo, dir, "*.ts"))
+		if len(files) == 0 {
+			t.Fatalf("%s holds no .ts file: the shell's folders moved; update this list", dir)
+		}
 		for _, f := range files {
 			b, err := os.ReadFile(f)
 			if err != nil {
