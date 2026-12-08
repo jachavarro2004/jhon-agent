@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
@@ -26,7 +27,7 @@ func fakeGit(t *testing.T) (bin, log string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := temp(t)
+	dir := lddtest.Temp(t)
 	bin, log = filepath.Join(dir, "bin"), filepath.Join(dir, "git.log")
 	support.Write(t, bin, map[string]string{
 		"git":    "#!/bin/sh\nprintf '%s\\t%s\\n' \"${GIT_OPTIONAL_LOCKS-unset}\" \"$*\" >> " + log + "\nexec " + real + " \"$@\"\n",
@@ -59,9 +60,9 @@ func subcommand(args string) string {
 
 func TestReadOnlyGitTakesNoOptionalLocks(t *testing.T) {
 	t.Parallel()
-	root := support.GitRepo(t, tree(t, map[string]string{"package.json": "{}"}))
+	root := support.GitRepo(t, lddtest.Tree(t, map[string]string{"package.json": "{}"}))
 	bin, log := fakeGit(t)
-	env := support.Env("HOME="+temp(t), "PATH="+bin+":"+os.Getenv("PATH"))
+	env := support.Env("HOME="+lddtest.Temp(t), "PATH="+bin+":"+os.Getenv("PATH"))
 	support.Jhon(t, root, env, "status", "--json")
 	support.Jhon(t, root, env, "doctor")
 	seen := map[string]bool{}
@@ -72,7 +73,7 @@ func TestReadOnlyGitTakesNoOptionalLocks(t *testing.T) {
 			continue
 		}
 		seen[sub] = true
-		equal(t, locks, "0", "git "+args)
+		lddtest.Equal(t, locks, "0", "git "+args)
 	}
 	for _, sub := range []string{"status", "rev-parse"} {
 		if !seen[sub] {
@@ -83,7 +84,7 @@ func TestReadOnlyGitTakesNoOptionalLocks(t *testing.T) {
 
 func TestStatusLeavesTheIndexAlone(t *testing.T) {
 	t.Parallel()
-	root := tree(t, map[string]string{"package.json": "{}", "a.txt": "a\n"})
+	root := lddtest.Tree(t, map[string]string{"package.json": "{}", "a.txt": "a\n"})
 	support.GitInit(t, root)
 	support.Git(t, root, "add", "-A")
 	support.Git(t, root, "commit", "-q", "-m", "init")
@@ -98,13 +99,13 @@ func TestStatusLeavesTheIndexAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := jhonGit(t, root, "status")
-	equal(t, r.Code, 0, r.Stderr)
+	r := lddtest.JhonGit(t, root, "status")
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
 	after, err := os.Stat(index)
 	if err != nil {
 		t.Fatal(err)
 	}
-	equal(t, after.ModTime(), before.ModTime(), "index mtime")
+	lddtest.Equal(t, after.ModTime(), before.ModTime(), "index mtime")
 	if _, err := os.Stat(index + ".lock"); err == nil {
 		t.Error("jhon status left .git/index.lock")
 	}
@@ -138,7 +139,7 @@ func lockWarnings(t *testing.T, root string) [][2]string {
 
 func TestDoctorStaleLock(t *testing.T) {
 	t.Parallel()
-	root := support.GitRepo(t, tree(t, map[string]string{"package.json": "{}"}))
+	root := support.GitRepo(t, lddtest.Tree(t, map[string]string{"package.json": "{}"}))
 	git := filepath.Join(root, ".git")
 	lock(t, filepath.Join(git, "index.lock"), "", 5*time.Minute)
 	lock(t, filepath.Join(git, "HEAD.lock"), "", time.Hour)
@@ -148,8 +149,8 @@ func TestDoctorStaleLock(t *testing.T) {
 	}
 	for i, c := range []struct{ file, age string }{{"HEAD.lock", "1h0m"}, {"index.lock", "5m"}} {
 		p := filepath.Join(git, c.file)
-		equal(t, got[i][0], "warn")
-		equal(t, got[i][1], "stale git lock "+p+": 0 bytes, "+c.age+" old, no git process running in "+root+
+		lddtest.Equal(t, got[i][0], "warn")
+		lddtest.Equal(t, got[i][1], "stale git lock "+p+": 0 bytes, "+c.age+" old, no git process running in "+root+
 			"; close whatever runs git there, then: rm "+p)
 	}
 	for _, f := range []string{"index.lock", "HEAD.lock"} {
@@ -161,8 +162,8 @@ func TestDoctorStaleLock(t *testing.T) {
 
 func TestDoctorStaleLockInAWorktree(t *testing.T) {
 	t.Parallel()
-	main := support.GitRepo(t, tree(t, map[string]string{"package.json": "{}"}))
-	wt := filepath.Join(temp(t), "wt")
+	main := support.GitRepo(t, lddtest.Tree(t, map[string]string{"package.json": "{}"}))
+	wt := filepath.Join(lddtest.Temp(t), "wt")
 	support.Git(t, main, "worktree", "add", "-q", wt)
 	own := strings.TrimSpace(support.Git(t, wt, "rev-parse", "--path-format=absolute", "--git-dir"))
 	lock(t, filepath.Join(own, "index.lock"), "", 10*time.Minute)
@@ -170,7 +171,7 @@ func TestDoctorStaleLockInAWorktree(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("want one lock warning, got %q", got)
 	}
-	match(t, got[0][1], `^stale git lock `+regexp.QuoteMeta(filepath.Join(own, "index.lock"))+`: 0 bytes, 10m old`)
+	lddtest.Match(t, got[0][1], `^stale git lock `+regexp.QuoteMeta(filepath.Join(own, "index.lock"))+`: 0 bytes, 10m old`)
 }
 
 func TestDoctorNoWarningForALiveLock(t *testing.T) {
@@ -182,7 +183,7 @@ func TestDoctorNoWarningForALiveLock(t *testing.T) {
 		"fresh":     {"", 30 * time.Second},
 		"non-empty": {"x", time.Hour},
 	} {
-		root := support.GitRepo(t, tree(t, map[string]string{"package.json": "{}"}))
+		root := support.GitRepo(t, lddtest.Tree(t, map[string]string{"package.json": "{}"}))
 		lock(t, filepath.Join(root, ".git", "index.lock"), c.content, c.age)
 		if got := lockWarnings(t, root); len(got) != 0 {
 			t.Errorf("%s: want no lock warning, got %q", name, got)
@@ -195,10 +196,10 @@ func TestDoctorNoWarningForALockHeldByGit(t *testing.T) {
 	if _, err := os.Stat("/proc/self/cwd"); err != nil {
 		t.Skip("no /proc: the process check is skipped there")
 	}
-	root := support.GitRepo(t, tree(t, map[string]string{"package.json": "{}"}))
+	root := support.GitRepo(t, lddtest.Tree(t, map[string]string{"package.json": "{}"}))
 	lock(t, filepath.Join(root, ".git", "index.lock"), "", time.Hour)
 	// A process named git whose cwd is inside the repo holds it.
-	bin := temp(t)
+	bin := lddtest.Temp(t)
 	support.Write(t, bin, map[string]string{"git": "#!/bin/sh\nsleep 60\n"})
 	if err := os.Chmod(filepath.Join(bin, "git"), 0o755); err != nil {
 		t.Fatal(err)

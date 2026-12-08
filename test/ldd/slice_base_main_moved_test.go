@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
@@ -38,35 +39,35 @@ func movedMainRepo(t *testing.T, mode string, own bool) (root, slice1 string) {
 	for _, n := range []string{"1", "2", "3", "4", "5"} {
 		files["app/repo/r"+n+".py"] = "def q():\n    return []\n\n\nX = 0\n"
 	}
-	root = tree(t, files)
+	root = lddtest.Tree(t, files)
 	support.GitRepo(t, root)
 	support.Git(t, root, "checkout", "-q", "-B", "main")
-	gitCommit(t, root, "base")
+	lddtest.GitCommit(t, root, "base")
 	support.Git(t, root, "checkout", "-q", "-b", "feat")
 	support.Write(t, root, map[string]string{"openspec/changes/c1/tasks.md": strings.Replace(twoSliceTasks, "%s", " ", 1)})
-	gitCommit(t, root, "plan")
+	lddtest.GitCommit(t, root, "plan")
 
 	slice := map[string]string{"app/service.py": "def svc():\n    return 2\n", "openspec/changes/c1/tasks.md": strings.Replace(twoSliceTasks, "%s", "x", 1)}
 	if own {
 		slice["app/repo/r1.py"] = "def q():\n    return []\n\n\nX = 1\n"
 	}
 	support.Write(t, root, slice)
-	r := jhonGit(t, root, "executions", "run", "c1", "--affected", "main")
-	equal(t, r.Code, 0, r.Stdout, r.Stderr)
+	r := lddtest.JhonGit(t, root, "executions", "run", "c1", "--affected", "main")
+	lddtest.Equal(t, r.Code, 0, r.Stdout, r.Stderr)
 	var rec map[string]any
-	if err := json.Unmarshal([]byte(support.Read(t, filepath.Join(root, record))), &rec); err != nil {
+	if err := json.Unmarshal([]byte(support.Read(t, filepath.Join(root, lddtest.Record))), &rec); err != nil {
 		t.Fatal(err)
 	}
 	delete(rec, "data_reach")
 	b, _ := json.Marshal(rec)
-	support.Write(t, root, map[string]string{record: string(b) + "\n"})
-	slice1 = gitCommit(t, root, "slice 1")
+	support.Write(t, root, map[string]string{lddtest.Record: string(b) + "\n"})
+	slice1 = lddtest.GitCommit(t, root, "slice 1")
 
 	support.Git(t, root, "checkout", "-q", "main")
 	for _, n := range []string{"1", "2", "3", "4", "5"} {
 		support.Write(t, root, map[string]string{"app/repo/r" + n + ".py": "def q():\n    return [" + n + "]\n\n\nX = 0\n"})
 	}
-	gitCommit(t, root, "main: the data layer moves on")
+	lddtest.GitCommit(t, root, "main: the data layer moves on")
 	support.Git(t, root, "checkout", "-q", "feat")
 	switch mode {
 	case "merged":
@@ -82,8 +83,8 @@ func movedMainRepo(t *testing.T, mode string, own bool) (root, slice1 string) {
 // real-database reach of a data-layer file.
 func dataLayerReasons(t *testing.T, root string) []string {
 	t.Helper()
-	r := jhonGit(t, root, "deliver", "check", "c1", "--action", "merge")
-	equal(t, r.Code, 1, r.Stdout, r.Stderr)
+	r := lddtest.JhonGit(t, root, "deliver", "check", "c1", "--action", "merge")
+	lddtest.Equal(t, r.Code, 1, r.Stdout, r.Stderr)
 	var out []string
 	for _, l := range strings.Split(r.Stdout, "\n") {
 		if strings.Contains(l, "under a declared data-access path") {
@@ -96,8 +97,8 @@ func dataLayerReasons(t *testing.T, root string) []string {
 // statusDataNotes are `jhon status c1`'s notes on a data-layer file.
 func statusDataNotes(t *testing.T, root string) []string {
 	t.Helper()
-	r := jhonGit(t, root, "status", "c1")
-	equal(t, r.Code, 0, r.Stdout, r.Stderr)
+	r := lddtest.JhonGit(t, root, "status", "c1")
+	lddtest.Equal(t, r.Code, 0, r.Stdout, r.Stderr)
 	var out []string
 	for _, l := range strings.Split(r.Stdout, "\n") {
 		if strings.Contains(l, "under a declared data-access path") {
@@ -126,11 +127,11 @@ func TestALaterDefaultBranchBringsNoDataLayerFileIntoASlice(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			t.Parallel()
 			root, _ := movedMainRepo(t, mode, false)
-			equal(t, dataLayerReasons(t, root), []string(nil), "the merge check")
-			equal(t, statusDataNotes(t, root), []string(nil), "status")
+			lddtest.Equal(t, dataLayerReasons(t, root), []string(nil), "the merge check")
+			lddtest.Equal(t, statusDataNotes(t, root), []string(nil), "status")
 			// Slice 2 in progress, still no data-layer file of its own.
 			support.Write(t, root, map[string]string{"app/service.py": "def svc():\n    return 3\n"})
-			equal(t, statusDataNotes(t, root), []string(nil), "status, slice 2 in progress")
+			lddtest.Equal(t, statusDataNotes(t, root), []string(nil), "status, slice 2 in progress")
 		})
 	}
 }
@@ -158,15 +159,15 @@ func TestTheDataLayerRunIsStillAskedForTheChangesOwnFiles(t *testing.T) {
 			if mode == "rebased" {
 				want = nil
 			}
-			equal(t, dataLayerReasons(t, root), want, "the merge check")
+			lddtest.Equal(t, dataLayerReasons(t, root), want, "the merge check")
 			committed, inProgress := []string(nil), []string{uncheckedNote("app/repo/r2.py", "is", "it")}
 			if mode == "merged" {
 				committed = []string{uncheckedNote("app/repo/r1.py", "is", "it")}
 				inProgress = []string{uncheckedNote("app/repo/r1.py, app/repo/r2.py", "are", "them")}
 			}
-			equal(t, statusDataNotes(t, root), committed, "status, slice 1 committed")
+			lddtest.Equal(t, statusDataNotes(t, root), committed, "status, slice 1 committed")
 			support.Write(t, root, map[string]string{"app/repo/r2.py": "def q():\n    return []\n\n\nX = 2\n"})
-			equal(t, statusDataNotes(t, root), inProgress, "status, slice 2 in progress")
+			lddtest.Equal(t, statusDataNotes(t, root), inProgress, "status, slice 2 in progress")
 		})
 	}
 }
@@ -177,9 +178,9 @@ func TestNoDefaultBranchKeepsTodaysSliceReading(t *testing.T) {
 	t.Parallel()
 	root, _ := movedMainRepo(t, "merged", true)
 	support.Git(t, root, "branch", "-q", "-m", "main", "trunk")
-	equal(t, dataLayerReasons(t, root), []string(nil), "the merge check")
+	lddtest.Equal(t, dataLayerReasons(t, root), []string(nil), "the merge check")
 	support.Write(t, root, map[string]string{"app/repo/r2.py": "def q():\n    return []\n\n\nX = 2\n"})
-	equal(t, statusDataNotes(t, root), []string{uncheckedNote("app/repo/r2.py", "is", "it")}, "status, an uncommitted data-layer file")
+	lddtest.Equal(t, statusDataNotes(t, root), []string{uncheckedNote("app/repo/r2.py", "is", "it")}, "status, an uncommitted data-layer file")
 }
 
 // `jhon risk --base main` (and a review's `--base`) measures from where the
@@ -190,13 +191,13 @@ func TestRiskAgainstAMovedBaseReadsOnlyTheChange(t *testing.T) {
 	root, slice1 := movedMainRepo(t, "moved", false)
 	want := "risk: high (base main)\n  high    app/service.py: code changed and no test touched (add the test; keep the code)\n  passive openspec/changes/c1/execution-record.json: change record\n  passive openspec/changes/c1/tasks.md: change record\n"
 	for _, args := range [][]string{{"risk"}, {"risk", "--base", "main"}} {
-		r := jhonGit(t, root, args...)
-		equal(t, r.Code, 0, r.Stderr)
-		equal(t, r.Stdout, want, args)
+		r := lddtest.JhonGit(t, root, args...)
+		lddtest.Equal(t, r.Code, 0, r.Stderr)
+		lddtest.Equal(t, r.Stdout, want, args)
 	}
-	r := jhonGit(t, root, "risk", "--base", slice1)
-	equal(t, r.Code, 0, r.Stderr)
-	equal(t, r.Stdout, "risk: passive (base "+slice1+")\n  passive no change\n", "a base HEAD descends from")
+	r := lddtest.JhonGit(t, root, "risk", "--base", slice1)
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, r.Stdout, "risk: passive (base "+slice1+")\n  passive no change\n", "a base HEAD descends from")
 }
 
 // T346 verifier probes (P2, P3): the new rule never drops a file the
@@ -209,16 +210,16 @@ func closeSlice2(t *testing.T, root string, files map[string]string) string {
 	t.Helper()
 	files["openspec/changes/c1/tasks.md"] = strings.Replace(strings.Replace(twoSliceTasks, "%s", "x", 1), "- [ ] 2.1", "- [x] 2.1", 1)
 	support.Write(t, root, files)
-	r := jhonGit(t, root, "executions", "run", "c1", "--affected", "main")
-	equal(t, r.Code, 0, r.Stdout, r.Stderr)
+	r := lddtest.JhonGit(t, root, "executions", "run", "c1", "--affected", "main")
+	lddtest.Equal(t, r.Code, 0, r.Stdout, r.Stderr)
 	var rec map[string]any
-	if err := json.Unmarshal([]byte(support.Read(t, filepath.Join(root, record))), &rec); err != nil {
+	if err := json.Unmarshal([]byte(support.Read(t, filepath.Join(root, lddtest.Record))), &rec); err != nil {
 		t.Fatal(err)
 	}
 	delete(rec, "data_reach")
 	b, _ := json.Marshal(rec)
-	support.Write(t, root, map[string]string{record: string(b) + "\n"})
-	return gitCommit(t, root, "slice 2")
+	support.Write(t, root, map[string]string{lddtest.Record: string(b) + "\n"})
+	return lddtest.GitCommit(t, root, "slice 2")
 }
 
 func slice2Reach(commit, files string) string {
@@ -231,7 +232,7 @@ func TestAMovedMainDropsNoRevertedFile(t *testing.T) {
 	t.Parallel()
 	root, slice1 := movedMainRepo(t, "moved", true)
 	slice2 := closeSlice2(t, root, map[string]string{"app/repo/r1.py": "def q():\n    return []\n\n\nX = 0\n"})
-	equal(t, dataLayerReasons(t, root), []string{slice1Reach(slice1, "app/repo/r1.py"), slice2Reach(slice2, "app/repo/r1.py")}, "the merge check")
+	lddtest.Equal(t, dataLayerReasons(t, root), []string{slice1Reach(slice1, "app/repo/r1.py"), slice2Reach(slice2, "app/repo/r1.py")}, "the merge check")
 }
 
 // A merge of main whose own commit changes r1.py beyond both parents (an
@@ -241,7 +242,7 @@ func TestAnEvilMergeIsTheChanges(t *testing.T) {
 	root, _ := movedMainRepo(t, "moved", false)
 	support.Git(t, root, "merge", "-q", "--no-commit", "--no-ff", "main")
 	support.Write(t, root, map[string]string{"app/repo/r1.py": "def q():\n    return [1]\n\n\nX = 7\n"})
-	gitCommit(t, root, "merge main")
+	lddtest.GitCommit(t, root, "merge main")
 	slice2 := closeSlice2(t, root, map[string]string{"app/service.py": "def svc():\n    return 3\n"})
-	equal(t, dataLayerReasons(t, root), []string{slice2Reach(slice2, "app/repo/r1.py")}, "the merge check")
+	lddtest.Equal(t, dataLayerReasons(t, root), []string{slice2Reach(slice2, "app/repo/r1.py")}, "the merge check")
 }

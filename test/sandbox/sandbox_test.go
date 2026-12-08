@@ -22,7 +22,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
-// TestMain points the binary at this checkout (test/ldd/helpers_test.go).
+// TestMain points the binary at this checkout (as test/ldd/lddtest.Main does).
 func TestMain(m *testing.M) {
 	os.Setenv("JHON_ROOT", support.Root())
 	code := m.Run()

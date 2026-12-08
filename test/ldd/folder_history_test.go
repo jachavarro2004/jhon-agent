@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
@@ -14,7 +15,7 @@ import (
 // known once its record moves to the folder, each earlier run kept once,
 // and the record under the git common dir is left as it was.
 
-const folderRecord = "openspec/changes/" + smallChange + "/execution-record.json"
+const folderRecord = "openspec/changes/" + lddtest.SmallChange + "/execution-record.json"
 
 // historyOf is the record at rel's history, each run's timestamp and outcome.
 func historyOf(t *testing.T, root, rel string) (stamps []string, passed []bool) {
@@ -42,7 +43,7 @@ func historyOf(t *testing.T, root, rel string) (stamps []string, passed []bool) 
 // timestampOf is the record at rel's timestamp.
 func timestampOf(t *testing.T, root, rel string) string {
 	t.Helper()
-	return object(t, support.Read(t, filepath.Join(root, rel)))["timestamp"].(string)
+	return lddtest.Object(t, support.Read(t, filepath.Join(root, rel)))["timestamp"].(string)
 }
 
 // runSmall runs the small change's full run, red or not, and is its summary.
@@ -55,17 +56,17 @@ func runSmall(t *testing.T, root string, red bool) map[string]any {
 	} else {
 		os.Remove(filepath.Join(root, "red"))
 	}
-	r := jhonGit(t, root, "executions", "run", smallChange, "--json")
-	equal(t, r.Code, want, r.Out())
-	return object(t, r.Stdout)
+	r := lddtest.JhonGit(t, root, "executions", "run", lddtest.SmallChange, "--json")
+	lddtest.Equal(t, r.Code, want, r.Out())
+	return lddtest.Object(t, r.Stdout)
 }
 
 // statusRedGreen is status's tests.red_before_green for the small change.
 func statusRedGreen(t *testing.T, root string) any {
 	t.Helper()
-	r := jhonGit(t, root, "status", smallChange, "--json")
-	equal(t, r.Code, 0, r.Out())
-	return object(t, string(field(t, []byte(r.Stdout), "tests")))["red_before_green"]
+	r := lddtest.JhonGit(t, root, "status", lddtest.SmallChange, "--json")
+	lddtest.Equal(t, r.Code, 0, r.Out())
+	return lddtest.Object(t, string(lddtest.Field(t, []byte(r.Stdout), "tests")))["red_before_green"]
 }
 
 // The RED run recorded with no folder, then the folder, then the GREEN run:
@@ -73,28 +74,28 @@ func statusRedGreen(t *testing.T, root string) any {
 // later run keeps each earlier run once.
 func TestFolderKeepsRedRecordedBeforeIt(t *testing.T) {
 	t.Parallel()
-	root := smallRepo(t)
+	root := lddtest.SmallRepo(t)
 	red := runSmall(t, root, true)
-	equal(t, red["record"], smallRecord)
-	redAt := timestampOf(t, root, smallRecord)
-	before := support.Read(t, filepath.Join(root, smallRecord))
+	lddtest.Equal(t, red["record"], lddtest.SmallRecord)
+	redAt := timestampOf(t, root, lddtest.SmallRecord)
+	before := support.Read(t, filepath.Join(root, lddtest.SmallRecord))
 
-	support.Write(t, root, map[string]string{"openspec/changes/" + smallChange + "/tasks.md": "## Slice 1: a\n- [x] 1.1 a\n"})
+	support.Write(t, root, map[string]string{"openspec/changes/" + lddtest.SmallChange + "/tasks.md": "## Slice 1: a\n- [x] 1.1 a\n"})
 	green := runSmall(t, root, false)
-	equal(t, green["record"], folderRecord)
-	equal(t, green["red_before_green"], true, "the run's summary")
-	equal(t, statusRedGreen(t, root), true, "status's tests")
+	lddtest.Equal(t, green["record"], folderRecord)
+	lddtest.Equal(t, green["red_before_green"], true, "the run's summary")
+	lddtest.Equal(t, statusRedGreen(t, root), true, "status's tests")
 	stamps, passed := historyOf(t, root, folderRecord)
-	equal(t, stamps, []string{redAt}, "the RED run is carried into the folder's record")
-	equal(t, passed, []bool{false})
-	equal(t, support.Read(t, filepath.Join(root, smallRecord)), before, "the record under the git common dir is left as it was")
+	lddtest.Equal(t, stamps, []string{redAt}, "the RED run is carried into the folder's record")
+	lddtest.Equal(t, passed, []bool{false})
+	lddtest.Equal(t, support.Read(t, filepath.Join(root, lddtest.SmallRecord)), before, "the record under the git common dir is left as it was")
 
 	greenAt := timestampOf(t, root, folderRecord)
 	again := runSmall(t, root, false)
-	equal(t, again["red_before_green"], true)
+	lddtest.Equal(t, again["red_before_green"], true)
 	stamps, passed = historyOf(t, root, folderRecord)
-	equal(t, stamps, []string{redAt, greenAt}, "each earlier run once")
-	equal(t, passed, []bool{false, true})
+	lddtest.Equal(t, stamps, []string{redAt, greenAt}, "each earlier run once")
+	lddtest.Equal(t, passed, []bool{false, true})
 }
 
 // The certification's case: RED and GREEN under the git common dir, then a
@@ -102,50 +103,50 @@ func TestFolderKeepsRedRecordedBeforeIt(t *testing.T) {
 // the RED from the git common dir; the next run carries it, once.
 func TestFolderRecordWithoutHistoryReadsRedBeforeIt(t *testing.T) {
 	t.Parallel()
-	root := smallRepo(t)
+	root := lddtest.SmallRepo(t)
 	runSmall(t, root, true)
 	runSmall(t, root, false)
-	stamps, _ := historyOf(t, root, smallRecord)
-	commonAt := timestampOf(t, root, smallRecord)
-	equal(t, len(stamps), 1, "the RED is the common record's history")
+	stamps, _ := historyOf(t, root, lddtest.SmallRecord)
+	commonAt := timestampOf(t, root, lddtest.SmallRecord)
+	lddtest.Equal(t, len(stamps), 1, "the RED is the common record's history")
 	redAt := stamps[0]
 
 	folderAt := "2099-01-01T00:00:00.000Z"
 	support.Write(t, root, map[string]string{
-		"openspec/changes/" + smallChange + "/tasks.md": "## Slice 1: a\n- [x] 1.1 a\n",
+		"openspec/changes/" + lddtest.SmallChange + "/tasks.md": "## Slice 1: a\n- [x] 1.1 a\n",
 		folderRecord: `{"schema":"jhon.execution-record/v2","timestamp":"` + folderAt + `","complete":true,"scope":"full","base":null,"scope_reasons":[],"selection":[],"timeout_minutes":20,"candidate_commit":"","candidate_tree":"","working_tree_clean":false,"after":null,"dirty":false,"executions":[{"project":"a","command":"true","cwd":"a","exit_code":0,"status":"pass","duration_ms":1}]}` + "\n",
 	})
-	equal(t, statusRedGreen(t, root), true, "status's tests")
+	lddtest.Equal(t, statusRedGreen(t, root), true, "status's tests")
 
 	next := runSmall(t, root, false)
-	equal(t, next["red_before_green"], true)
+	lddtest.Equal(t, next["red_before_green"], true)
 	stamps, passed := historyOf(t, root, folderRecord)
-	equal(t, stamps, []string{redAt, commonAt, folderAt}, "each earlier run once, oldest first")
-	equal(t, passed, []bool{false, true, true})
+	lddtest.Equal(t, stamps, []string{redAt, commonAt, folderAt}, "each earlier run once, oldest first")
+	lddtest.Equal(t, passed, []bool{false, true, true})
 }
 
 // Passes alone under the git common dir are no RED once the folder comes.
 func TestFolderCarriesNoRedFromPasses(t *testing.T) {
 	t.Parallel()
-	root := smallRepo(t)
+	root := lddtest.SmallRepo(t)
 	runSmall(t, root, false)
-	support.Write(t, root, map[string]string{"openspec/changes/" + smallChange + "/tasks.md": "## Slice 1: a\n- [x] 1.1 a\n"})
+	support.Write(t, root, map[string]string{"openspec/changes/" + lddtest.SmallChange + "/tasks.md": "## Slice 1: a\n- [x] 1.1 a\n"})
 	green := runSmall(t, root, false)
-	equal(t, green["red_before_green"], false)
-	equal(t, statusRedGreen(t, root), false)
+	lddtest.Equal(t, green["red_before_green"], false)
+	lddtest.Equal(t, statusRedGreen(t, root), false)
 	_, passed := historyOf(t, root, folderRecord)
-	equal(t, passed, []bool{true}, "the earlier pass is kept")
+	lddtest.Equal(t, passed, []bool{true}, "the earlier pass is kept")
 }
 
 // A folder change on a branch that does not name it carries no RED its
 // name recorded on another branch under the git common dir.
 func TestFolderOnAnotherBranchCarriesNoRedOfItsName(t *testing.T) {
 	t.Parallel()
-	root := smallRepo(t)
+	root := lddtest.SmallRepo(t)
 	runSmall(t, root, true)
 	support.Git(t, root, "checkout", "-q", "-b", "feat/other")
-	support.Write(t, root, map[string]string{"openspec/changes/" + smallChange + "/tasks.md": "## Slice 1: a\n- [x] 1.1 a\n"})
+	support.Write(t, root, map[string]string{"openspec/changes/" + lddtest.SmallChange + "/tasks.md": "## Slice 1: a\n- [x] 1.1 a\n"})
 	green := runSmall(t, root, false)
-	equal(t, green["red_before_green"], false, "a RED from another branch")
-	equal(t, statusRedGreen(t, root), false)
+	lddtest.Equal(t, green["red_before_green"], false, "a RED from another branch")
+	lddtest.Equal(t, statusRedGreen(t, root), false)
 }

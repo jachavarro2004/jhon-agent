@@ -4,7 +4,11 @@
 // itself is unit-tested in internal/testrun/discover.
 package ldd
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
+)
 
 func TestStatusResolvedProjects(t *testing.T) {
 	t.Parallel()
@@ -12,20 +16,20 @@ func TestStatusResolvedProjects(t *testing.T) {
 	const testable, exempt, discovered, override = "testable", "structurally_exempt", "discovered", "override"
 	// Three projects: `go` testable by discovery, `py` unknown (source, no
 	// command), and an exempt uv workspace root.
-	root := tree(t, map[string]string{
+	root := lddtest.Tree(t, map[string]string{
 		"pyproject.toml":       "[project]\nname = \"root\"\n\n[tool.uv.workspace]\nmembers = [\"go\", \"py\"]\n",
 		"go/go.mod":            "module example.com/go\n",
 		"py/pyproject.toml":    "[project]\nname = \"py\"\n",
 		"py/app.py":            "print('x')\n",
 		"openspec/config.yaml": "test_command_override:\n  py: exit 0\n",
 	})
-	r := jhonPlain(t, root, "status", "--json")
+	r := lddtest.JhonPlain(t, root, "status", "--json")
 	var got [][]any
-	for _, p := range object(t, r.Stdout)["projects"].([]any) {
+	for _, p := range lddtest.Object(t, r.Stdout)["projects"].([]any) {
 		m := p.(map[string]any)
 		got = append(got, []any{m["path"], m["testability"], m["command"], m["command_source"]})
 	}
-	equal(t, got, [][]any{
+	lddtest.Equal(t, got, [][]any{
 		{".", exempt, nil, nil},
 		{"go", testable, "go test ./...", discovered},
 		{"py", testable, "exit 0", override},

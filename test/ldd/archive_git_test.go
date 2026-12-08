@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
@@ -50,13 +51,13 @@ func TestArchiveRunsNoProgramTheRepositoryConfigurationNames(t *testing.T) {
 			}
 			r := archiveMove(t, root, archiveChange, archiveDate)
 			for _, m := range []string{"fsmonitor", "clean", "smudge", "hook"} {
-				if exists(filepath.Join(markers, m)) {
+				if lddtest.Exists(filepath.Join(markers, m)) {
 					t.Errorf("jhon archive ran the repository's %s (exit %d, %s)", m, r.Code, r.Out())
 				}
 			}
 			if c.moves {
-				equal(t, r.Code, 0, r.Out())
-				match(t, r.Stdout, `(?m)^method: git-mv$`)
+				lddtest.Equal(t, r.Code, 0, r.Out())
+				lddtest.Match(t, r.Stdout, `(?m)^method: git-mv$`)
 				assertArchived(t, root)
 			}
 		})

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
@@ -13,7 +14,7 @@ import (
 // measure from the change's base on the default branch.
 func TestExecutionsSpanNoteInASubfolderProjectNamesNoWiderBase(t *testing.T) {
 	t.Parallel()
-	top := tree(t, map[string]string{
+	top := lddtest.Tree(t, map[string]string{
 		"mono/lib/package.json":             `{"name":"lib"}`,
 		"mono/lib/index.js":                 "module.exports = 1;\n",
 		"mono/app/package.json":             `{"name":"app","dependencies":{"lib":"file:../lib"}}`,
@@ -37,7 +38,7 @@ func TestExecutionsSpanNoteInASubfolderProjectNamesNoWiderBase(t *testing.T) {
 	support.Git(t, top, "commit", "-qam", "slice 2")
 	slice2 := strings.TrimSpace(support.Git(t, top, "rev-parse", "HEAD"))
 	support.Write(t, root, map[string]string{"lib/index.js": "module.exports = 5;\n"})
-	r := jhonGit(t, root, "executions", "run", "c1", "--affected", slice2, "--dry-run", "--json")
-	equal(t, r.Code, 0, r.Out())
-	noMatch(t, strings.Join(notesOf(t, r.Stdout), "\n"), "--affected "+main[:12])
+	r := lddtest.JhonGit(t, root, "executions", "run", "c1", "--affected", slice2, "--dry-run", "--json")
+	lddtest.Equal(t, r.Code, 0, r.Out())
+	lddtest.NoMatch(t, strings.Join(lddtest.NotesOf(t, r.Stdout), "\n"), "--affected "+main[:12])
 }

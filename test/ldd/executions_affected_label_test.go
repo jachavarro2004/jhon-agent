@@ -3,6 +3,7 @@ package ldd
 import (
 	"testing"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
@@ -13,14 +14,14 @@ import (
 // "the base 'refs/heads/main' has no merge base with HEAD".
 func TestVerifyAffectedLabelKeepsItsWords(t *testing.T) {
 	t.Parallel()
-	root := workspace(t, "a", "true")
+	root := lddtest.Workspace(t, "a", "true")
 	support.GitRepo(t, root)
 	support.Git(t, root, "checkout", "-q", "-B", "main")
 	support.Git(t, root, "add", "-A")
 	support.Git(t, root, "commit", "-q", "-m", "base")
 	support.Git(t, root, "checkout", "-q", "--orphan", "pages")
 	support.Git(t, root, "commit", "-q", "-m", "pages")
-	r := jhonGit(t, root, "executions", "run", "--affected", "main")
-	equal(t, r.Code, 2, r.Out())
-	match(t, r.Stderr, `the base 'main' has no merge base with HEAD; nothing was run or written`)
+	r := lddtest.JhonGit(t, root, "executions", "run", "--affected", "main")
+	lddtest.Equal(t, r.Code, 2, r.Out())
+	lddtest.Match(t, r.Stderr, `the base 'main' has no merge base with HEAD; nothing was run or written`)
 }

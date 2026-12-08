@@ -5,12 +5,13 @@ package ldd
 import (
 	"testing"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
 func TestStrictTDDVocabulary(t *testing.T) {
 	t.Parallel()
 	vocab := support.Read(t, support.Path("prose", "contracts", "vocabulary.yaml"))
-	match(t, vocab, `(?m)^strict_tdd_source: \[policy, derived, legacy, tdd\.md\]$`)
-	match(t, vocab, `(?m)^strict_tdd_policy: \[require, forbid\]$`)
+	lddtest.Match(t, vocab, `(?m)^strict_tdd_source: \[policy, derived, legacy, tdd\.md\]$`)
+	lddtest.Match(t, vocab, `(?m)^strict_tdd_policy: \[require, forbid\]$`)
 }

@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
@@ -36,9 +37,9 @@ func weakenedWorkspace(t *testing.T) string {
 
 func weakenedRun(t *testing.T, root string, want int) map[string]any {
 	t.Helper()
-	r := jhonGit(t, root, "executions", "run", "c1", "--json")
-	equal(t, r.Code, want, r.Stderr)
-	return object(t, r.Stdout)
+	r := lddtest.JhonGit(t, root, "executions", "run", "c1", "--json")
+	lddtest.Equal(t, r.Code, want, r.Stderr)
+	return lddtest.Object(t, r.Stdout)
 }
 
 func TestExecutionsMarkATestTurnedGreenByEditingOnlyItsTest(t *testing.T) {
@@ -58,15 +59,15 @@ func TestExecutionsMarkATestTurnedGreenByEditingOnlyItsTest(t *testing.T) {
 			t.Parallel()
 			root := weakenedWorkspace(t)
 			weakenedRun(t, root, 1)
-			redStamp := readRecord(t, root)["timestamp"]
+			redStamp := lddtest.ReadRecord(t, root)["timestamp"]
 			support.Write(t, root, c.edits)
 			out := weakenedRun(t, root, 0)
-			rec := readRecord(t, root)
+			rec := lddtest.ReadRecord(t, root)
 			marks, _ := rec["turned_green"].([]any)
-			judge := object(t, jhonGit(t, root, "context", "c1", "--phase", "none", "--judge").Stdout)
+			judge := lddtest.Object(t, lddtest.JhonGit(t, root, "context", "c1", "--phase", "none", "--judge").Stdout)
 			if !c.mark {
-				equal(t, marks, []any(nil), "no mark")
-				equal(t, judge["tests_to_judge"], nil, "nothing to judge")
+				lddtest.Equal(t, marks, []any(nil), "no mark")
+				lddtest.Equal(t, judge["tests_to_judge"], nil, "nothing to judge")
 				for _, n := range out["notes"].([]any) {
 					if strings.Contains(n.(string), "turned green") {
 						t.Errorf("a note of a mark: %s", n)
@@ -85,16 +86,16 @@ func TestExecutionsMarkATestTurnedGreenByEditingOnlyItsTest(t *testing.T) {
 				delete(m, "green_tree")
 				got = append(got, m)
 			}
-			equal(t, got, want, "the record's mark")
-			equal(t, judge["tests_to_judge"], readRecord(t, root)["turned_green"], "jhon context --judge")
+			lddtest.Equal(t, got, want, "the record's mark")
+			lddtest.Equal(t, judge["tests_to_judge"], lddtest.ReadRecord(t, root)["turned_green"], "jhon context --judge")
 			found := false
 			for _, n := range out["notes"].([]any) {
 				found = found || strings.Contains(n.(string), "b: tests/test_ids.py::test_ids turned green by editing only its test")
 			}
-			equal(t, found, true, "the run's notes name the mark", out["notes"])
+			lddtest.Equal(t, found, true, "the run's notes name the mark", out["notes"])
 			// A later run keeps the mark: the arbiter still has it to judge.
 			weakenedRun(t, root, 0)
-			equal(t, len(readRecord(t, root)["turned_green"].([]any)), 1, "the mark is carried, once")
+			lddtest.Equal(t, len(lddtest.ReadRecord(t, root)["turned_green"].([]any)), 1, "the mark is carried, once")
 		})
 	}
 }
@@ -107,7 +108,7 @@ func TestExecutionsMarkNothingWithoutARedThenGreen(t *testing.T) {
 	weakenedRun(t, root, 1)
 	support.Write(t, root, map[string]string{"b/tests/test_ids.py": "# still red\n"})
 	weakenedRun(t, root, 1)
-	equal(t, readRecord(t, root)["turned_green"], nil, "still red: no mark")
-	judge := object(t, jhonGit(t, root, "context", "c1", "--phase", "none", "--judge").Stdout)
-	equal(t, judge["tests_to_judge"], nil)
+	lddtest.Equal(t, lddtest.ReadRecord(t, root)["turned_green"], nil, "still red: no mark")
+	judge := lddtest.Object(t, lddtest.JhonGit(t, root, "context", "c1", "--phase", "none", "--judge").Stdout)
+	lddtest.Equal(t, judge["tests_to_judge"], nil)
 }

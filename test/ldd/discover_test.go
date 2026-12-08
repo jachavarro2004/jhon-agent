@@ -13,6 +13,7 @@ package ldd
 import (
 	"testing"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
@@ -42,59 +43,54 @@ var scanned = map[string]string{
 	"E/sub/package.json":            "{}",
 }
 
-func jhonPlain(t *testing.T, dir string, args ...string) support.Result {
-	t.Helper()
-	return support.Jhon(t, dir, support.Env(), args...)
-}
-
 // ── the CLI ─────────────────────────────────────────────────────────────────
 
 func TestInitJSONWritesNothing(t *testing.T) {
 	t.Parallel()
-	root := tree(t, scanned)
-	before := snapshot(t, root, true)
-	r := jhonPlain(t, root, "init", root, "--json")
-	equal(t, r.Code, 0, r.Stderr)
-	out := object(t, r.Stdout)
-	equal(t, out["root"], root)
+	root := lddtest.Tree(t, scanned)
+	before := lddtest.Snapshot(t, root, true)
+	r := lddtest.JhonPlain(t, root, "init", root, "--json")
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	out := lddtest.Object(t, r.Stdout)
+	lddtest.Equal(t, out["root"], root)
 	var paths []any
 	for _, p := range out["projects"].([]any) {
 		paths = append(paths, p.(map[string]any)["path"])
 	}
-	equal(t, paths, []any{".", "A", "B", "D", "x/y"})
-	equal(t, out["openspec_config"].(map[string]any)["exists"], false)
-	equal(t, snapshot(t, root, true), before)
+	lddtest.Equal(t, paths, []any{".", "A", "B", "D", "x/y"})
+	lddtest.Equal(t, out["openspec_config"].(map[string]any)["exists"], false)
+	lddtest.Equal(t, lddtest.Snapshot(t, root, true), before)
 }
 
 func TestInitHumanReportWritesNothing(t *testing.T) {
 	t.Parallel()
-	root := tree(t, scanned)
-	before := snapshot(t, root, true)
-	r := jhonPlain(t, root, "init")
-	equal(t, r.Code, 0, r.Stderr)
-	match(t, r.Stdout, `workspace\s+\S+`)
-	match(t, r.Stdout, `(?m)^\s+x/y\s+Go\s+go test \./\.\.\.`)
-	match(t, r.Stdout, `openspec/config\.yaml\s+absent`)
-	equal(t, snapshot(t, root, true), before)
+	root := lddtest.Tree(t, scanned)
+	before := lddtest.Snapshot(t, root, true)
+	r := lddtest.JhonPlain(t, root, "init")
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	lddtest.Match(t, r.Stdout, `workspace\s+\S+`)
+	lddtest.Match(t, r.Stdout, `(?m)^\s+x/y\s+Go\s+go test \./\.\.\.`)
+	lddtest.Match(t, r.Stdout, `openspec/config\.yaml\s+absent`)
+	lddtest.Equal(t, lddtest.Snapshot(t, root, true), before)
 }
 
 func TestInitRefusesDryRun(t *testing.T) {
 	t.Parallel()
-	root := tree(t, map[string]string{"package.json": "{}"})
-	before := snapshot(t, root, true)
-	r := jhonPlain(t, root, "init", "--dry-run")
-	equal(t, r.Code, 2, r.Stdout)
-	match(t, r.Stderr, `usage: jhon init`)
-	equal(t, snapshot(t, root, true), before)
+	root := lddtest.Tree(t, map[string]string{"package.json": "{}"})
+	before := lddtest.Snapshot(t, root, true)
+	r := lddtest.JhonPlain(t, root, "init", "--dry-run")
+	lddtest.Equal(t, r.Code, 2, r.Stdout)
+	lddtest.Match(t, r.Stderr, `usage: jhon init`)
+	lddtest.Equal(t, lddtest.Snapshot(t, root, true), before)
 }
 
 func TestInitCoverage(t *testing.T) {
 	t.Parallel()
-	root := tree(t, makefileWorkspace())
-	r := jhonPlain(t, root, "init", root, "--json")
-	equal(t, r.Code, 0, r.Stderr)
-	equal(t, keys(t, field(t, []byte(r.Stdout), "coverage")), []string{"covered", "command", "reason"})
-	equal(t, object(t, r.Stdout)["coverage"].(map[string]any)["covered"], "unknown")
+	root := lddtest.Tree(t, makefileWorkspace())
+	r := lddtest.JhonPlain(t, root, "init", root, "--json")
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, lddtest.Keys(t, lddtest.Field(t, []byte(r.Stdout), "coverage")), []string{"covered", "command", "reason"})
+	lddtest.Equal(t, lddtest.Object(t, r.Stdout)["coverage"].(map[string]any)["covered"], "unknown")
 }
 
 // ── testability ─────────────────────────────────────────────────────────────
@@ -120,19 +116,19 @@ var uvExemptRoot = map[string]string{
 
 func TestTestabilityVocabulary(t *testing.T) {
 	t.Parallel()
-	match(t, support.Read(t, support.Path("prose", "contracts", "vocabulary.yaml")),
+	lddtest.Match(t, support.Read(t, support.Path("prose", "contracts", "vocabulary.yaml")),
 		`(?m)^testability_state: \[testable, structurally_exempt, unknown\]$`)
 }
 
 func TestInitTestability(t *testing.T) {
 	t.Parallel()
-	root := tree(t, uvExemptRoot)
-	out := object(t, jhonPlain(t, root, "init", root, "--json").Stdout)
+	root := lddtest.Tree(t, uvExemptRoot)
+	out := lddtest.Object(t, lddtest.JhonPlain(t, root, "init", root, "--json").Stdout)
 	var got [][]any
 	for _, p := range out["projects"].([]any) {
 		m := p.(map[string]any)
 		got = append(got, []any{m["path"], m["testability"]})
 	}
-	equal(t, got, [][]any{{".", "structurally_exempt"}, {"libs/a", "testable"}, {"libs/b", "testable"}})
-	match(t, jhonPlain(t, root, "init", root).Stdout, `testability\s+structurally_exempt`)
+	lddtest.Equal(t, got, [][]any{{".", "structurally_exempt"}, {"libs/a", "testable"}, {"libs/b", "testable"}})
+	lddtest.Match(t, lddtest.JhonPlain(t, root, "init", root).Stdout, `testability\s+structurally_exempt`)
 }

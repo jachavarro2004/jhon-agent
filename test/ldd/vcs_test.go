@@ -12,12 +12,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
 func TestVCSPrecondition(t *testing.T) {
 	t.Parallel()
-	r := support.Run(t, support.Cmd{Args: []string{"git", "rev-parse", "--is-inside-work-tree"}, Dir: temp(t), Env: support.Env()})
+	r := support.Run(t, support.Cmd{Args: []string{"git", "rev-parse", "--is-inside-work-tree"}, Dir: lddtest.Temp(t), Env: support.Env()})
 	if strings.TrimSpace(r.Stdout) == "true" {
 		t.Fatal("tmpdir is inside a git work tree; these cases cannot run here")
 	}
@@ -27,32 +28,32 @@ func TestVCSPrecondition(t *testing.T) {
 
 func TestVCSInitJSON(t *testing.T) {
 	t.Parallel()
-	states := vocab(t, "vcs_state")
+	states := lddtest.Vocab(t, "vcs_state")
 	pkg := map[string]string{"package.json": "{}"}
 	for _, c := range []struct{ root, want string }{
-		{tree(t, pkg), states[0]},
-		{support.GitInit(t, tree(t, pkg)), states[1]},
-		{support.GitRepo(t, tree(t, pkg)), states[2]},
+		{lddtest.Tree(t, pkg), states[0]},
+		{support.GitInit(t, lddtest.Tree(t, pkg)), states[1]},
+		{support.GitRepo(t, lddtest.Tree(t, pkg)), states[2]},
 	} {
-		before := snapshot(t, c.root, false)
-		r := jhonGit(t, c.root, "init", c.root, "--json")
-		equal(t, r.Code, 0, r.Stderr)
-		raw := field(t, []byte(r.Stdout), "vcs")
-		equal(t, keys(t, raw), []string{"state", "reason"})
+		before := lddtest.Snapshot(t, c.root, false)
+		r := lddtest.JhonGit(t, c.root, "init", c.root, "--json")
+		lddtest.Equal(t, r.Code, 0, r.Stderr)
+		raw := lddtest.Field(t, []byte(r.Stdout), "vcs")
+		lddtest.Equal(t, lddtest.Keys(t, raw), []string{"state", "reason"})
 		var vcs struct{ State, Reason string }
 		if err := json.Unmarshal(raw, &vcs); err != nil {
 			t.Fatal(err)
 		}
-		equal(t, vcs.State, c.want, vcs.Reason)
-		equal(t, snapshot(t, c.root, false), before, c.root+" changed")
+		lddtest.Equal(t, vcs.State, c.want, vcs.Reason)
+		lddtest.Equal(t, lddtest.Snapshot(t, c.root, false), before, c.root+" changed")
 	}
 }
 
 func TestVCSInitHumanReport(t *testing.T) {
 	t.Parallel()
-	root := support.GitInit(t, tree(t, map[string]string{"package.json": "{}"}))
-	r := jhonGit(t, root, "init", root)
-	match(t, r.Stdout, `(?m)^vcs\s+`+vocab(t, "vcs_state")[1]+`\b`)
+	root := support.GitInit(t, lddtest.Tree(t, map[string]string{"package.json": "{}"}))
+	r := lddtest.JhonGit(t, root, "init", root)
+	lddtest.Match(t, r.Stdout, `(?m)^vcs\s+`+lddtest.Vocab(t, "vcs_state")[1]+`\b`)
 }
 
 // ── the doctor report ───────────────────────────────────────────────────────
@@ -63,13 +64,13 @@ func TestVCSInitHumanReport(t *testing.T) {
 // HOME whose `claude` fails.
 func doctor(t *testing.T, dir string) [][2]string {
 	t.Helper()
-	home := temp(t)
+	home := lddtest.Temp(t)
 	support.Write(t, home, map[string]string{"bin/claude": "#!/bin/sh\nexit 1\n"})
 	if err := os.Chmod(filepath.Join(home, "bin", "claude"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	r := support.Jhon(t, dir, support.Env("HOME="+home, "PATH="+filepath.Join(home, "bin")+":"+os.Getenv("PATH")), "doctor")
-	match(t, r.Stdout, `\n(healthy|\d+ problem\(s\))\n$`, r.Stderr)
+	lddtest.Match(t, r.Stdout, `\n(healthy|\d+ problem\(s\))\n$`, r.Stderr)
 	section := ""
 	for _, s := range strings.Split(r.Stdout, "\n\n") {
 		if strings.HasPrefix(s, "project\n") {
@@ -98,29 +99,29 @@ func doctor(t *testing.T, dir string) [][2]string {
 
 func TestVCSDoctor(t *testing.T) {
 	t.Parallel()
-	states := vocab(t, "vcs_state")
-	ok := doctor(t, support.GitRepo(t, tree(t, map[string]string{"package.json": "{}"})))
+	states := lddtest.Vocab(t, "vcs_state")
+	ok := doctor(t, support.GitRepo(t, lddtest.Tree(t, map[string]string{"package.json": "{}"})))
 	if len(ok) != 1 {
 		t.Fatalf("want one project line, got %q", ok)
 	}
-	equal(t, ok[0][0], "ok")
-	match(t, ok[0][1], states[2])
+	lddtest.Equal(t, ok[0][0], "ok")
+	lddtest.Match(t, ok[0][1], states[2])
 	for _, c := range []struct{ root, want string }{
-		{support.GitInit(t, tree(t, nil)), states[1]},
-		{tree(t, map[string]string{"pyproject.toml": ""}), states[0]},
-		{tree(t, map[string]string{"openspec/config.yaml": ""}), states[0]},
+		{support.GitInit(t, lddtest.Tree(t, nil)), states[1]},
+		{lddtest.Tree(t, map[string]string{"pyproject.toml": ""}), states[0]},
+		{lddtest.Tree(t, map[string]string{"openspec/config.yaml": ""}), states[0]},
 	} {
 		lines := doctor(t, c.root)
 		if len(lines) != 1 {
 			t.Fatalf("want one project line, got %q", lines)
 		}
-		equal(t, lines[0][0], "warn")
-		match(t, lines[0][1], `\b`+c.want+`\b`)
-		match(t, lines[0][1], `consent`)
+		lddtest.Equal(t, lines[0][0], "warn")
+		lddtest.Match(t, lines[0][1], `\b`+c.want+`\b`)
+		lddtest.Match(t, lines[0][1], `consent`)
 	}
 }
 
 func TestVCSDoctorOutsideProject(t *testing.T) {
 	t.Parallel()
-	equal(t, len(doctor(t, tree(t, map[string]string{"notes.txt": "x"}))), 0)
+	lddtest.Equal(t, len(doctor(t, lddtest.Tree(t, map[string]string{"notes.txt": "x"}))), 0)
 }

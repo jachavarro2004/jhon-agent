@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 )
 
 // `jhon status --json` is a contract (docs/status-json.md): jhon-shell
@@ -12,7 +14,7 @@ import (
 // null stands where the document allows it (S29).
 func TestStatusJSONContract(t *testing.T) {
 	t.Parallel()
-	s := statusJSON(t, cycle, "tasks-partial")
+	s := lddtest.StatusJSON(t, cycle, "tasks-partial")
 	kinds := map[string]string{
 		"ok": "bool", "change": "string", "directory": "string", "artifacts": "array", "tasks": "object",
 		"next": "string", "notes": "array", "strict_tdd": "object", "tests": "object|null", "route": "object|null",

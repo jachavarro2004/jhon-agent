@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
@@ -21,7 +22,7 @@ import (
 // test/app.test.ts, checked out on branch `feature`.
 func riskRepo(t *testing.T) string {
 	t.Helper()
-	root := support.GitRepo(t, temp(t))
+	root := support.GitRepo(t, lddtest.Temp(t))
 	support.Write(t, root, map[string]string{
 		"src/app.ts":       "export const one = 1;\n",
 		"test/app.test.ts": "import { one } from '../src/app';\n",
@@ -50,7 +51,7 @@ type riskReport struct {
 
 func risk(t *testing.T, root string, args ...string) riskReport {
 	t.Helper()
-	r := jhonGit(t, root, append([]string{"risk", "--json"}, args...)...)
+	r := lddtest.JhonGit(t, root, append([]string{"risk", "--json"}, args...)...)
 	if r.Code != 0 {
 		t.Fatalf("jhon risk: exit %d\n%s", r.Code, r.Out())
 	}
@@ -72,12 +73,12 @@ func why(r riskReport) string {
 func TestRiskPassive(t *testing.T) {
 	t.Parallel()
 	root := riskRepo(t)
-	equal(t, risk(t, root).Tier, "passive")
+	lddtest.Equal(t, risk(t, root).Tier, "passive")
 	put(t, root, "README.md", "# app\n\nmore\n")
 	put(t, root, "docs/guide.md", "guide\n")
-	equal(t, risk(t, root).Tier, "passive", why(risk(t, root)))
+	lddtest.Equal(t, risk(t, root).Tier, "passive", why(risk(t, root)))
 	put(t, root, "test/app.test.ts", "import { one } from '../src/app';\n// more\n")
-	equal(t, risk(t, root).Tier, "passive")
+	lddtest.Equal(t, risk(t, root).Tier, "passive")
 }
 
 func TestRiskMedium(t *testing.T) {
@@ -85,12 +86,12 @@ func TestRiskMedium(t *testing.T) {
 	root := riskRepo(t)
 	put(t, root, "src/app.ts", "export const one = 2;\n")
 	put(t, root, "test/app.test.ts", "import { one } from '../src/app';\n// one is 2\n")
-	equal(t, risk(t, root).Tier, "medium", why(risk(t, root)))
+	lddtest.Equal(t, risk(t, root).Tier, "medium", why(risk(t, root)))
 	other := riskRepo(t)
 	put(t, other, "package.json", "{\"dependencies\":{\"x\":\"1\"}}\n")
 	r := risk(t, other)
-	equal(t, r.Tier, "medium", why(r))
-	match(t, why(r), `package\.json: dependency manifest`)
+	lddtest.Equal(t, r.Tier, "medium", why(r))
+	lddtest.Match(t, why(r), `package\.json: dependency manifest`)
 }
 
 func TestRiskCodeWithoutTest(t *testing.T) {
@@ -98,8 +99,8 @@ func TestRiskCodeWithoutTest(t *testing.T) {
 	root := riskRepo(t)
 	put(t, root, "src/app.ts", "export const one = 2;\n")
 	r := risk(t, root)
-	equal(t, r.Tier, "high")
-	match(t, why(r), `src/app\.ts: code changed and no test touched \(add the test; keep the code\)`)
+	lddtest.Equal(t, r.Tier, "high")
+	lddtest.Match(t, why(r), `src/app\.ts: code changed and no test touched \(add the test; keep the code\)`)
 }
 
 func TestRiskHighPaths(t *testing.T) {
@@ -121,8 +122,8 @@ func TestRiskHighPaths(t *testing.T) {
 			put(t, root, c.file, c.text)
 			put(t, root, "test/app.test.ts", "import { one } from '../src/app';\n// touched\n")
 			r := risk(t, root)
-			equal(t, r.Tier, "high", why(r))
-			match(t, why(r), c.re)
+			lddtest.Equal(t, r.Tier, "high", why(r))
+			lddtest.Match(t, why(r), c.re)
 		})
 	}
 }
@@ -133,8 +134,8 @@ func TestRiskDestructiveSQL(t *testing.T) {
 	put(t, root, "src/app.ts", "export const purge = 'DELETE FROM users';\n")
 	put(t, root, "test/app.test.ts", "import { one } from '../src/app';\n// touched\n")
 	r := risk(t, root)
-	equal(t, r.Tier, "high")
-	match(t, why(r), `src/app\.ts: destructive data statement`)
+	lddtest.Equal(t, r.Tier, "high")
+	lddtest.Match(t, why(r), `src/app\.ts: destructive data statement`)
 }
 
 func TestRiskCommittedBranchChanges(t *testing.T) {
@@ -143,9 +144,9 @@ func TestRiskCommittedBranchChanges(t *testing.T) {
 	put(t, root, "src/app.ts", "export const one = 2;\n")
 	support.Git(t, root, "commit", "-q", "-am", "change")
 	r := risk(t, root)
-	equal(t, r.Tier, "high", why(r))
-	equal(t, r.Base, "main")
-	equal(t, risk(t, root, "--base", "HEAD").Tier, "passive", "--base HEAD sees only the working tree")
+	lddtest.Equal(t, r.Tier, "high", why(r))
+	lddtest.Equal(t, r.Base, "main")
+	lddtest.Equal(t, risk(t, root, "--base", "HEAD").Tier, "passive", "--base HEAD sees only the working tree")
 }
 
 func TestRiskProjectRules(t *testing.T) {
@@ -156,28 +157,28 @@ func TestRiskProjectRules(t *testing.T) {
 	support.Git(t, root, "commit", "-q", "-m", "config")
 	support.Git(t, root, "branch", "-f", "main", "HEAD")
 	put(t, root, "src/legacy/old.ts", "export const x = 1;\n")
-	equal(t, risk(t, root).Tier, "passive", why(risk(t, root)))
+	lddtest.Equal(t, risk(t, root).Tier, "passive", why(risk(t, root)))
 	put(t, root, "docs/guide.md", "guide\n")
 	r := risk(t, root)
-	equal(t, r.Tier, "high", why(r))
-	match(t, why(r), `docs/guide\.md: project rule docs/\*\*`)
+	lddtest.Equal(t, r.Tier, "high", why(r))
+	lddtest.Match(t, why(r), `docs/guide\.md: project rule docs/\*\*`)
 }
 
 func TestRiskNotARepository(t *testing.T) {
 	t.Parallel()
-	r := risk(t, temp(t))
-	equal(t, r.Tier, "high")
-	match(t, why(r), `cannot be read`)
+	r := risk(t, lddtest.Temp(t))
+	lddtest.Equal(t, r.Tier, "high")
+	lddtest.Match(t, why(r), `cannot be read`)
 }
 
 func TestRiskTextReport(t *testing.T) {
 	t.Parallel()
 	root := riskRepo(t)
 	put(t, root, "src/app.ts", "export const one = 2;\n")
-	r := jhonGit(t, root, "risk")
-	equal(t, r.Code, 0, r.Stderr)
-	match(t, r.Stdout, `(?m)^risk: high \(base HEAD\)$`)
-	match(t, r.Stdout, `(?m)^  high +src/app\.ts: code changed and no test touched \(add the test; keep the code\)$`)
+	r := lddtest.JhonGit(t, root, "risk")
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	lddtest.Match(t, r.Stdout, `(?m)^risk: high \(base HEAD\)$`)
+	lddtest.Match(t, r.Stdout, `(?m)^  high +src/app\.ts: code changed and no test touched \(add the test; keep the code\)$`)
 }
 
 func TestRiskTestsAndDocsUnderSecurityPath(t *testing.T) {
@@ -186,9 +187,9 @@ func TestRiskTestsAndDocsUnderSecurityPath(t *testing.T) {
 	put(t, root, "src/authz/tests/test_roles.py", "def test_roles(): pass\n")
 	put(t, root, "src/authz/docs/permissions.md", "# permissions\n")
 	r := risk(t, root)
-	equal(t, r.Tier, "passive", why(r))
+	lddtest.Equal(t, r.Tier, "passive", why(r))
 	put(t, root, "src/authz/roles.py", "ROLES = []\n")
-	match(t, why(risk(t, root)), `(?m)^high src/authz/roles\.py: security path$`)
+	lddtest.Match(t, why(risk(t, root)), `(?m)^high src/authz/roles\.py: security path$`)
 }
 
 // A change's own record is passive (S13): it never lifts a docs-only change,
@@ -200,12 +201,12 @@ func TestRiskChangeRecordIsPassive(t *testing.T) {
 	put(t, root, "openspec/changes/c1/tasks.md", "- [ ] one\n")
 	put(t, root, "docs/guide.md", "guide\n")
 	r := risk(t, root)
-	equal(t, r.Tier, "passive", why(r))
-	match(t, why(r), `(?m)^passive openspec/changes/c1/execution-record\.json: change record$`)
+	lddtest.Equal(t, r.Tier, "passive", why(r))
+	lddtest.Match(t, why(r), `(?m)^passive openspec/changes/c1/execution-record\.json: change record$`)
 	put(t, root, "src/app.ts", "export const one = 2;\n")
 	r = risk(t, root)
-	equal(t, r.Tier, "high", why(r))
-	match(t, why(r), `(?m)^high src/app\.ts: code changed and no test touched \(add the test; keep the code\)$`)
+	lddtest.Equal(t, r.Tier, "high", why(r))
+	lddtest.Match(t, why(r), `(?m)^high src/app\.ts: code changed and no test touched \(add the test; keep the code\)$`)
 }
 
 // Only the record's own files (Markdown, JSON, YAML) are passive in a change
@@ -218,25 +219,25 @@ func TestRiskChangeRecordFilesOnly(t *testing.T) {
 	put(t, root, "openspec/changes/c1/tasks.md", "- [ ] one\n")
 	put(t, root, "openspec/changes/c1/delivery.json", "{}\n")
 	r := risk(t, root)
-	equal(t, r.Tier, "passive", why(r))
-	match(t, why(r), `(?m)^passive openspec/changes/c1/delivery\.json: change record$`)
+	lddtest.Equal(t, r.Tier, "passive", why(r))
+	lddtest.Match(t, why(r), `(?m)^passive openspec/changes/c1/delivery\.json: change record$`)
 
 	env := riskRepo(t)
 	put(t, env, "openspec/changes/c1/.env", "TOKEN=x\n")
 	r = risk(t, env)
-	equal(t, r.Tier, "high", why(r))
-	match(t, why(r), `(?m)^high openspec/changes/c1/\.env: security path$`)
+	lddtest.Equal(t, r.Tier, "high", why(r))
+	lddtest.Match(t, why(r), `(?m)^high openspec/changes/c1/\.env: security path$`)
 
 	sql := riskRepo(t)
 	put(t, sql, "openspec/changes/c1/001_drop.sql", "DROP TABLE users;\n")
 	r = risk(t, sql)
-	equal(t, r.Tier, "high", why(r))
-	match(t, why(r), `(?m)^high openspec/changes/c1/001_drop\.sql: migration or schema$`)
+	lddtest.Equal(t, r.Tier, "high", why(r))
+	lddtest.Match(t, why(r), `(?m)^high openspec/changes/c1/001_drop\.sql: migration or schema$`)
 
 	code := riskRepo(t)
 	put(t, code, "openspec/changes/c1/tool.go", "package c1\n")
 	put(t, code, "test/app.test.ts", "import { one } from '../src/app';\n// touched\n")
 	r = risk(t, code)
-	equal(t, r.Tier, "medium", why(r))
-	match(t, why(r), `(?m)^medium openspec/changes/c1/tool\.go: code$`)
+	lddtest.Equal(t, r.Tier, "medium", why(r))
+	lddtest.Match(t, why(r), `(?m)^medium openspec/changes/c1/tool\.go: code$`)
 }

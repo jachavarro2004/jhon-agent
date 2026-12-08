@@ -7,7 +7,7 @@
 // environments no checkout uses go (E6); and a record from before
 // environments were named is kept as its packages' environment (E7).
 //
-// No pytest runs here: the fake uv (fakeUvScript) says the environment
+// No pytest runs here: the fake uv (lddtest.FakeUvScript) says the environment
 // it was told (FAKE_UV_ENV) on the plugin's pipe and writes the record it is
 // given. executions_testmon_env_real_test.go runs the real pytest-testmon.
 package ldd
@@ -25,6 +25,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
@@ -139,11 +140,11 @@ func ys(from, to int) []string {
 }
 
 // withTwo adds to the change a second test module, test_two.
-func withTwo(t *testing.T, p *pytestProject) {
+func withTwo(t *testing.T, p *lddtest.PytestProject) {
 	t.Helper()
-	support.Write(t, p.root, map[string]string{"lib/tests/test_two.py": "def test_y(): pass\n"})
-	support.Git(t, p.root, "add", "-A")
-	support.Git(t, p.root, "commit", "-qm", "a second test module")
+	support.Write(t, p.Root, map[string]string{"lib/tests/test_two.py": "def test_y(): pass\n"})
+	support.Git(t, p.Root, "add", "-A")
+	support.Git(t, p.Root, "commit", "-qm", "a second test module")
 }
 
 // E1, E4: a run that lost the tests of a module it did not collect
@@ -151,16 +152,16 @@ func withTwo(t *testing.T, p *pytestProject) {
 // leaves the shared record holding both, as they were.
 func TestExecutionsKeepsEveryEnvironmentAndWhatANarrowedRunDidNotRun(t *testing.T) {
 	t.Parallel()
-	p := newPytestProject(t)
+	p := lddtest.NewPytestProject(t)
 	withTwo(t, p)
-	envRecord(t, p.data,
+	envRecord(t, p.Data,
 		fakeEnv{Name: envA, Packages: "pa 1.0", Python: "3.12.0", Ran: append(xs(0, 2), ys(0, 2)...), FP: "lib/other.py"},
 		fakeEnv{Name: envB, Packages: "pa 1.0, pb 2.0", Python: "3.12.0", Ran: []string{"lib/tests/test_b.py::test_b"}, FP: "lib/other.py"})
-	made := envRecord(t, filepath.Join(temp(t), "made.db"),
+	made := envRecord(t, filepath.Join(lddtest.Temp(t), "made.db"),
 		fakeEnv{Name: envA, Packages: "pa 1.0", Python: "3.12.0", Ran: xs(0, 2), FP: "lib/other.py"})
-	r := p.jhon(t, []string{"FAKE_UV_RECORD=" + made, "FAKE_UV_ENV=" + envA}, "executions", "run", "c1", "--affected", "base")
-	equal(t, r.Code, 0, r.Out())
-	equal(t, envTests(t, p.data), map[string]string{
+	r := p.Jhon(t, []string{"FAKE_UV_RECORD=" + made, "FAKE_UV_ENV=" + envA}, "executions", "run", "c1", "--affected", "base")
+	lddtest.Equal(t, r.Code, 0, r.Out())
+	lddtest.Equal(t, envTests(t, p.Data), map[string]string{
 		envA: "4 0: " + strings.Join(append(ys(0, 2), xs(0, 2)...), " "),
 		envB: "1 0: lib/tests/test_b.py::test_b",
 	}, "the run's environment keeps the tests of the module it did not collect, the other its own")
@@ -171,17 +172,17 @@ func TestExecutionsKeepsEveryEnvironmentAndWhatANarrowedRunDidNotRun(t *testing.
 // is not put back, though its function still exists.
 func TestExecutionsRestoresNoTestOfAModuleTheRunCollected(t *testing.T) {
 	t.Parallel()
-	p := newPytestProject(t)
-	envRecord(t, p.data, fakeEnv{Name: envA, Packages: "pa 1.0", Python: "3.12.0", Ran: xs(0, 4), FP: "lib/other.py"})
-	made := envRecord(t, filepath.Join(temp(t), "made.db"), fakeEnv{Name: envA, Packages: "pa 1.0", Python: "3.12.0", Ran: xs(0, 2), FP: "lib/other.py"})
+	p := lddtest.NewPytestProject(t)
+	envRecord(t, p.Data, fakeEnv{Name: envA, Packages: "pa 1.0", Python: "3.12.0", Ran: xs(0, 4), FP: "lib/other.py"})
+	made := envRecord(t, filepath.Join(lddtest.Temp(t), "made.db"), fakeEnv{Name: envA, Packages: "pa 1.0", Python: "3.12.0", Ran: xs(0, 2), FP: "lib/other.py"})
 	for range 2 {
-		r := p.jhon(t, []string{"FAKE_UV_RECORD=" + made, "FAKE_UV_ENV=" + envA}, "executions", "run", "c1", "--affected", "base", "--force")
-		equal(t, r.Code, 0, r.Out())
-		equal(t, envTests(t, p.data), map[string]string{envA: "2 0: " + strings.Join(xs(0, 2), " ")}, "the cases the run collected, no more")
+		r := p.Jhon(t, []string{"FAKE_UV_RECORD=" + made, "FAKE_UV_ENV=" + envA}, "executions", "run", "c1", "--affected", "base", "--force")
+		lddtest.Equal(t, r.Code, 0, r.Out())
+		lddtest.Equal(t, envTests(t, p.Data), map[string]string{envA: "2 0: " + strings.Join(xs(0, 2), " ")}, "the cases the run collected, no more")
 	}
-	for _, e := range testRuns(readRecord(t, p.root)) {
+	for _, e := range testRuns(lddtest.ReadRecord(t, p.Root)) {
 		if e["project"] == "lib" {
-			equal(t, e["testmon_environment"], envA, "the record says whose tests the run's are")
+			lddtest.Equal(t, e["testmon_environment"], envA, "the record says whose tests the run's are")
 		}
 	}
 }
@@ -190,15 +191,15 @@ func TestExecutionsRestoresNoTestOfAModuleTheRunCollected(t *testing.T) {
 // what it ran, beside the environment the record held whole.
 func TestExecutionsACutRunOfANewEnvironmentKeepsWhatItRan(t *testing.T) {
 	t.Parallel()
-	p := newPytestProject(t)
+	p := lddtest.NewPytestProject(t)
 	a := fakeEnv{Name: envA, Packages: "pa 1.0", Python: "3.12.0", Ran: xs(0, 4), FP: "lib/other.py"}
-	envRecord(t, p.data, a)
-	made := envRecord(t, filepath.Join(temp(t), "made.db"), a,
+	envRecord(t, p.Data, a)
+	made := envRecord(t, filepath.Join(lddtest.Temp(t), "made.db"), a,
 		fakeEnv{Name: envB, Packages: "pa 1.0, pb 2.0", Python: "3.12.0", Ran: xs(0, 2), Pending: xs(2, 5), FP: "lib/other.py"})
-	r := p.jhon(t, []string{"FAKE_UV_RECORD=" + made, "FAKE_UV_ENV=" + envB, "FAKE_UV_SLEEP=30"}, "executions", "run", "c1", "--affected", "base", "--timeout", cutMinutes)
-	equal(t, r.Code, 1, r.Out())
-	match(t, r.Stdout, `(?m)^\.\.\. lib: cut at its `+regexp.QuoteMeta(cutMinutes)+` min deadline; kept the record of 2 of 5 tests`)
-	equal(t, envTests(t, p.data), map[string]string{
+	r := p.Jhon(t, []string{"FAKE_UV_RECORD=" + made, "FAKE_UV_ENV=" + envB, "FAKE_UV_SLEEP=30"}, "executions", "run", "c1", "--affected", "base", "--timeout", cutMinutes)
+	lddtest.Equal(t, r.Code, 1, r.Out())
+	lddtest.Match(t, r.Stdout, `(?m)^\.\.\. lib: cut at its `+regexp.QuoteMeta(cutMinutes)+` min deadline; kept the record of 2 of 5 tests`)
+	lddtest.Equal(t, envTests(t, p.Data), map[string]string{
 		envA: "4 0: " + strings.Join(xs(0, 4), " "),
 		envB: "2 3: " + strings.Join(xs(0, 5), " "),
 	}, "the new environment's tests it ran, the rest as not run yet, and the other environment whole")
@@ -208,14 +209,14 @@ func TestExecutionsACutRunOfANewEnvironmentKeepsWhatItRan(t *testing.T) {
 // environment's tests only: the estimate counts none of another's.
 func TestExecutionsReadsTheCheckoutsEnvironmentOnly(t *testing.T) {
 	t.Parallel()
-	p := newPytestProject(t)
-	envRecord(t, p.data,
+	p := lddtest.NewPytestProject(t)
+	envRecord(t, p.Data,
 		fakeEnv{Name: envA, Packages: "pa 1.0", Python: "3.12.0", Hit: xs(0, 1), Ran: xs(1, 4), FP: "lib/other.py"},
 		fakeEnv{Name: envB, Packages: "pa 1.0, pb 2.0", Python: "3.12.0", Hit: xs(1, 9), FP: "lib/other.py"})
-	r := p.jhon(t, []string{"FAKE_UV_RECORD=", "FAKE_UV_ENV=" + envA}, "executions", "run", "c1", "--affected", "base")
-	equal(t, r.Code, 0, r.Out())
-	_, _, notes := p.plan(t, "--affected", "base")
-	match(t, notes, `(?m)^lib: pytest-testmon would run about 1 of its 4 tests`, "environment A's tests only")
+	r := p.Jhon(t, []string{"FAKE_UV_RECORD=", "FAKE_UV_ENV=" + envA}, "executions", "run", "c1", "--affected", "base")
+	lddtest.Equal(t, r.Code, 0, r.Out())
+	_, _, notes := p.Plan(t, "--affected", "base")
+	lddtest.Match(t, notes, `(?m)^lib: pytest-testmon would run about 1 of its 4 tests`, "environment A's tests only")
 }
 
 // E5: a checkout whose uv.lock is new to a record whose runs named their
@@ -223,45 +224,45 @@ func TestExecutionsReadsTheCheckoutsEnvironmentOnly(t *testing.T) {
 // deadline, and says why; the note blames no module.
 func TestExecutionsANewEnvironmentRunsEveryTestOnceAndSaysSo(t *testing.T) {
 	t.Parallel()
-	p := newPytestProject(t)
-	envRecord(t, p.data, fakeEnv{Name: envA, Packages: "pa 1.0", Python: "3.12.0", Ran: xs(0, 4), FP: "lib/other.py"})
-	r := p.jhon(t, []string{"FAKE_UV_RECORD=", "FAKE_UV_ENV=" + envA}, "executions", "run", "c1", "--affected", "base")
-	equal(t, r.Code, 0, r.Out())
-	support.Write(t, p.root, map[string]string{"lib/uv.lock": "version = 1\n# pb 2.0\n"})
-	support.Git(t, p.root, "add", "-A")
-	support.Git(t, p.root, "commit", "-qm", "a new dependency")
-	var plan planJSON
-	r = p.jhon(t, nil, "executions", "run", "c1", "--affected", "base", "--dry-run", "--json")
-	equal(t, r.Code, 0, r.Out())
+	p := lddtest.NewPytestProject(t)
+	envRecord(t, p.Data, fakeEnv{Name: envA, Packages: "pa 1.0", Python: "3.12.0", Ran: xs(0, 4), FP: "lib/other.py"})
+	r := p.Jhon(t, []string{"FAKE_UV_RECORD=", "FAKE_UV_ENV=" + envA}, "executions", "run", "c1", "--affected", "base")
+	lddtest.Equal(t, r.Code, 0, r.Out())
+	support.Write(t, p.Root, map[string]string{"lib/uv.lock": "version = 1\n# pb 2.0\n"})
+	support.Git(t, p.Root, "add", "-A")
+	support.Git(t, p.Root, "commit", "-qm", "a new dependency")
+	var plan lddtest.PlanJSON
+	r = p.Jhon(t, nil, "executions", "run", "c1", "--affected", "base", "--dry-run", "--json")
+	lddtest.Equal(t, r.Code, 0, r.Out())
 	if err := json.Unmarshal([]byte(r.Stdout), &plan); err != nil {
 		t.Fatal(err, r.Stdout)
 	}
 	for _, s := range plan.Plan {
 		if s.Project == "lib" {
-			equal(t, private(s.Command), private(p.narrowed()), "the whole project under pytest-testmon")
-			equal(t, s.TimeoutMinutes, 180.0, "the first-run deadline")
+			lddtest.Equal(t, lddtest.Private(s.Command), lddtest.Private(p.Narrowed()), "the whole project under pytest-testmon")
+			lddtest.Equal(t, s.TimeoutMinutes, 180.0, "the first-run deadline")
 		}
 	}
 	notes := strings.Join(plan.Notes, "\n")
-	match(t, notes, `(?m)^lib: first run for this checkout's environment: its packages differ from the ones the record knew \(its uv\.lock, \.python-version or test command are new to the record\), so all its tests run once \(1 test function in 1 module\) and are recorded beside the other environments', under the first-run deadline of 180 min; later runs are narrowed$`)
-	noMatch(t, notes, `new to it, or never run to the end`)
+	lddtest.Match(t, notes, `(?m)^lib: first run for this checkout's environment: its packages differ from the ones the record knew \(its uv\.lock, \.python-version or test command are new to the record\), so all its tests run once \(1 test function in 1 module\) and are recorded beside the other environments', under the first-run deadline of 180 min; later runs are narrowed$`)
+	lddtest.NoMatch(t, notes, `new to it, or never run to the end`)
 }
 
 // fewModules is a repository whose project lib has ten test modules, a
 // change since base that touches lib/util.py only, and the fake uv.
-func fewModules(t *testing.T) *pytestProject {
+func fewModules(t *testing.T) *lddtest.PytestProject {
 	t.Helper()
-	p := newPytestProject(t)
+	p := lddtest.NewPytestProject(t)
 	files := map[string]string{}
 	for i := range 10 {
 		files["lib/tests/test_m"+string(rune('0'+i))+".py"] = "def test_a():\n    pass\n"
 	}
-	support.Write(t, p.root, files)
-	support.Git(t, p.root, "add", "-A")
-	support.Git(t, p.root, "commit", "-qm", "ten modules")
-	support.Git(t, p.root, "tag", "-f", "base")
-	support.Write(t, p.root, map[string]string{"lib/util.py": "X = 4\n"})
-	support.Git(t, p.root, "commit", "-qam", "touch the source only")
+	support.Write(t, p.Root, files)
+	support.Git(t, p.Root, "add", "-A")
+	support.Git(t, p.Root, "commit", "-qm", "ten modules")
+	support.Git(t, p.Root, "tag", "-f", "base")
+	support.Write(t, p.Root, map[string]string{"lib/util.py": "X = 4\n"})
+	support.Git(t, p.Root, "commit", "-qam", "touch the source only")
 	return p
 }
 
@@ -272,13 +273,13 @@ func fewModules(t *testing.T) *pytestProject {
 func TestExecutionsARecordOfFewModulesNeverEndsInAnEmptyPass(t *testing.T) {
 	t.Parallel()
 	p := fewModules(t)
-	envRecord(t, p.data, fakeEnv{Name: "default", Packages: "pa 1.0", Python: "3.12.0", Ran: []string{"lib/tests/test_m0.py::test_a"}, FP: "lib/other.py"})
-	made := envRecord(t, filepath.Join(temp(t), "made.db"), fakeEnv{Name: "default", Packages: "pa 1.0", Python: "3.12.0", Ran: []string{"lib/tests/test_m0.py::test_a"}, FP: "lib/other.py"})
-	r := p.jhon(t, []string{"FAKE_UV_RECORD=" + made}, "executions", "run", "c1", "--affected", "base")
-	equal(t, r.Code, 0, r.Out())
-	match(t, r.Stdout, `(?m)^pass +lib$`, "lib's tests ran")
-	equal(t, len(p.calls(t)), 1, "pytest-testmon ran")
-	match(t, r.Stdout, `runs what its record holds stale and every test of the modules it holds none of, under the first-run deadline of 180 min, once, to complete the record`)
+	envRecord(t, p.Data, fakeEnv{Name: "default", Packages: "pa 1.0", Python: "3.12.0", Ran: []string{"lib/tests/test_m0.py::test_a"}, FP: "lib/other.py"})
+	made := envRecord(t, filepath.Join(lddtest.Temp(t), "made.db"), fakeEnv{Name: "default", Packages: "pa 1.0", Python: "3.12.0", Ran: []string{"lib/tests/test_m0.py::test_a"}, FP: "lib/other.py"})
+	r := p.Jhon(t, []string{"FAKE_UV_RECORD=" + made}, "executions", "run", "c1", "--affected", "base")
+	lddtest.Equal(t, r.Code, 0, r.Out())
+	lddtest.Match(t, r.Stdout, `(?m)^pass +lib$`, "lib's tests ran")
+	lddtest.Equal(t, len(p.Calls(t)), 1, "pytest-testmon ran")
+	lddtest.Match(t, r.Stdout, `runs what its record holds stale and every test of the modules it holds none of, under the first-run deadline of 180 min, once, to complete the record`)
 }
 
 // E6: a run drops from the record the environments no checkout used for 14
@@ -287,17 +288,17 @@ func TestExecutionsARecordOfFewModulesNeverEndsInAnEmptyPass(t *testing.T) {
 func TestExecutionsPrunesEnvironmentsNoCheckoutUses(t *testing.T) {
 	t.Parallel()
 	for _, held := range []bool{false, true} {
-		p := newPytestProject(t)
+		p := lddtest.NewPytestProject(t)
 		names := []string{envA, "cccccccccccc", "dddddddddddd", "eeeeeeeeeeee", "ffffffffffff", "999999999999", "888888888888"}
 		var envs []fakeEnv
 		for i, n := range names {
 			envs = append(envs, fakeEnv{Name: n, Packages: "p " + n, Python: "3.12.0", Ran: xs(i, i+1), FP: "lib/other.py"})
 		}
-		envRecord(t, p.data, envs...)
-		made := envRecord(t, filepath.Join(temp(t), "made.db"), envs...)
+		envRecord(t, p.Data, envs...)
+		made := envRecord(t, filepath.Join(lddtest.Temp(t), "made.db"), envs...)
 		// When a checkout last used each, in days; 999… none remembers.
 		for n, days := range map[string]int{"cccccccccccc": 1, "dddddddddddd": 2, "eeeeeeeeeeee": 30, "ffffffffffff": 40, "888888888888": 3} {
-			memory := p.data + ".env-" + strings.Repeat(n[:1], 16)
+			memory := p.Data + ".env-" + strings.Repeat(n[:1], 16)
 			support.Write(t, filepath.Dir(memory), map[string]string{filepath.Base(memory): n + "\n"})
 			when := time.Now().Add(-time.Duration(days) * 24 * time.Hour)
 			if err := os.Chtimes(memory, when, when); err != nil {
@@ -305,7 +306,7 @@ func TestExecutionsPrunesEnvironmentsNoCheckoutUses(t *testing.T) {
 			}
 		}
 		if held {
-			other := p.data + ".7-7.run"
+			other := p.Data + ".7-7.run"
 			support.Write(t, filepath.Dir(other), map[string]string{filepath.Base(other): "", filepath.Base(other) + ".lock": ""})
 			f, err := os.Open(other + ".lock")
 			if err != nil {
@@ -316,18 +317,18 @@ func TestExecutionsPrunesEnvironmentsNoCheckoutUses(t *testing.T) {
 			}
 			defer f.Close()
 		}
-		r := p.jhon(t, []string{"FAKE_UV_RECORD=" + made, "FAKE_UV_ENV=" + envA}, "executions", "run", "c1", "--affected", "base")
-		equal(t, r.Code, 0, r.Out())
+		r := p.Jhon(t, []string{"FAKE_UV_RECORD=" + made, "FAKE_UV_ENV=" + envA}, "executions", "run", "c1", "--affected", "base")
+		lddtest.Equal(t, r.Code, 0, r.Out())
 		var got []string
-		for n := range envTests(t, p.data) {
+		for n := range envTests(t, p.Data) {
 			got = append(got, n)
 		}
 		want := []string{"888888888888", envA, "cccccccccccc", "dddddddddddd"}
 		if held {
 			want = names
 		}
-		equal(t, sortedCopy(got), sortedCopy(want), held)
-		equal(t, exists(p.data+".env-ffffffffffffffff"), held, "a memory older than 14 days goes with them", held)
+		lddtest.Equal(t, lddtest.SortedCopy(got), lddtest.SortedCopy(want), held)
+		lddtest.Equal(t, lddtest.Exists(p.Data+".env-ffffffffffffffff"), held, "a memory older than 14 days goes with them", held)
 	}
 }
 
@@ -335,16 +336,16 @@ func TestExecutionsPrunesEnvironmentsNoCheckoutUses(t *testing.T) {
 // the environment of the packages it recorded, and the run says so.
 func TestExecutionsAdoptsTheRecordFromBeforeEnvironments(t *testing.T) {
 	t.Parallel()
-	p := newPytestProject(t)
-	envRecord(t, p.data, fakeEnv{Name: "default", Packages: "pa 1.0", Python: "3.12.0", Ran: xs(0, 2), FP: "lib/other.py"})
+	p := lddtest.NewPytestProject(t)
+	envRecord(t, p.Data, fakeEnv{Name: "default", Packages: "pa 1.0", Python: "3.12.0", Ran: xs(0, 2), FP: "lib/other.py"})
 	name := envNameOf("pa 1.0", "3.12.0")
-	r := p.jhon(t, []string{"FAKE_UV_RECORD=", "FAKE_UV_ENV=" + name}, "executions", "run", "c1", "--affected", "base")
-	equal(t, r.Code, 0, r.Out())
-	match(t, r.Stdout, "(?m)^\\.\\.\\. lib: its pytest-testmon record from before environments were named \\(`default`\\) is kept as the environment of the packages it recorded: a checkout with those packages narrows from it, one with other packages runs all its tests once, beside it$")
-	equal(t, envTests(t, p.data), map[string]string{name: "2 0: " + strings.Join(xs(0, 2), " ")}, "its tests, under its packages' name")
-	r = p.jhon(t, []string{"FAKE_UV_RECORD=", "FAKE_UV_ENV=" + name}, "executions", "run", "c1", "--affected", "base", "--force")
-	equal(t, r.Code, 0, r.Out())
-	noMatch(t, r.Stdout, `before environments were named`, "said once")
+	r := p.Jhon(t, []string{"FAKE_UV_RECORD=", "FAKE_UV_ENV=" + name}, "executions", "run", "c1", "--affected", "base")
+	lddtest.Equal(t, r.Code, 0, r.Out())
+	lddtest.Match(t, r.Stdout, "(?m)^\\.\\.\\. lib: its pytest-testmon record from before environments were named \\(`default`\\) is kept as the environment of the packages it recorded: a checkout with those packages narrows from it, one with other packages runs all its tests once, beside it$")
+	lddtest.Equal(t, envTests(t, p.Data), map[string]string{name: "2 0: " + strings.Join(xs(0, 2), " ")}, "its tests, under its packages' name")
+	r = p.Jhon(t, []string{"FAKE_UV_RECORD=", "FAKE_UV_ENV=" + name}, "executions", "run", "c1", "--affected", "base", "--force")
+	lddtest.Equal(t, r.Code, 0, r.Out())
+	lddtest.NoMatch(t, r.Stdout, `before environments were named`, "said once")
 }
 
 // ageMemories makes every memory of an environment beside the record at
@@ -370,25 +371,25 @@ func ageMemories(t *testing.T, data string, days int) {
 // environment it could narrow from.
 func TestExecutionsSaysWhyAPrunedEnvironmentRunsWhole(t *testing.T) {
 	t.Parallel()
-	p := newPytestProject(t)
-	q := p.worktree(t)
-	support.Write(t, q.root, map[string]string{"lib/uv.lock": "version = 1\n# pb 2.0\n"})
-	support.Git(t, q.root, "add", "-A")
-	support.Git(t, q.root, "commit", "-qm", "another lock")
+	p := lddtest.NewPytestProject(t)
+	q := p.Worktree(t)
+	support.Write(t, q.Root, map[string]string{"lib/uv.lock": "version = 1\n# pb 2.0\n"})
+	support.Git(t, q.Root, "add", "-A")
+	support.Git(t, q.Root, "commit", "-qm", "another lock")
 	x := fakeEnv{Name: envA, Packages: "pa 1.0", Python: "3.12.0", Ran: xs(0, 4), FP: "lib/other.py"}
 	y := fakeEnv{Name: envB, Packages: "pa 1.0, pb 2.0", Python: "3.12.0", Ran: xs(0, 4), FP: "lib/other.py"}
-	envRecord(t, p.data, x)
-	r := p.jhon(t, []string{"FAKE_UV_RECORD=", "FAKE_UV_ENV=" + envA}, "executions", "run", "c1", "--affected", "base")
-	equal(t, r.Code, 0, r.Out())
-	ageMemories(t, p.data, 20)
-	made := envRecord(t, filepath.Join(temp(t), "made.db"), x, y)
-	r = q.jhon(t, []string{"FAKE_UV_RECORD=" + made, "FAKE_UV_ENV=" + envB}, "executions", "run", "c1", "--affected", "base")
-	equal(t, r.Code, 0, r.Out())
-	got := envTests(t, p.data)
-	equal(t, len(got), 1, "A, unused for 20 days, is pruned", got)
-	_, _, notes := p.plan(t, "--affected", "base")
-	match(t, notes, `(?m)^lib: first run for this checkout's environment: its record was dropped, since no checkout had used it for 14 days, so all its tests run once \(1 test function in 1 module\) and are recorded beside the other environments', under the first-run deadline of 180 min; later runs are narrowed$`)
-	noMatch(t, notes, `uv\.lock`)
+	envRecord(t, p.Data, x)
+	r := p.Jhon(t, []string{"FAKE_UV_RECORD=", "FAKE_UV_ENV=" + envA}, "executions", "run", "c1", "--affected", "base")
+	lddtest.Equal(t, r.Code, 0, r.Out())
+	ageMemories(t, p.Data, 20)
+	made := envRecord(t, filepath.Join(lddtest.Temp(t), "made.db"), x, y)
+	r = q.Jhon(t, []string{"FAKE_UV_RECORD=" + made, "FAKE_UV_ENV=" + envB}, "executions", "run", "c1", "--affected", "base")
+	lddtest.Equal(t, r.Code, 0, r.Out())
+	got := envTests(t, p.Data)
+	lddtest.Equal(t, len(got), 1, "A, unused for 20 days, is pruned", got)
+	_, _, notes := p.Plan(t, "--affected", "base")
+	lddtest.Match(t, notes, `(?m)^lib: first run for this checkout's environment: its record was dropped, since no checkout had used it for 14 days, so all its tests run once \(1 test function in 1 module\) and are recorded beside the other environments', under the first-run deadline of 180 min; later runs are narrowed$`)
+	lddtest.NoMatch(t, notes, `uv\.lock`)
 }
 
 // T336 round 2, item 3: pruning never drops the run's own environment, even
@@ -396,25 +397,25 @@ func TestExecutionsSaysWhyAPrunedEnvironmentRunsWhole(t *testing.T) {
 // record keeps were used since.
 func TestExecutionsPruningKeepsTheRunsOwnEnvironment(t *testing.T) {
 	t.Parallel()
-	p := newPytestProject(t)
-	envRecord(t, p.data, fakeEnv{Name: envA, Packages: "pa 1.0", Python: "3.12.0", Ran: xs(0, 1), FP: "lib/other.py"})
-	r := p.jhon(t, []string{"FAKE_UV_RECORD=", "FAKE_UV_ENV=" + envA}, "executions", "run", "c1", "--affected", "base")
-	equal(t, r.Code, 0, r.Out())
-	ageMemories(t, p.data, 30)
+	p := lddtest.NewPytestProject(t)
+	envRecord(t, p.Data, fakeEnv{Name: envA, Packages: "pa 1.0", Python: "3.12.0", Ran: xs(0, 1), FP: "lib/other.py"})
+	r := p.Jhon(t, []string{"FAKE_UV_RECORD=", "FAKE_UV_ENV=" + envA}, "executions", "run", "c1", "--affected", "base")
+	lddtest.Equal(t, r.Code, 0, r.Out())
+	ageMemories(t, p.Data, 30)
 	envs := []fakeEnv{{Name: envA, Packages: "pa 1.0", Python: "3.12.0", Ran: xs(0, 1), FP: "lib/other.py"}}
 	for i, n := range []string{"cccccccccccc", "dddddddddddd", "eeeeeeeeeeee", "ffffffffffff", "999999999999"} {
 		envs = append(envs, fakeEnv{Name: n, Packages: "p " + n, Python: "3.12.0", Ran: xs(i+1, i+2), FP: "lib/other.py"})
-		memory := p.data + ".env-" + strings.Repeat(n[:1], 16)
+		memory := p.Data + ".env-" + strings.Repeat(n[:1], 16)
 		support.Write(t, filepath.Dir(memory), map[string]string{filepath.Base(memory): n + "\n"})
 		when := time.Now().Add(-time.Duration(i+1) * time.Hour)
 		if err := os.Chtimes(memory, when, when); err != nil {
 			t.Fatal(err)
 		}
 	}
-	made := envRecord(t, filepath.Join(temp(t), "made.db"), envs...)
-	r = p.jhon(t, []string{"FAKE_UV_RECORD=" + made, "FAKE_UV_ENV=" + envA}, "executions", "run", "c1", "--affected", "base", "--force")
-	equal(t, r.Code, 0, r.Out())
-	got := envTests(t, p.data)
+	made := envRecord(t, filepath.Join(lddtest.Temp(t), "made.db"), envs...)
+	r = p.Jhon(t, []string{"FAKE_UV_RECORD=" + made, "FAKE_UV_ENV=" + envA}, "executions", "run", "c1", "--affected", "base", "--force")
+	lddtest.Equal(t, r.Code, 0, r.Out())
+	got := envTests(t, p.Data)
 	if _, ok := got[envA]; !ok || len(got) != 4 {
 		t.Errorf("the record keeps %v, want the run's own and the 3 used last", got)
 	}
@@ -425,19 +426,19 @@ func TestExecutionsPruningKeepsTheRunsOwnEnvironment(t *testing.T) {
 // reads its own environment's tests.
 func TestExecutionsReadsEachCheckoutsOwnEnvironment(t *testing.T) {
 	t.Parallel()
-	p := newPytestProject(t)
-	q := p.worktree(t)
-	envRecord(t, p.data,
+	p := lddtest.NewPytestProject(t)
+	q := p.Worktree(t)
+	envRecord(t, p.Data,
 		fakeEnv{Name: envA, Packages: "pa 1.0", Python: "3.12.0", Hit: xs(0, 1), Ran: xs(1, 4), FP: "lib/other.py"},
 		fakeEnv{Name: envB, Packages: "pa 1.0, pb 2.0", Python: "3.12.0", Hit: xs(1, 3), Ran: xs(3, 6), FP: "lib/other.py"})
-	runIn := func(c *pytestProject, env string) {
+	runIn := func(c *lddtest.PytestProject, env string) {
 		t.Helper()
-		r := c.jhon(t, []string{"FAKE_UV_RECORD=", "FAKE_UV_ENV=" + env}, "executions", "run", "c1", "--affected", "base", "--force")
-		equal(t, r.Code, 0, r.Out())
+		r := c.Jhon(t, []string{"FAKE_UV_RECORD=", "FAKE_UV_ENV=" + env}, "executions", "run", "c1", "--affected", "base", "--force")
+		lddtest.Equal(t, r.Code, 0, r.Out())
 	}
-	estimate := func(c *pytestProject) string {
+	estimate := func(c *lddtest.PytestProject) string {
 		t.Helper()
-		_, _, notes := c.plan(t, "--affected", "base")
+		_, _, notes := c.Plan(t, "--affected", "base")
 		m := regexp.MustCompile(`(?m)^lib: pytest-testmon would run about (\d+ of its \d+) tests`).FindStringSubmatch(notes)
 		if m == nil {
 			t.Fatalf("no estimate:\n%s", notes)
@@ -447,8 +448,8 @@ func TestExecutionsReadsEachCheckoutsOwnEnvironment(t *testing.T) {
 	runIn(p, envA)
 	runIn(q, envB)
 	for range 2 {
-		equal(t, estimate(p), "1 of its 4", "p reads environment A's tests")
-		equal(t, estimate(q), "2 of its 5", "q reads environment B's tests")
+		lddtest.Equal(t, estimate(p), "1 of its 4", "p reads environment A's tests")
+		lddtest.Equal(t, estimate(q), "2 of its 5", "q reads environment B's tests")
 		runIn(p, envA)
 		runIn(q, envB)
 	}
@@ -462,15 +463,15 @@ func TestExecutionsAUnitRunOverARecordOfFewModulesRunsNone(t *testing.T) {
 	t.Parallel()
 	p := fewModules(t)
 	// The change's base is the ten modules' commit: its change is lib/util.py.
-	support.Git(t, p.root, "branch", "-f", "main", "base")
-	envRecord(t, p.data, fakeEnv{Name: "default", Packages: "pa 1.0", Python: "3.12.0", Ran: []string{"lib/tests/test_m0.py::test_a"}, FP: "lib/other.py"})
-	r := p.jhon(t, []string{"FAKE_UV_RECORD="}, "executions", "run", "c1", "--affected")
-	equal(t, r.Code, 0, r.Out())
-	equal(t, p.calls(t), []string{}, "nothing of lib runs")
-	noMatch(t, r.Stdout, `(?m)^pass +lib$`)
-	match(t, r.Stdout, "(?m)^note       lib: "+regexp.QuoteMeta("its pytest-testmon record holds tests of 1 of the 11 test modules pytest collects in it, and pytest-testmon would run every test of 10 more (10 test functions of its 11) whatever changed, which no recorded duration estimates: a run its deadline cuts writes no record, so every run would run them all again (the same run with `--timeout <minutes>` gives it the time to end once and complete the record; or `jhon executions forget lib` drops it, and `jhon executions prime --timeout <minutes>` builds it whole); no test module of it changed, so none runs here, and the rest is left to the PR's CI, whose green checks test the delivery")+"$")
+	support.Git(t, p.Root, "branch", "-f", "main", "base")
+	envRecord(t, p.Data, fakeEnv{Name: "default", Packages: "pa 1.0", Python: "3.12.0", Ran: []string{"lib/tests/test_m0.py::test_a"}, FP: "lib/other.py"})
+	r := p.Jhon(t, []string{"FAKE_UV_RECORD="}, "executions", "run", "c1", "--affected")
+	lddtest.Equal(t, r.Code, 0, r.Out())
+	lddtest.Equal(t, p.Calls(t), []string{}, "nothing of lib runs")
+	lddtest.NoMatch(t, r.Stdout, `(?m)^pass +lib$`)
+	lddtest.Match(t, r.Stdout, "(?m)^note       lib: "+regexp.QuoteMeta("its pytest-testmon record holds tests of 1 of the 11 test modules pytest collects in it, and pytest-testmon would run every test of 10 more (10 test functions of its 11) whatever changed, which no recorded duration estimates: a run its deadline cuts writes no record, so every run would run them all again (the same run with `--timeout <minutes>` gives it the time to end once and complete the record; or `jhon executions forget lib` drops it, and `jhon executions prime --timeout <minutes>` builds it whole); no test module of it changed, so none runs here, and the rest is left to the PR's CI, whose green checks test the delivery")+"$")
 	// The delivery does not take it as the tested tree.
-	d := p.jhon(t, nil, "deliver", "check", "c1")
-	match(t, d.Stdout, `(?m)^merge  not ready$`)
-	match(t, d.Stdout, regexp.QuoteMeta("the last test run was a unit's (`--affected` with no base), which runs only what changed since the change's last passing run: run `jhon executions run c1 --affected <base>` for the whole change, then `jhon deliver check`"))
+	d := p.Jhon(t, nil, "deliver", "check", "c1")
+	lddtest.Match(t, d.Stdout, `(?m)^merge  not ready$`)
+	lddtest.Match(t, d.Stdout, regexp.QuoteMeta("the last test run was a unit's (`--affected` with no base), which runs only what changed since the change's last passing run: run `jhon executions run c1 --affected <base>` for the whole change, then `jhon deliver check`"))
 }

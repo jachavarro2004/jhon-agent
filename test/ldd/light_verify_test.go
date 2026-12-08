@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
@@ -14,93 +15,77 @@ import (
 // verdict with `jhon executions verify <change> --verdict pass|fail`, a note
 // beside the change's RED and GREEN runs, with or without a folder.
 
-// redGreenRuns runs change's tests failing (RED), then passing (GREEN).
-func redGreenRuns(t *testing.T, root, change string) {
-	t.Helper()
-	support.Write(t, root, map[string]string{"red": ""})
-	equal(t, jhonGit(t, root, "executions", "run", change, "--force").Code, 1, "RED")
-	os.Remove(filepath.Join(root, "red"))
-	r := jhonGit(t, root, "executions", "run", change, "--force")
-	equal(t, r.Code, 0, "GREEN", r.Stderr)
-}
-
-func lightVerifyNotes(t *testing.T, recordPath string) []any {
-	t.Helper()
-	notes, _ := object(t, support.Read(t, recordPath))["light_verify"].([]any)
-	return notes
-}
-
 func TestExecutionsVerifyWritesTheNote(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct{ name, change, record string }{
-		{"folder", "c1", record},
-		{"folderless", smallChange, smallRecord},
+		{"folder", "c1", lddtest.Record},
+		{"folderless", lddtest.SmallChange, lddtest.SmallRecord},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			root := smallRepo(t)
+			root := lddtest.SmallRepo(t)
 			if c.change == "c1" {
 				support.Write(t, root, map[string]string{"openspec/changes/c1/tasks.md": "## Intent\nDelivers: B is 1\n"})
 			}
-			redGreenRuns(t, root, c.change)
-			r := jhonGit(t, root, "executions", "verify", c.change, "--verdict", "pass", "--note", "read the diff; focused tests pass")
-			equal(t, r.Code, 0, r.Stderr)
-			match(t, r.Stdout, `^light verify pass recorded for `+c.change+` \(tree [0-9a-f]{40}\) in `+c.record+"\n$")
-			notes := lightVerifyNotes(t, filepath.Join(root, c.record))
+			lddtest.RedGreenRuns(t, root, c.change)
+			r := lddtest.JhonGit(t, root, "executions", "verify", c.change, "--verdict", "pass", "--note", "read the diff; focused tests pass")
+			lddtest.Equal(t, r.Code, 0, r.Stderr)
+			lddtest.Match(t, r.Stdout, `^light verify pass recorded for `+c.change+` \(tree [0-9a-f]{40}\) in `+c.record+"\n$")
+			notes := lddtest.LightVerifyNotes(t, filepath.Join(root, c.record))
 			if len(notes) != 1 {
 				t.Fatalf("one note: %v", notes)
 			}
 			note := notes[0].(map[string]any)
-			equal(t, note["verdict"], "pass")
-			equal(t, note["note"], "read the diff; focused tests pass")
-			match(t, note["tree"].(string), `^[0-9a-f]{40}$`)
-			match(t, note["timestamp"].(string), `^\d{4}-\d\d-\d\dT`)
-			k := keys(t, []byte(support.Read(t, filepath.Join(root, c.record))))
-			equal(t, k[len(k)-1], "light_verify", "additive, at the end of the record")
+			lddtest.Equal(t, note["verdict"], "pass")
+			lddtest.Equal(t, note["note"], "read the diff; focused tests pass")
+			lddtest.Match(t, note["tree"].(string), `^[0-9a-f]{40}$`)
+			lddtest.Match(t, note["timestamp"].(string), `^\d{4}-\d\d-\d\dT`)
+			k := lddtest.Keys(t, []byte(support.Read(t, filepath.Join(root, c.record))))
+			lddtest.Equal(t, k[len(k)-1], "light_verify", "additive, at the end of the record")
 
-			raw := []byte(jhonGit(t, root, "status", c.change, "--json").Stdout)
-			tests := field(t, raw, "tests")
-			tk := keys(t, tests)
-			equal(t, tk[len(tk)-1], "light_verify", "last in the tests object")
-			lv := object(t, string(field(t, tests, "light_verify")))
-			equal(t, lv["verdict"], "pass")
-			equal(t, lv["tree"], note["tree"])
+			raw := []byte(lddtest.JhonGit(t, root, "status", c.change, "--json").Stdout)
+			tests := lddtest.Field(t, raw, "tests")
+			tk := lddtest.Keys(t, tests)
+			lddtest.Equal(t, tk[len(tk)-1], "light_verify", "last in the tests object")
+			lv := lddtest.Object(t, string(lddtest.Field(t, tests, "light_verify")))
+			lddtest.Equal(t, lv["verdict"], "pass")
+			lddtest.Equal(t, lv["tree"], note["tree"])
 
 			// --json prints the note; a later run keeps the notes.
-			j := jhonGit(t, root, "executions", "verify", c.change, "--verdict", "fail", "--json")
-			equal(t, j.Code, 0, j.Stderr)
-			equal(t, object(t, j.Stdout)["verdict"], "fail")
-			equal(t, jhonGit(t, root, "executions", "run", c.change, "--force").Code, 0)
-			equal(t, len(lightVerifyNotes(t, filepath.Join(root, c.record))), 2, "a run keeps the notes")
+			j := lddtest.JhonGit(t, root, "executions", "verify", c.change, "--verdict", "fail", "--json")
+			lddtest.Equal(t, j.Code, 0, j.Stderr)
+			lddtest.Equal(t, lddtest.Object(t, j.Stdout)["verdict"], "fail")
+			lddtest.Equal(t, lddtest.JhonGit(t, root, "executions", "run", c.change, "--force").Code, 0)
+			lddtest.Equal(t, len(lddtest.LightVerifyNotes(t, filepath.Join(root, c.record))), 2, "a run keeps the notes")
 		})
 	}
 }
 
 func TestExecutionsVerifyRefusesBadInput(t *testing.T) {
 	t.Parallel()
-	root := smallRepo(t)
-	r := jhonGit(t, root, "executions", "verify", smallChange, "--verdict", "pass")
-	equal(t, r.Code, 2, "no run on record")
-	equal(t, r.Stderr, "jhon executions: no run on record for "+smallChange+": a light verify judges a tested change; run `jhon executions run "+smallChange+"` first\n")
-	equal(t, exists(filepath.Join(root, smallRecord)), false, "nothing written")
-	redGreenRuns(t, root, smallChange)
-	before := support.Read(t, filepath.Join(root, smallRecord))
+	root := lddtest.SmallRepo(t)
+	r := lddtest.JhonGit(t, root, "executions", "verify", lddtest.SmallChange, "--verdict", "pass")
+	lddtest.Equal(t, r.Code, 2, "no run on record")
+	lddtest.Equal(t, r.Stderr, "jhon executions: no run on record for "+lddtest.SmallChange+": a light verify judges a tested change; run `jhon executions run "+lddtest.SmallChange+"` first\n")
+	lddtest.Equal(t, lddtest.Exists(filepath.Join(root, lddtest.SmallRecord)), false, "nothing written")
+	lddtest.RedGreenRuns(t, root, lddtest.SmallChange)
+	before := support.Read(t, filepath.Join(root, lddtest.SmallRecord))
 	for _, args := range [][]string{
-		{"executions", "verify", smallChange},
-		{"executions", "verify", smallChange, "--verdict", "maybe"},
-		{"executions", "verify", smallChange, "--verdict"},
+		{"executions", "verify", lddtest.SmallChange},
+		{"executions", "verify", lddtest.SmallChange, "--verdict", "maybe"},
+		{"executions", "verify", lddtest.SmallChange, "--verdict"},
 		{"executions", "verify", "--verdict", "pass"},
 	} {
-		r := jhonGit(t, root, args...)
-		equal(t, r.Code, 2, args)
-		equal(t, r.Stdout, "", args)
-		match(t, r.Stderr, `usage: jhon executions verify <change> --verdict pass\|fail \[--note <text>\] \[--json\] \[--root <project>\]`, args)
+		r := lddtest.JhonGit(t, root, args...)
+		lddtest.Equal(t, r.Code, 2, args)
+		lddtest.Equal(t, r.Stdout, "", args)
+		lddtest.Match(t, r.Stderr, `usage: jhon executions verify <change> --verdict pass\|fail \[--note <text>\] \[--json\] \[--root <project>\]`, args)
 	}
-	equal(t, support.Read(t, filepath.Join(root, smallRecord)), before, "a refused verify writes nothing")
+	lddtest.Equal(t, support.Read(t, filepath.Join(root, lddtest.SmallRecord)), before, "a refused verify writes nothing")
 	// `run` is unchanged.
-	r = jhonGit(t, root, "executions", "nope", smallChange)
-	equal(t, r.Code, 2)
-	match(t, r.Stderr, `usage: jhon executions run \[<change>\]`)
+	r = lddtest.JhonGit(t, root, "executions", "nope", lddtest.SmallChange)
+	lddtest.Equal(t, r.Code, 2)
+	lddtest.Match(t, r.Stderr, `usage: jhon executions run \[<change>\]`)
 }
 
 const lightVerifyDue = `^light verify due for feat-small-fix: its GREEN run is newer than its last light verify; launch the ` + "`jhon-checker`" + ` agent in light mode \(read the diff and the tests, run the focused tests\), which records ` + "`jhon executions verify feat-small-fix --verdict pass\\|fail`$"
@@ -112,23 +97,23 @@ func TestStatusAsksForTheLightVerify(t *testing.T) {
 	t.Parallel()
 	// Over the advisory size, so not small: a small change keeps no light
 	// verify (T146g G3).
-	root := smallRepo(t)
+	root := lddtest.SmallRepo(t)
 	support.Write(t, root, map[string]string{"a/big.go": "package a\n\n" + strings.Repeat("var _ = 1\n", 450)})
-	redGreenRuns(t, root, smallChange)
-	s := statusJSON(t, root, smallChange)
-	equal(t, anyMatch(s["notes"], lightVerifyDue), true, s["notes"])
+	lddtest.RedGreenRuns(t, root, lddtest.SmallChange)
+	s := lddtest.StatusJSON(t, root, lddtest.SmallChange)
+	lddtest.Equal(t, lddtest.AnyMatch(s["notes"], lightVerifyDue), true, s["notes"])
 	next := s["next"]
-	equal(t, jhonGit(t, root, "executions", "verify", smallChange, "--verdict", "pass").Code, 0)
-	s = statusJSON(t, root, smallChange)
-	equal(t, anyMatch(s["notes"], `^light verify due`), false, s["notes"])
-	equal(t, s["next"], next, "next stays as computed")
+	lddtest.Equal(t, lddtest.JhonGit(t, root, "executions", "verify", lddtest.SmallChange, "--verdict", "pass").Code, 0)
+	s = lddtest.StatusJSON(t, root, lddtest.SmallChange)
+	lddtest.Equal(t, lddtest.AnyMatch(s["notes"], `^light verify due`), false, s["notes"])
+	lddtest.Equal(t, s["next"], next, "next stays as computed")
 	// A newer run asks again.
-	equal(t, jhonGit(t, root, "executions", "run", smallChange, "--force").Code, 0)
-	equal(t, anyMatch(statusJSON(t, root, smallChange)["notes"], lightVerifyDue), true, "a newer run")
+	lddtest.Equal(t, lddtest.JhonGit(t, root, "executions", "run", lddtest.SmallChange, "--force").Code, 0)
+	lddtest.Equal(t, lddtest.AnyMatch(lddtest.StatusJSON(t, root, lddtest.SmallChange)["notes"], lightVerifyDue), true, "a newer run")
 
 	// A change to tests and documents alone is never asked.
-	passive := smallRepo(t)
+	passive := lddtest.SmallRepo(t)
 	os.Remove(filepath.Join(passive, "a/b.go"))
-	redGreenRuns(t, passive, smallChange)
-	equal(t, anyMatch(statusJSON(t, passive, smallChange)["notes"], `^light verify due`), false, "a passive change")
+	lddtest.RedGreenRuns(t, passive, lddtest.SmallChange)
+	lddtest.Equal(t, lddtest.AnyMatch(lddtest.StatusJSON(t, passive, lddtest.SmallChange)["notes"], `^light verify due`), false, "a passive change")
 }

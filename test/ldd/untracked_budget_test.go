@@ -13,12 +13,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
 func TestRiskLeavesAnUntrackedTreeOverTheBudgetUnread(t *testing.T) {
 	t.Parallel()
-	repo := filepath.Join(temp(t), "proj")
+	repo := filepath.Join(lddtest.Temp(t), "proj")
 	support.Write(t, repo, map[string]string{"src/a.py": "X = 1\n", "openspec/config.yaml": "schema: spec-driven\n"})
 	support.GitRepo(t, repo)
 	support.Git(t, repo, "add", "-A")
@@ -54,7 +55,7 @@ func TestRiskLeavesAnUntrackedTreeOverTheBudgetUnread(t *testing.T) {
 	}
 	// Status's route reads the same risk, and counts no untracked line.
 	s := support.Jhon(t, repo, env, "status", "--json")
-	route, _ := object(t, s.Stdout)["route"].(map[string]any)
+	route, _ := lddtest.Object(t, s.Stdout)["route"].(map[string]any)
 	if s.Code != 0 || route["tier"] != "high" || route["lines"] != float64(1) {
 		t.Errorf("status over the budget: exit %d, stderr %q, route %v", s.Code, s.Stderr, route)
 	}
@@ -71,7 +72,7 @@ func firstLines(s string, n int) string {
 // an untracked text file is judged by its content, as before.
 func TestRiskJudgesAnUntrackedBinaryFileAsGitDoes(t *testing.T) {
 	t.Parallel()
-	repo := filepath.Join(temp(t), "proj")
+	repo := filepath.Join(lddtest.Temp(t), "proj")
 	support.Write(t, repo, map[string]string{"openspec/config.yaml": "schema: spec-driven\n", "tracked.bin": "\x00old\n"})
 	support.GitRepo(t, repo)
 	support.Git(t, repo, "add", "-A")

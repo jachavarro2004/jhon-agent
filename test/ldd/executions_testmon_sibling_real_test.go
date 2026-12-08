@@ -17,6 +17,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
@@ -26,7 +27,7 @@ import (
 // tag base, on branch feat.
 func siblingRepo(t *testing.T) string {
 	t.Helper()
-	root := tree(t, map[string]string{
+	root := lddtest.Tree(t, map[string]string{
 		"lib/pyproject.toml":           "[project]\nname = \"lib\"\nversion = \"0.0.0\"\n",
 		"lib/a.py":                     "def a():\n    return 1\n",
 		"lib/b.py":                     "def b():\n    return 2\n",
@@ -76,7 +77,7 @@ func installInto(t *testing.T, env []string, dir string, wheels ...string) {
 func runAffected(t *testing.T, env []string, name, dir string) (string, int, string) {
 	t.Helper()
 	r := support.Jhon(t, dir, env, "executions", "run", "c1", "--affected", "base", "--force")
-	equal(t, r.Code, 0, name, r.Out())
+	lddtest.Equal(t, r.Code, 0, name, r.Out())
 	n := pytestSelected(t, r.Stdout)
 	m := testmonEnvLine.FindStringSubmatch(r.Stdout)
 	if m == nil {
@@ -92,69 +93,69 @@ func runAffected(t *testing.T, env []string, name, dir string) (string, int, str
 // record keeps both environments.
 func TestExecutionsAWorktreeWithMorePackagesNarrowsFromItsSiblingAtOnce(t *testing.T) {
 	t.Parallel()
-	cache := temp(t)
+	cache := lddtest.Temp(t)
 	env := realUv(t, cache)
-	wheel := harmlessWheel(t, temp(t))
+	wheel := harmlessWheel(t, lddtest.Temp(t))
 	root := siblingRepo(t)
 	venvAt(t, env, root)
 	_, n, a := runAffected(t, env, "A first", root)
-	equal(t, n, 2, "A's first run runs every test")
-	b := filepath.Join(temp(t), "b")
+	lddtest.Equal(t, n, 2, "A's first run runs every test")
+	b := filepath.Join(lddtest.Temp(t), "b")
 	support.Git(t, root, "worktree", "add", "-q", "-b", "featb", b, "feat")
 	venvAt(t, env, b)
 	installInto(t, env, b, wheel)
 
 	dry := support.Jhon(t, b, env, "executions", "run", "c1", "--affected", "base", "--dry-run")
-	equal(t, dry.Code, 0, dry.Out())
-	match(t, dry.Stdout, `lib: this checkout has no tests of its own in pytest-testmon's record: its run narrows from environment `+a+`, the one a checkout with the same uv\.lock, \.python-version and test command used last, when its packages differ from that one's only by which are installed`)
+	lddtest.Equal(t, dry.Code, 0, dry.Out())
+	lddtest.Match(t, dry.Stdout, `lib: this checkout has no tests of its own in pytest-testmon's record: its run narrows from environment `+a+`, the one a checkout with the same uv\.lock, \.python-version and test command used last, when its packages differ from that one's only by which are installed`)
 
 	out, n, bEnv := runAffected(t, env, "B first", b)
 	if bEnv == a {
 		t.Fatalf("A and B have one environment name, %s, though B has one package more", a)
 	}
-	equal(t, n, 0, "B narrows from A's tests at its first run")
-	match(t, out, `(?m)^\.\.\. lib: narrowed from pytest-testmon environment `+a+` \(same uv\.lock, \.python-version and test command\): 1 package present only here, 0 only there, no version differs$`)
-	noMatch(t, out, `first run for this checkout's environment`)
-	got := envTests(t, testmonData(cache, filepath.Join(root, ".git"), "lib"))
-	equal(t, got[a], got[bEnv], "B's environment holds A's tests", got)
-	equal(t, len(got), 2, "the record holds both environments", got)
+	lddtest.Equal(t, n, 0, "B narrows from A's tests at its first run")
+	lddtest.Match(t, out, `(?m)^\.\.\. lib: narrowed from pytest-testmon environment `+a+` \(same uv\.lock, \.python-version and test command\): 1 package present only here, 0 only there, no version differs$`)
+	lddtest.NoMatch(t, out, `first run for this checkout's environment`)
+	got := envTests(t, lddtest.TestmonData(cache, filepath.Join(root, ".git"), "lib"))
+	lddtest.Equal(t, got[a], got[bEnv], "B's environment holds A's tests", got)
+	lddtest.Equal(t, len(got), 2, "the record holds both environments", got)
 }
 
 // A worktree whose venv holds a package at another version than the one
 // another worktree recorded with runs every test once, and says so.
 func TestExecutionsAWorktreeWithAnotherPackageVersionRunsEveryTestOnce(t *testing.T) {
 	t.Parallel()
-	cache := temp(t)
+	cache := lddtest.Temp(t)
 	env := realUv(t, cache)
 	root := siblingRepo(t)
 	venvAt(t, env, root)
-	installInto(t, env, root, wheelOf(t, temp(t), "harmless", "1.0.0"))
+	installInto(t, env, root, wheelOf(t, lddtest.Temp(t), "harmless", "1.0.0"))
 	_, n, a := runAffected(t, env, "A first", root)
-	equal(t, n, 2, "A's first run runs every test")
-	b := filepath.Join(temp(t), "b")
+	lddtest.Equal(t, n, 2, "A's first run runs every test")
+	b := filepath.Join(lddtest.Temp(t), "b")
 	support.Git(t, root, "worktree", "add", "-q", "-b", "featb", b, "feat")
 	venvAt(t, env, b)
-	installInto(t, env, b, wheelOf(t, temp(t), "harmless", "2.0.0"))
+	installInto(t, env, b, wheelOf(t, lddtest.Temp(t), "harmless", "2.0.0"))
 	out, n, bEnv := runAffected(t, env, "B first", b)
 	if bEnv == a {
 		t.Fatalf("A and B have one environment name, %s", a)
 	}
-	equal(t, n, 2, "a package of another version runs every test once")
-	match(t, out, `(?m)^\.\.\. lib: first run for this checkout's environment: its packages differ from the ones the record knew, so pytest-testmon ran all the tests it collected`)
-	noMatch(t, out, `narrowed from pytest-testmon environment`)
+	lddtest.Equal(t, n, 2, "a package of another version runs every test once")
+	lddtest.Match(t, out, `(?m)^\.\.\. lib: first run for this checkout's environment: its packages differ from the ones the record knew, so pytest-testmon ran all the tests it collected`)
+	lddtest.NoMatch(t, out, `narrowed from pytest-testmon environment`)
 }
 
 // A worktree's venv that grows between its runs, a package more each time,
 // never runs every test again after its first recorded run.
 func TestExecutionsAGrowingVenvNeverRunsEveryTestAgain(t *testing.T) {
 	t.Parallel()
-	cache := temp(t)
+	cache := lddtest.Temp(t)
 	env := realUv(t, cache)
-	wheels := temp(t)
+	wheels := lddtest.Temp(t)
 	root := siblingRepo(t)
 	venvAt(t, env, root)
 	_, n, first := runAffected(t, env, "first", root)
-	equal(t, n, 2, "the first run runs every test")
+	lddtest.Equal(t, n, 2, "the first run runs every test")
 	seen := []string{first}
 	for _, pkg := range []string{"harmless", "grown"} {
 		installInto(t, env, root, wheelOf(t, wheels, pkg, "1.0.0"))
@@ -164,8 +165,8 @@ func TestExecutionsAGrowingVenvNeverRunsEveryTestAgain(t *testing.T) {
 				t.Fatalf("with %s: the environment %s is not new, though the venv grew", pkg, name)
 			}
 		}
-		equal(t, n, 0, "with "+pkg+": it narrows from the environment of the run before")
-		match(t, out, `(?m)^\.\.\. lib: narrowed from pytest-testmon environment `+regexp.QuoteMeta(seen[len(seen)-1])+` `)
+		lddtest.Equal(t, n, 0, "with "+pkg+": it narrows from the environment of the run before")
+		lddtest.Match(t, out, `(?m)^\.\.\. lib: narrowed from pytest-testmon environment `+regexp.QuoteMeta(seen[len(seen)-1])+` `)
 		seen = append(seen, name)
 	}
 }
@@ -176,46 +177,46 @@ func TestExecutionsAGrowingVenvNeverRunsEveryTestAgain(t *testing.T) {
 // it a package present only on either side.
 func TestExecutionsAVersionDifferenceSpelledDifferentlyRunsEveryTest(t *testing.T) {
 	t.Parallel()
-	cache := temp(t)
+	cache := lddtest.Temp(t)
 	env := realUv(t, cache)
 	root := siblingRepo(t)
 	venvAt(t, env, root)
-	installInto(t, env, root, wheelOf(t, temp(t), "Spell_Pkg", "1.0.0"))
+	installInto(t, env, root, wheelOf(t, lddtest.Temp(t), "Spell_Pkg", "1.0.0"))
 	_, n, a := runAffected(t, env, "A first", root)
-	equal(t, n, 2, "A's first run runs every test")
-	b := filepath.Join(temp(t), "b")
+	lddtest.Equal(t, n, 2, "A's first run runs every test")
+	b := filepath.Join(lddtest.Temp(t), "b")
 	support.Git(t, root, "worktree", "add", "-q", "-b", "featb", b, "feat")
 	venvAt(t, env, b)
-	installInto(t, env, b, wheelOf(t, temp(t), "spell_pkg", "2.0.0"))
+	installInto(t, env, b, wheelOf(t, lddtest.Temp(t), "spell_pkg", "2.0.0"))
 	out, n, bEnv := runAffected(t, env, "B first", b)
 	if bEnv == a {
 		t.Fatalf("A and B have one environment name, %s", a)
 	}
-	equal(t, n, 2, "a package of another version, spelled otherwise, runs every test once")
-	noMatch(t, out, `narrowed from pytest-testmon environment`)
+	lddtest.Equal(t, n, 2, "a package of another version, spelled otherwise, runs every test once")
+	lddtest.NoMatch(t, out, `narrowed from pytest-testmon environment`)
 }
 
 // A worktree that narrows from its sibling's tests still runs the test whose
 // source changed since the sibling's run.
 func TestExecutionsAChangedSourceIsStillSelectedAfterACopy(t *testing.T) {
 	t.Parallel()
-	cache := temp(t)
+	cache := lddtest.Temp(t)
 	env := realUv(t, cache)
-	wheel := harmlessWheel(t, temp(t))
+	wheel := harmlessWheel(t, lddtest.Temp(t))
 	root := siblingRepo(t)
 	venvAt(t, env, root)
 	_, n, a := runAffected(t, env, "A first", root)
-	equal(t, n, 2, "A's first run runs every test")
-	b := filepath.Join(temp(t), "b")
+	lddtest.Equal(t, n, 2, "A's first run runs every test")
+	b := filepath.Join(lddtest.Temp(t), "b")
 	support.Git(t, root, "worktree", "add", "-q", "-b", "featb", b, "feat")
 	venvAt(t, env, b)
 	installInto(t, env, b, wheel)
 	support.Write(t, b, map[string]string{"lib/b.py": "def b():\n    return 1 + 1\n"})
 	support.Git(t, b, "commit", "-qam", "b changes b")
 	out, n, _ := runAffected(t, env, "B first", b)
-	equal(t, n, 1, "the test whose source changed since A's run is selected")
-	match(t, out, `(?m)^tests/test_b\.py \.`)
-	match(t, out, `narrowed from pytest-testmon environment `+a)
+	lddtest.Equal(t, n, 1, "the test whose source changed since A's run is selected")
+	lddtest.Match(t, out, `(?m)^tests/test_b\.py \.`)
+	lddtest.Match(t, out, `narrowed from pytest-testmon environment `+a)
 }
 
 // A test the sibling skipped for a package it lacks (importorskip) runs
@@ -224,26 +225,26 @@ func TestExecutionsAChangedSourceIsStillSelectedAfterACopy(t *testing.T) {
 // none.
 func TestExecutionsATestTheSiblingSkippedRunsOnceWhereItsPackageIsPresent(t *testing.T) {
 	t.Parallel()
-	cache := temp(t)
+	cache := lddtest.Temp(t)
 	env := realUv(t, cache)
-	wheel := harmlessWheel(t, temp(t))
+	wheel := harmlessWheel(t, lddtest.Temp(t))
 	root := siblingRepo(t)
 	support.Write(t, root, map[string]string{"lib/tests/test_b.py": "import pytest\n\nfrom b import b\n\n\ndef test_b():\n    pytest.importorskip(\"harmless\")\n    assert b() == 2\n"})
 	support.Git(t, root, "commit", "-qam", "test_b needs harmless")
 	venvAt(t, env, root)
 	out, n, a := runAffected(t, env, "A first", root)
-	equal(t, n, 2, "A's first run runs every test")
-	match(t, out, `1 passed, 1 skipped`)
-	b := filepath.Join(temp(t), "b")
+	lddtest.Equal(t, n, 2, "A's first run runs every test")
+	lddtest.Match(t, out, `1 passed, 1 skipped`)
+	b := filepath.Join(lddtest.Temp(t), "b")
 	support.Git(t, root, "worktree", "add", "-q", "-b", "featb", b, "feat")
 	venvAt(t, env, b)
 	installInto(t, env, b, wheel)
 	out, n, _ = runAffected(t, env, "B first", b)
-	equal(t, n, 1, "the test A skipped runs here once, A's other test stays narrowed")
-	match(t, out, `(?m)^tests/test_b\.py \.`)
-	match(t, out, `(?m)^\.\.\. lib: narrowed from pytest-testmon environment `+a+` \(same uv\.lock, \.python-version and test command\): 1 package present only here, 0 only there, no version differs; 1 test the sibling skipped runs here once \(skipped there for a missing package, a skip marker or any other reason\)$`)
+	lddtest.Equal(t, n, 1, "the test A skipped runs here once, A's other test stays narrowed")
+	lddtest.Match(t, out, `(?m)^tests/test_b\.py \.`)
+	lddtest.Match(t, out, `(?m)^\.\.\. lib: narrowed from pytest-testmon environment `+a+` \(same uv\.lock, \.python-version and test command\): 1 package present only here, 0 only there, no version differs; 1 test the sibling skipped runs here once \(skipped there for a missing package, a skip marker or any other reason\)$`)
 	_, n, _ = runAffected(t, env, "B again", b)
-	equal(t, n, 0, "the next run runs none")
+	lddtest.Equal(t, n, 0, "the next run runs none")
 }
 
 // A sibling a jhon from before recorded says nothing of the tests its runs
@@ -251,34 +252,34 @@ func TestExecutionsATestTheSiblingSkippedRunsOnceWhereItsPackageIsPresent(t *tes
 // does, the test the sibling skipped included, and says so.
 func TestExecutionsASiblingThatDoesNotSayWhatItSkippedIsNotCopied(t *testing.T) {
 	t.Parallel()
-	cache := temp(t)
+	cache := lddtest.Temp(t)
 	env := realUv(t, cache)
-	wheel := harmlessWheel(t, temp(t))
+	wheel := harmlessWheel(t, lddtest.Temp(t))
 	root := siblingRepo(t)
 	support.Write(t, root, map[string]string{"lib/tests/test_b.py": "import pytest\n\nfrom b import b\n\n\ndef test_b():\n    pytest.importorskip(\"harmless\")\n    assert b() == 2\n"})
 	support.Git(t, root, "commit", "-qam", "test_b needs harmless")
 	venvAt(t, env, root)
 	out, n, _ := runAffected(t, env, "A first", root)
-	equal(t, n, 2, "A's first run runs every test")
-	match(t, out, `1 passed, 1 skipped`)
+	lddtest.Equal(t, n, 2, "A's first run runs every test")
+	lddtest.Match(t, out, `1 passed, 1 skipped`)
 	// What a jhon from before leaves: no note of the skipped tests.
-	data := testmonData(cache, filepath.Join(root, ".git"), "lib")
+	data := lddtest.TestmonData(cache, filepath.Join(root, ".git"), "lib")
 	if b, err := exec.Command("python3", "-I", "-c", `import sqlite3, sys
 c = sqlite3.connect(sys.argv[1])
 c.execute("delete from metadata where dataid like 'jhon:skipped:%'")
 c.commit()`, data).CombinedOutput(); err != nil {
 		t.Fatal(err, string(b))
 	}
-	b := filepath.Join(temp(t), "b")
+	b := filepath.Join(lddtest.Temp(t), "b")
 	support.Git(t, root, "worktree", "add", "-q", "-b", "featb", b, "feat")
 	venvAt(t, env, b)
 	installInto(t, env, b, wheel)
 	out, n, _ = runAffected(t, env, "B first", b)
 	// The change touched test_b's module: the wide run (every test of the
 	// record reached, no duration) runs that module, under pytest-testmon.
-	equal(t, n >= 1, true, "B selects the test A skipped", n)
-	match(t, out, `(?m)^tests/test_b\.py \.`)
-	noMatch(t, out, `(?m)^=+ .*\bskipped\b`)
-	match(t, out, `(?m)^\.\.\. lib: first run for this checkout's environment: its packages differ from the ones the record knew, so pytest-testmon ran all the tests it collected`)
-	noMatch(t, out, `narrowed from pytest-testmon environment`)
+	lddtest.Equal(t, n >= 1, true, "B selects the test A skipped", n)
+	lddtest.Match(t, out, `(?m)^tests/test_b\.py \.`)
+	lddtest.NoMatch(t, out, `(?m)^=+ .*\bskipped\b`)
+	lddtest.Match(t, out, `(?m)^\.\.\. lib: first run for this checkout's environment: its packages differ from the ones the record knew, so pytest-testmon ran all the tests it collected`)
+	lddtest.NoMatch(t, out, `narrowed from pytest-testmon environment`)
 }

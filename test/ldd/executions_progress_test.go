@@ -26,6 +26,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
@@ -130,7 +131,7 @@ func (r *bgRun) wait(t *testing.T) int {
 // waitFile waits until path exists; a run it waits on is said when it does not.
 func waitFile(t *testing.T, path string, on ...*bgRun) {
 	t.Helper()
-	for end := time.Now().Add(120 * time.Second); !exists(path); time.Sleep(20 * time.Millisecond) {
+	for end := time.Now().Add(120 * time.Second); !lddtest.Exists(path); time.Sleep(20 * time.Millisecond) {
 		if time.Now().After(end) {
 			said := ""
 			for _, r := range on {
@@ -154,8 +155,8 @@ func touch(t *testing.T, path string) {
 func TestExecutionsRunSaysWhereALongCommandIs(t *testing.T) {
 	t.Parallel()
 	app := `printf 'step one\n'; printf '\033[1mbuilding\033[0m 42%%'; echo $$ > "$T299_PRINTED"; while [ ! -e "$T299_RELEASE" ]; do sleep 0.05; done`
-	root := nodeWorkspace(t, map[string]string{"openspec/config.yaml": "test_command_override:\n  lib: true\n  app: " + app + "\n  tool: true\n  other: true\n"})
-	scratch := temp(t)
+	root := lddtest.NodeWorkspace(t, map[string]string{"openspec/config.yaml": "test_command_override:\n  lib: true\n  app: " + app + "\n  tool: true\n  other: true\n"})
+	scratch := lddtest.Temp(t)
 	line := regexp.MustCompile(`^\.\.\. app: running (\d+) s; (no output yet|last output: (step one|building 42%))$`)
 	for i, args := range [][]string{{"--json"}, {"--force"}} {
 		printed, release := filepath.Join(scratch, "printed"+strconv.Itoa(i)), filepath.Join(scratch, "release"+strconv.Itoa(i))
@@ -166,7 +167,7 @@ func TestExecutionsRunSaysWhereALongCommandIs(t *testing.T) {
 		// Two lines once the command wrote its output: its last line, cleaned.
 		r.waitLines(t, "app", `^\.\.\. app: running \d+ s; last output: building 42%$`, 2)
 		touch(t, release)
-		equal(t, r.wait(t), 0, r.Stderr())
+		lddtest.Equal(t, r.wait(t), 0, r.Stderr())
 		took := time.Since(start)
 		lines := progressLines(r.Stderr(), "app")
 		last := -1
@@ -186,14 +187,14 @@ func TestExecutionsRunSaysWhereALongCommandIs(t *testing.T) {
 		if len(lines) > int(took.Seconds()) {
 			t.Errorf("%d progress lines in %v", len(lines), took)
 		}
-		noMatch(t, r.Stdout(), `running \d`, "no progress on stdout")
+		lddtest.NoMatch(t, r.Stdout(), `running \d`, "no progress on stdout")
 		if args[0] == "--json" {
 			var doc map[string]any
 			if err := json.Unmarshal([]byte(r.Stdout()), &doc); err != nil {
 				t.Fatalf("stdout is not one JSON document: %v\n%s", err, r.Stdout())
 			}
 			// Held output comes after its progress, whole.
-			match(t, r.Stderr(), `(?s)\.\.\. app: running \d+ s.*==> app: .*step one`)
+			lddtest.Match(t, r.Stderr(), `(?s)\.\.\. app: running \d+ s.*==> app: .*step one`)
 		}
 	}
 }
@@ -201,10 +202,10 @@ func TestExecutionsRunSaysWhereALongCommandIs(t *testing.T) {
 // A run shorter than the first interval (30 s) says nothing more than before.
 func TestExecutionsAShortRunWritesNoProgress(t *testing.T) {
 	t.Parallel()
-	root := nodeWorkspace(t, nil)
+	root := lddtest.NodeWorkspace(t, nil)
 	r := jhonGitEnv(t, root, nil, "executions", "run", "c1", "--json")
-	equal(t, r.Code, 0, r.Out())
-	noMatch(t, r.Stderr, `running`)
+	lddtest.Equal(t, r.Code, 0, r.Out())
+	lddtest.NoMatch(t, r.Stderr, `running`)
 	var doc map[string]any
 	if err := json.Unmarshal([]byte(r.Stdout), &doc); err != nil {
 		t.Fatalf("stdout is not one JSON document: %v\n%s", err, r.Stdout)
@@ -217,14 +218,14 @@ func TestExecutionsAPytestWithoutThePluginSaysItsLastLine(t *testing.T) {
 	t.Parallel()
 	say := `collected 4 items\ntests/test_util.py ..`
 	for _, args := range [][]string{{"executions", "run", "c1", "--affected", "base", "--json"}, {"executions", "prime"}} {
-		p := newPytestProject(t)
-		scratch := temp(t)
+		p := lddtest.NewPytestProject(t)
+		scratch := lddtest.Temp(t)
 		release, ready := filepath.Join(scratch, "release"), filepath.Join(scratch, "ready")
 		endAtCleanup(t, ready)
-		r := startJhon(t, p.root, support.Env(append(append([]string{}, p.env...), "FAKE_UV_SAY="+say, "FAKE_UV_WAIT="+release, "FAKE_UV_READY="+ready, "JHON_EXECUTIONS_PROGRESS=1,1")...), args...)
+		r := startJhon(t, p.Root, support.Env(append(append([]string{}, p.Env...), "FAKE_UV_SAY="+say, "FAKE_UV_WAIT="+release, "FAKE_UV_READY="+ready, "JHON_EXECUTIONS_PROGRESS=1,1")...), args...)
 		r.waitLines(t, "lib", `^\.\.\. lib: running \d+ s; last output: tests/test_util\.py \.\.$`, 1)
 		touch(t, release)
-		equal(t, r.wait(t), 0, r.Stderr())
+		lddtest.Equal(t, r.wait(t), 0, r.Stderr())
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
@@ -48,14 +49,14 @@ func TestInitStepsByReadingMakeLDDActive(t *testing.T) {
 		}
 		return strings.Join(lines, "\n") + "\n"
 	}
-	root := support.GitRepo(t, temp(t))
+	root := support.GitRepo(t, lddtest.Temp(t))
 	support.Write(t, root, map[string]string{
 		"accounts.py":      "def load():\n    return []\n",
 		"test_accounts.py": "import unittest\nimport accounts\n\n\nclass T(unittest.TestCase):\n    def test_load(self):\n        self.assertIsInstance(accounts.load(), list)\n",
 	})
-	commit(t, root, "base")
+	lddtest.Commit(t, root, "base")
 	// Step 1, read-only.
-	equal(t, rootProject(t, root)["testability"], "unknown")
+	lddtest.Equal(t, rootProject(t, root)["testability"], "unknown")
 	// Step 2: the layout's directories, by init.md's own command.
 	mk := exec.Command("sh", "-c", block("sh"))
 	mk.Dir = root
@@ -70,14 +71,14 @@ func TestInitStepsByReadingMakeLDDActive(t *testing.T) {
 	}
 	support.Write(t, root, map[string]string{"ldd/config.yaml": block("yaml")})
 	for _, dir := range []string{"ldd/specs", "ldd/changes/archive"} {
-		equal(t, exists(filepath.Join(root, dir)), true, dir)
+		lddtest.Equal(t, lddtest.Exists(filepath.Join(root, dir)), true, dir)
 	}
-	equal(t, exists(filepath.Join(root, "openspec")), false, "init.md created openspec/")
+	lddtest.Equal(t, lddtest.Exists(filepath.Join(root, "openspec")), false, "init.md created openspec/")
 	// Step 5.
-	r := jhonGit(t, root, "status", "--json")
-	equal(t, r.Code, 0, r.Stderr)
-	s := object(t, r.Stdout)
-	equal(t, s["ldd"].(map[string]any)["active"], true)
+	r := lddtest.JhonGit(t, root, "status", "--json")
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	s := lddtest.Object(t, r.Stdout)
+	lddtest.Equal(t, s["ldd"].(map[string]any)["active"], true)
 	notes, _ := s["notes"].([]any)
 	if len(notes) == 0 || !strings.Contains(notes[0].(string), "ldd/changes/") {
 		t.Errorf("status does not read the ldd/ layout: %v", notes)
@@ -88,9 +89,9 @@ func TestInitStepsByReadingMakeLDDActive(t *testing.T) {
 	}
 	support.Git(t, root, "checkout", "-q", "-b", "fix/rows")
 	support.Write(t, root, map[string]string{"accounts.py": "def load():\n    return [1]\n"})
-	dry := jhonGit(t, root, "executions", "run", "fix-rows", "--dry-run")
-	equal(t, dry.Code, 0, dry.Stderr)
-	match(t, dry.Stdout, `python3 -m unittest`)
+	dry := lddtest.JhonGit(t, root, "executions", "run", "fix-rows", "--dry-run")
+	lddtest.Equal(t, dry.Code, 0, dry.Stderr)
+	lddtest.Match(t, dry.Stdout, `python3 -m unittest`)
 }
 
 // L548 (the owner's rule): asking for LDD sets up its layout and nothing

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
@@ -39,8 +40,8 @@ func jsonStrings(v any, out *[]string) {
 
 func TestRawValuesAreAsStored(t *testing.T) {
 	t.Parallel()
-	home := temp(t)
-	root := filepath.Join(temp(t), "p"+rawValue)
+	home := lddtest.Temp(t)
+	root := filepath.Join(lddtest.Temp(t), "p"+rawValue)
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +53,7 @@ func TestRawValuesAreAsStored(t *testing.T) {
 		"openspec/changes/" + change + "/tasks.md": "- [x] done\n",
 		"openspec/config.yaml":                     "test_command_override:\n  a: \"true\"\n",
 	})
-	commit(t, root, "base")
+	lddtest.Commit(t, root, "base")
 	env := support.Env("HOME="+home, "JHON_EXECUTIONS_REPORT=")
 	run := func(args ...string) support.Result { return support.Jhon(t, root, env, args...) }
 

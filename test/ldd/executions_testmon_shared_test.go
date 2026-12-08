@@ -27,99 +27,19 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
-// worktree is a second worktree of the project's repository, on a branch of
-// its own off feat, with its uv faked as the project's.
-func (p *pytestProject) worktree(t *testing.T) *pytestProject {
-	t.Helper()
-	wt := filepath.Join(temp(t), "wt")
-	support.Git(t, p.root, "worktree", "add", "-q", "-b", "feat2", wt, "feat")
-	q := *p
-	q.root = wt
-	return &q
-}
-
-// otherRecord is a record that differs from what the fake uv writes by
-// default (p.made): a run that replaces the shared record with it shows.
-func (p *pytestProject) otherRecord(t *testing.T, failed int) string {
-	t.Helper()
-	db := filepath.Join(filepath.Dir(p.log), "other-"+strconv.Itoa(failed)+".db")
-	writeRecord(t, db, failed)
-	return db
-}
-
-// writeRecord writes at db a record of lib's 10 tests, failed of them marked
-// failed, all of which ran lib/other.py only: a change to lib/util.py
-// reaches none of them.
-func writeRecord(t *testing.T, db string, failed int) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(db), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	os.Remove(db)
-	script := `import sqlite3, sys
-c = sqlite3.connect(sys.argv[1])
-c.executescript("create table test_execution (id integer primary key, environment_id integer, test_name text, duration float, failed bit, forced bit); create table file_fp (id integer primary key, filename text, method_checksums blob, mtime float, fsha text); create table test_execution_file_fp (test_execution_id integer, fingerprint_id integer)")
-c.execute("insert into file_fp values (1, 'lib/other.py', x'00', 0, 'b')")
-for i in range(10):
-    c.execute("insert into test_execution values (?, 1, ?, 6, ?, 0)", (i, "lib/tests/test_other.py::t%d" % i, 1 if i < int(sys.argv[2]) else 0))
-    c.execute("insert into test_execution_file_fp values (?, 1)", (i,))
-c.commit()`
-	if out, err := exec.Command("python3", "-I", "-c", script, db, strconv.Itoa(failed)).CombinedOutput(); err != nil {
-		t.Fatal(err, string(out))
-	}
-}
-
 // leftBeside is what a run left in the records' folder but the records.
-func leftBeside(t *testing.T, p *pytestProject) []string {
+func leftBeside(t *testing.T, p *lddtest.PytestProject) []string {
 	t.Helper()
 	var out []string
-	entries, _ := os.ReadDir(filepath.Dir(p.data))
+	entries, _ := os.ReadDir(filepath.Dir(p.Data))
 	for _, e := range entries {
-		if n := filepath.Join(filepath.Dir(p.data), e.Name()); n != p.data && n != p.legacy {
+		if n := filepath.Join(filepath.Dir(p.Data), e.Name()); n != p.Data && n != p.Legacy {
 			out = append(out, e.Name())
 		}
-	}
-	return out
-}
-
-// shared reads the shared record's bytes.
-func (p *pytestProject) shared(t *testing.T) string {
-	t.Helper()
-	b, err := os.ReadFile(p.data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(b)
-}
-
-// planJSON is a dry run's JSON, as the tests here read it.
-type planJSON struct {
-	Plan []struct {
-		Project, Kind, Command string
-		TimeoutMinutes         float64 `json:"timeout_minutes"`
-	}
-	Projects []struct {
-		Project, Tests string
-		FirstRun       *struct {
-			Record          string
-			Tests, Modules  int
-			DeadlineMinutes float64 `json:"deadline_minutes"`
-		} `json:"first_run"`
-		FailedMarks *struct{ Failed, Total int } `json:"failed_marks"`
-	}
-	Notes []string
-}
-
-func (p *pytestProject) planJSON(t *testing.T, args ...string) planJSON {
-	t.Helper()
-	r := p.jhon(t, nil, append([]string{"executions", "run", "c1", "--dry-run", "--json"}, args...)...)
-	equal(t, r.Code, 0, r.Stderr)
-	var out planJSON
-	if err := json.Unmarshal([]byte(r.Stdout), &out); err != nil {
-		t.Fatal(err, r.Stdout)
 	}
 	return out
 }
@@ -130,39 +50,39 @@ func (p *pytestProject) planJSON(t *testing.T, args ...string) planJSON {
 // of the record, which replaces it when pytest ran to its end.
 func TestExecutionsASecondWorktreeNarrowsFromTheSharedRecord(t *testing.T) {
 	t.Parallel()
-	p := newPytestProject(t)
-	equal(t, p.jhon(t, nil, "executions", "prime").Code, 0, "the main checkout builds the record")
-	built := p.shared(t)
+	p := lddtest.NewPytestProject(t)
+	lddtest.Equal(t, p.Jhon(t, nil, "executions", "prime").Code, 0, "the main checkout builds the record")
+	built := p.Shared(t)
 
-	wt := p.worktree(t)
-	command, tests, notes := wt.plan(t, "--affected", "base")
-	equal(t, command, wt.narrowed(), "the second worktree narrows from the shared record")
-	equal(t, tests, "testmon")
-	noMatch(t, notes, `no record`)
+	wt := p.Worktree(t)
+	command, tests, notes := wt.Plan(t, "--affected", "base")
+	lddtest.Equal(t, command, wt.Narrowed(), "the second worktree narrows from the shared record")
+	lddtest.Equal(t, tests, "testmon")
+	lddtest.NoMatch(t, notes, `no record`)
 
-	other := p.otherRecord(t, 0)
-	r := wt.jhon(t, []string{"FAKE_UV_RECORD=" + other}, "executions", "run", "c1", "--affected", "base", "--json")
-	equal(t, r.Code, 0, r.Out())
-	equal(t, wt.calls(t)[1:], []string{p.data + ".run|run --with pytest-testmon --extra dev pytest --testmon --rootdir=" + wt.root + envArgs},
+	other := p.OtherRecord(t, 0)
+	r := wt.Jhon(t, []string{"FAKE_UV_RECORD=" + other}, "executions", "run", "c1", "--affected", "base", "--json")
+	lddtest.Equal(t, r.Code, 0, r.Out())
+	lddtest.Equal(t, wt.Calls(t)[1:], []string{p.Data + ".run|run --with pytest-testmon --extra dev pytest --testmon --rootdir=" + wt.Root + envArgs},
 		"pytest-testmon ran once, narrowed, on a private copy of the shared record")
-	if p.shared(t) == built {
+	if p.Shared(t) == built {
 		t.Error("the run that ended did not replace the shared record")
 	}
 	b, _ := os.ReadFile(other)
-	equal(t, p.shared(t), string(b), "the shared record is the run's")
-	equal(t, leftBeside(t, p), []string(nil), "no private copy is left")
-	command, _, _ = p.plan(t, "--affected", "base")
-	equal(t, command, p.narrowed(), "the main checkout narrows from the same record")
+	lddtest.Equal(t, p.Shared(t), string(b), "the shared record is the run's")
+	lddtest.Equal(t, leftBeside(t, p), []string(nil), "no private copy is left")
+	command, _, _ = p.Plan(t, "--affected", "base")
+	lddtest.Equal(t, command, p.Narrowed(), "the main checkout narrows from the same record")
 }
 
 // T255 (2): a run that did not end (pytest interrupted, exit 2, or cut by
 // its deadline) leaves the shared record as it was.
 func TestExecutionsARunThatDidNotEndLeavesTheSharedRecord(t *testing.T) {
 	t.Parallel()
-	p := newPytestProject(t)
-	equal(t, p.jhon(t, nil, "executions", "prime").Code, 0)
-	built := p.shared(t)
-	other := p.otherRecord(t, 0)
+	p := lddtest.NewPytestProject(t)
+	lddtest.Equal(t, p.Jhon(t, nil, "executions", "prime").Code, 0)
+	built := p.Shared(t)
+	other := p.OtherRecord(t, 0)
 	for _, c := range []struct {
 		name string
 		env  []string
@@ -171,11 +91,11 @@ func TestExecutionsARunThatDidNotEndLeavesTheSharedRecord(t *testing.T) {
 		{"interrupted", []string{"FAKE_UV_EXIT=2"}, nil},
 		{"cut by its deadline", []string{"FAKE_UV_SLEEP=30"}, []string{"--timeout", "0.01"}},
 	} {
-		r := p.jhon(t, append([]string{"FAKE_UV_RECORD=" + other}, c.env...), append([]string{"executions", "run", "c1", "--affected", "base", "--json"}, c.args...)...)
-		equal(t, r.Code, 1, c.name, r.Out())
-		equal(t, p.calls(t)[len(p.calls(t))-1], p.data+".run|run --with pytest-testmon --extra dev pytest --testmon --rootdir="+p.root+envArgs, c.name)
-		equal(t, p.shared(t), built, c.name+": the shared record is as it was")
-		equal(t, leftBeside(t, p), []string(nil), c.name+": no private copy is left")
+		r := p.Jhon(t, append([]string{"FAKE_UV_RECORD=" + other}, c.env...), append([]string{"executions", "run", "c1", "--affected", "base", "--json"}, c.args...)...)
+		lddtest.Equal(t, r.Code, 1, c.name, r.Out())
+		lddtest.Equal(t, p.Calls(t)[len(p.Calls(t))-1], p.Data+".run|run --with pytest-testmon --extra dev pytest --testmon --rootdir="+p.Root+envArgs, c.name)
+		lddtest.Equal(t, p.Shared(t), built, c.name+": the shared record is as it was")
+		lddtest.Equal(t, leftBeside(t, p), []string(nil), c.name+": no private copy is left")
 	}
 }
 
@@ -185,37 +105,29 @@ func TestExecutionsARunThatDidNotEndLeavesTheSharedRecord(t *testing.T) {
 // reads the old record as the run will.
 func TestExecutionsAdoptsTheWorktreesOwnRecord(t *testing.T) {
 	t.Parallel()
-	p := newPytestProject(t)
-	b, err := os.ReadFile(p.made)
+	p := lddtest.NewPytestProject(t)
+	b, err := os.ReadFile(p.Made)
 	if err != nil {
 		t.Fatal(err)
 	}
-	support.Write(t, filepath.Dir(p.legacy), map[string]string{filepath.Base(p.legacy): string(b)})
-	before := p.untouched(t)
-	command, tests, _ := p.plan(t, "--affected", "base")
-	equal(t, command, p.narrowed(), "the old record narrows")
-	equal(t, tests, "testmon")
-	human := p.jhon(t, nil, "executions", "run", "c1", "--affected", "base", "--dry-run")
-	equal(t, human.Code, 0, human.Out())
+	support.Write(t, filepath.Dir(p.Legacy), map[string]string{filepath.Base(p.Legacy): string(b)})
+	before := p.Untouched(t)
+	command, tests, _ := p.Plan(t, "--affected", "base")
+	lddtest.Equal(t, command, p.Narrowed(), "the old record narrows")
+	lddtest.Equal(t, tests, "testmon")
+	human := p.Jhon(t, nil, "executions", "run", "c1", "--affected", "base", "--dry-run")
+	lddtest.Equal(t, human.Code, 0, human.Out())
 	// The command quoted as a line that runs it (T317): its paths' own quotes
 	// stay its own.
-	match(t, human.Stdout, `(?m)^would run  lib: sh -c `+regexp.QuoteMeta(dryRunQuote(p.narrowed())))
-	equal(t, p.untouched(t), before, "a dry run writes nothing")
-	equal(t, exists(p.data), false, "a dry run adopts nothing")
+	lddtest.Match(t, human.Stdout, `(?m)^would run  lib: sh -c `+regexp.QuoteMeta(lddtest.DryRunQuote(p.Narrowed())))
+	lddtest.Equal(t, p.Untouched(t), before, "a dry run writes nothing")
+	lddtest.Equal(t, lddtest.Exists(p.Data), false, "a dry run adopts nothing")
 
-	r := p.jhon(t, nil, "executions", "run", "c1", "--affected", "base", "--json")
-	equal(t, r.Code, 0, r.Out())
-	equal(t, p.calls(t), []string{p.data + ".run|run --with pytest-testmon --extra dev pytest --testmon --rootdir=" + p.root + envArgs}, "the run narrows from the adopted record")
-	equal(t, p.shared(t), string(b), "the shared record is a copy of it")
-	equal(t, exists(p.legacy), true, "the old record is left where it was")
-}
-
-// untouched is Jhon's cache, every file with its bytes and mode, and the
-// project's git status: what a command that writes nothing leaves as it
-// found them.
-func (p *pytestProject) untouched(t *testing.T) []string {
-	t.Helper()
-	return append(snapshot(t, filepath.Dir(filepath.Dir(filepath.Dir(p.data))), true), support.Git(t, p.root, "status", "--porcelain", "--untracked-files=all"))
+	r := p.Jhon(t, nil, "executions", "run", "c1", "--affected", "base", "--json")
+	lddtest.Equal(t, r.Code, 0, r.Out())
+	lddtest.Equal(t, p.Calls(t), []string{p.Data + ".run|run --with pytest-testmon --extra dev pytest --testmon --rootdir=" + p.Root + envArgs}, "the run narrows from the adopted record")
+	lddtest.Equal(t, p.Shared(t), string(b), "the shared record is a copy of it")
+	lddtest.Equal(t, lddtest.Exists(p.Legacy), true, "the old record is left where it was")
 }
 
 // T256 (L1726, L1728): what a killed jhon left beside the records (a
@@ -225,13 +137,13 @@ func (p *pytestProject) untouched(t *testing.T) []string {
 // S3): the file a parallel project's output is held in has no name.
 func TestExecutionsSweepsWhatAKilledRunLeftAndPublishesTheRecord0644(t *testing.T) {
 	t.Parallel()
-	p := newPytestProject(t)
-	equal(t, p.jhon(t, nil, "executions", "prime").Code, 0)
+	p := lddtest.NewPytestProject(t)
+	lddtest.Equal(t, p.Jhon(t, nil, "executions", "prime").Code, 0)
 	// A run killed (SIGKILL) while pytest runs leaves its private copy and
 	// its lock, which the kernel let go.
 	killed := exec.Command(support.Bin(t), "executions", "run", "c1", "--affected", "base", "--json")
-	tmp := temp(t)
-	killed.Dir, killed.Env = p.root, support.Env(append(append([]string{}, p.env...), "FAKE_UV_SLEEP=3", "TMPDIR="+tmp)...)
+	tmp := lddtest.Temp(t)
+	killed.Dir, killed.Env = p.Root, support.Env(append(append([]string{}, p.Env...), "FAKE_UV_SLEEP=3", "TMPDIR="+tmp)...)
 	if err := killed.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -243,33 +155,33 @@ func TestExecutionsSweepsWhatAKilledRunLeftAndPublishesTheRecord0644(t *testing.
 	}
 	killed.Process.Kill()
 	killed.Wait()
-	match(t, strings.Join(leftBeside(t, p), " "), `^\S+\.db\.[0-9]+-[0-9]+\.run \S+\.db\.[0-9]+-[0-9]+\.run\.lock$`, "what the killed run left")
+	lddtest.Match(t, strings.Join(leftBeside(t, p), " "), `^\S+\.db\.[0-9]+-[0-9]+\.run \S+\.db\.[0-9]+-[0-9]+\.run\.lock$`, "what the killed run left")
 	if left, _ := os.ReadDir(tmp); len(left) > 0 {
 		t.Errorf("the killed run left %s in its TMPDIR", left)
 	}
 	// The command the killed run started holds the copy's lock while it
 	// lives (T299): the fake uv's sleep outlives the jhon it ran under.
-	copies, _ := filepath.Glob(p.data + ".*.run")
+	copies, _ := filepath.Glob(p.Data + ".*.run")
 	for _, c := range copies {
 		lockFree(t, c)
 	}
-	r := p.jhon(t, nil, "executions", "run", "c1", "--affected", "base", "--json")
-	equal(t, r.Code, 0, r.Out())
-	equal(t, leftBeside(t, p), []string(nil), "the killed run's files are swept")
-	st, err := os.Stat(p.data)
+	r := p.Jhon(t, nil, "executions", "run", "c1", "--affected", "base", "--json")
+	lddtest.Equal(t, r.Code, 0, r.Out())
+	lddtest.Equal(t, leftBeside(t, p), []string(nil), "the killed run's files are swept")
+	st, err := os.Stat(p.Data)
 	if err != nil {
 		t.Fatal(err)
 	}
-	equal(t, st.Mode().Perm(), os.FileMode(0o644), "the published record's mode")
+	lddtest.Equal(t, st.Mode().Perm(), os.FileMode(0o644), "the published record's mode")
 }
 
 // T256 (L1726): a run that names its deadline (--timeout) gives a first run
 // no deadline of its own: `deadline_minutes` is absent, not 0.
 func TestExecutionsFirstRunDeadlineIsAbsentWithATimeout(t *testing.T) {
 	t.Parallel()
-	p := newPytestProject(t)
-	r := p.jhon(t, nil, "executions", "run", "c1", "--affected", "base", "--dry-run", "--json", "--timeout", "5")
-	equal(t, r.Code, 0, r.Out())
+	p := lddtest.NewPytestProject(t)
+	r := p.Jhon(t, nil, "executions", "run", "c1", "--affected", "base", "--dry-run", "--json", "--timeout", "5")
+	lddtest.Equal(t, r.Code, 0, r.Out())
 	var out struct {
 		Projects []struct {
 			Project  string
@@ -285,7 +197,7 @@ func TestExecutionsFirstRunDeadlineIsAbsentWithATimeout(t *testing.T) {
 			first = pp.FirstRun
 		}
 	}
-	equal(t, first, map[string]any{"record": "none", "tests": 1.0, "modules": 1.0}, "first_run with --timeout")
+	lddtest.Equal(t, first, map[string]any{"record": "none", "tests": 1.0, "modules": 1.0}, "first_run with --timeout")
 }
 
 // T256 (L1726): the estimate of what pytest-testmon would run counts the
@@ -293,13 +205,13 @@ func TestExecutionsFirstRunDeadlineIsAbsentWithATimeout(t *testing.T) {
 // agrees with the note on them.
 func TestExecutionsEstimateCountsTheFailedTests(t *testing.T) {
 	t.Parallel()
-	p := newPytestProject(t)
-	writeRecord(t, p.data, 3)
-	out := p.planJSON(t, "--affected", "base")
+	p := lddtest.NewPytestProject(t)
+	lddtest.WriteRecord(t, p.Data, 3)
+	out := p.PlanJSON(t, "--affected", "base")
 	notes := strings.Join(out.Notes, "\n")
-	match(t, notes, `(?m)^lib: every test pytest-testmon selects is one its record marks failed \(3\)`)
-	match(t, notes, `(?m)^lib: pytest-testmon would run about 3 of its 10 tests, 18 s of 1 min by the last recorded durations$`)
-	r := p.jhon(t, nil, "executions", "run", "c1", "--affected", "base", "--dry-run", "--json")
+	lddtest.Match(t, notes, `(?m)^lib: every test pytest-testmon selects is one its record marks failed \(3\)`)
+	lddtest.Match(t, notes, `(?m)^lib: pytest-testmon would run about 3 of its 10 tests, 18 s of 1 min by the last recorded durations$`)
+	r := p.Jhon(t, nil, "executions", "run", "c1", "--affected", "base", "--dry-run", "--json")
 	var est struct {
 		Projects []struct {
 			Project  string
@@ -315,7 +227,7 @@ func TestExecutionsEstimateCountsTheFailedTests(t *testing.T) {
 			got = strconv.Itoa(pp.Estimate.Tests) + "/" + strconv.Itoa(pp.Estimate.Total)
 		}
 	}
-	equal(t, got, "3/10", "the estimate as data")
+	lddtest.Equal(t, got, "3/10", "the estimate as data")
 }
 
 // T256 (L1726): a refusal a passing test logged (a client that retries) is
@@ -323,15 +235,15 @@ func TestExecutionsEstimateCountsTheFailedTests(t *testing.T) {
 // failures, the record is kept.
 func TestExecutionsKeepsTheRecordWhenARefusalIsNotTheFailures(t *testing.T) {
 	t.Parallel()
-	p := newPytestProject(t)
-	equal(t, p.jhon(t, nil, "executions", "prime").Code, 0)
-	failed := p.otherRecord(t, 1)
+	p := lddtest.NewPytestProject(t)
+	lddtest.Equal(t, p.Jhon(t, nil, "executions", "prime").Code, 0)
+	failed := p.OtherRecord(t, 1)
 	say := `WARNING  client:retry.py:12 Connection refused, retrying\n==================== FAILURES ====================\nE   assert 1 == 2\n==== 1 failed, 9 passed in 0.20s ====`
-	r := p.jhon(t, []string{"FAKE_UV_RECORD=" + failed, "FAKE_UV_EXIT=1", "FAKE_UV_SAY=" + say}, "executions", "run", "c1", "--affected", "base", "--json")
-	equal(t, r.Code, 1, r.Out())
-	noMatch(t, r.Stderr, `not kept`)
+	r := p.Jhon(t, []string{"FAKE_UV_RECORD=" + failed, "FAKE_UV_EXIT=1", "FAKE_UV_SAY=" + say}, "executions", "run", "c1", "--affected", "base", "--json")
+	lddtest.Equal(t, r.Code, 1, r.Out())
+	lddtest.NoMatch(t, r.Stderr, `not kept`)
 	b, _ := os.ReadFile(failed)
-	equal(t, p.shared(t), string(b), "the run's record is kept")
+	lddtest.Equal(t, p.Shared(t), string(b), "the run's record is kept")
 }
 
 // T255 verify, T256 (L1726): `jhon executions forget` drops the shared
@@ -340,29 +252,29 @@ func TestExecutionsKeepsTheRecordWhenARefusalIsNotTheFailures(t *testing.T) {
 // non-pytest one) is refused and drops nothing.
 func TestExecutionsForgetDropsEveryWorktreesRecordAndRefusesOtherNames(t *testing.T) {
 	t.Parallel()
-	p := newPytestProject(t)
-	wt := p.worktree(t)
-	cache := filepath.Dir(filepath.Dir(filepath.Dir(p.data)))
-	wtLegacy := testmonData(cache, wt.root, "lib")
-	others := []string{testmonData(cache, filepath.Join(p.root, ".git"), "app"), testmonData(cache, filepath.Join(p.root, ".git"), "lib/tests"),
-		testmonData(cache, filepath.Join(temp(t), ".git"), "lib")}
-	all := append([]string{p.data, p.legacy, wtLegacy}, others...)
+	p := lddtest.NewPytestProject(t)
+	wt := p.Worktree(t)
+	cache := filepath.Dir(filepath.Dir(filepath.Dir(p.Data)))
+	wtLegacy := lddtest.TestmonData(cache, wt.Root, "lib")
+	others := []string{lddtest.TestmonData(cache, filepath.Join(p.Root, ".git"), "app"), lddtest.TestmonData(cache, filepath.Join(p.Root, ".git"), "lib/tests"),
+		lddtest.TestmonData(cache, filepath.Join(lddtest.Temp(t), ".git"), "lib")}
+	all := append([]string{p.Data, p.Legacy, wtLegacy}, others...)
 	for _, f := range all {
-		writeRecord(t, f, 10)
+		lddtest.WriteRecord(t, f, 10)
 	}
-	for _, name := range []string{"../lib", "lib/tests", "./lib", "lib/..", ".", "app", "LIB", wt.root + "/lib", ""} {
-		r := wt.jhon(t, nil, "executions", "forget", name)
-		equal(t, r.Code, 2, name, r.Out())
-		equal(t, r.Stderr, "jhon executions forget: "+name+" is not a uv-run pytest project here: lib\n", name)
+	for _, name := range []string{"../lib", "lib/tests", "./lib", "lib/..", ".", "app", "LIB", wt.Root + "/lib", ""} {
+		r := wt.Jhon(t, nil, "executions", "forget", name)
+		lddtest.Equal(t, r.Code, 2, name, r.Out())
+		lddtest.Equal(t, r.Stderr, "jhon executions forget: "+name+" is not a uv-run pytest project here: lib\n", name)
 		for _, f := range all {
-			equal(t, exists(f), true, name+": "+f+" is kept")
+			lddtest.Equal(t, lddtest.Exists(f), true, name+": "+f+" is kept")
 		}
 	}
-	r := wt.jhon(t, nil, "executions", "forget", "lib")
-	equal(t, r.Code, 0, r.Out())
-	equal(t, []bool{exists(p.data), exists(p.legacy), exists(wtLegacy)}, []bool{false, false, false}, "the shared record and every worktree's own")
+	r := wt.Jhon(t, nil, "executions", "forget", "lib")
+	lddtest.Equal(t, r.Code, 0, r.Out())
+	lddtest.Equal(t, []bool{lddtest.Exists(p.Data), lddtest.Exists(p.Legacy), lddtest.Exists(wtLegacy)}, []bool{false, false, false}, "the shared record and every worktree's own")
 	for _, f := range others {
-		equal(t, exists(f), true, f+": another project's or repository's record is kept")
+		lddtest.Equal(t, lddtest.Exists(f), true, f+": another project's or repository's record is kept")
 	}
 }
 
@@ -371,26 +283,26 @@ func TestExecutionsForgetDropsEveryWorktreesRecordAndRefusesOtherNames(t *testin
 // before it starts.
 func TestExecutionsNamesAProjectWithNoRecordAndItsTests(t *testing.T) {
 	t.Parallel()
-	p := newPytestProject(t)
-	support.Write(t, p.root, map[string]string{"lib/tests/test_more.py": "def test_a():\n    pass\n\n\nclass TestB:\n    async def test_b(self):\n        pass\n"})
-	out := p.planJSON(t, "--affected", "base")
-	match(t, strings.Join(out.Notes, "\n"), `(?m)^lib: pytest-testmon has no record of it yet, so all its tests run once \(3 test functions in 2 modules\) and become its record, under the first-run deadline of 180 min; later runs are narrowed$`)
-	noMatch(t, strings.Join(out.Notes, "\n"), `every test runs once`)
+	p := lddtest.NewPytestProject(t)
+	support.Write(t, p.Root, map[string]string{"lib/tests/test_more.py": "def test_a():\n    pass\n\n\nclass TestB:\n    async def test_b(self):\n        pass\n"})
+	out := p.PlanJSON(t, "--affected", "base")
+	lddtest.Match(t, strings.Join(out.Notes, "\n"), `(?m)^lib: pytest-testmon has no record of it yet, so all its tests run once \(3 test functions in 2 modules\) and become its record, under the first-run deadline of 180 min; later runs are narrowed$`)
+	lddtest.NoMatch(t, strings.Join(out.Notes, "\n"), `every test runs once`)
 	var first string
 	for _, pp := range out.Projects {
 		if pp.Project == "lib" && pp.FirstRun != nil {
 			first = pp.FirstRun.Record + " " + strconv.Itoa(pp.FirstRun.Tests) + " " + strconv.Itoa(pp.FirstRun.Modules) + " " + strconv.FormatFloat(pp.FirstRun.DeadlineMinutes, 'f', -1, 64)
 		}
 	}
-	equal(t, first, "none 3 2 180", "the panel reads it as data")
+	lddtest.Equal(t, first, "none 3 2 180", "the panel reads it as data")
 
-	human := p.jhon(t, nil, "executions", "run", "c1", "--affected", "base", "--dry-run")
-	equal(t, human.Code, 0, human.Out())
-	match(t, human.Stdout, `(?m)^note  lib: pytest-testmon has no record of it yet, so all its tests run once \(3 test functions in 2 modules\)`)
+	human := p.Jhon(t, nil, "executions", "run", "c1", "--affected", "base", "--dry-run")
+	lddtest.Equal(t, human.Code, 0, human.Out())
+	lddtest.Match(t, human.Stdout, `(?m)^note  lib: pytest-testmon has no record of it yet, so all its tests run once \(3 test functions in 2 modules\)`)
 
-	r := p.jhon(t, nil, "executions", "run", "c1", "--affected", "base")
-	equal(t, r.Code, 0, r.Out())
-	match(t, r.Stdout, `(?m)^\.\.\. lib: pytest-testmon has no record of it yet, so all its tests run once \(3 test functions in 2 modules\) and become its record, under the first-run deadline of 180 min; later runs are narrowed\n==> lib: `)
+	r := p.Jhon(t, nil, "executions", "run", "c1", "--affected", "base")
+	lddtest.Equal(t, r.Code, 0, r.Out())
+	lddtest.Match(t, r.Stdout, `(?m)^\.\.\. lib: pytest-testmon has no record of it yet, so all its tests run once \(3 test functions in 2 modules\) and become its record, under the first-run deadline of 180 min; later runs are narrowed\n==> lib: `)
 }
 
 // envFailed is what pytest says when every test failed: the test services
@@ -406,46 +318,46 @@ const refusedNote = `lib: the record pytest-testmon wrote in this run is not kep
 // them all. A first run's builds none, and is not taken for a cut one.
 func TestExecutionsKeepsNoRecordOfARunWhoseServicesWereDown(t *testing.T) {
 	t.Parallel()
-	p := newPytestProject(t)
-	equal(t, p.jhon(t, nil, "executions", "prime").Code, 0)
-	built := p.shared(t)
-	failed := p.otherRecord(t, 10)
-	r := p.jhon(t, []string{"FAKE_UV_RECORD=" + failed, "FAKE_UV_EXIT=1", "FAKE_UV_SAY=" + envFailed}, "executions", "run", "c1", "--affected", "base", "--json")
-	equal(t, r.Code, 1, r.Out())
-	match(t, r.Stderr, `(?m)^\.\.\. `+regexp.QuoteMeta(refusedNote)+`$`)
-	match(t, strings.Join(notesOf(t, r.Stdout), "\n"), `(?m)^`+regexp.QuoteMeta(refusedNote)+`$`)
-	equal(t, p.shared(t), built, "the shared record is as it was")
-	equal(t, leftBeside(t, p), []string(nil))
+	p := lddtest.NewPytestProject(t)
+	lddtest.Equal(t, p.Jhon(t, nil, "executions", "prime").Code, 0)
+	built := p.Shared(t)
+	failed := p.OtherRecord(t, 10)
+	r := p.Jhon(t, []string{"FAKE_UV_RECORD=" + failed, "FAKE_UV_EXIT=1", "FAKE_UV_SAY=" + envFailed}, "executions", "run", "c1", "--affected", "base", "--json")
+	lddtest.Equal(t, r.Code, 1, r.Out())
+	lddtest.Match(t, r.Stderr, `(?m)^\.\.\. `+regexp.QuoteMeta(refusedNote)+`$`)
+	lddtest.Match(t, strings.Join(lddtest.NotesOf(t, r.Stdout), "\n"), `(?m)^`+regexp.QuoteMeta(refusedNote)+`$`)
+	lddtest.Equal(t, p.Shared(t), built, "the shared record is as it was")
+	lddtest.Equal(t, leftBeside(t, p), []string(nil))
 
 	refused := "FAILED tests/test_util.py::test_x - psycopg.OperationalError: connection failed: Connection refused"
-	r = p.jhon(t, []string{"FAKE_UV_RECORD=" + failed, "FAKE_UV_EXIT=1", "FAKE_UV_SAY=" + refused + "\n==== 1 failed in 0.20s ===="}, "executions", "run", "c1", "--affected", "base", "--json")
-	equal(t, r.Code, 1, r.Out())
-	match(t, r.Stderr, `(?m)^\.\.\. lib: the record pytest-testmon wrote in this run is not kept: its output says a test service refused the connection \(`+regexp.QuoteMeta(refused)+`\), which points at the test environment`)
-	equal(t, p.shared(t), built, "the shared record is as it was")
+	r = p.Jhon(t, []string{"FAKE_UV_RECORD=" + failed, "FAKE_UV_EXIT=1", "FAKE_UV_SAY=" + refused + "\n==== 1 failed in 0.20s ===="}, "executions", "run", "c1", "--affected", "base", "--json")
+	lddtest.Equal(t, r.Code, 1, r.Out())
+	lddtest.Match(t, r.Stderr, `(?m)^\.\.\. lib: the record pytest-testmon wrote in this run is not kept: its output says a test service refused the connection \(`+regexp.QuoteMeta(refused)+`\), which points at the test environment`)
+	lddtest.Equal(t, p.Shared(t), built, "the shared record is as it was")
 
 	// A unit's RED, a few tests failing, is the change's: its record is kept.
-	r = p.jhon(t, []string{"FAKE_UV_RECORD=" + failed, "FAKE_UV_EXIT=1", "FAKE_UV_SAY===== 1 failed in 0.20s ===="}, "executions", "run", "c1", "--affected", "base", "--json")
-	equal(t, r.Code, 1, r.Out())
-	noMatch(t, r.Stderr, `not kept`)
+	r = p.Jhon(t, []string{"FAKE_UV_RECORD=" + failed, "FAKE_UV_EXIT=1", "FAKE_UV_SAY===== 1 failed in 0.20s ===="}, "executions", "run", "c1", "--affected", "base", "--json")
+	lddtest.Equal(t, r.Code, 1, r.Out())
+	lddtest.NoMatch(t, r.Stderr, `not kept`)
 	b, _ := os.ReadFile(failed)
-	equal(t, p.shared(t), string(b), "a RED run's record is kept")
+	lddtest.Equal(t, p.Shared(t), string(b), "a RED run's record is kept")
 
 	// A first run whose services were down builds no record, and the next
 	// run tries again: it is not a first run cut by its deadline.
-	q := newPytestProject(t)
-	r = q.jhon(t, []string{"FAKE_UV_EXIT=1", "FAKE_UV_SAY=" + envFailed}, "executions", "run", "c1", "--affected", "base", "--json")
-	equal(t, r.Code, 1, r.Out())
-	match(t, r.Stderr, `(?m)^\.\.\. `+regexp.QuoteMeta(refusedNote)+`$`)
-	equal(t, exists(q.data), false, "no record is built")
-	command, _, _ := q.plan(t, "--affected", "base")
-	equal(t, command, q.collecting(), "the next run builds it")
-	equal(t, leftBeside(t, q), []string(nil))
+	q := lddtest.NewPytestProject(t)
+	r = q.Jhon(t, []string{"FAKE_UV_EXIT=1", "FAKE_UV_SAY=" + envFailed}, "executions", "run", "c1", "--affected", "base", "--json")
+	lddtest.Equal(t, r.Code, 1, r.Out())
+	lddtest.Match(t, r.Stderr, `(?m)^\.\.\. `+regexp.QuoteMeta(refusedNote)+`$`)
+	lddtest.Equal(t, lddtest.Exists(q.Data), false, "no record is built")
+	command, _, _ := q.Plan(t, "--affected", "base")
+	lddtest.Equal(t, command, q.Collecting(), "the next run builds it")
+	lddtest.Equal(t, leftBeside(t, q), []string(nil))
 
 	// prime, too.
-	r = q.jhon(t, []string{"FAKE_UV_EXIT=1", "FAKE_UV_SAY=" + envFailed}, "executions", "prime")
-	equal(t, r.Code, 1, r.Out())
-	match(t, r.Stdout, `(?m)^<== lib: exit 1; no record was kept: every one of its 577 tests failed, which points at the test environment, not the change: are the test services \(a database, a cache\) up\?$`)
-	equal(t, exists(q.data), false)
+	r = q.Jhon(t, []string{"FAKE_UV_EXIT=1", "FAKE_UV_SAY=" + envFailed}, "executions", "prime")
+	lddtest.Equal(t, r.Code, 1, r.Out())
+	lddtest.Match(t, r.Stdout, `(?m)^<== lib: exit 1; no record was kept: every one of its 577 tests failed, which points at the test environment, not the change: are the test services \(a database, a cache\) up\?$`)
+	lddtest.Equal(t, lddtest.Exists(q.Data), false)
 }
 
 // mostlyFailedNote is what a run says of a record that marks most of lib's
@@ -457,48 +369,48 @@ const mostlyFailedNote = "lib: pytest-testmon's record marks 10 of its 10 tests 
 // cause and `jhon executions forget`, which drops it.
 func TestExecutionsNamesARecordThatMarksMostTestsFailed(t *testing.T) {
 	t.Parallel()
-	p := newPytestProject(t)
-	writeRecord(t, p.data, 10)
-	out := p.planJSON(t, "--affected", "base")
-	match(t, strings.Join(out.Notes, "\n"), `(?m)^`+regexp.QuoteMeta(mostlyFailedNote)+`$`)
+	p := lddtest.NewPytestProject(t)
+	lddtest.WriteRecord(t, p.Data, 10)
+	out := p.PlanJSON(t, "--affected", "base")
+	lddtest.Match(t, strings.Join(out.Notes, "\n"), `(?m)^`+regexp.QuoteMeta(mostlyFailedNote)+`$`)
 	var marks string
 	for _, pp := range out.Projects {
 		if pp.Project == "lib" && pp.FailedMarks != nil {
 			marks = strconv.Itoa(pp.FailedMarks.Failed) + "/" + strconv.Itoa(pp.FailedMarks.Total)
 		}
 	}
-	equal(t, marks, "10/10")
-	r := p.jhon(t, nil, "executions", "run", "c1", "--affected", "base")
-	equal(t, r.Code, 0, r.Out())
-	match(t, r.Stdout, `(?m)^\.\.\. `+regexp.QuoteMeta(mostlyFailedNote)+`\n(?:\.\.\. [^\n]*\n)*==> lib: `)
+	lddtest.Equal(t, marks, "10/10")
+	r := p.Jhon(t, nil, "executions", "run", "c1", "--affected", "base")
+	lddtest.Equal(t, r.Code, 0, r.Out())
+	lddtest.Match(t, r.Stdout, `(?m)^\.\.\. `+regexp.QuoteMeta(mostlyFailedNote)+`\n(?:\.\.\. [^\n]*\n)*==> lib: `)
 
 	// A record with a few failed tests is a change's RED, not named.
-	writeRecord(t, p.data, 2)
-	noMatch(t, strings.Join(p.planJSON(t, "--affected", "base").Notes, "\n"), `forget`)
+	lddtest.WriteRecord(t, p.Data, 2)
+	lddtest.NoMatch(t, strings.Join(p.PlanJSON(t, "--affected", "base").Notes, "\n"), `forget`)
 
 	// forget drops the record, and the worktree's own from before, which
 	// would otherwise be adopted again.
-	writeRecord(t, p.data, 10)
-	writeRecord(t, p.legacy, 10)
-	r = p.jhon(t, nil, "executions", "forget", "lib")
-	equal(t, r.Code, 0, r.Out())
-	equal(t, r.Stdout, "jhon executions forget: lib's pytest-testmon record is dropped ("+p.data+"); the next affected run builds it again, every test once\n")
-	equal(t, []bool{exists(p.data), exists(p.legacy)}, []bool{false, false})
-	command, _, _ := p.plan(t, "--affected", "base")
-	equal(t, command, p.collecting(), "the next run builds the record")
+	lddtest.WriteRecord(t, p.Data, 10)
+	lddtest.WriteRecord(t, p.Legacy, 10)
+	r = p.Jhon(t, nil, "executions", "forget", "lib")
+	lddtest.Equal(t, r.Code, 0, r.Out())
+	lddtest.Equal(t, r.Stdout, "jhon executions forget: lib's pytest-testmon record is dropped ("+p.Data+"); the next affected run builds it again, every test once\n")
+	lddtest.Equal(t, []bool{lddtest.Exists(p.Data), lddtest.Exists(p.Legacy)}, []bool{false, false})
+	command, _, _ := p.Plan(t, "--affected", "base")
+	lddtest.Equal(t, command, p.Collecting(), "the next run builds the record")
 
-	r = p.jhon(t, nil, "executions", "forget", "lib")
-	equal(t, r.Code, 0, r.Out())
-	equal(t, r.Stdout, "jhon executions forget: lib has no pytest-testmon record; nothing to drop\n")
+	r = p.Jhon(t, nil, "executions", "forget", "lib")
+	lddtest.Equal(t, r.Code, 0, r.Out())
+	lddtest.Equal(t, r.Stdout, "jhon executions forget: lib has no pytest-testmon record; nothing to drop\n")
 	for _, bad := range [][]string{{"forget"}, {"forget", "lib", "extra"}, {"forget", "--root"}} {
-		r := p.jhon(t, nil, append([]string{"executions"}, bad...)...)
-		equal(t, r.Code, 2, bad)
-		match(t, r.Stderr, `usage: jhon executions forget <project> \[--root <project>\]`, bad)
+		r := p.Jhon(t, nil, append([]string{"executions"}, bad...)...)
+		lddtest.Equal(t, r.Code, 2, bad)
+		lddtest.Match(t, r.Stderr, `usage: jhon executions forget <project> \[--root <project>\]`, bad)
 	}
-	r = p.jhon(t, nil, "executions", "forget", "ghost")
-	equal(t, r.Code, 2, r.Out())
-	equal(t, r.Stderr, "jhon executions forget: ghost is not a uv-run pytest project here: lib\n")
-	match(t, jhonGit(t, p.root, "help").Stdout, `(?m)^  jhon executions forget <project> \[--root <project>\]$`)
+	r = p.Jhon(t, nil, "executions", "forget", "ghost")
+	lddtest.Equal(t, r.Code, 2, r.Out())
+	lddtest.Equal(t, r.Stderr, "jhon executions forget: ghost is not a uv-run pytest project here: lib\n")
+	lddtest.Match(t, lddtest.JhonGit(t, p.Root, "help").Stdout, `(?m)^  jhon executions forget <project> \[--root <project>\]$`)
 }
 
 // T255 (7; L1725): a run that has to end once for the record to narrow (a
@@ -507,44 +419,44 @@ func TestExecutionsNamesARecordThatMarksMostTestsFailed(t *testing.T) {
 // --timeout wins. A run cut by its deadline says how far it got.
 func TestExecutionsARunThatHasToEndOnceGetsTheFirstRunDeadline(t *testing.T) {
 	t.Parallel()
-	p := newPytestProject(t)
+	p := lddtest.NewPytestProject(t)
 	deadline := func(args ...string) float64 {
-		for _, s := range p.planJSON(t, append([]string{"--affected", "base"}, args...)...).Plan {
+		for _, s := range p.PlanJSON(t, append([]string{"--affected", "base"}, args...)...).Plan {
 			if s.Project == "lib" && s.Kind == "" {
 				return s.TimeoutMinutes
 			}
 		}
 		return -1
 	}
-	equal(t, deadline(), 180.0, "a first run")
-	equal(t, deadline("--timeout", "5"), 0.0, "an explicit --timeout wins: the run's own")
-	human := p.jhon(t, nil, "executions", "run", "c1", "--affected", "base", "--dry-run")
-	match(t, human.Stdout, `(?m)^would run  lib: sh -c '[^\n]*--testmon-noselect[^\n]*'  \(cwd [^;]+; [^;]+; deadline 180 min\)$`)
+	lddtest.Equal(t, deadline(), 180.0, "a first run")
+	lddtest.Equal(t, deadline("--timeout", "5"), 0.0, "an explicit --timeout wins: the run's own")
+	human := p.Jhon(t, nil, "executions", "run", "c1", "--affected", "base", "--dry-run")
+	lddtest.Match(t, human.Stdout, `(?m)^would run  lib: sh -c '[^\n]*--testmon-noselect[^\n]*'  \(cwd [^;]+; [^;]+; deadline 180 min\)$`)
 
-	writeRecord(t, p.data, 3)
-	out := p.planJSON(t, "--affected", "base")
-	equal(t, deadline(), 180.0, "every selected test is one the record marks failed")
-	match(t, strings.Join(out.Notes, "\n"), `(?m)^lib: every test pytest-testmon selects is one its record marks failed \(3\), so it runs under the first-run deadline of 180 min: once it ends, the record narrows again$`)
-	equal(t, deadline("--timeout", "5"), 0.0)
-	writeRecord(t, p.data, 0)
-	equal(t, deadline(), 0.0, "a record with no failed test: the run's deadline")
+	lddtest.WriteRecord(t, p.Data, 3)
+	out := p.PlanJSON(t, "--affected", "base")
+	lddtest.Equal(t, deadline(), 180.0, "every selected test is one the record marks failed")
+	lddtest.Match(t, strings.Join(out.Notes, "\n"), `(?m)^lib: every test pytest-testmon selects is one its record marks failed \(3\), so it runs under the first-run deadline of 180 min: once it ends, the record narrows again$`)
+	lddtest.Equal(t, deadline("--timeout", "5"), 0.0)
+	lddtest.WriteRecord(t, p.Data, 0)
+	lddtest.Equal(t, deadline(), 0.0, "a record with no failed test: the run's deadline")
 
 	// A cut run says how far pytest got, and that the next run selects the
 	// same tests again.
-	writeRecord(t, p.data, 3)
+	lddtest.WriteRecord(t, p.Data, 3)
 	say := `collected 605 items / 28 deselected / 577 selected\ntests/test_a.py ....F...    [ 12%]\ntests/test_b.py ....        [ 24%]`
-	r := p.jhon(t, []string{"FAKE_UV_SAY=" + say, "FAKE_UV_SLEEP=30"}, "executions", "run", "c1", "--affected", "base", "--json", "--timeout", "0.01")
-	equal(t, r.Code, 1, r.Out())
-	match(t, r.Stderr, `(?m)^<== lib: timeout after 0\.01 min; its process group was killed; pytest got through about 138 of its 577 selected tests \(24%\)$`)
-	match(t, strings.Join(notesOf(t, r.Stdout), "\n"), `(?m)^lib: cut at its 0\.01 min deadline after pytest got through about 138 of its 577 selected tests \(24%\): pytest-testmon writes its record only at a run's end, so the next run selects the same tests again; give it a longer --timeout <minutes>$`)
+	r := p.Jhon(t, []string{"FAKE_UV_SAY=" + say, "FAKE_UV_SLEEP=30"}, "executions", "run", "c1", "--affected", "base", "--json", "--timeout", "0.01")
+	lddtest.Equal(t, r.Code, 1, r.Out())
+	lddtest.Match(t, r.Stderr, `(?m)^<== lib: timeout after 0\.01 min; its process group was killed; pytest got through about 138 of its 577 selected tests \(24%\)$`)
+	lddtest.Match(t, strings.Join(lddtest.NotesOf(t, r.Stdout), "\n"), `(?m)^lib: cut at its 0\.01 min deadline after pytest got through about 138 of its 577 selected tests \(24%\): pytest-testmon writes its record only at a run's end, so the next run selects the same tests again; give it a longer --timeout <minutes>$`)
 
 	// prime builds first records under the first-run deadline too, and an
 	// explicit --timeout wins there as well.
-	q := newPytestProject(t)
-	r = q.jhon(t, nil, "executions", "prime")
-	equal(t, r.Code, 0, r.Out())
-	match(t, r.Stdout, `^jhon executions prime: each first run's deadline is 180 min \(--timeout sets another\)\n==> lib: `)
-	os.Remove(q.data)
-	r = q.jhon(t, nil, "executions", "prime", "--timeout", "5")
-	match(t, r.Stdout, `^jhon executions prime: each first run's deadline is 5 min \(--timeout sets another\)\n==> lib: `)
+	q := lddtest.NewPytestProject(t)
+	r = q.Jhon(t, nil, "executions", "prime")
+	lddtest.Equal(t, r.Code, 0, r.Out())
+	lddtest.Match(t, r.Stdout, `^jhon executions prime: each first run's deadline is 180 min \(--timeout sets another\)\n==> lib: `)
+	os.Remove(q.Data)
+	r = q.Jhon(t, nil, "executions", "prime", "--timeout", "5")
+	lddtest.Match(t, r.Stdout, `^jhon executions prime: each first run's deadline is 5 min \(--timeout sets another\)\n==> lib: `)
 }

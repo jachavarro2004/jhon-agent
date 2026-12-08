@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
@@ -50,7 +51,7 @@ func fakeClaude(t *testing.T) (dir string) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the fake claude is a POSIX shell script")
 	}
-	dir = temp(t)
+	dir = lddtest.Temp(t)
 	script := `#!/bin/sh
 log='` + dir + `'
 model=""; prev=""
@@ -134,10 +135,10 @@ func TestReviewRunClaude(t *testing.T) {
 	piInput := claudeAnswers(t, fake, subject)
 
 	r := reviewRun(t, root, env, "", "run")
-	equal(t, r.Code, 0, r.Stderr)
-	equal(t, r.Stderr, "", "nothing on stderr")
-	match(t, r.Stdout, `^Prism native review \(claude -p\): verdict pass · facets safety, behavior · record openspec/changes/c1/review-prism\.md\n`)
-	match(t, r.Stdout, `(?m)^correction set 0 · for verify 0 · follow-ups 0 · information 1 · refuted 0 · unavailable 0$`)
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, r.Stderr, "", "nothing on stderr")
+	lddtest.Match(t, r.Stdout, `^Prism native review \(claude -p\): verdict pass · facets safety, behavior · record openspec/changes/c1/review-prism\.md\n`)
+	lddtest.Match(t, r.Stdout, `(?m)^correction set 0 · for verify 0 · follow-ups 0 · information 1 · refuted 0 · unavailable 0$`)
 
 	// Exact flags, the profile's Claude Code model and effort per routing
 	// key (no --effort when the profile names none), and each prompt on
@@ -149,38 +150,32 @@ func TestReviewRunClaude(t *testing.T) {
 	}
 	effort := map[string]string{"m-risk": "", "m-rel": "high", "m-ref": "low", "m-val": ""}
 	for model, key := range map[string]string{"m-risk": "prism-safety", "m-rel": "prism-behavior"} {
-		equal(t, lines(t, filepath.Join(fake, model+".args")), claudeArgs(model, effort[model]), key+"'s argv")
-		equal(t, support.Read(t, filepath.Join(fake, model+".stdin")), prompts[key], key+"'s prompt on stdin")
+		lddtest.Equal(t, lines(t, filepath.Join(fake, model+".args")), claudeArgs(model, effort[model]), key+"'s argv")
+		lddtest.Equal(t, support.Read(t, filepath.Join(fake, model+".stdin")), prompts[key], key+"'s prompt on stdin")
 	}
 	for _, model := range []string{"m-ref", "m-val"} {
-		equal(t, lines(t, filepath.Join(fake, model+".args")), claudeArgs(model, effort[model]), model+"'s argv")
+		lddtest.Equal(t, lines(t, filepath.Join(fake, model+".args")), claudeArgs(model, effort[model]), model+"'s argv")
 	}
-	match(t, support.Read(t, filepath.Join(fake, "m-ref.stdin")), `"role": "challenger"`, "the challenger's prompt")
-	match(t, support.Read(t, filepath.Join(fake, "m-ref.stdin")), `"id": "behavior-1"`)
-	match(t, support.Read(t, filepath.Join(fake, "m-val.stdin")), `"role": "arbiter"`, "the arbiter's prompt")
+	lddtest.Match(t, support.Read(t, filepath.Join(fake, "m-ref.stdin")), `"role": "challenger"`, "the challenger's prompt")
+	lddtest.Match(t, support.Read(t, filepath.Join(fake, "m-ref.stdin")), `"id": "behavior-1"`)
+	lddtest.Match(t, support.Read(t, filepath.Join(fake, "m-val.stdin")), `"role": "arbiter"`, "the arbiter's prompt")
 
 	// The facets met at the fake's barrier (in parallel), then the challenger,
 	// then the arbiter.
 	order := lines(t, filepath.Join(fake, "order"))
-	equal(t, len(order), 4, order)
-	equal(t, sortedCopy(order[:2]), []string{"m-rel", "m-risk"}, "the facets first")
-	equal(t, order[2:], []string{"m-ref", "m-val"}, "then the challenger, then the arbiter")
+	lddtest.Equal(t, len(order), 4, order)
+	lddtest.Equal(t, lddtest.SortedCopy(order[:2]), []string{"m-rel", "m-risk"}, "the facets first")
+	lddtest.Equal(t, order[2:], []string{"m-ref", "m-val"}, "then the challenger, then the arbiter")
 
 	// The record is the one the pi path writes for the same answers.
 	file := filepath.Join(root, "openspec/changes/c1/review-prism.md")
 	got := support.Read(t, file)
-	match(t, got, "(?m)^subject: "+subject+"$")
-	match(t, got, "(?m)^facets: safety, behavior$")
+	lddtest.Match(t, got, "(?m)^subject: "+subject+"$")
+	lddtest.Match(t, got, "(?m)^facets: safety, behavior$")
 	pi := reviewRun(t, root, env, piInput, "record", "--subject", subject)
-	equal(t, pi.Code, 0, pi.Stderr)
-	equal(t, got, support.Read(t, file), "the same record as the pi path's")
-	equal(t, reviews(t, root)["prism"]["done"], true, "the record holds the Prism review")
-}
-
-func sortedCopy(xs []string) []string {
-	out := slices.Clone(xs)
-	slices.Sort(out)
-	return out
+	lddtest.Equal(t, pi.Code, 0, pi.Stderr)
+	lddtest.Equal(t, got, support.Read(t, file), "the same record as the pi path's")
+	lddtest.Equal(t, reviews(t, root)["prism"]["done"], true, "the record holds the Prism review")
 }
 
 // Without a finding there is nothing to refute or validate: only the facet
@@ -196,9 +191,9 @@ func TestReviewRunClaudeNoFindings(t *testing.T) {
 		"answer.m-rel":  envelope(t, mustJSON(t, facetJSON(subject, "behavior"))),
 	})
 	r := reviewRun(t, root, env, "", "run")
-	equal(t, r.Code, 0, r.Stderr)
-	equal(t, sortedCopy(lines(t, filepath.Join(fake, "order"))), []string{"m-rel", "m-risk"}, "no challenger or arbiter call")
-	match(t, support.Read(t, filepath.Join(root, "openspec/changes/c1/review-prism.md")), "(?m)^verdict: pass$")
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, lddtest.SortedCopy(lines(t, filepath.Join(fake, "order"))), []string{"m-rel", "m-risk"}, "no challenger or arbiter call")
+	lddtest.Match(t, support.Read(t, filepath.Join(root, "openspec/changes/c1/review-prism.md")), "(?m)^verdict: pass$")
 }
 
 // Any failed call gives one line that says why and names the facet agents,
@@ -218,7 +213,7 @@ func TestReviewRunClaudeFailures(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			bare := temp(t)
+			bare := lddtest.Temp(t)
 			if err := os.Symlink(git, filepath.Join(bare, "git")); err != nil {
 				t.Fatal(err)
 			}
@@ -265,11 +260,11 @@ func TestReviewRunClaudeFailures(t *testing.T) {
 				env = append(env, c.path(t, fake))
 			}
 			r := reviewRun(t, root, env, "", append([]string{"run"}, c.args...)...)
-			equal(t, r.Code, 1, c.name+": "+r.Stderr)
-			equal(t, r.Stdout, "", c.name+": nothing on stdout")
-			match(t, r.Stderr, `^jhon review run: `+c.why+fallback, c.name)
-			equal(t, strings.Count(r.Stderr, "\n"), 1, c.name+": one line")
-			if exists(filepath.Join(root, "openspec/changes/c1/review-prism.md")) {
+			lddtest.Equal(t, r.Code, 1, c.name+": "+r.Stderr)
+			lddtest.Equal(t, r.Stdout, "", c.name+": nothing on stdout")
+			lddtest.Match(t, r.Stderr, `^jhon review run: `+c.why+fallback, c.name)
+			lddtest.Equal(t, strings.Count(r.Stderr, "\n"), 1, c.name+": one line")
+			if lddtest.Exists(filepath.Join(root, "openspec/changes/c1/review-prism.md")) {
 				t.Errorf("%s: a failed run records nothing", c.name)
 			}
 		})
@@ -284,9 +279,9 @@ func TestReviewRunClaudeOff(t *testing.T) {
 	fake := fakeClaude(t)
 	env := append(withPath(nativeEnv(t, claudeProfile), fake), "JHON_REVIEW_NATIVE=off")
 	r := reviewRun(t, root, env, "", "run")
-	equal(t, r.Code, 1)
-	match(t, r.Stderr, `^jhon review run: the native review is off \(JHON_REVIEW_NATIVE=off\); nothing recorded\. Fallback: launch the prism-safety and prism-behavior agents`)
-	if exists(filepath.Join(fake, "order")) {
+	lddtest.Equal(t, r.Code, 1)
+	lddtest.Match(t, r.Stderr, `^jhon review run: the native review is off \(JHON_REVIEW_NATIVE=off\); nothing recorded\. Fallback: launch the prism-safety and prism-behavior agents`)
+	if lddtest.Exists(filepath.Join(fake, "order")) {
 		t.Error("no claude call when the native review is off")
 	}
 }
@@ -297,8 +292,8 @@ func TestReviewRunUsage(t *testing.T) {
 	root := nativeRepo(t)
 	for _, args := range [][]string{{"run", "--bogus"}, {"run", "--timeout", "0"}, {"run", "--timeout", "x"}, {"run", "--subject", "a"}} {
 		r := reviewRun(t, root, nativeEnv(t, ""), "", args...)
-		equal(t, r.Code, 2, args)
-		match(t, r.Stderr, `jhon review run \[--base <ref>\] \[--change <name>\] \[--timeout <seconds>\]`, args)
+		lddtest.Equal(t, r.Code, 2, args)
+		lddtest.Match(t, r.Stderr, `jhon review run \[--base <ref>\] \[--change <name>\] \[--timeout <seconds>\]`, args)
 	}
 }
 
@@ -341,7 +336,7 @@ func TestReviewRunClaudeSiblingCancel(t *testing.T) {
 	t.Parallel()
 	root := nativeRepo(t)
 	fake := fakeClaude(t)
-	tmp := temp(t)
+	tmp := lddtest.Temp(t)
 	env := append(withPath(nativeEnv(t, claudeProfile), fake), "TMPDIR="+tmp)
 	subject := startReview(t, root, env)["subject"].(string)
 	claudeAnswers(t, fake, subject)
@@ -351,15 +346,15 @@ func TestReviewRunClaudeSiblingCancel(t *testing.T) {
 	began := time.Now()
 	r := reviewRun(t, root, env, "", "run")
 	took := time.Since(began)
-	equal(t, r.Code, 1, r.Stderr)
-	match(t, r.Stderr, `^jhon review run: the behavior facet call failed: claude exited 7: API Error: overloaded; nothing recorded\. Fallback: launch the prism-safety and prism-behavior agents`)
-	equal(t, strings.Count(r.Stderr, "\n"), 1, "one line")
+	lddtest.Equal(t, r.Code, 1, r.Stderr)
+	lddtest.Match(t, r.Stderr, `^jhon review run: the behavior facet call failed: claude exited 7: API Error: overloaded; nothing recorded\. Fallback: launch the prism-safety and prism-behavior agents`)
+	lddtest.Equal(t, strings.Count(r.Stderr, "\n"), 1, "one line")
 	if took > 15*time.Second {
 		t.Errorf("the run took %s: the hung sibling was not cancelled", took)
 	}
 	hungGone(t, fake, "m-risk")
 	noScratch(t, tmp)
-	if exists(filepath.Join(root, "openspec/changes/c1/review-prism.md")) {
+	if lddtest.Exists(filepath.Join(root, "openspec/changes/c1/review-prism.md")) {
 		t.Error("a failed run records nothing")
 	}
 }
@@ -371,7 +366,7 @@ func TestReviewRunClaudeSignal(t *testing.T) {
 	t.Parallel()
 	root := nativeRepo(t)
 	fake := fakeClaude(t)
-	tmp := temp(t)
+	tmp := lddtest.Temp(t)
 	env := append(withPath(nativeEnv(t, claudeProfile), fake), "TMPDIR="+tmp)
 	subject := startReview(t, root, env)["subject"].(string)
 	claudeAnswers(t, fake, subject)
@@ -386,7 +381,7 @@ func TestReviewRunClaudeSignal(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
 	deadline := time.Now().Add(15 * time.Second)
-	for !exists(filepath.Join(fake, "m-risk.pid")) || !exists(filepath.Join(fake, "m-rel.pid")) {
+	for !lddtest.Exists(filepath.Join(fake, "m-risk.pid")) || !lddtest.Exists(filepath.Join(fake, "m-rel.pid")) {
 		if time.Now().After(deadline) {
 			_ = cmd.Process.Kill()
 			t.Fatalf("the facet calls never started:\n%s", stderr.String())
@@ -406,12 +401,12 @@ func TestReviewRunClaudeSignal(t *testing.T) {
 	if code == 0 || code == -1 {
 		t.Errorf("exit %d (%s), want a non-zero exit of its own", code, cmd.ProcessState)
 	}
-	equal(t, stdout.String(), "", "nothing on stdout")
-	match(t, stderr.String(), `^jhon review run: stopped by SIGTERM; nothing recorded\. Fallback: launch the prism-safety and prism-behavior agents, then the prism-challenger and prism-arbiter agents, as the Prism contract's fallback says`+steps)
+	lddtest.Equal(t, stdout.String(), "", "nothing on stdout")
+	lddtest.Match(t, stderr.String(), `^jhon review run: stopped by SIGTERM; nothing recorded\. Fallback: launch the prism-safety and prism-behavior agents, then the prism-challenger and prism-arbiter agents, as the Prism contract's fallback says`+steps)
 	hungGone(t, fake, "m-risk")
 	hungGone(t, fake, "m-rel")
 	noScratch(t, tmp)
-	if exists(filepath.Join(root, "openspec/changes/c1/review-prism.md")) {
+	if lddtest.Exists(filepath.Join(root, "openspec/changes/c1/review-prism.md")) {
 		t.Error("an interrupted run records nothing")
 	}
 }
@@ -451,9 +446,9 @@ func TestReviewRunClaudeRefutedDistinct(t *testing.T) {
 				"answer.m-ref":  envelope(t, mustJSON(t, role(subject, "challenger", c.results...))),
 			})
 			r := reviewRun(t, root, env, "", "run")
-			equal(t, r.Code, 1, r.Stderr)
-			match(t, r.Stderr, c.want, c.name)
-			if exists(filepath.Join(root, "openspec/changes/c1/review-prism.md")) {
+			lddtest.Equal(t, r.Code, 1, r.Stderr)
+			lddtest.Match(t, r.Stderr, c.want, c.name)
+			if lddtest.Exists(filepath.Join(root, "openspec/changes/c1/review-prism.md")) {
 				t.Error("nothing is recorded")
 			}
 		})
@@ -472,8 +467,8 @@ func TestReviewRunClaudeRefutedDistinct(t *testing.T) {
 				map[string]any{"finding_id": "behavior-2", "outcome": "refuted", "reason": "src/app.py:1"}))),
 		})
 		r := reviewRun(t, root, env, "", "run")
-		equal(t, r.Code, 0, r.Stderr)
-		match(t, r.Stdout, `(?m)^correction set 0 · for verify 0 · follow-ups 0 · information 0 · refuted 2 · unavailable 0$`)
+		lddtest.Equal(t, r.Code, 0, r.Stderr)
+		lddtest.Match(t, r.Stdout, `(?m)^correction set 0 · for verify 0 · follow-ups 0 · information 0 · refuted 2 · unavailable 0$`)
 		if slices.Contains(lines(t, filepath.Join(fake, "order")), "m-val") {
 			t.Error("no arbiter call when every finding is refuted")
 		}

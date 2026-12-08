@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
@@ -34,8 +35,8 @@ func overCap(t *testing.T) string {
 func freezeOf(t *testing.T, root string, env []string, args ...string) (subject, base string) {
 	t.Helper()
 	r := reviewRun(t, root, env, "", append([]string{"freeze", "--json"}, args...)...)
-	equal(t, r.Code, 0, r.Stderr)
-	o := object(t, r.Stdout)
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	o := lddtest.Object(t, r.Stdout)
 	return o["subject"].(string), o["base"].(string)
 }
 
@@ -49,7 +50,7 @@ func cleanResults(t *testing.T, subject string) string {
 // words before its JSON line; it gives their paths.
 func answers(t *testing.T, texts ...string) []string {
 	t.Helper()
-	dir := temp(t)
+	dir := lddtest.Temp(t)
 	var out []string
 	for i, s := range texts {
 		p := filepath.Join(dir, "answer-"+string(rune('a'+i))+".txt")
@@ -66,15 +67,15 @@ func TestReviewStartOverTheCapGoesToTheFacetAgents(t *testing.T) {
 	root := overCap(t)
 	env := nativeEnv(t, "")
 	r := reviewRun(t, root, env, "", "start", "--json")
-	equal(t, r.Code, 0, "over the cap is the facet agents' review, not a refusal: "+r.Stderr)
-	equal(t, r.Stderr, "jhon review start: note: the tree is not committed, so this review could not be confirmed later and every fix would need a full review: commit first, then `jhon review start`\n", "an uncommitted tree: the note (T350 E)")
-	noMatch(t, r.Stdout+r.Stderr, `split`, "no message says split the slice")
-	o := object(t, r.Stdout)
-	equal(t, keys(t, []byte(r.Stdout)), []string{"base", "candidate", "facets_due", "fallback", "subject"}, "start's keys over the cap")
-	match(t, o["fallback"].(string), `^the safety facet prompt is ~\d+ tokens, over the 100000-token cap: the facet agents review this$`)
-	equal(t, o["facets_due"], []any{"safety", "behavior"}, "the route's facets")
+	lddtest.Equal(t, r.Code, 0, "over the cap is the facet agents' review, not a refusal: "+r.Stderr)
+	lddtest.Equal(t, r.Stderr, "jhon review start: note: the tree is not committed, so this review could not be confirmed later and every fix would need a full review: commit first, then `jhon review start`\n", "an uncommitted tree: the note (T350 E)")
+	lddtest.NoMatch(t, r.Stdout+r.Stderr, `split`, "no message says split the slice")
+	o := lddtest.Object(t, r.Stdout)
+	lddtest.Equal(t, lddtest.Keys(t, []byte(r.Stdout)), []string{"base", "candidate", "facets_due", "fallback", "subject"}, "start's keys over the cap")
+	lddtest.Match(t, o["fallback"].(string), `^the safety facet prompt is ~\d+ tokens, over the 100000-token cap: the facet agents review this$`)
+	lddtest.Equal(t, o["facets_due"], []any{"safety", "behavior"}, "the route's facets")
 	subject, base := freezeOf(t, root, env)
-	equal(t, []any{subject, base}, []any{o["subject"], o["base"]}, "the agents' freeze gives start's subject and base")
+	lddtest.Equal(t, []any{subject, base}, []any{o["subject"], o["base"]}, "the agents' freeze gives start's subject and base")
 }
 
 func TestReviewRunOverTheCapNamesTheFacetAgents(t *testing.T) {
@@ -84,26 +85,26 @@ func TestReviewRunOverTheCapNamesTheFacetAgents(t *testing.T) {
 	env := withPath(nativeEnv(t, claudeProfile), fake)
 	subject, base := freezeOf(t, root, env)
 	r := reviewRun(t, root, env, "", "run")
-	equal(t, r.Code, 1, r.Stderr)
-	equal(t, r.Stdout, "")
-	match(t, r.Stderr, `^jhon review run: the safety facet prompt is ~\d+ tokens, over the 100000-token cap: the facet agents review this; nothing recorded\. `+
+	lddtest.Equal(t, r.Code, 1, r.Stderr)
+	lddtest.Equal(t, r.Stdout, "")
+	lddtest.Match(t, r.Stderr, `^jhon review run: the safety facet prompt is ~\d+ tokens, over the 100000-token cap: the facet agents review this; nothing recorded\. `+
 		`Fallback: launch the prism-safety and prism-behavior agents, then the prism-challenger and prism-arbiter agents, as the Prism contract's fallback says, `+
 		"each with `jhon review freeze --base "+base+"` \\(subject "+subject+"\\); record their answers with "+
 		"`jhon review record --subject "+subject+" --base "+base+" --facet <answer> \\.\\.\\. --challenger <answer> --arbiter <answer>`\n$")
-	equal(t, strings.Count(r.Stderr, "\n"), 1, "one line")
-	noMatch(t, r.Stderr, `split`)
-	if exists(filepath.Join(fake, "order")) {
+	lddtest.Equal(t, strings.Count(r.Stderr, "\n"), 1, "one line")
+	lddtest.NoMatch(t, r.Stderr, `split`)
+	if lddtest.Exists(filepath.Join(fake, "order")) {
 		t.Error("no claude call over the cap")
 	}
 
 	// What it names works: the agents' freeze, then the record of their answers.
 	got, _ := freezeOf(t, root, env, "--base", base)
-	equal(t, got, subject, "the freeze it names gives its subject")
+	lddtest.Equal(t, got, subject, "the freeze it names gives its subject")
 	files := answers(t, mustJSON(t, facetJSON(subject, "safety")), mustJSON(t, facetJSON(subject, "behavior")))
 	r = reviewRun(t, root, env, "", "record", "--subject", subject, "--base", base, "--facet", files[0], "--facet", files[1])
-	equal(t, r.Code, 0, r.Stderr)
-	equal(t, object(t, r.Stdout)["verdict"], "pass")
-	equal(t, reviews(t, root)["prism"]["done"], true, "the facet agents' review is on record")
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, lddtest.Object(t, r.Stdout)["verdict"], "pass")
+	lddtest.Equal(t, reviews(t, root)["prism"]["done"], true, "the facet agents' review is on record")
 }
 
 // A challenger's or an arbiter's prompt over the cap names its agent, as
@@ -116,13 +117,13 @@ func TestReviewRefuteOverTheCapNamesTheChallenger(t *testing.T) {
 	long := map[string]any{"location": "src/app.py:2", "severity": "WARNING", "claim": strings.Repeat("a long claim ", 30000), "proof_refs": []string{"src/app.py:2"}}
 	facets := []any{facetJSON(subject, "safety"), facetJSON(subject, "behavior", long)}
 	r := reviewRun(t, root, env, mustJSON(t, facets), "refute", "--subject", subject)
-	equal(t, r.Code, 0, r.Stderr)
-	equal(t, keys(t, []byte(r.Stdout)), []string{"base", "candidate", "fallback", "subject"})
-	match(t, object(t, r.Stdout)["fallback"].(string), `^the challenger prompt is ~\d+ tokens, over the 100000-token cap: the prism-challenger agent answers instead$`)
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, lddtest.Keys(t, []byte(r.Stdout)), []string{"base", "candidate", "fallback", "subject"})
+	lddtest.Match(t, lddtest.Object(t, r.Stdout)["fallback"].(string), `^the challenger prompt is ~\d+ tokens, over the 100000-token cap: the prism-challenger agent answers instead$`)
 	challenger := role(subject, "challenger", map[string]any{"finding_id": "behavior-1", "outcome": "stands", "reason": "r"})
 	r = reviewRun(t, root, env, mustJSON(t, map[string]any{"facets": facets, "challenger": challenger}), "validate", "--subject", subject)
-	equal(t, r.Code, 0, r.Stderr)
-	match(t, object(t, r.Stdout)["fallback"].(string), `^the arbiter prompt is ~\d+ tokens, over the 100000-token cap: the prism-arbiter agent answers instead$`)
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	lddtest.Match(t, lddtest.Object(t, r.Stdout)["fallback"].(string), `^the arbiter prompt is ~\d+ tokens, over the 100000-token cap: the prism-arbiter agent answers instead$`)
 }
 
 // The fallback as the contract tells it: each agent freezes, then record
@@ -176,8 +177,8 @@ func TestReviewFallbackRecordsTheFreezeSubject(t *testing.T) {
 				c.after(t, root)
 			}
 			r := reviewRun(t, root, env, cleanResults(t, subject), "record", "--subject", subject)
-			equal(t, r.Code, 0, name+": "+r.Stderr)
-			equal(t, reviews(t, root)["prism"]["done"], true, name)
+			lddtest.Equal(t, r.Code, 0, name+": "+r.Stderr)
+			lddtest.Equal(t, reviews(t, root)["prism"]["done"], true, name)
 		})
 	}
 }
@@ -191,15 +192,15 @@ func TestReviewRecordFromTheAgentsAnswers(t *testing.T) {
 	file := filepath.Join(root, "openspec/changes/c1/review-prism.md")
 	subject, _ := freezeOf(t, root, env)
 	r := reviewRun(t, root, env, cleanResults(t, subject), "record", "--subject", subject)
-	equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
 	viaStdin, out := support.Read(t, file), r.Stdout
 	files := answers(t, mustJSON(t, facetJSON(subject, "safety")), mustJSON(t, facetJSON(subject, "behavior")))
 	r = reviewRun(t, root, env, "ignored", "record", "--subject", subject, "--facet", files[0], "--facet", files[1])
-	equal(t, r.Code, 0, r.Stderr)
-	equal(t, r.Stdout, out, "the same answer")
-	equal(t, support.Read(t, file), viaStdin, "the same record")
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, r.Stdout, out, "the same answer")
+	lddtest.Equal(t, support.Read(t, file), viaStdin, "the same record")
 	r = reviewRun(t, root, env, "", "record", "--subject", subject, "--facet", mustJSON(t, facetJSON(subject, "safety")), "--facet", files[1])
-	equal(t, r.Code, 0, "the JSON itself: "+r.Stderr)
+	lddtest.Equal(t, r.Code, 0, "the JSON itself: "+r.Stderr)
 
 	// With findings, the challenger's and the arbiter's answers; without
 	// them, the refusal names the flag.
@@ -209,12 +210,12 @@ func TestReviewRecordFromTheAgentsAnswers(t *testing.T) {
 		mustJSON(t, map[string]any{"subject_hash": subject, "results": []any{map[string]any{"finding_id": "behavior-1", "outcome": "unconfirmed", "reason": "v"}}}))
 	before := support.Read(t, file)
 	r = reviewRun(t, root, env, "", "record", "--subject", subject, "--facet", files[0], "--facet", files[1])
-	equal(t, r.Code, 1)
-	equal(t, r.Stderr, "jhon review record: the challenger gives no verdict on behavior-1 (pass the prism-challenger agent's answer with --challenger <answer>); nothing written\n")
-	equal(t, support.Read(t, file), before, "nothing written")
+	lddtest.Equal(t, r.Code, 1)
+	lddtest.Equal(t, r.Stderr, "jhon review record: the challenger gives no verdict on behavior-1 (pass the prism-challenger agent's answer with --challenger <answer>); nothing written\n")
+	lddtest.Equal(t, support.Read(t, file), before, "nothing written")
 	r = reviewRun(t, root, env, "", "record", "--subject", subject, "--facet", files[0], "--facet", files[1], "--challenger", files[2], "--arbiter", files[3])
-	equal(t, r.Code, 0, r.Stderr)
-	equal(t, object(t, r.Stdout)["information"], []any{"behavior-1"})
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, lddtest.Object(t, r.Stdout)["information"], []any{"behavior-1"})
 	before = support.Read(t, file)
 
 	for name, c := range map[string]struct {
@@ -225,9 +226,9 @@ func TestReviewRecordFromTheAgentsAnswers(t *testing.T) {
 		"no JSON line":   {[]string{"--facet", filepath.Join(root, "src/app.py")}, `^jhon review record: --facet .*app\.py holds no line of JSON: pass the agent's answer as it returned it; nothing written\n$`},
 	} {
 		r := reviewRun(t, root, env, "", append([]string{"record", "--subject", subject}, c.args...)...)
-		equal(t, r.Code, 1, name)
-		match(t, r.Stderr, c.want, name)
-		equal(t, support.Read(t, file), before, name+": nothing written")
+		lddtest.Equal(t, r.Code, 1, name)
+		lddtest.Match(t, r.Stderr, c.want, name)
+		lddtest.Equal(t, support.Read(t, file), before, name+": nothing written")
 	}
 }
 
@@ -239,8 +240,8 @@ func TestReviewHoldsThroughTheChangesOwnFiles(t *testing.T) {
 	env := nativeEnv(t, "")
 	prismDue := regexp.MustCompile(`Prism`)
 	merge := func() []any {
-		r := jhonGit(t, root, "deliver", "check", "c1", "--json", "--action", "merge")
-		reasons, _ := object(t, r.Stdout)["reasons"].([]any)
+		r := lddtest.JhonGit(t, root, "deliver", "check", "c1", "--json", "--action", "merge")
+		reasons, _ := lddtest.Object(t, r.Stdout)["reasons"].([]any)
 		var out []any
 		for _, x := range reasons {
 			if prismDue.MatchString(x.(string)) {
@@ -251,18 +252,18 @@ func TestReviewHoldsThroughTheChangesOwnFiles(t *testing.T) {
 	}
 	subject := startReview(t, root, env)["subject"].(string)
 	r := reviewRun(t, root, env, cleanResults(t, subject), "record", "--subject", subject)
-	equal(t, r.Code, 0, r.Stderr)
-	equal(t, reviews(t, root)["prism"]["done"], true)
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, reviews(t, root)["prism"]["done"], true)
 	support.Write(t, root, map[string]string{"openspec/changes/c1/tasks.md": "## Slice 1: a\n- [x] 1.1 a\n- [x] 1.2 b\n"})
-	equal(t, reviews(t, root)["prism"]["done"], true, "a ticked task")
+	lddtest.Equal(t, reviews(t, root)["prism"]["done"], true, "a ticked task")
 	support.Write(t, root, map[string]string{"openspec/changes/c1/verify-report.md": "verdict: pass\n", "openspec/changes/c1/design.md": "# Design\n"})
-	equal(t, reviews(t, root)["prism"]["done"], true, "the verifier's report and the change's design")
-	equal(t, len(merge()), 0, "deliver check names no Prism review")
+	lddtest.Equal(t, reviews(t, root)["prism"]["done"], true, "the verifier's report and the change's design")
+	lddtest.Equal(t, len(merge()), 0, "deliver check names no Prism review")
 	support.Git(t, root, "add", "-A")
 	support.Git(t, root, "commit", "-q", "-m", "c1")
-	equal(t, reviews(t, root)["prism"]["done"], true, "committed")
+	lddtest.Equal(t, reviews(t, root)["prism"]["done"], true, "committed")
 	support.Write(t, root, map[string]string{"src/app.py": "def total(xs):\n    return 0\n"})
-	equal(t, reviews(t, root)["prism"]["done"], false, "a code edit after the review stales it")
+	lddtest.Equal(t, reviews(t, root)["prism"]["done"], false, "a code edit after the review stales it")
 	if len(merge()) == 0 {
 		t.Error("deliver check names the stale Prism review")
 	}
@@ -279,16 +280,16 @@ func TestReviewRecordNamedChangeOnABranchWithTwo(t *testing.T) {
 	support.Write(t, root, map[string]string{"openspec/changes/c2/tasks.md": "## Slice 1: b\n- [ ] 1.1 b\n"})
 	subject := startReview(t, root, env)["subject"].(string)
 	got, _ := freezeOf(t, root, env)
-	equal(t, got, subject, "freeze gives start's subject")
+	lddtest.Equal(t, got, subject, "freeze gives start's subject")
 	got, _ = freezeOf(t, root, env, "--change", "c1")
-	equal(t, got, subject, "freeze --change c1 gives start's subject")
+	lddtest.Equal(t, got, subject, "freeze --change c1 gives start's subject")
 	r := reviewRun(t, root, env, cleanResults(t, subject), "record", "--subject", subject)
-	equal(t, r.Code, 2)
-	match(t, r.Stderr, `name it with --change <name>`)
+	lddtest.Equal(t, r.Code, 2)
+	lddtest.Match(t, r.Stderr, `name it with --change <name>`)
 	r = reviewRun(t, root, env, cleanResults(t, subject), "record", "--subject", subject, "--change", "c1")
-	equal(t, r.Code, 0, "record --change c1 takes start's subject: "+r.Stderr)
+	lddtest.Equal(t, r.Code, 0, "record --change c1 takes start's subject: "+r.Stderr)
 	prism := func() any {
-		route, _ := statusJSON(t, root, "c1")["route"].(map[string]any)
+		route, _ := lddtest.StatusJSON(t, root, "c1")["route"].(map[string]any)
 		for _, x := range route["reviews"].([]any) {
 			if m := x.(map[string]any); m["review"] == "prism" {
 				return m["done"]
@@ -296,9 +297,9 @@ func TestReviewRecordNamedChangeOnABranchWithTwo(t *testing.T) {
 		}
 		return nil
 	}
-	equal(t, prism(), true, "c1's review holds")
+	lddtest.Equal(t, prism(), true, "c1's review holds")
 	support.Write(t, root, map[string]string{"openspec/changes/c2/tasks.md": "## Slice 1: b\n- [x] 1.1 b\n"})
-	equal(t, prism(), true, "the other change's ticked task keeps the review")
+	lddtest.Equal(t, prism(), true, "the other change's ticked task keeps the review")
 
 	// Over the cap: the fallback line's freeze and record work there too.
 	big := overCap(t)
@@ -306,16 +307,16 @@ func TestReviewRecordNamedChangeOnABranchWithTwo(t *testing.T) {
 	fake := fakeClaude(t)
 	cenv := withPath(nativeEnv(t, claudeProfile), fake)
 	r = reviewRun(t, big, cenv, "", "run")
-	equal(t, r.Code, 1, r.Stderr)
+	lddtest.Equal(t, r.Code, 1, r.Stderr)
 	m := regexp.MustCompile("`jhon review freeze --base ([0-9a-f]{40})` \\(subject ([0-9a-f]{64})\\)").FindStringSubmatch(r.Stderr)
 	if m == nil {
 		t.Fatalf("the fallback line names no freeze: %q", r.Stderr)
 	}
 	got, _ = freezeOf(t, big, cenv, "--base", m[1])
-	equal(t, got, m[2], "the freeze it names gives its subject")
+	lddtest.Equal(t, got, m[2], "the freeze it names gives its subject")
 	files := answers(t, mustJSON(t, facetJSON(m[2], "safety")), mustJSON(t, facetJSON(m[2], "behavior")))
 	r = reviewRun(t, big, cenv, "", "record", "--subject", m[2], "--base", m[1], "--change", "c1", "--facet", files[0], "--facet", files[1])
-	equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
 }
 
 // One active change, the common case: the subject is the SHA-256 of the
@@ -331,7 +332,7 @@ func TestReviewSubjectOfOneChange(t *testing.T) {
 	// takes other prefixes under the owner's diff.mnemonicPrefix.
 	tree := strings.TrimSpace(support.Git(t, root, "write-tree"))
 	diff := support.Git(t, root, "diff", "--binary", s["base"].(string), tree, "--", ".", ":(exclude,literal)openspec/changes/c1")
-	equal(t, s["subject"], fmt.Sprintf("%x", sha256.Sum256([]byte(diff))), "the subject")
+	lddtest.Equal(t, s["subject"], fmt.Sprintf("%x", sha256.Sum256([]byte(diff))), "the subject")
 }
 
 // An answer that is one JSON object over several lines, alone or among
@@ -349,11 +350,11 @@ func TestReviewRecordTakesAPrettyPrintedAnswer(t *testing.T) {
 		return string(b)
 	}
 	safety, behavior := pretty(facetJSON(subject, "safety")), pretty(facetJSON(subject, "behavior"))
-	dir := temp(t)
+	dir := lddtest.Temp(t)
 	support.Write(t, dir, map[string]string{"alone.json": safety + "\n", "fenced.txt": "Reviewed the tree.\n```json\n" + behavior + "\n```\nDone.\n"})
 	r := reviewRun(t, root, env, "", "record", "--subject", subject, "--facet", filepath.Join(dir, "alone.json"), "--facet", filepath.Join(dir, "fenced.txt"))
-	equal(t, r.Code, 0, "files: "+r.Stderr)
+	lddtest.Equal(t, r.Code, 0, "files: "+r.Stderr)
 	r = reviewRun(t, root, env, "", "record", "--subject", subject, "--facet", safety, "--facet", behavior)
-	equal(t, r.Code, 0, "inline: "+r.Stderr)
-	equal(t, object(t, r.Stdout)["verdict"], "pass")
+	lddtest.Equal(t, r.Code, 0, "inline: "+r.Stderr)
+	lddtest.Equal(t, lddtest.Object(t, r.Stdout)["verdict"], "pass")
 }
