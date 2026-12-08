@@ -19,12 +19,12 @@ import (
 // moving one of these out of the code removes its line here.
 var exceptions = []struct{ lit, reason string }{
 	{"internal/entry/cli/cmd_context_state.go: integrations.engram", "outside this slice's surfaces"},
-	{"internal/workflow/ldd/state.go: engram", "outside this slice's surfaces"},
-	{"internal/workflow/ldd/state.go: .codegraph", "outside this slice's surfaces"},
-	{"internal/workflow/ldd/state.go: codegraph", "outside this slice's surfaces"},
-	{"internal/workflow/ldd/context.go: engram", "outside this slice's surfaces"},
-	{"internal/workflow/ldd/engramqueue.go: engram-queue", "the folder in the git common dir where Jhon queues its own state records for Engram (T222 S1b); a Jhon path, not the integration's"},
-	{"internal/workflow/ldd/engramqueue.go: .engram", "Engram's default data folder, named in the note when Jhon's sandbox keeps it read-only (T222 S3); v1 has no field for it, and a new field is v2"},
+	{"internal/workflow/ldd/handoff_state.go: engram", "outside this slice's surfaces"},
+	{"internal/workflow/ldd/handoff_state.go: .codegraph", "outside this slice's surfaces"},
+	{"internal/workflow/ldd/handoff_state.go: codegraph", "outside this slice's surfaces"},
+	{"internal/workflow/ldd/handoff_context.go: engram", "outside this slice's surfaces"},
+	{"internal/workflow/ldd/handoff_engramqueue.go: engram-queue", "the folder in the git common dir where Jhon queues its own state records for Engram (T222 S1b); a Jhon path, not the integration's"},
+	{"internal/workflow/ldd/handoff_engramqueue.go: .engram", "Engram's default data folder, named in the note when Jhon's sandbox keeps it read-only (T222 S3); v1 has no field for it, and a new field is v2"},
 	{"internal/entry/cli/cmd_doctor_context7.go: context7", "the shipped holders of its capability, doctor's clause when the judged tree's agents.yaml cannot be read (T58c, L1193); v1 has no field for them, and a new field is v2"},
 	{"internal/entry/hook/launchcontext.go: .codegraph", "CodeGraph's own index folder; v1 has no field for it, and a new field is v2 (integrations/README.md)"},
 	{"internal/entry/hook/launchcontext.go: .codegraph-wsl", "CodeGraph's own index folder under WSL; v1 has no field for it, and a new field is v2"},

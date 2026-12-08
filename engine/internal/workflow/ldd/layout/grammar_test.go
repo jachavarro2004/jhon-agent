@@ -108,11 +108,13 @@ func TestGrammarNamedOnlyHere(t *testing.T) {
 		"testrun/discover/projects.go layout.OpenSpec": "detection climbs to an ancestor's openspec/, never an ancestor's ldd/",
 		"testrun/discover/projects.go layout.Native":   "detection climbs to an ancestor's openspec/, never an ancestor's ldd/",
 		// Status's artifacts are an output contract named the same in every layout today.
-		`workflow/ldd/status.go "tasks.md"`: "jhon status names its artifacts (artifacts[].artifact, owed) with these labels",
-		`workflow/ldd/status.go "specs/"`:   "jhon status names its artifacts (artifacts[].artifact, owed) with these labels",
+		`workflow/ldd/status_derive.go "tasks.md"`: "jhon status names its artifacts (artifacts[].artifact, owed) with these labels",
+		`workflow/ldd/status_derive.go "specs/"`:   "jhon status names its artifacts (artifacts[].artifact, owed) with these labels",
+		`workflow/ldd/status_views.go "tasks.md"`:  "jhon status names its artifacts (artifacts[].artifact, owed) with these labels",
+		`workflow/ldd/status_views.go "specs/"`:    "jhon status names its artifacts (artifacts[].artifact, owed) with these labels",
 		// A delta spec's file name inside DeltaSpecs.
-		`workflow/ldd/status.go "spec.md"`:         "the delta specs' file name, shared by the shaped layouts",
-		`workflow/ldd/slicescenarios.go "spec.md"`: "the delta specs' file name, shared by the shaped layouts",
+		`workflow/ldd/status_artifacts.go "spec.md"`: "the delta specs' file name, shared by the shaped layouts",
+		`workflow/ldd/slice_scenarios.go "spec.md"`:  "the delta specs' file name, shared by the shaped layouts",
 		// The renderer checks generated prompt text, not a project's record.
 		`distribution/render/validate.go "tasks.md"`: "file names a rendered prompt may cite",
 		`distribution/render/validate.go "spec.md"`:  "file names a rendered prompt may cite",
