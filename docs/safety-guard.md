@@ -1684,7 +1684,7 @@ checks are unchanged.
   sandboxed command can write the project's `.git/config`. Every git the
   shell runs (the changes view, the side column, the memory and codegraph
   roots, the worktree registry, a sub-agent's `worktree add`) goes through
-  `shell/lib/git-read.ts`, with the keys Jhon's Go git takes
+  `shell/lib/platform/git-read.ts`, with the keys Jhon's Go git takes
   (`project.ReadGitCmd`): no fsmonitor, hook, pager, editor, ssh command,
   askpass, external diff, textconv or filter driver the repository names
   runs, and no replace ref is honoured. The owner's system and global

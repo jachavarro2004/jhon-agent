@@ -1,5 +1,5 @@
 /**
- * A fake `jhon` for the shell's settings (lib/settings.ts): a small node
+ * A fake `jhon` for the shell's settings (lib/platform/settings.ts): a small node
  * script that answers `jhon settings list --json` and `jhon settings set`
  * from a state file beside it, as the engine would (S38), and logs every
  * call. No test reads or writes the owner's settings.
@@ -8,7 +8,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
-import { installShellSettings, jhonSettingsBackend, SETTINGS_DEFAULTS, ShellSettings, type RetiredSetting, type SettingsBackend, type SettingValue } from "../lib/settings.ts";
+import { installShellSettings, jhonSettingsBackend, SETTINGS_DEFAULTS, ShellSettings, type RetiredSetting, type SettingsBackend, type SettingValue } from "../../lib/platform/settings.ts";
 
 /** The settings the migration writes on the owner's machine (L199): every opt-in integration on, and the desktop palette. */
 export const OWNER_SETTINGS: Readonly<Record<string, SettingValue>> = Object.freeze({

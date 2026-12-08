@@ -3,7 +3,7 @@
  * each read at the start (T15.15). A key pi already binds is refused, naming
  * pi's action (T165).
  */
-import type { ShellKey } from "../../settings.ts";
+import type { ShellKey } from "../../platform/settings.ts";
 import { NEXT_START, saveSetting, textRow, type CustomizeCategory, type CustomizeRow } from "./row.ts";
 
 /** What each key does, for its preview: `<key> opens the Jobs view.` */

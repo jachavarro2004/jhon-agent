@@ -85,7 +85,7 @@ func TestOwnerShellNote(t *testing.T) {
 	if got := OwnerShellNote("/usr/bin/fish"); !strings.Contains(got, "owner's shell is fish") || !strings.Contains(got, "set -x") {
 		t.Errorf("fish: %q", got)
 	}
-	// Claude Code's note keeps `!`: pi's is shell/lib/owner-shell.ts (L222).
+	// Claude Code's note keeps `!`: pi's is shell/lib/platform/owner-shell.ts (L222).
 	for _, s := range []string{"/usr/bin/fish", "/usr/bin/nu"} {
 		if got := OwnerShellNote(s); !strings.Contains(got, "(by hand or with `!`)") {
 			t.Errorf("%q: %q, want Claude Code's `!`", s, got)

@@ -15,7 +15,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { customizeRows } from "../lib/ui/customize/registry.ts";
 import { jhonThemes, PACKAGED_THEMES, themePreview } from "../lib/ui/customize/themes.ts";
-import { memorySettings } from "./fake-jhon-settings.ts";
+import { memorySettings } from "./support/fake-jhon-settings.ts";
 
 const noop = () => {};
 const hooks = { settings: memorySettings(), animations: noop, doubleEsc: noop, status: noop, redraw: noop };

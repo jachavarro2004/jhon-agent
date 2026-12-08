@@ -11,7 +11,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { registerBackgroundTasks, type BackgroundTasksDeps } from "../../lib/agents/background-tasks-tools.ts";
 import type { AgentDef, ChildEvent, ChildResult, RunOptions } from "../../lib/agents/agents.ts";
-import { memorySettings } from "../fake-jhon-settings.ts";
+import { memorySettings } from "./fake-jhon-settings.ts";
 
 type Handler = (event: any, ctx: any) => unknown;
 type Exec = { command: string; output(text: string): void; finish(code: number | null): void; fail(error: Error): void };

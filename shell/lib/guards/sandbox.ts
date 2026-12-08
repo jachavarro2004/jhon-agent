@@ -74,7 +74,7 @@ import { delimiter, join } from "node:path";
 import { createBashToolDefinition, createLocalBashOperations, getAgentDir, getShellConfig, SettingsManager, type BashOperations, type BashSpawnContext } from "@earendil-works/pi-coding-agent";
 import { HOOK_TIMEOUT_MS, runAsync, takeAlsoWrite, type Started } from "./guards.ts";
 import { BASH_BACKGROUND_TOOL, MONITOR_TOOL } from "../agents/background-tasks.ts";
-import { SANDBOX_EVENT } from "../events.ts";
+import { SANDBOX_EVENT } from "../platform/events.ts";
 
 /** `jhon sandbox status --json`, as the session keeps it; `unread` when it gave no answer. */
 export type SandboxPin =

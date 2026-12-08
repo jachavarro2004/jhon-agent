@@ -27,7 +27,7 @@
  */
 
 import { ContextBackstop } from "../conversation/context-backstop.ts";
-import { shellSettings } from "../settings.ts";
+import { shellSettings } from "../platform/settings.ts";
 
 /** The share of the window, in percent, past which the child budget comes if it is smaller. */
 export const CHILD_BACKSTOP_SHARE = 40;

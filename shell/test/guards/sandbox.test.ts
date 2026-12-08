@@ -19,9 +19,9 @@ import { registerBackgroundTasks } from "../../lib/agents/background-tasks-tools
 import { createTaskRegistry } from "../../lib/agents/background-tasks.ts";
 import { HOOK_TIMEOUT_MS, SHELL_CONTRACT } from "../../lib/guards/guards.ts";
 import { readSandboxStatus, SANDBOX_READ_REUSE_MS, sandboxOperations, sandboxShown, sandboxVerdict, wireSandbox } from "../../lib/guards/sandbox.ts";
-import { SANDBOX_EVENT } from "../../lib/events.ts";
+import { SANDBOX_EVENT } from "../../lib/platform/events.ts";
 import { waitFor } from "../support/bounded-wait.ts";
-import { useMemorySettings } from "../fake-jhon-settings.ts";
+import { useMemorySettings } from "../support/fake-jhon-settings.ts";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 

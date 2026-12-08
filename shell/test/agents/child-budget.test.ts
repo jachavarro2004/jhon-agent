@@ -32,9 +32,9 @@ import { fileURLToPath } from "node:url";
 import jhon, { CONFIG_FILE } from "../../extensions/jhon.ts";
 import { parseAgent, runAgent, type AgentDef, type ChildResult } from "../../lib/agents/agents.ts";
 import { childBudgetNotice, isLookup, readBudgetNotice, readOnlyBash, workerReadBudgetNotice } from "../../lib/agents/child-budget.ts";
-import { installShellSettings, SETTINGS_DEFAULTS, shellSettings } from "../../lib/settings.ts";
-import { telemetryDir } from "../../lib/telemetry.ts";
-import { memorySettings, OWNER_SETTINGS, useMemorySettings } from "../fake-jhon-settings.ts";
+import { installShellSettings, SETTINGS_DEFAULTS, shellSettings } from "../../lib/platform/settings.ts";
+import { telemetryDir } from "../../lib/platform/telemetry.ts";
+import { memorySettings, OWNER_SETTINGS, useMemorySettings } from "../support/fake-jhon-settings.ts";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const temps: string[] = [];

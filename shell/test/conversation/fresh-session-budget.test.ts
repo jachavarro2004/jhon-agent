@@ -7,9 +7,9 @@
 import "../isolated-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { installShellSettings, SETTINGS_DEFAULTS, shellSettings } from "../../lib/settings.ts";
+import { installShellSettings, SETTINGS_DEFAULTS, shellSettings } from "../../lib/platform/settings.ts";
 import { FreshSessionLatch } from "../../lib/conversation/fresh-session.ts";
-import { memorySettings } from "../fake-jhon-settings.ts";
+import { memorySettings } from "../support/fake-jhon-settings.ts";
 
 test("the token budget is three quarters of shell.behaviour.compact_tokens, 150000 by default", () => {
 	assert.equal(SETTINGS_DEFAULTS["shell.behaviour.compact_tokens"], 200000);

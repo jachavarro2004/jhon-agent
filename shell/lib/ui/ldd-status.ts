@@ -13,7 +13,7 @@ import { basename, dirname, isAbsolute, join, sep } from "node:path";
 import { promisify } from "node:util";
 import { STATES } from "./primitives/states.ts";
 import { THEME_NAME } from "./primitives/paint.ts";
-import { gitSync } from "../git-read.ts";
+import { gitSync } from "../platform/git-read.ts";
 import { isSessionChangeEvidence, sameSnapshot, SESSION_CHANGE_ENTRY } from "./session-changes.ts";
 import { isChangeChoiceName, sessionChangeChoice } from "./session-change-choice.ts";
 import { resolveSessionWorktree, SESSION_WORKTREE_ENTRY, type WorktreeResolver } from "./session-worktree-registry.ts";

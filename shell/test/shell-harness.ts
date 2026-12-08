@@ -7,9 +7,9 @@
 import "./isolated-env.ts";
 import { initTheme, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import installShellUi, { type JhonPromptEditor, type ShellDeps } from "../extensions/ui.ts";
-import { installShellSettings, type SettingValue } from "../lib/settings.ts";
+import { installShellSettings, type SettingValue } from "../lib/platform/settings.ts";
 import { stripAnsi } from "../lib/ui/terminal-theme.ts";
-import { envOverrides, memorySettings } from "./fake-jhon-settings.ts";
+import { envOverrides, memorySettings } from "./support/fake-jhon-settings.ts";
 
 initTheme("dark");
 

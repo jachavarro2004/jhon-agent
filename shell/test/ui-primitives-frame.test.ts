@@ -15,7 +15,7 @@ import {
 	renderDivider, renderMeter, renderPick, renderRule, renderTintedBlock, setCardStyle, spread, stripAnsi, surfaceOpener,
 	type Card, type CardStyle,
 } from "../lib/ui/primitives/index.ts";
-import { useMemorySettings } from "./fake-jhon-settings.ts";
+import { useMemorySettings } from "./support/fake-jhon-settings.ts";
 import { SNAPSHOT_WIDTHS, assertRows, padded, plainTheme, rowsAt, spread as spreadRow } from "./rows.ts";
 
 const paint = plainPainter();

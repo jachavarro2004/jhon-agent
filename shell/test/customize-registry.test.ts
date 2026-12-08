@@ -16,9 +16,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { ENGINE_ONLY_SETTINGS, SETTINGS_DEFAULTS } from "../lib/settings.ts";
+import { ENGINE_ONLY_SETTINGS, SETTINGS_DEFAULTS } from "../lib/platform/settings.ts";
 import { CUSTOMIZE_CATEGORIES, CUSTOMIZE_WORDS, customizeDescription, customizeRows, unknownCategoryNotice } from "../lib/ui/customize/registry.ts";
-import { memorySettings } from "./fake-jhon-settings.ts";
+import { memorySettings } from "./support/fake-jhon-settings.ts";
 
 const noop = () => {};
 const hooks = { settings: memorySettings(), animations: noop, doubleEsc: noop, status: noop, redraw: noop };

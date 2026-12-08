@@ -1,6 +1,6 @@
 /**
  * shell/lib/ui/appearance-policy.ts — the appearance settings the shell reads
- * when it starts and Customize writes (lib/settings.ts holds them; `jhon
+ * when it starts and Customize writes (lib/platform/settings.ts holds them; `jhon
  * settings set` saves them):
  *
  *   shell.appearance.animations  full | off, here quality | potato (T15.3)
@@ -12,7 +12,7 @@
  * Unreadable settings give the defaults and say so (`malformed`); a write
  * that jhon refuses throws its reason and leaves the file as it was.
  */
-import { shellSettings, type AnimationsSetting, type ShellSettings } from "../settings.ts";
+import { shellSettings, type AnimationsSetting, type ShellSettings } from "../platform/settings.ts";
 
 export const ANIMATION_KEY = "shell.appearance.animations";
 const STATUS_KEY = "shell.appearance.status";

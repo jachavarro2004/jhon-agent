@@ -1,5 +1,5 @@
 /**
- * shell/lib/m365.ts — the `m365_read` tool: pi reads Microsoft 365 (the
+ * shell/lib/platform/m365.ts — the `m365_read` tool: pi reads Microsoft 365 (the
  * HUs in SharePoint) through Claude Code, read-only.
  *
  * pi-claude-bridge always blocks claude.ai's cloud MCP, and Microsoft 365 is

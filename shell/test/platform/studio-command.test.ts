@@ -6,14 +6,14 @@
  *
  *   jhon test
  */
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { lddPrompt } from "../lib/workflow/ldd-command.ts";
-import { STUDIO_BIN, studioSkill, videoPrompt, type Run } from "../lib/studio-command.ts";
+import { lddPrompt } from "../../lib/workflow/ldd-command.ts";
+import { STUDIO_BIN, studioSkill, videoPrompt, type Run } from "../../lib/platform/studio-command.ts";
 
 const SKILL = "---\nname: video\ndescription: Make a video.\n---\n\n# Make a video\n\nIf the user named a source, use it.\n";
 

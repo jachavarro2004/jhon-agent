@@ -3,7 +3,7 @@
  * theme (themes.ts), the animations, the glyphs, the tool icons, G's card style, surface and
  * density, and the status line (T15.15: one file per category, registry.ts in order).
  */
-import { SETTINGS_DEFAULTS } from "../../settings.ts";
+import { SETTINGS_DEFAULTS } from "../../platform/settings.ts";
 import { writeAnimationPolicy, writeVisualSettings, type AnimationPolicy } from "../appearance-policy.ts";
 import { TOOL_ICONS, type ToolFamily } from "../primitives/index.ts";
 import { attempt, boolRow, type CustomizeCategory, type CustomizeHooks } from "./row.ts";

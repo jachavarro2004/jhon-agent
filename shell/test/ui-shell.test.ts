@@ -11,13 +11,13 @@ import { resolveSessionWorktree } from "../lib/ui/session-worktree-registry.ts";
 import { SESSION_PROFILE_CHANGED, SESSION_PROFILE_ENTRY } from "../lib/conversation/session-profile.ts";
 import installShellUi, { createActiveProfileReader, JhonPromptEditor } from "../extensions/ui.ts";
 import { barModel, renderTopRow } from "../lib/ui/bars.ts";
-import { SANDBOX_EVENT } from "../lib/events.ts";
+import { SANDBOX_EVENT } from "../lib/platform/events.ts";
 import { paneState, type PanePart } from "../lib/ui/pane.ts";
 import { refreshSelection } from "../lib/ui/ldd-status.ts";
 import type { ThemeLike as ShellBarTheme } from "../lib/ui/primitives/index.ts";
 import { stripAnsi } from "../lib/ui/terminal-theme.ts";
-import { installShellSettings, type SettingValue } from "../lib/settings.ts";
-import { envOverrides, memorySettings } from "./fake-jhon-settings.ts";
+import { installShellSettings, type SettingValue } from "../lib/platform/settings.ts";
+import { envOverrides, memorySettings } from "./support/fake-jhon-settings.ts";
 
 // extensions/ui.ts against a stand-in pi: the status bar and the top row,
 // the pane's parts, the prompt, the stall recovery, the LDD reads and

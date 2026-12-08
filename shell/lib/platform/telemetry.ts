@@ -1,5 +1,5 @@
 /**
- * shell/lib/telemetry.ts — the jhon shell's own events, beside the engine's:
+ * shell/lib/platform/telemetry.ts — the jhon shell's own events, beside the engine's:
  * one JSON line each, appended to ~/.local/share/jhon/telemetry/<UTC day>.jsonl
  * in the engine's format (engine/internal/record/telemetry): an OpenTelemetry log
  * record, `{time, name, severity, attributes}`. It records what only the

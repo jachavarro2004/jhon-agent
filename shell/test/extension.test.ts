@@ -20,12 +20,12 @@ import { fileURLToPath } from "node:url";
 import { OWNER_WAIT_EVENT } from "../lib/agents/attention.ts";
 import jhon, { claudeCall, inspect, judge, loadConfig, CONFIG_FILE, SESSION_ENTRY, AUTHORIZATION_ENTRY, ANSWER_ONCE, ANSWER_GRANT, ANSWER_NO, ANSWER_SESSION, askClasses, type JhonPiConfig } from "../extensions/jhon.ts";
 import { createServer } from "node:net";
-import { memoryDir } from "../lib/memory.ts";
+import { memoryDir } from "../lib/platform/memory.ts";
 import { continuedScope } from "../lib/agents/agents.ts";
 import { ModelChoice } from "../lib/conversation/model-choice.ts";
 import { lddPrompt } from "../lib/workflow/ldd-command.ts";
 import { lddForSidebar, type LddStatus } from "../lib/ui/ldd-status.ts";
-import { OWNER_SETTINGS, useMemorySettings } from "./fake-jhon-settings.ts";
+import { OWNER_SETTINGS, useMemorySettings } from "./support/fake-jhon-settings.ts";
 import { SHELL_CONTRACT, contractMismatch, formatEdited, inspectArgv } from "../lib/guards/guards.ts";
 import { SESSION_SECTION } from "../lib/ui/append-system-prompt.ts";
 
@@ -2031,8 +2031,8 @@ test("the main session compacts after a reply once its context reaches 60% of it
 // T115a (L691): compaction too comes at whichever is first, compact_at's
 // share or shell.behaviour.compact_tokens (200000 by default; 0 is none).
 test("on a 1M window the main session compacts once past the token budget; a small window compacts at the share as before; a budget of 0 leaves only the share", async () => {
-  const { installShellSettings } = await import("../lib/settings.ts");
-  const { memorySettings } = await import("./fake-jhon-settings.ts");
+  const { installShellSettings } = await import("../lib/platform/settings.ts");
+  const { memorySettings } = await import("./support/fake-jhon-settings.ts");
   const settle = loaded(agentDir()).handlers.get("agent_settled")!;
   const compactions: Array<{ onComplete?: () => void }> = [];
   const notes: string[] = [];
@@ -2201,7 +2201,7 @@ test("on a very large window the main session suggests a fresh session once past
 });
 
 test("the orchestrator learns the owner's shell and that pi has no `!`: a command for the owner is a plain line for their own terminal, written for their shell (L222)", async () => {
-  const { ownerShellNote } = await import("../lib/owner-shell.ts");
+  const { ownerShellNote } = await import("../lib/platform/owner-shell.ts");
   assert.equal(ownerShellNote("/usr/bin/fish"), "- The owner's shell is fish. pi has no `!`: a command you hand the owner is a plain line they run in their own terminal, written for fish: `set -x NAME value` or `env NAME=value cmd`, never `export`; `(cmd)` or `$(cmd)`; no heredocs, `[[ ]]`, or `for x in ...; do ...; done` (fish: `for x in ...; ...; end`). Your own Bash tool stays POSIX.");
   assert.equal(ownerShellNote("/usr/bin/nu"), "- The owner's shell is nushell. pi has no `!`: a command you hand the owner is a plain line they run in their own terminal, written for nu, or wrapped in `bash -c '...'`. Your own Bash tool stays POSIX.");
   for (const s of ["bash", "zsh", "sh"]) {

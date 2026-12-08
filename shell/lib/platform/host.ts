@@ -1,5 +1,5 @@
 /**
- * shell/lib/host.ts — the multiplexer the shell runs in, as its bridge says
+ * shell/lib/platform/host.ts — the multiplexer the shell runs in, as its bridge says
  * (T24b). Jhon knows no multiplexer: a bridge extension announces one on pi's
  * event bus as `jhon:host` `{ name, alerts?, showsPath? }`, at its own start
  * and in answer to the shell's `jhon:host?` query at session start, so the

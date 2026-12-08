@@ -15,7 +15,7 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { wireSandbox } from "../lib/guards/sandbox.ts";
-import { SANDBOX_EVENT } from "../lib/events.ts";
+import { SANDBOX_EVENT } from "../lib/platform/events.ts";
 
 type Handler = (event: unknown, ctx: unknown) => unknown;
 

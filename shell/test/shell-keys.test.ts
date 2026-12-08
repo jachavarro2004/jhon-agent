@@ -15,8 +15,8 @@ import { tmpdir } from "node:os";
 import { customizeRows } from "../lib/ui/customize/registry.ts";
 import { KEYS, piReservedAction } from "../lib/ui/customize/keys.ts";
 import { registerBackgroundTasks, jobsKey } from "../lib/agents/background-tasks-tools.ts";
-import { SETTINGS_DEFAULTS } from "../lib/settings.ts";
-import { envOverrides, memorySettings } from "./fake-jhon-settings.ts";
+import { SETTINGS_DEFAULTS } from "../lib/platform/settings.ts";
+import { envOverrides, memorySettings } from "./support/fake-jhon-settings.ts";
 
 const noop = () => {};
 const envSettings = (env: NodeJS.ProcessEnv) => memorySettings({}, undefined, envOverrides(env));

@@ -86,7 +86,7 @@ failure); "text" means the output is shown to the owner as it is.
 | `jhon.json` | `jhon` (the release's binary), `orchestrator` (the main prompt's file), `vcsDirs`, `protected`, `inspectAllow` (string lists). |
 | `jhon-orchestrator.md` | The text appended to the main session's system prompt. |
 | `agents/<name>.md` | A frontmatter block (`name`, `description`, `model`, optional `thinking`, optional `bounded: true`, a `tools` block list of pi tool names), then the agent's prompt. |
-| `settings.json` | Lists `<release>/shell` among its packages, so pi loads this package, and names its theme, `rose-ink`, which `jhon palette` writes under the agent directory's `themes/` (seeded by the render, rewritten by `lib/rose-ink.ts` when the desktop palette changes). |
+| `settings.json` | Lists `<release>/shell` among its packages, so pi loads this package, and names its theme, `rose-ink`, which `jhon palette` writes under the agent directory's `themes/` (seeded by the render, rewritten by `lib/platform/rose-ink.ts` when the desktop palette changes). |
 
 `/jhon-ldd` reads the release's own `runtimes/claude-code/plugin/skills/jhon-ldd/SKILL.md`
 (beside `shell/` in the release): its body is the prompt, its action table the
@@ -108,7 +108,7 @@ rows from `jhon profile json`; the binary knows one default profile.
 ## What the shell records of its own use
 
 The shell appends a `jhon-ui-use` session entry (`pi.appendEntry`, kept out
-of the model's context) each time a person uses its UI (`lib/ui-use.ts`):
+of the model's context) each time a person uses its UI (`lib/platform/ui-use.ts`):
 `{ "type": "custom", "customType": "jhon-ui-use", "data": { "feature": <name> } }`.
 `feature` names what ran: `/<command>` for a command (`/jhon:agents`),
 `key <key>` for a shortcut (`key alt+s`), and `click <view>` for a click the

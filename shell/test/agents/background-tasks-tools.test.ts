@@ -14,11 +14,11 @@ import { join } from "node:path";
 import test, { after } from "node:test";
 import { backgroundTasksKey, registerBackgroundTasks, TASK_NOTICE_TYPE, type BackgroundTasksDeps } from "../../lib/agents/background-tasks-tools.ts";
 import { publishRunningWork, runningWork } from "../../lib/conversation/announce-stop.ts";
-import { OPEN_TASKS_EVENT, TASKS_EVENT } from "../../lib/events.ts";
-import { UI_USE_ENTRY } from "../../lib/ui-use.ts";
+import { OPEN_TASKS_EVENT, TASKS_EVENT } from "../../lib/platform/events.ts";
+import { UI_USE_ENTRY } from "../../lib/platform/ui-use.ts";
 import type { JobExecOperations } from "../../lib/agents/background-tasks.ts";
 import type { AgentDef, ChildResult } from "../../lib/agents/agents.ts";
-import { envOverrides, memorySettings } from "../fake-jhon-settings.ts";
+import { envOverrides, memorySettings } from "../support/fake-jhon-settings.ts";
 
 // The settings `jhon settings` would give the shell under an environment (S38).
 const envSettings = (env: NodeJS.ProcessEnv) => memorySettings({}, undefined, envOverrides(env));
@@ -306,7 +306,7 @@ test("the open-tasks event opens /jhon:agents, or /jhon:jobs when it names the j
 	h.listeners.get(OPEN_TASKS_EVENT)?.({ ctx });
 	h.listeners.get(OPEN_TASKS_EVENT)?.({ ctx, view: "jobs" });
 	await settle();
-	// T171 (L1438): each click is counted, as commands and shortcuts are (lib/ui-use.ts).
+	// T171 (L1438): each click is counted, as commands and shortcuts are (lib/platform/ui-use.ts).
 	assert.deepEqual(h.entries, [[UI_USE_ENTRY, { feature: "click agents" }], [UI_USE_ENTRY, { feature: "click jobs" }]]);
 	assert.deepEqual(noted, ["The Agents view needs TUI mode.", "The Jobs view needs TUI mode."]);
 });

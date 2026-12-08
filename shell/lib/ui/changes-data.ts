@@ -5,7 +5,7 @@
  *
  * Per worktree, two git reads (`git status --porcelain=v1 -z
  * --untracked-files=all` and `git diff --numstat -z HEAD`), with optional
- * locks off (lib/git-read.ts): each changed file with its state letter (M, A,
+ * locks off (lib/platform/git-read.ts): each changed file with its state letter (M, A,
  * D, R, U, `?` untracked), its added and removed lines, and whether it is
  * binary. Both name files with `-z`, so a path is taken as it is, quotes,
  * spaces and newlines in it included. An untracked folder (a repository
@@ -25,7 +25,7 @@
 import { execFile } from "node:child_process";
 import { lstat, open, readlink } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { gitCallAsync } from "../git-read.ts";
+import { gitCallAsync } from "../platform/git-read.ts";
 
 /** One changed file: its path from the worktree's top, its state, its lines. */
 export interface ChangedPath {
@@ -75,7 +75,7 @@ export const COUNT_AT_ONCE = 16;
 export const GIT_MAX_BUFFER = 32 << 20;
 const GIT_TIMEOUT_MS = 10_000;
 
-/** One git read of the view, neutral (lib/git-read.ts): a program the repository's configuration names never runs. */
+/** One git read of the view, neutral (lib/platform/git-read.ts): a program the repository's configuration names never runs. */
 export const gitRun: GitRun = (args, cwd) => gitCallAsync(args, cwd).then((call) => new Promise((resolve, reject) => {
 	execFile("git", call.args, { cwd, env: call.env, timeout: GIT_TIMEOUT_MS, maxBuffer: GIT_MAX_BUFFER, encoding: "utf8" }, (error, stdout) => (error ? reject(error) : resolve(stdout)));
 }));

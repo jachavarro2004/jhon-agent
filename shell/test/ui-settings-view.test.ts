@@ -16,7 +16,7 @@ import { visibleWidth } from "@earendil-works/pi-tui";
 import { customizeRows as settingsRows } from "../lib/ui/customize/registry.ts";
 import { SETTINGS_TWO_PANES, SettingsView, type SettingRow } from "../lib/ui/settings-view.ts";
 import { stripAnsi } from "../lib/ui/terminal-theme.ts";
-import { memorySettings } from "./fake-jhon-settings.ts";
+import { memorySettings } from "./support/fake-jhon-settings.ts";
 
 const plain = { fg: (_c: string, t: string) => t, bold: (t: string) => t };
 const tagged = { fg: (c: string, t: string) => `<${c}>${t}</${c}>`, bg: (c: string, t: string) => `[${c}]${t}[/${c}]`, bold: (t: string) => `<b>${t}</b>` };
@@ -286,7 +286,7 @@ test("the Settings rows are exactly the shell.* keys `jhon settings list --json`
 	const { dirname, join } = await import("node:path");
 	const { fileURLToPath } = await import("node:url");
 	const { customizeRows: settingsRows } = await import("../lib/ui/customize/registry.ts");
-	const { memorySettings } = await import("./fake-jhon-settings.ts");
+	const { memorySettings } = await import("./support/fake-jhon-settings.ts");
 	const bin = process.env.JHON_TEST_BIN || join(dirname(fileURLToPath(import.meta.url)), "..", "..", "build", "jhon");
 	const home = mkdtempSync(join(tmpdir(), "jhon-settings-rows-"));
 	t.after(() => rmSync(home, { recursive: true, force: true }));

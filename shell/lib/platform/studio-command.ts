@@ -1,5 +1,5 @@
 /**
- * shell/lib/studio-command.ts — pi's /jhon:video (odd/tasks/jhon-studio.md
+ * shell/lib/platform/studio-command.ts — pi's /jhon:video (odd/tasks/jhon-studio.md
  * S3): jhon-studio's video skill as a command, registered only while
  * integrations.studio is on (off, nothing about video is registered or
  * shown). In Claude Code the same skill is /jhon-studio:video, from the
@@ -19,7 +19,7 @@
 import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { parseFrontmatter } from "@earendil-works/pi-coding-agent";
-import { lddPrompt } from "./workflow/ldd-command.ts";
+import { lddPrompt } from "../workflow/ldd-command.ts";
 
 /** The setting that turns jhon-studio on (integrations/studio/manifest.yaml). */
 export const STUDIO_SETTING = "integrations.studio";

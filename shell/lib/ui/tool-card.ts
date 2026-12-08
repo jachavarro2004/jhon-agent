@@ -21,7 +21,7 @@
  */
 import { keyHint } from "@earendil-works/pi-coding-agent";
 import { visibleWidth, wrapTextWithAnsi, type Component } from "@earendil-works/pi-tui";
-import { shellSettings } from "../settings.ts";
+import { shellSettings } from "../platform/settings.ts";
 import { renderTintedBlock, renderTintedBody, tintedBodyRoom, tintedTitleRoom, type BlockTheme } from "./primitives/block.ts";
 import { CARD_STYLE, cardStyle } from "./primitives/card.ts";
 import { clip, fit, stripAnsi } from "./primitives/fit.ts";

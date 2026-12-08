@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { changeMode, SUPER_YOLO_QUESTION, type ModeData } from "../lib/ui/jhon-panel-grants.ts";
 import { customizeRows as settingsRows } from "../lib/ui/customize/registry.ts";
-import { memorySettings } from "./fake-jhon-settings.ts";
+import { memorySettings } from "./support/fake-jhon-settings.ts";
 
 const root = "/p/acme";
 const at = (mode: string): ModeData => ({ mode, root, since: null });

@@ -15,7 +15,7 @@
  * later T174 slices; until then this keeps the shell's current rows.
  */
 import { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import { shellSettings } from "../../settings.ts";
+import { shellSettings } from "../../platform/settings.ts";
 import { asciiText, glyph } from "./glyphs.ts";
 import { paintSurface, surfaceOpener, type SurfaceTheme } from "./tint.ts";
 

@@ -31,10 +31,10 @@
  *   session, and fails where no one can answer (pi/ask.ts).
  * - The `m365_read` tool reads Microsoft 365 (the HUs in SharePoint), which
  *   pi-claude-bridge never reaches, through a headless Claude Code limited
- *   on its command line to the read tools (lib/m365.ts).
+ *   on its command line to the read tools (lib/platform/m365.ts).
  *
  * - The main session reads and writes the project's file memory, the one
- *   Claude Code keeps (lib/memory.ts): its index MEMORY.md is appended to
+ *   Claude Code keeps (lib/platform/memory.ts): its index MEMORY.md is appended to
  *   the prompt on every turn, so either runtime picks up what the other saved.
  * - The main session records how it runs (SESSION_ENTRY: pi's mode, the
  *   orchestrator and its delegation mode; DELEGATION_ENTRY at a mode switch,
@@ -52,7 +52,7 @@
  * Following a desktop palette is an opt-in integration (L197, T55): only with
  * integrations.theme.palette = "desktop" ("ryoku", its older name) does `jhon palette` rewrite
  * <agent dir>/themes/rose-ink.json from it whenever the wallpaper changes
- * (lib/rose-ink.ts; pi hot-reloads it), and, where one stands
+ * (lib/platform/rose-ink.ts; pi hot-reloads it), and, where one stands
  * (lib/desktop-palette.ts), the header is the rashin poster Neovim draws,
  * painted in those colors. Off, pi keeps its own header and nothing reads
  * the desktop's files.
@@ -70,10 +70,10 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { PALETTE_PATH, NVIM_SPEC_PATH, poster, readPalette, readWordmark } from "../lib/desktop-palette.ts";
-import { ownerShellNote } from "../lib/owner-shell.ts";
+import { ownerShellNote } from "../lib/platform/owner-shell.ts";
 import { appendSessionOnce } from "../lib/ui/append-system-prompt.ts";
-import { followPalette } from "../lib/rose-ink.ts";
-import { askHosts, listenForHosts } from "../lib/host.ts";
+import { followPalette } from "../lib/platform/rose-ink.ts";
+import { askHosts, listenForHosts } from "../lib/platform/host.ts";
 import { CONFIG_FILE, claudeCall, contractMismatch, formatEdited, inspect, judge, loadConfig, type OwnerAsk } from "../lib/guards/guards.ts";
 import { wireSandbox } from "../lib/guards/sandbox.ts";
 import { childSession, continuation, continuedScope, knownAgents, refuseTask, resolveAgent, runAgent, type AgentDef, type ChildEvent, type ChildResult, type ChildSession, type RunOptions } from "../lib/agents/agents.ts";
@@ -86,20 +86,20 @@ import { WriterBudget } from "../lib/guards/writer-guard.ts";
 import { ChildContextBudget, ChildReadBudget, readBudgetApplies, readBudgetKind } from "../lib/agents/child-budget.ts";
 import { waitingForOwner } from "../lib/agents/attention.ts";
 import { formatTaskDuration, registerBackgroundTasks } from "../lib/agents/background-tasks-tools.ts";
-import { counted } from "../lib/ui-use.ts";
-import { shellSettings } from "../lib/settings.ts";
+import { counted } from "../lib/platform/ui-use.ts";
+import { shellSettings } from "../lib/platform/settings.ts";
 import { FULLSCREEN_OVERLAY } from "../lib/ui/fullscreen-view.ts";
-import { memoryDir, projectRoot } from "../lib/memory.ts";
-import { gitReadEnv } from "../lib/git-read.ts";
+import { memoryDir, projectRoot } from "../lib/platform/memory.ts";
+import { gitReadEnv } from "../lib/platform/git-read.ts";
 import { nativeReviewDisabled, registryCompleter, runReview } from "../lib/workflow/review-tool.ts";
-import { m365Read } from "../lib/m365.ts";
+import { m365Read } from "../lib/platform/m365.ts";
 import { delegationRenderers, type DelegationProfile, type DelegationStatus } from "../lib/ui/delegation-card.ts";
 import { reviewRenderers } from "../lib/ui/review-card.ts";
 import { createWorktree, sameRepoWorktree, worktreeNote } from "../lib/workflow/worktree.ts";
 import { completeWord, lddChanges, PROFILE_ACTIONS } from "../lib/ui/jhon-commands.ts";
 import { LDD_SKILL, lddCompletions, lddPrompt } from "../lib/workflow/ldd-command.ts";
 import { commandPrompts } from "../lib/workflow/command-prompt.ts";
-import { STUDIO_SETTING, VIDEO_DESCRIPTION, offForSession, studioSkill, videoPrompt } from "../lib/studio-command.ts";
+import { STUDIO_SETTING, VIDEO_DESCRIPTION, offForSession, studioSkill, videoPrompt } from "../lib/platform/studio-command.ts";
 import { ModelChoice, settingsDefaults, UNCHOSEN_ENDED, UNCHOSEN_HINT, UNCHOSEN_NO, UNCHOSEN_YES, unchosenQuestion } from "../lib/conversation/model-choice.ts";
 import { JhonPanel, jhonPanelKey, modelsOffered, registryModels, type ProfilesData, type View } from "../lib/ui/jhon-panel.ts";
 import { compactAt } from "../lib/ui/bars.ts";
@@ -114,11 +114,11 @@ import { registerSubagentWorktree } from "../lib/ui/session-worktree-registry.ts
 import { closeWithRepaint, GRANTS_OVERLAY } from "../lib/ui/overlay.ts";
 import { openInExternalEditor } from "../lib/ui/jhon-panel-editor.ts";
 import { execFile } from "node:child_process";
-import { recordEvent } from "../lib/telemetry.ts";
+import { recordEvent } from "../lib/platform/telemetry.ts";
 import { lddReminder, reminderAnswer } from "../lib/workflow/ldd-reminder.ts";
 import { parseSessionBrief, sessionBriefs } from "../lib/conversation/session-brief.ts";
 import { cleansAtStart, runArchivedCleanup } from "../lib/conversation/archived-cleanup.ts";
-import { codegraphIndexed, withoutCodegraph } from "../lib/codegraph.ts";
+import { codegraphIndexed, withoutCodegraph } from "../lib/platform/codegraph.ts";
 import { ROUTE_MESSAGE, SessionPrompt, compactSkills, memoryIndexPrompt, splitRoute } from "../lib/conversation/session-prompt.ts";
 import { ToolPolicy, enabledOnBranch, toolsMoreTool } from "../lib/conversation/tools-deferred.ts";
 import { CHANGE_ASK_MS, FULL_MESSAGE, changeMoment, fullOnBranch, fullTrigger, setContextLevel } from "../lib/conversation/lean-context.ts";
@@ -438,7 +438,7 @@ function defaultBase(cwd: string): string {
 }
 
 export default function jhon(pi: any): void {
-  // Its commands and shortcuts are counted (lib/ui-use.ts).
+  // Its commands and shortcuts are counted (lib/platform/ui-use.ts).
   pi = counted(pi);
   const agentDir = process.env.PI_CODING_AGENT_DIR || join(homedir(), ".pi", "agent");
   const config = loadConfig(agentDir);
@@ -446,7 +446,7 @@ export default function jhon(pi: any): void {
   const mismatch = config ? contractMismatch(config) : null;
   const child = isChild();
   const limits = childLimits();
-  // A multiplexer bridge may announce its host at any time (jhon:host, lib/host.ts).
+  // A multiplexer bridge may announce its host at any time (jhon:host, lib/platform/host.ts).
   if (!child) listenForHosts(pi.events);
   let stopPalette: (() => void) | undefined;
   // Only paths: nothing is read from them unless the settings follow the desktop palette.

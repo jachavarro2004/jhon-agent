@@ -31,14 +31,14 @@ import { clip, glyph, METER_CELLS, meterTone, paintSurface, renderMeter, themePa
 import { sanitizeTerminalText } from "./terminal-theme.ts";
 import { panelSurfaceOpener } from "./shell-panel.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { shellSettings, type ShellSettings } from "../settings.ts";
+import { shellSettings, type ShellSettings } from "../platform/settings.ts";
 import { resetDay, type BarWindow } from "./usage.ts";
 
 /** What the two bars show. */
 export interface BarModel {
 	/** The session's folder, absolute. */
 	cwd: string;
-	/** A multiplexer host shows the path itself (lib/host.ts): the top row names the project alone (L112). */
+	/** A multiplexer host shows the path itself (lib/platform/host.ts): the top row names the project alone (L112). */
 	hostShowsPath?: boolean;
 	branch: string | null;
 	/** `· N edited` beside the branch: the files the session's own writes changed (session-changes.ts), committed since or not. */

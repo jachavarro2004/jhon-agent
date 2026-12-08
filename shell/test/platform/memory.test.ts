@@ -1,19 +1,19 @@
 /**
- * Unit tests for shell/lib/memory.ts: pi's main session reads and writes the
+ * Unit tests for shell/lib/platform/memory.ts: pi's main session reads and writes the
  * project memory Claude Code keeps, named as Claude Code names it, shared by
  * every worktree of a clone, with its index loaded into the prompt.
  *
  *   jhon test
  */
 
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MEMORY_INDEX_LINES, memoryDir, memoryPrompt, projectRoot } from "../lib/memory.ts";
+import { MEMORY_INDEX_LINES, memoryDir, memoryPrompt, projectRoot } from "../../lib/platform/memory.ts";
 
 const temps: string[] = [];
 after(() => { for (const d of temps) rmSync(d, { recursive: true, force: true }); });

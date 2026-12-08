@@ -21,8 +21,8 @@ import {
 	type TodoState,
 } from "../lib/workflow/todo.ts";
 import { todoResultText } from "../lib/workflow/todo-context.ts";
-import { counted } from "../lib/ui-use.ts";
-import { shellSettings } from "../lib/settings.ts";
+import { counted } from "../lib/platform/ui-use.ts";
+import { shellSettings } from "../lib/platform/settings.ts";
 import { NOT_THE_OWNER, fromTheShell, withoutTheMark } from "../lib/conversation/from-the-shell.ts";
 
 /*
@@ -215,7 +215,7 @@ const hasActionable = (state: TodoState) => state.tasks.some((task) => task.stat
 type MouseEvent = Parameters<NonNullable<Component["handleMouse"]>>[0];
 
 export default function jhonTodo(pi: ExtensionAPI, env: NodeJS.ProcessEnv = process.env): void {
-	// Its commands and shortcuts are counted (lib/ui-use.ts).
+	// Its commands and shortcuts are counted (lib/platform/ui-use.ts).
 	pi = counted(pi);
 	if (!todoEnabled(env)) return;
 	const child = isChild(env);

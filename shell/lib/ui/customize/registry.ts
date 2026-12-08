@@ -3,7 +3,7 @@
  * L179): its categories in order, one file each. The overlay's rows, the
  * /jhon:customize words, its description and its notice for an unknown word
  * all come from here. To add a row: add it to its category's file; a new
- * key also needs its default in SETTINGS_DEFAULTS (lib/settings.ts) and one
+ * key also needs its default in SETTINGS_DEFAULTS (lib/platform/settings.ts) and one
  * schema line in engine/internal/distribution/settings (shell/README.md, "Adding to
  * Customize"). To add a category: one file here and one entry below.
  */

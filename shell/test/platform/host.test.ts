@@ -1,8 +1,8 @@
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import * as host from "../lib/host.ts";
-import { HOST_EVENT, HOST_QUERY_EVENT, askHosts, forgetHosts, hostShowsPath, isHostAnnouncement, listenForHosts } from "../lib/host.ts";
+import * as host from "../../lib/platform/host.ts";
+import { HOST_EVENT, HOST_QUERY_EVENT, askHosts, forgetHosts, hostShowsPath, isHostAnnouncement, listenForHosts } from "../../lib/platform/host.ts";
 
 function bus() {
   const listeners = new Map<string, Set<(data: unknown) => void>>();

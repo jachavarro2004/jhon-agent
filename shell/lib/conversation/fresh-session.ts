@@ -11,7 +11,7 @@
  * context-notice gives.
  */
 
-import { shellSettings } from "../settings.ts";
+import { shellSettings } from "../platform/settings.ts";
 
 /** The custom message that hands the agent the context notice. */
 export const FRESH_SESSION_ENTRY = "jhon-fresh-session";

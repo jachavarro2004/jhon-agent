@@ -19,14 +19,14 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import jhonShellUi, { type ShellDeps } from "../extensions/ui.ts";
 import jhonTodo from "../extensions/todo.ts";
 import { PANE_BREAKPOINT, paneState, type PanePart } from "../lib/ui/pane.ts";
-import { TASKS_EVENT } from "../lib/events.ts";
+import { TASKS_EVENT } from "../lib/platform/events.ts";
 import { stripAnsi } from "../lib/ui/primitives/index.ts";
 import { refreshSelection, type LddStatus } from "../lib/ui/ldd-status.ts";
 import { ISOLATED_ROOT } from "./isolated-env.ts";
 import { CHANGES_DEBOUNCE_MS, type TreeChanges } from "../lib/ui/changes-data.ts";
 import { SESSION_CHANGE_ENTRY } from "../lib/ui/session-changes.ts";
 import { plainTheme } from "./rows.ts";
-import { useMemorySettings } from "./fake-jhon-settings.ts";
+import { useMemorySettings } from "./support/fake-jhon-settings.ts";
 
 const TREES: TreeChanges[] = [{ root: "/repo", name: "repo", added: 3, removed: 1, files: [{ path: "a.ts", state: "M", added: 3, removed: 1 }] }];
 const CHANGE: LddStatus = { change: "add-export", slices: ["current"], detail: [{ name: "Slice 1: a", total: 1, completed: 0 }], next: "apply" };

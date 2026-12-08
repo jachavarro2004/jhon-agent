@@ -21,7 +21,7 @@ import { BRANCH_MIN_CELLS, NARROW_BELOW, NARROW_BRANCH_CELLS, compactAt, compact
 import { chromeSurface, setChromeSurface } from "../lib/ui/shell-panel.ts";
 import { stripAnsi } from "../lib/ui/primitives/index.ts";
 import { assertRows, plainTheme, spread, padded } from "./rows.ts";
-import { envOverrides, memorySettings, useMemorySettings } from "./fake-jhon-settings.ts";
+import { envOverrides, memorySettings, useMemorySettings } from "./support/fake-jhon-settings.ts";
 
 // The design's story (design/shell-tui/.src/parts.py): acme_app, mid-slice 3.
 const acme = (overrides: Partial<BarModel> = {}): BarModel => ({

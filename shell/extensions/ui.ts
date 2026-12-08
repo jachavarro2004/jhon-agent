@@ -8,7 +8,7 @@ import { barModel, renderStatusBar, renderTopRow, sessionSpend, type BarModel } 
 import { SettingsView } from "../lib/ui/settings-view.ts";
 import { ROSE_INK } from "../lib/ui/customize/themes.ts";
 import { PALETTE_PATH } from "../lib/desktop-palette.ts";
-import { switchToRoseInk } from "../lib/rose-ink.ts";
+import { switchToRoseInk } from "../lib/platform/rose-ink.ts";
 import { CUSTOMIZE_WORDS, customizeCompletions, customizeDescription, customizeRows, unknownCategoryNotice } from "../lib/ui/customize/registry.ts";
 import { completeWord } from "../lib/ui/jhon-commands.ts";
 import { backgroundTasksKey } from "../lib/agents/background-tasks-tools.ts";
@@ -23,8 +23,8 @@ import { createApiWait } from "../lib/ui/api-wait.ts";
 import { createStallRecovery, stallContinueText, stallNotice, stallSeconds, stallThreshold, type Schedule } from "../lib/ui/stall-recovery.ts";
 import { activeProfileName } from "../lib/conversation/profiles.ts";
 import { SESSION_PROFILE_CHANGED, sessionMark, sessionProfileOnBranch } from "../lib/conversation/session-profile.ts";
-import { OPEN_TASKS_EVENT, SANDBOX_EVENT, TASKS_EVENT, VISUAL_SETTINGS_CHANGED } from "../lib/events.ts";
-import { retiredNotice, shellSettings } from "../lib/settings.ts";
+import { OPEN_TASKS_EVENT, SANDBOX_EVENT, TASKS_EVENT, VISUAL_SETTINGS_CHANGED } from "../lib/platform/events.ts";
+import { retiredNotice, shellSettings } from "../lib/platform/settings.ts";
 import { createEscGate, extractQueuedText, loadDoubleEscCancelPolicy, type DoubleEscCancelPolicy } from "../lib/ui/double-esc-cancel-policy.ts";
 import { foldablePart, installPane, invalidatePane, paneSlot, paneState, renderStrip, setPaneHover, stripModel } from "../lib/ui/pane.ts";
 import { setChromeSurface } from "../lib/ui/shell-panel.ts";
@@ -33,8 +33,8 @@ import type { ProfilesJson } from "../lib/conversation/session-profile.ts";
 import { installSessionChangeCapture } from "../lib/ui/session-change-capture.ts";
 import { PromptSelection } from "../lib/ui/prompt-selection.ts";
 import { drawnInputRows } from "../lib/ui/editor-access.ts";
-import { HOST_EVENT, hostShowsPath } from "../lib/host.ts";
-import { counted } from "../lib/ui-use.ts";
+import { HOST_EVENT, hostShowsPath } from "../lib/platform/host.ts";
+import { counted } from "../lib/platform/ui-use.ts";
 import { installUsage } from "../lib/ui/usage-shell.ts";
 import { createSessionStats } from "../lib/ui/session-stats.ts";
 import { sectionFold } from "../lib/ui/fold-store.ts";
@@ -456,7 +456,7 @@ const SETTINGS_MOVED: Record<string, string> = {
 };
 
 export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = process.env, overrides: Partial<ShellDeps> = {}): void {
-	// Its commands and shortcuts are counted (lib/ui-use.ts).
+	// Its commands and shortcuts are counted (lib/platform/ui-use.ts).
 	pi = counted(pi);
 	// The change capture runs with the shell off too; its resolver defaults to the shared one.
 	installSessionChangeCapture(pi, env, overrides.resolveWorktree);
@@ -505,7 +505,7 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 		add(next: string) { this.text = this.text === undefined ? next : `${this.text}\n\n${next}`; },
 		take(): string | undefined { const text = this.text; this.text = undefined; return text; },
 	};
-	// The owner's settings (lib/settings.ts): read once here and again at each
+	// The owner's settings (lib/platform/settings.ts): read once here and again at each
 	// later session start and each Customize open; every write is a `jhon
 	// settings set`. The preferences below come from them.
 	const settings = shellSettings(env);

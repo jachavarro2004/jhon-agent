@@ -1,5 +1,5 @@
 /**
- * shell/lib/git-read.ts — the one way the shell runs git on the host (T35,
+ * shell/lib/platform/git-read.ts — the one way the shell runs git on the host (T35,
  * T293 U3).
  *
  * pi runs outside the sandbox, and a sandboxed command can write the

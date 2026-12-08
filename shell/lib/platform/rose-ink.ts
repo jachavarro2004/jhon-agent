@@ -1,5 +1,5 @@
 /**
- * shell/lib/rose-ink.ts — the shell follows the wallpaper (S29, L50).
+ * shell/lib/platform/rose-ink.ts — the shell follows the wallpaper (S29, L50).
  *
  * Rose ink has one source, `jhon palette` (engine/internal/entry/palette): this
  * module only asks it to rewrite <agent dir>/themes/rose-ink.json when

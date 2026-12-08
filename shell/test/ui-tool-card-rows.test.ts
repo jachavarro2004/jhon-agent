@@ -10,9 +10,9 @@ import test from "node:test";
 import { initTheme, keyHint } from "@earendil-works/pi-coding-agent";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { createQuietToolRenderer } from "../extensions/quiet.ts";
-import { installShellSettings } from "../lib/settings.ts";
+import { installShellSettings } from "../lib/platform/settings.ts";
 import { setCardStyle, stripAnsi } from "../lib/ui/primitives/index.ts";
-import { memorySettings } from "./fake-jhon-settings.ts";
+import { memorySettings } from "./support/fake-jhon-settings.ts";
 import { assertCardRows, padded, spread } from "./rows.ts";
 
 initTheme("dark");

@@ -1,28 +1,28 @@
 /**
  * Every git the shell runs on the host runs with Jhon's neutral keys (T293
- * U3; lib/git-read.ts, the same set as project.ReadGitCmd in Go): a
+ * U3; lib/platform/git-read.ts, the same set as project.ReadGitCmd in Go): a
  * sandboxed script can write the project's .git/config, so a core.fsmonitor,
  * a hooks path, an external diff, a textconv or a filter driver planted there
  * would run a program outside the sandbox the next time pi reads the
  * repository (the changes view, the side column, a sub-agent's worktree).
  *
- *   cd shell && node --experimental-strip-types --test test/git-read-neutral.test.ts
+ *   cd shell && node --experimental-strip-types --test test/platform/git-read-neutral.test.ts
  */
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readFileDiff, readTreeChanges } from "../lib/ui/changes-data.ts";
-import { loadChanges, loadDiff } from "../lib/ui/changes-view.ts";
-import { folderlessRecordDir, lddInWorktrees, lddLanes, lddWatchTargets } from "../lib/ui/ldd-status.ts";
-import { projectRoot } from "../lib/memory.ts";
-import { codegraphIndexRoot, codegraphRoot } from "../lib/codegraph.ts";
-import { resolveSessionWorktreeWithGit, resolveWorktreeHeadWithGit } from "../lib/ui/session-worktree-registry.ts";
-import { createWorktree, sameRepoWorktree } from "../lib/workflow/worktree.ts";
-import { gitReadEnv } from "../lib/git-read.ts";
+import { readFileDiff, readTreeChanges } from "../../lib/ui/changes-data.ts";
+import { loadChanges, loadDiff } from "../../lib/ui/changes-view.ts";
+import { folderlessRecordDir, lddInWorktrees, lddLanes, lddWatchTargets } from "../../lib/ui/ldd-status.ts";
+import { projectRoot } from "../../lib/platform/memory.ts";
+import { codegraphIndexRoot, codegraphRoot } from "../../lib/platform/codegraph.ts";
+import { resolveSessionWorktreeWithGit, resolveWorktreeHeadWithGit } from "../../lib/ui/session-worktree-registry.ts";
+import { createWorktree, sameRepoWorktree } from "../../lib/workflow/worktree.ts";
+import { gitReadEnv } from "../../lib/platform/git-read.ts";
 
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), "jhon-git-neutral-")));
 after(() => rmSync(scratch, { recursive: true, force: true }));

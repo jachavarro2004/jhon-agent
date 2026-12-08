@@ -11,7 +11,7 @@ import test from "node:test";
 import { JhonPanel, jhonPanelKey, modelText, type ProfilesData } from "../lib/ui/jhon-panel.ts";
 import { changeCardLines } from "../lib/ui/jhon-panel-change.ts";
 import { visibleWidth } from "@earendil-works/pi-tui";
-import { envOverrides, memorySettings } from "./fake-jhon-settings.ts";
+import { envOverrides, memorySettings } from "./support/fake-jhon-settings.ts";
 
 // The settings `jhon settings` would give the shell under an environment (S38).
 const envSettings = (env: NodeJS.ProcessEnv) => memorySettings({}, undefined, envOverrides(env));

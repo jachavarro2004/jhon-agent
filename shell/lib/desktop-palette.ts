@@ -1,7 +1,7 @@
 /**
  * shell/lib/desktop-palette.ts — the desktop palette's poster in Jhon's pi header.
  *
- * The colors are rose ink, written by `jhon palette` (lib/rose-ink.ts). A
+ * The colors are rose ink, written by `jhon palette` (lib/platform/rose-ink.ts). A
  * desktop palette file is an optional source (integrations.theme.palette =
  * "desktop").
  * Nothing here writes to the desktop or to pi's own files; it reads what the

@@ -1,18 +1,18 @@
 /**
- * Unit tests for shell/lib/m365.ts: m365_read runs a headless Claude Code
+ * Unit tests for shell/lib/platform/m365.ts: m365_read runs a headless Claude Code
  * whose command line admits only Microsoft 365's read tools, and returns its
  * answer or why there is none.
  *
  *   jhon test
  */
 
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { M365_DENIED, M365_PREFIX, M365_READ, M365_TOOLS, m365Args, m365Read } from "../lib/m365.ts";
+import { M365_DENIED, M365_PREFIX, M365_READ, M365_TOOLS, m365Args, m365Read } from "../../lib/platform/m365.ts";
 
 const temps: string[] = [];
 after(() => { for (const d of temps) rmSync(d, { recursive: true, force: true }); });

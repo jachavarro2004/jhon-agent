@@ -14,7 +14,7 @@
  * persisted message, never in the system prompt (T115c/d: the cached prefix holds).
  */
 
-import { shellSettings } from "../settings.ts";
+import { shellSettings } from "../platform/settings.ts";
 
 /** The custom message that hands the agent the backstop after a reply. */
 export const BACKSTOP_ENTRY = "jhon-context-backstop";

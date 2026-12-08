@@ -35,7 +35,7 @@ import type { LddStatus } from "../lib/ui/ldd-status.ts";
 import { stripAnsi } from "../lib/ui/primitives/index.ts";
 import jhonShellUi from "../extensions/ui.ts";
 import { padded, plainTheme, rowsAt, spread } from "./rows.ts";
-import { useMemorySettings } from "./fake-jhon-settings.ts";
+import { useMemorySettings } from "./support/fake-jhon-settings.ts";
 
 const NOW = Date.parse("2026-11-20T12:00:00Z");
 const W = PANE_TEXT;
