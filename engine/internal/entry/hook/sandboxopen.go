@@ -107,7 +107,7 @@ func openedFor(p Payload) []string {
 }
 
 // alsoWriteKey is the field of pre-tool's answer that carries the folders
-// to pi's shell (shell/lib/guards.ts): pi builds the run's argv itself.
+// to pi's shell (shell/lib/guards/guards.ts): pi builds the run's argv itself.
 const alsoWriteKey = "jhonAlsoWrite"
 
 // withAlsoWrite is a hook answer with the folders under alsoWriteKey in

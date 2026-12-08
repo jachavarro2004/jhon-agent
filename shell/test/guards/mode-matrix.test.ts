@@ -8,7 +8,7 @@
  *   jhon test
  */
 
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -16,9 +16,9 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { formatEdited, judge, type CallContext, type JhonPiConfig } from "../lib/guards.ts";
+import { formatEdited, judge, type CallContext, type JhonPiConfig } from "../../lib/guards/guards.ts";
 
-const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const HOOK_BIN = process.env.JHON_TEST_BIN || join(REPO, "build", "jhon");
 const SCRATCH = realpathSync(mkdtempSync(join(tmpdir(), "jhon-mode-matrix-")));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));

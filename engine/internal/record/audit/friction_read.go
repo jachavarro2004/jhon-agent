@@ -197,7 +197,7 @@ func readFriction(f *Friction, file string, main bool, seen map[string]bool) {
 			return
 		}
 		// pi adds a guard's note to the call's result as a part of its own
-		// (shell/lib/guards.ts formatEdited); its owner declining a question
+		// (shell/lib/guards/guards.ts formatEdited); its owner declining a question
 		// blocks the call with the question.
 		if trimmed := strings.TrimSpace(text); piOwnerDeclined.MatchString(trimmed) {
 			add(askEvents(strings.TrimSuffix(trimmed, ": the owner did not authorize it"), id, at)...)

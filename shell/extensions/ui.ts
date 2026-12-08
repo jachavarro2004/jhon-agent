@@ -471,7 +471,7 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 	const agentDir = env.PI_CODING_AGENT_DIR;
 	// A host announced late (jhon:host) may drop the top row's path: redraw.
 	pi.events.on(HOST_EVENT, () => { renderHost?.requestRender(); });
-	// What the session's sandbox pin means for the commands (lib/sandbox.ts sandboxShown), for the
+	// What the session's sandbox pin means for the commands (lib/guards/sandbox.ts sandboxShown), for the
 	// status bar: on, off, or not running and why (L1489). An emitter that names the mode alone says on or off.
 	let sandbox: BarModel["sandbox"];
 	let sandboxWhy: string | undefined;

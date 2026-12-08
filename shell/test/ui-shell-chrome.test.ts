@@ -1,6 +1,6 @@
 /**
  * The status bar's sandbox segment (T174-S3, design/shell-tui 01): the
- * session pins sandbox.mode once at its start (lib/sandbox.ts) and says so on
+ * session pins sandbox.mode once at its start (lib/guards/sandbox.ts) and says so on
  * pi.events (SANDBOX_EVENT) with what the pin means for the commands (T174-S4,
  * L1489): `sandbox on`, `sandbox off`, or `sandbox not running · <why>` when
  * the mode is on but the commands are refused (an unread pin included).
@@ -14,7 +14,7 @@ import test, { type TestContext } from "node:test";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { wireSandbox } from "../lib/sandbox.ts";
+import { wireSandbox } from "../lib/guards/sandbox.ts";
 import { SANDBOX_EVENT } from "../lib/events.ts";
 
 type Handler = (event: unknown, ctx: unknown) => unknown;

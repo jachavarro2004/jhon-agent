@@ -1,5 +1,5 @@
 /**
- * shell/lib/sandbox.ts — the OS sandbox around the commands the model chooses
+ * shell/lib/guards/sandbox.ts — the OS sandbox around the commands the model chooses
  * (T128b, L894).
  *
  * At session start the shell asks `jhon sandbox status --json` once, in the
@@ -27,7 +27,7 @@
  *
  *   jhon sandbox run --project <pinned> --profile work -- env -u BASH_ENV -u ENV bash --noprofile --norc -c <line>
  *
- * (lib/guards.ts inspectArgv). The line is one argument of that argv: no
+ * (lib/guards/guards.ts inspectArgv). The line is one argument of that argv: no
  * shell reads it before the bash inside the sandbox. With the mode on where the sandbox cannot run, or with
  * no answer to pin, the call is refused and nothing runs; a probe that timed
  * out (`timed_out`) is no verdict, and the command is wrapped as usual. With the mode off
@@ -73,8 +73,8 @@ import { accessSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { createBashToolDefinition, createLocalBashOperations, getAgentDir, getShellConfig, SettingsManager, type BashOperations, type BashSpawnContext } from "@earendil-works/pi-coding-agent";
 import { HOOK_TIMEOUT_MS, runAsync, takeAlsoWrite, type Started } from "./guards.ts";
-import { BASH_BACKGROUND_TOOL, MONITOR_TOOL } from "./agents/background-tasks.ts";
-import { SANDBOX_EVENT } from "./events.ts";
+import { BASH_BACKGROUND_TOOL, MONITOR_TOOL } from "../agents/background-tasks.ts";
+import { SANDBOX_EVENT } from "../events.ts";
 
 /** `jhon sandbox status --json`, as the session keeps it; `unread` when it gave no answer. */
 export type SandboxPin =
@@ -516,7 +516,7 @@ export function wireSandbox(pi: any, o: { jhon: string | undefined; timeoutMs?: 
 				// The configured shell and prefix, read as the background commands read them.
 				const settings = SettingsManager.create(cwd, getAgentDir());
 				const shellPath = settings.getShellPath();
-				// T273b: the folders the engine opened for this very call (lib/guards.ts takeAlsoWrite).
+				// T273b: the folders the engine opened for this very call (lib/guards/guards.ts takeAlsoWrite).
 				const alsoWrite = takeAlsoWrite("bash", params ?? {}, cwd);
 				const operations = verdict.run === "sandbox" && o.jhon ? sandboxOperations({ jhon: o.jhon, project: verdict.project, shellPath, alsoWrite })
 					: child ? childLocalOperations(shellPath) : undefined;

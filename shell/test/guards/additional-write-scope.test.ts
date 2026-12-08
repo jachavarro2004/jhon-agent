@@ -4,14 +4,14 @@
  * that call opened (pre-tool's `jhonAlsoWrite`), before `--`, and only once;
  * a line the engine opened nothing for runs with the argv it had before.
  */
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { judge, type JhonPiConfig } from "../lib/guards.ts";
-import { wireSandbox } from "../lib/sandbox.ts";
+import { judge, type JhonPiConfig } from "../../lib/guards/guards.ts";
+import { wireSandbox } from "../../lib/guards/sandbox.ts";
 
 function scratch(t: TestContext, prefix: string): string {
 	const d = realpathSync(mkdtempSync(join(tmpdir(), prefix)));

@@ -6,13 +6,13 @@
  * no profile (a network line has no project to run outside for) and pins no
  * project for its children. A session in a repository runs as before.
  */
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { noRepositoryNote, SANDBOX_PROJECT_ENV, wireSandbox } from "../lib/sandbox.ts";
+import { noRepositoryNote, SANDBOX_PROJECT_ENV, wireSandbox } from "../../lib/guards/sandbox.ts";
 
 function scratch(t: TestContext, prefix: string): string {
 	const d = realpathSync(mkdtempSync(join(tmpdir(), prefix)));

@@ -3,7 +3,7 @@
  * 08): put in the dock with ui.custom, keys and clicks reach it, the answers
  * read as through pi's dialogs; a UI without ui.custom asks with pi's select
  * dialog. The view's rows are pinned in ui-overlay-rows.test.ts, what the
- * model reads in ask-model-text.test.ts.
+ * model reads in guards/ask-model-text.test.ts.
  */
 import "./isolated-env.ts";
 import assert from "node:assert/strict";

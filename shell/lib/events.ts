@@ -16,7 +16,7 @@ export const TASKS_EVENT = "jhon-shell:tasks";
 export const OPEN_TASKS_EVENT = "jhon-shell:open-tasks";
 
 /**
- * The session's sandbox pin (lib/sandbox.ts), for the status bar:
+ * The session's sandbox pin (lib/guards/sandbox.ts), for the status bar:
  * `{ mode: "on" | "off" }` once `jhon sandbox status --json` answered,
  * `{ mode: undefined }` when it did not, with what the pin means for the
  * commands (sandboxShown): `state` on, off or `not running`, and `why`.

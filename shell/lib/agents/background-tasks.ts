@@ -10,7 +10,7 @@
  * stopped it says who hears of it. `stopAll` ends the rest at session end.
  *
  * A command runs through the shell operations it is handed (pi's own Bash,
- * or the sandbox's, lib/sandbox.ts); its bytes go to `<id>.log` and its last
+ * or the sandbox's, lib/guards/sandbox.ts); its bytes go to `<id>.log` and its last
  * lines to the record. A sub-agent is a child pi (lib/agents/agents.ts) whose JSON
  * events become its activity, its thread, its tokens and its cost.
  */
@@ -116,7 +116,7 @@ export interface TaskRegistryDeps {
 	/** Where each job's `<id>.log` goes; asked at every start. */
 	outputDir: () => string;
 	now(): number;
-	/** The shell a job runs in, asked at every start so a changed setting applies to the next job; `byOwner` for the owner's own command, which no sandbox wraps (lib/sandbox.ts). */
+	/** The shell a job runs in, asked at every start so a changed setting applies to the next job; `byOwner` for the owner's own command, which no sandbox wraps (lib/guards/sandbox.ts). */
 	shell(cwd: string, byOwner?: boolean): { operations: JobExecOperations; commandPrefix?: string };
 	/** Runs a sub-agent's child, handing each JSON event to onEvent as it comes. */
 	runAgent(agent: AgentDef, task: string, cwd: string, options: RunOptions & { signal: AbortSignal; onEvent: (event: ChildEvent) => void }): Promise<ChildResult>;

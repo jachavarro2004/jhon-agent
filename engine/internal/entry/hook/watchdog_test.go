@@ -122,7 +122,7 @@ func TestTheDeadlineIsOnlyShortened(t *testing.T) {
 		}
 	}
 	if GateDeadline >= 10*time.Second {
-		t.Errorf("GateDeadline %v is not under pi's 10 s (shell/lib/guards.ts HOOK_TIMEOUT_MS)", GateDeadline)
+		t.Errorf("GateDeadline %v is not under pi's 10 s (shell/lib/guards/guards.ts HOOK_TIMEOUT_MS)", GateDeadline)
 	}
 	// T275: a refused run ends at the latest GateDeadline + recordGrace (an
 	// expiry while the run's record is given, after which the watchdog adds

@@ -32,7 +32,7 @@ func withAlways(ask, of string) string {
 }
 
 // piPayload is a top-level call as pi's shell sends it: Claude Code's
-// payload with the field that says the call is pi's (shell/lib/guards.ts).
+// payload with the field that says the call is pi's (shell/lib/guards/guards.ts).
 func piPayload(payload map[string]any) map[string]any {
 	return with(payload, "jhon_runtime", "pi")
 }

@@ -11,7 +11,7 @@
  *   0.13 forwards that prompt whole; 0.9 forwarded only these options). A
  *   sub-agent, a child pi process (JHON_PI_CHILD=1), receives its own body
  *   through its definition instead.
- * - Every tool call is judged by Jhon's guards before it runs (pi/guards.ts),
+ * - Every tool call is judged by Jhon's guards before it runs (lib/guards/guards.ts),
  *   the same hooks Claude Code runs. A guard's refusal blocks the
  *   call; its ask is put to the owner when the main session has a UI, and is a
  *   refusal otherwise. A missing `jhon.json` fails closed.
@@ -74,15 +74,15 @@ import { ownerShellNote } from "../lib/owner-shell.ts";
 import { appendSessionOnce } from "../lib/ui/append-system-prompt.ts";
 import { followPalette } from "../lib/rose-ink.ts";
 import { askHosts, listenForHosts } from "../lib/host.ts";
-import { CONFIG_FILE, claudeCall, contractMismatch, formatEdited, inspect, judge, loadConfig, type OwnerAsk } from "../lib/guards.ts";
-import { wireSandbox } from "../lib/sandbox.ts";
+import { CONFIG_FILE, claudeCall, contractMismatch, formatEdited, inspect, judge, loadConfig, type OwnerAsk } from "../lib/guards/guards.ts";
+import { wireSandbox } from "../lib/guards/sandbox.ts";
 import { childSession, continuation, continuedScope, knownAgents, refuseTask, resolveAgent, runAgent, type AgentDef, type ChildEvent, type ChildResult, type ChildSession, type RunOptions } from "../lib/agents/agents.ts";
 import { activityLine } from "../lib/agents/background-tasks.ts";
 import { askUser, parseQuestions, MAX_HEADER, MAX_OPTIONS, MAX_QUESTIONS, MIN_OPTIONS } from "../lib/ask.ts";
 import { activeProfileName, profileDelegation } from "../lib/conversation/profiles.ts";
 import { INLINE_AGAIN, delegationPrompt, followMode, leanDelegationPrompt, profileModeActions, writerFile, type Delegation } from "../lib/agents/delegation-mode.ts";
 import { ORCHESTRATOR, SESSION_PROFILE_CHANGED, SESSION_PROFILE_ENTRY, SESSION_PROFILE_ENV, SessionProfile, lostProfileNotice, orchestratorSwitchNotice, piRows, sessionMark, sessionProfileOnBranch, unavailableRefusal, type PiRow } from "../lib/conversation/session-profile.ts";
-import { WriterBudget } from "../lib/writer-guard.ts";
+import { WriterBudget } from "../lib/guards/writer-guard.ts";
 import { ChildContextBudget, ChildReadBudget, readBudgetApplies, readBudgetKind } from "../lib/agents/child-budget.ts";
 import { waitingForOwner } from "../lib/agents/attention.ts";
 import { formatTaskDuration, registerBackgroundTasks } from "../lib/agents/background-tasks-tools.ts";
@@ -125,9 +125,9 @@ import { CHANGE_ASK_MS, FULL_MESSAGE, changeMoment, fullOnBranch, fullTrigger, s
 import { AnnounceSendBack, engineStopRunner } from "../lib/conversation/announce-stop.ts";
 import { fromTheShell } from "../lib/conversation/from-the-shell.ts";
 
-export { CONFIG_FILE, claudeCall, inspect, judge, loadConfig } from "../lib/guards.ts";
+export { CONFIG_FILE, claudeCall, inspect, judge, loadConfig } from "../lib/guards/guards.ts";
 export { activeProfileName } from "../lib/conversation/profiles.ts";
-export type { CallContext, ClaudeCall, Decision, JhonPiConfig } from "../lib/guards.ts";
+export type { CallContext, ClaudeCall, Decision, JhonPiConfig } from "../lib/guards/guards.ts";
 
 /** The entry a main session records at its start: pi's mode and the agent it runs as; `jhon audit` reads it. */
 export const SESSION_ENTRY = "jhon.session/v1";

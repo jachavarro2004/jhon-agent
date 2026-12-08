@@ -26,7 +26,7 @@ import { ModelChoice } from "../lib/conversation/model-choice.ts";
 import { lddPrompt } from "../lib/workflow/ldd-command.ts";
 import { lddForSidebar, type LddStatus } from "../lib/ui/ldd-status.ts";
 import { OWNER_SETTINGS, useMemorySettings } from "./fake-jhon-settings.ts";
-import { SHELL_CONTRACT, contractMismatch, formatEdited, inspectArgv } from "../lib/guards.ts";
+import { SHELL_CONTRACT, contractMismatch, formatEdited, inspectArgv } from "../lib/guards/guards.ts";
 import { SESSION_SECTION } from "../lib/ui/append-system-prompt.ts";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");

@@ -19,7 +19,7 @@ import (
 )
 
 // wrapGuards are the guards of the calls below: Claude Code's as the render
-// names an agent's, pi's as shell/lib/guards.ts names a session's.
+// names an agent's, pi's as shell/lib/guards/guards.ts names a session's.
 var (
 	claudeGuards = []string{"--agent", "worker", "safety-guard", "vcs-guard", ".git", "secrets-guard"}
 	piGuards     = []string{"--agent", "*", "safety-guard", "vcs-guard", ".git", "secrets-guard"}
@@ -150,7 +150,7 @@ func TestSandboxModeOnChangesNothingForPi(t *testing.T) {
 	t.Parallel()
 	s := newSG(t)
 	for _, c := range wrapCalls {
-		// pi's payloads name every command call Bash (shell/lib/guards.ts).
+		// pi's payloads name every command call Bash (shell/lib/guards/guards.ts).
 		if c.tool == "Monitor" {
 			c.tool = "Bash"
 		}

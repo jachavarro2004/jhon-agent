@@ -8,18 +8,18 @@
  * own binary or answers what a test gives, and runs nothing for `sandbox
  * run`: no command here opens a connection.
  */
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test, { after, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
-import { registerBackgroundTasks } from "../lib/agents/background-tasks-tools.ts";
-import { sandboxProfile, wireSandbox } from "../lib/sandbox.ts";
-import { waitFor } from "./support/bounded-wait.ts";
+import { registerBackgroundTasks } from "../../lib/agents/background-tasks-tools.ts";
+import { sandboxProfile, wireSandbox } from "../../lib/guards/sandbox.ts";
+import { waitFor } from "../support/bounded-wait.ts";
 
-const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const BIN = process.env.JHON_TEST_BIN || join(REPO, "build", "jhon");
 
 const FAKE = `#!/usr/bin/env node

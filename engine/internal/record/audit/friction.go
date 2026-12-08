@@ -117,7 +117,7 @@ var (
 	// repository: <git reads> and was stopped; the call is refused…`, where
 	// <who> is `jhon hook <hook>` or `<what judged> (jhon hook <hook>)`, a
 	// guard or "the sandbox wrap". shellTimeout is pi's own refusal of a
-	// hook that did not answer in its 10 s (shell/lib/guards.ts runGuard):
+	// hook that did not answer in its 10 s (shell/lib/guards/guards.ts runGuard):
 	// `jhon hook <hook> did not answer in 10s; the call is refused`.
 	watchdogRefusal = regexp.MustCompile(regexp.QuoteMeta(hook.JhonLead) + hookWho + regexp.QuoteMeta(hook.NoAnswer) +
 		`[0-9][0-9.]*[a-zµ][0-9.a-zµ]*(?: \([^\n]*?\))?` + regexp.QuoteMeta(hookRefusedLead))
@@ -128,7 +128,7 @@ var (
 	// hookTimeout), for the stops as it counts them.
 	phaseGateTimeout = regexp.MustCompile(`did not answer in \d+(?:\.\d+)?s; the call is refused`)
 	// writerAnswer is pi's writer mode routing an edit past its inline lines
-	// to a builder (shell/lib/writer-guard.ts): routing, not a stop.
+	// to a builder (shell/lib/guards/writer-guard.ts): routing, not a stop.
 	writerAnswer = regexp.MustCompile(`^jhon: writer mode: `)
 )
 
@@ -319,7 +319,7 @@ var noteOpens = regexp.MustCompile(`^(?:delivery note|advisory|note) \(not a ref
 // piNoteTexts are the texts of a pi result that may carry the guards'
 // notes: shell/extensions/jhon.ts appends them after the tool's own
 // content as a part of their own, the guards' notes first and the
-// formatter's after a blank line (shell/lib/guards.ts formatEdited); the
+// formatter's after a blank line (shell/lib/guards/guards.ts formatEdited); the
 // LDD reminder and the budget notices are parts of their own after it. So:
 // a part after the first that opens with a note, up to its first blank
 // line. The first part is the tool's output, whatever it says.

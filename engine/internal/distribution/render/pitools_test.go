@@ -29,7 +29,7 @@ var (
 func shellTools(t *testing.T) []string {
 	t.Helper()
 	var src strings.Builder
-	for _, dir := range []string{"shell/extensions", "shell/lib", "shell/lib/ui", "shell/lib/workflow", "shell/lib/conversation", "shell/lib/agents"} {
+	for _, dir := range []string{"shell/extensions", "shell/lib", "shell/lib/ui", "shell/lib/workflow", "shell/lib/conversation", "shell/lib/agents", "shell/lib/guards"} {
 		files, _ := filepath.Glob(filepath.Join(repo, dir, "*.ts"))
 		for _, f := range files {
 			b, err := os.ReadFile(f)

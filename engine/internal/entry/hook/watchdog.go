@@ -30,7 +30,7 @@ import (
 // 183-315 ms (p99) on the owner's machine under load (T301); the
 // longest legitimate wait inside one is route-guard's members check of a
 // PR (memberCheckTime and memberGrace, 7 s). It is under pi's 10 s
-// (shell/lib/guards.ts HOOK_TIMEOUT_MS) and under the `timeout` the Claude
+// (shell/lib/guards/guards.ts HOOK_TIMEOUT_MS) and under the `timeout` the Claude
 // Code hooks carry (render: gateTimeout), so Jhon's refusal, which says
 // what to do, is the one the agent reads.
 const GateDeadline = 9 * time.Second

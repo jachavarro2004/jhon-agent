@@ -44,7 +44,7 @@ var (
 	// hookTimeout is the shell's refusal of a guard that did not answer in time.
 	hookTimeout = regexp.MustCompile(`did not answer in \d+(?:\.\d+)?s; the call is refused`)
 	// writerAnswer is pi's writer mode routing an edit past its inline lines to a
-	// builder (shell/lib/writer-guard.ts), the whole of the call's result:
+	// builder (shell/lib/guards/writer-guard.ts), the whole of the call's result:
 	// routing, not a guard's stop (T289 D6).
 	writerAnswer = regexp.MustCompile(`^jhon: writer mode: `)
 	// deliveryNote is route-guard's delivery note (T272), which opens a line
@@ -93,7 +93,7 @@ var stopClasses = []struct {
 const sandboxGuard = "sandbox"
 
 // The sandbox's stops, by their own words (engine/internal/safety/sandbox and the
-// shell's lib/sandbox.ts): readOnly is the kernel's message for EROFS as a
+// shell's lib/guards/sandbox.ts): readOnly is the kernel's message for EROFS as a
 // program prints it (libc, Rust, Python), the one the sandbox's refusal
 // note keys on.
 const (

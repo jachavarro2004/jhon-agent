@@ -65,7 +65,7 @@ now:
   entries keep Claude Code's defaults.
 - pi's own: a guard that does not answer in 10 s, that cannot start, or
   that exits with a code other than 0 or 2 refuses its call
-  (shell/lib/guards.ts), as before.
+  (shell/lib/guards/guards.ts), as before.
 
 ### The files Jhon reads of a project (T301)
 

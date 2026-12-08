@@ -5,7 +5,7 @@
 // framework-guard, scope-guard and route-guard, alone and inside pre-tool.
 // vcs-guard and secrets-guard judge no Bash line, so none of a Monitor's
 // either. pi has no Monitor tool: its payloads name every command call Bash
-// (shell/lib/guards.ts). A Monitor with no command (a feed) runs nothing
+// (shell/lib/guards/guards.ts). A Monitor with no command (a feed) runs nothing
 // and is not judged. On 1e00a2a a Monitor call was judged by none of them.
 
 package guards

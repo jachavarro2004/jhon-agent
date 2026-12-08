@@ -48,7 +48,7 @@ func SafetyGuard(args []string, io IO) int {
 	}
 	// A sub-agent that ends or is stopped leaves an unbounded wait sleeping
 	// forever; the main session hears of its background commands ending.
-	// A pi child ends its commands with it (shell/lib/sandbox.ts,
+	// A pi child ends its commands with it (shell/lib/guards/sandbox.ts,
 	// endWithAgent, T273) and says how in the environment this guard
 	// inherits from it, never a command's (waitEndsWithAgent).
 	if strings.TrimSpace(p.Str("agent_id")) != "" && guard.UnboundedWait(command) && !waitEndsWithAgent(command) && !monitorBounded(p) {

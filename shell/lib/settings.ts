@@ -1,7 +1,7 @@
 /**
  * shell/lib/settings.ts — the owner's settings, as the shell reads and
  * writes them: only through `jhon settings` (S38), the binary the guards run
- * (jhon.json's `jhon`, lib/guards.ts).
+ * (jhon.json's `jhon`, lib/guards/guards.ts).
  *
  * The process loads them once, at the first read of the session, with
  * `jhon settings list --json`, and keeps them: every extension shares one
@@ -21,9 +21,9 @@ import { spawnSync } from "node:child_process";
 import { statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { loadConfig } from "./guards.ts";
+import { loadConfig } from "./guards/guards.ts";
 
-/** How long `jhon settings` may take, as `jhon contract` (guards.ts CONTRACT_TIMEOUT_MS). */
+/** How long `jhon settings` may take, as `jhon contract` (lib/guards/guards.ts CONTRACT_TIMEOUT_MS). */
 export const SETTINGS_TIMEOUT_MS = 5_000;
 
 export type SettingValue = boolean | number | string;
@@ -73,7 +73,7 @@ export const SETTINGS_DEFAULTS: Readonly<Record<string, SettingValue>> = Object.
  * reads through no getter and shows in no Customize row: the engine's alone,
  * set with `jhon settings set` (engine/internal/entry/setupui, Elsewhere).
  * `sandbox.mode` reaches the shell only through `jhon sandbox status --json`,
- * pinned per session (lib/sandbox.ts), so no default here can stand in for it;
+ * pinned per session (lib/guards/sandbox.ts), so no default here can stand in for it;
  * `sandbox.allow_write` is a list of folders, `sandbox.deploy_tools` a list of program names and `sandbox.deploy_profiles` a list of AWS profile names, which a SettingValue does not hold;
  * `integrations.context7` is read by the render and doctor alone (T133e);
  * `agents.act_on_announce` by `jhon hook announce-stop`, which pi's shell runs (T135, lib/conversation/announce-stop.ts);

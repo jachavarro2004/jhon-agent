@@ -7,7 +7,7 @@
  * a parallel batch already applied.
  */
 
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import { test, after, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -15,10 +15,10 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import jhon, { CONFIG_FILE } from "../extensions/jhon.ts";
-import { useMemorySettings } from "./fake-jhon-settings.ts";
+import jhon, { CONFIG_FILE } from "../../extensions/jhon.ts";
+import { useMemorySettings } from "../fake-jhon-settings.ts";
 
-const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const HOOK_BIN = process.env.JHON_TEST_BIN || join(REPO, "build", "jhon");
 const temps: string[] = [];
 after(() => { for (const d of temps) rmSync(d, { recursive: true, force: true }); });

@@ -1,13 +1,13 @@
 /**
- * pi's entry point of the format-edit hook (T293 U2; lib/guards.ts
+ * pi's entry point of the format-edit hook (T293 U2; lib/guards/guards.ts
  * formatEdited, which runs `jhon hook format-edit` after the agent's edit
  * or write): with the sandbox on, a formatter planted in the project
  * (node_modules/.bin/prettier) runs in Jhon's work sandbox, so it cannot
  * write outside the project, and the file is still reformatted.
  *
- *   cd shell && JHON_TEST_BIN=<jhon> node --experimental-strip-types --test test/format-edit-sandbox.test.ts
+ *   cd shell && JHON_TEST_BIN=<jhon> node --experimental-strip-types --test test/guards/format-edit-sandbox.test.ts
  */
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -15,9 +15,9 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { formatEdited, type JhonPiConfig } from "../lib/guards.ts";
+import { formatEdited, type JhonPiConfig } from "../../lib/guards/guards.ts";
 
-const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const BIN = process.env.JHON_TEST_BIN || join(REPO, "build", "jhon");
 const BASE = realpathSync(mkdtempSync(join(tmpdir(), "jhon-format-sbx-")));
 after(() => rmSync(BASE, { recursive: true, force: true }));
