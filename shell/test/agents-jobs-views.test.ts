@@ -5,8 +5,8 @@
 import "./isolated-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { AgentDef, ChildEvent } from "../lib/agents.ts";
-import { applyThreadEvent, createTaskRegistry, type ThreadItem } from "../lib/background-tasks.ts";
+import type { AgentDef, ChildEvent } from "../lib/agents/agents.ts";
+import { applyThreadEvent, createTaskRegistry, type ThreadItem } from "../lib/agents/background-tasks.ts";
 
 test("a background agent's events build its thread: thinking, text, each tool with its target, status and output; its model and cost", async () => {
 	const events: ChildEvent[] = [

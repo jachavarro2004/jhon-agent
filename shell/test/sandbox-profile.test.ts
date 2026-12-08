@@ -15,9 +15,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test, { after, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
-import { registerBackgroundTasks } from "../lib/background-tasks-tools.ts";
+import { registerBackgroundTasks } from "../lib/agents/background-tasks-tools.ts";
 import { sandboxProfile, wireSandbox } from "../lib/sandbox.ts";
-import { waitFor } from "./bounded-wait.ts";
+import { waitFor } from "./support/bounded-wait.ts";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const BIN = process.env.JHON_TEST_BIN || join(REPO, "build", "jhon");

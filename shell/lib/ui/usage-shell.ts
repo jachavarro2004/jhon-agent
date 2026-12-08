@@ -15,7 +15,7 @@
 import { execFile } from "node:child_process";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { TUI } from "@earendil-works/pi-tui";
-import { knownAgents, resolveAgent } from "../agents.ts";
+import { knownAgents, resolveAgent } from "../agents/agents.ts";
 import { SessionProfile, type ProfilesJson } from "../conversation/session-profile.ts";
 import type { ShellSettings } from "../settings.ts";
 import { CARD_OVERLAY, closeWithRepaint } from "./overlay.ts";

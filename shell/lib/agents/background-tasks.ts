@@ -1,8 +1,8 @@
 /**
- * shell/lib/background-tasks.ts — what the main session runs in the
+ * shell/lib/agents/background-tasks.ts — what the main session runs in the
  * background, kept in one place: shell commands (`bash_background`), monitors
  * (`monitor`, lib/ui/task-monitor.ts) and sub-agents (`subagent`). The tools
- * that start, list, read and stop them live in lib/background-tasks-tools.ts.
+ * that start, list, read and stop them live in lib/agents/background-tasks-tools.ts.
  *
  * Every task gets an id (`job-N` or `agent-N`), names the session that
  * started it, and is running until it ends on its own, which is reported
@@ -11,7 +11,7 @@
  *
  * A command runs through the shell operations it is handed (pi's own Bash,
  * or the sandbox's, lib/sandbox.ts); its bytes go to `<id>.log` and its last
- * lines to the record. A sub-agent is a child pi (lib/agents.ts) whose JSON
+ * lines to the record. A sub-agent is a child pi (lib/agents/agents.ts) whose JSON
  * events become its activity, its thread, its tokens and its cost.
  */
 import { createWriteStream, readFileSync } from "node:fs";

@@ -1,20 +1,20 @@
 /**
- * Unit tests for pi/agents.ts and pi/ask.ts: Jhon's named sub-agents run as
+ * Unit tests for lib/agents/agents.ts and lib/ask.ts: Jhon's named sub-agents run as
  * child pi processes (a fake pi here, set through JHON_PI_BIN, records what
  * it was given), and `ask_user` asks only where someone can answer.
  *
  *   node --experimental-strip-types --test shell/test/*.test.ts
  */
 
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import jhon, { isChild } from "../extensions/jhon.ts";
-import { childArgs, childEnv, childSession, continuation, knownAgents, parseAgent, parseFrontmatter, refuseTask, resolveAgent, runAgent } from "../lib/agents.ts";
-import { askUser, parseQuestions } from "../lib/ask.ts";
+import jhon, { isChild } from "../../extensions/jhon.ts";
+import { childArgs, childEnv, childSession, continuation, knownAgents, parseAgent, parseFrontmatter, refuseTask, resolveAgent, runAgent } from "../../lib/agents/agents.ts";
+import { askUser, parseQuestions } from "../../lib/ask.ts";
 
 const temps: string[] = [];
 after(() => { for (const d of temps) rmSync(d, { recursive: true, force: true }); });
@@ -512,7 +512,7 @@ test("ask_user says the agent waits for the owner: jhon:owner-wait once while as
 });
 
 test("waitingForOwner wraps every wait: one blocked, one settle, whatever the wait does", async () => {
-  const { waitingForOwner, OWNER_WAIT_EVENT } = await import("../lib/attention.ts");
+  const { waitingForOwner, OWNER_WAIT_EVENT } = await import("../../lib/agents/attention.ts");
   const sent: unknown[] = [];
   const events = { emit: (name: string, data: unknown) => sent.push([name, data]) };
   assert.equal(await waitingForOwner(events, "question", async () => 7), 7);
@@ -533,7 +533,7 @@ test("an ask_user that asks no one (bad questions, a child) emits no owner wait"
 
 // T130 (L920 B1): a child whose model has no credential: pi fails it (an explicit --model never falls back), and the parent's result says which model.
 test("a child pi refused for a missing credential is reported with its model, the provider and that no other model ran; another failure is as before", async () => {
-  const { childFailure } = await import("../lib/agents.ts");
+  const { childFailure } = await import("../../lib/agents/agents.ts");
   const pi = "No API key found for anthropic.\n\nUse /login to log into a provider via OAuth or API key. See:\n  docs/providers.md";
   assert.equal(childFailure({ name: "jhon-builder", model: "anthropic/claude-opus-4-5" }, 1, null, pi),
     `jhon: the sub-agent "jhon-builder" exited 1: pi found no credential for the provider anthropic; the agent was launched on the model anthropic/claude-opus-4-5.\n${pi}`);

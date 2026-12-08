@@ -126,7 +126,7 @@ test("a child never gets it and never measures", async (t) => {
   const { fire, sent } = load({ JHON_PI_CHILD: "1" });
   const { ctx, state } = usage(1_000_000);
   state.tokens = 500_000;
-  // T122: a child hears its own context budget (test/child-budget.test.ts), never this delegation backstop.
+  // T122: a child hears its own context budget (test/agents/child-budget.test.ts), never this delegation backstop.
   assert.equal(appended(await fire("tool_result", RESULT, ctx)).filter((n) => n.startsWith("Context backstop")).length, 0);
   await fire("agent_settled", {}, ctx);
   assert.equal(state.calls <= 2, true, "at most the child budget's read and the existing compaction read");

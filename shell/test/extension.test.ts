@@ -17,11 +17,11 @@ import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSy
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { OWNER_WAIT_EVENT } from "../lib/attention.ts";
+import { OWNER_WAIT_EVENT } from "../lib/agents/attention.ts";
 import jhon, { claudeCall, inspect, judge, loadConfig, CONFIG_FILE, SESSION_ENTRY, AUTHORIZATION_ENTRY, ANSWER_ONCE, ANSWER_GRANT, ANSWER_NO, ANSWER_SESSION, askClasses, type JhonPiConfig } from "../extensions/jhon.ts";
 import { createServer } from "node:net";
 import { memoryDir } from "../lib/memory.ts";
-import { continuedScope } from "../lib/agents.ts";
+import { continuedScope } from "../lib/agents/agents.ts";
 import { ModelChoice } from "../lib/conversation/model-choice.ts";
 import { lddPrompt } from "../lib/workflow/ldd-command.ts";
 import { lddForSidebar, type LddStatus } from "../lib/ui/ldd-status.ts";

@@ -496,7 +496,7 @@ A metric unknown on either side is FAIL, and so is a Jhon cell with no counterpa
 
 ## The pi-jhon condition is unverified
 
-The fake runtimes in the tests cover the runner. No real pi run has been made. These points rest on pi 1.5.0's documentation (`docs/cli.md`, `docs/json.md`, `docs/session-format.md`) and on the Jhon shell's own child runs (`shell/lib/agents.ts` `childArgs`). They are not observed yet:
+The fake runtimes in the tests cover the runner. No real pi run has been made. These points rest on pi 1.5.0's documentation (`docs/cli.md`, `docs/json.md`, `docs/session-format.md`) and on the Jhon shell's own child runs (`shell/lib/agents/agents.ts` `childArgs`). They are not observed yet:
 
 1. **The bench HOME's pi profile runs on claude-bridge.** The bench HOME needs the claude-bridge package installed and selected, and the bridge must find the bench HOME's Claude Code login. `render/pi.go` writes `claude-bridge.json` only when the active profile runs on claude-bridge.
 2. **`--provider claude-bridge --model haiku` resolves.** The model name may need the full id, such as `claude-haiku-5-5`.

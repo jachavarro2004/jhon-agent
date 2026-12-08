@@ -71,7 +71,7 @@ func init() {
 // so a pipe through tail, whose exit is tail's, still shows the result. When
 // JHON_EXECUTIONS_REPORT names a file, the absolute path of every record the
 // run writes is appended to it, for a job runner to read the result from the
-// record (the shell's background jobs, lib/background-tasks.ts); a member's
+// record (the shell's background jobs, lib/agents/background-tasks.ts); a member's
 // run (--repo) appends the path, a tab and `repos.<name>`, the entry it
 // wrote, and a run that writes no record (a dry run, a unit's run of
 // nothing) appends nothing (T278).

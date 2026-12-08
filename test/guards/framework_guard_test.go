@@ -236,7 +236,7 @@ func TestFrameworkGuardStarOwner(t *testing.T) {
 }
 
 // T81 (L596): an orchestrator launched sub-agents by importing Jhon's own
-// shell/lib/agents.ts from inline node code, outside every Jhon tool and
+// shell/lib/agents/agents.ts from inline node code, outside every Jhon tool and
 // invisible to jhon audit. Interpreter code that names a protected path is
 // refused, naming the subagent tool; reading the files stays allowed.
 func TestFrameworkGuardJhonInternalsByHand(t *testing.T) {

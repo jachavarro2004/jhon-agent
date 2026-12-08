@@ -6,7 +6,7 @@
  * the change the child works on. A child in the session's own folder adds no
  * root.
  */
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -14,11 +14,11 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test, { after } from "node:test";
-import jhon, { CONFIG_FILE } from "../extensions/jhon.ts";
-import { SESSION_WORKTREE_ENTRY } from "../lib/ui/session-worktree-registry.ts";
-import { sessionChangeRoots, sessionRootBases } from "../lib/ui/session-changes.ts";
+import jhon, { CONFIG_FILE } from "../../extensions/jhon.ts";
+import { SESSION_WORKTREE_ENTRY } from "../../lib/ui/session-worktree-registry.ts";
+import { sessionChangeRoots, sessionRootBases } from "../../lib/ui/session-changes.ts";
 
-const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const HOOK_BIN = process.env.JHON_TEST_BIN || join(REPO, "build", "jhon");
 const temps: string[] = [];
 after(() => { for (const d of temps) rmSync(d, { recursive: true, force: true }); });

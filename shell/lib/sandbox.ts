@@ -73,7 +73,7 @@ import { accessSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { createBashToolDefinition, createLocalBashOperations, getAgentDir, getShellConfig, SettingsManager, type BashOperations, type BashSpawnContext } from "@earendil-works/pi-coding-agent";
 import { HOOK_TIMEOUT_MS, runAsync, takeAlsoWrite, type Started } from "./guards.ts";
-import { BASH_BACKGROUND_TOOL, MONITOR_TOOL } from "./background-tasks.ts";
+import { BASH_BACKGROUND_TOOL, MONITOR_TOOL } from "./agents/background-tasks.ts";
 import { SANDBOX_EVENT } from "./events.ts";
 
 /** `jhon sandbox status --json`, as the session keeps it; `unread` when it gave no answer. */
@@ -273,7 +273,7 @@ let endingInstalled = false;
 
 /**
  * T273: a sub-agent's commands end with it. In a pi child (JHON_PI_CHILD,
- * lib/agents.ts, which stops a child with SIGTERM), every process group its
+ * lib/agents/agents.ts, which stops a child with SIGTERM), every process group its
  * bash operations started (groupOperations: the sandbox's, and the local
  * ones a child runs with the mode off) is killed whole when the process
  * exits or receives SIGTERM, which then ends it as it would have; and
@@ -446,7 +446,7 @@ export function wireSandbox(pi: any, o: { jhon: string | undefined; timeoutMs?: 
 	const OFF: SandboxPin = { mode: "off", canRun: false, reason: "", fix: "", project: undefined };
 	// The environment this process's guards and children inherit (tests give their own).
 	const env = o.env ?? process.env;
-	// A sub-agent child (lib/agents.ts: childEnv) asks for the project its parent pinned and exported.
+	// A sub-agent child (lib/agents/agents.ts: childEnv) asks for the project its parent pinned and exported.
 	const inherited = env.JHON_PI_CHILD === "1" ? env[SANDBOX_PROJECT_ENV] || undefined : undefined;
 	// A sub-agent child's commands end with it (T273), with the mode on or off.
 	const child = endWithAgent(env);

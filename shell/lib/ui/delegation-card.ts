@@ -12,7 +12,7 @@
  * keeps that line to one row; shell.appearance.ascii writes `->` and `-`.
  */
 import type { ToolRenderers } from "@earendil-works/pi-coding-agent";
-import type { TaskStatus } from "../background-tasks.ts";
+import type { TaskStatus } from "../agents/background-tasks.ts";
 import { shellSettings } from "../settings.ts";
 import { asciiText } from "./primitives/glyphs.ts";
 import { stateGlyph } from "./primitives/states.ts";

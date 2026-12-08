@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import test, { after } from "node:test";
 import jhon from "../../extensions/jhon.ts";
-import { continuation } from "../../lib/agents.ts";
+import { continuation } from "../../lib/agents/agents.ts";
 import { CODE_MAP_HEADING, DECISIONS_HEADING, DECISIONS_LINES, TESTS_TO_JUDGE_HEADING, briefNames, decisionsBlock, launchContext, withoutLaunchContext } from "../../lib/conversation/launch-context.ts";
 
 const temps: string[] = [];
@@ -190,7 +190,7 @@ test("a continue repeats neither block, and its scope is still the brief the lau
 
 /**
  * A change's linked worktree of repo(true): main holds the index and commits
- * shell/lib/agents.ts (not the index); the worktree has the file and no index.
+ * shell/lib/agents/agents.ts (not the index); the worktree has the file and no index.
  */
 function worktree(): { main: string; wt: string } {
   const main = repo(true);

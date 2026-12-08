@@ -17,7 +17,7 @@
  * "el siguiente paso es…", "queda…") is sent back too, only when nothing runs:
  * the payload's `running_tasks` is what the session's agent waits on, as the
  * main session's background tasks publish it (publishRunningWork,
- * lib/background-tasks-tools.ts); unpublished, the field is left out and the
+ * lib/agents/background-tasks-tools.ts); unpublished, the field is left out and the
  * engine sends no left step back.
  */
 import { spawn } from "node:child_process";

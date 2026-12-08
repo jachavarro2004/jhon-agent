@@ -1,5 +1,5 @@
 /**
- * shell/lib/delegation-mode.ts — T117c (L720): the delegation mode of the
+ * shell/lib/agents/delegation-mode.ts — T117c (L720): the delegation mode of the
  * session's profile (its own, T120, else the default) in the main session.
  *
  * - `inline` (the default) keeps the orchestrator's organic rules.

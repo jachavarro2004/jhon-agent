@@ -19,7 +19,7 @@ import (
 // that every check runs on it unchanged.
 //
 // The main session is `<dir>/<timestamp>_<id>.jsonl`. Each sub-agent Jhon's
-// `subagent` tool ran (shell/lib/agents.ts) is a child session saved under
+// `subagent` tool ran (shell/lib/agents/agents.ts) is a child session saved under
 // `<dir>/<timestamp>_<id>/subagents/`: `<timestamp>_<child id>.jsonl`, and
 // `<child id>.meta.json` naming its agent (agentType), the main-session call
 // that launched it (toolUseId), and the parent session (parentSession).
@@ -108,7 +108,7 @@ const piDelegationEntry = "jhon.delegation/v1"
 const piAuthorizationEntry = "jhon-owner-authorization"
 
 // piJobNotice is the custom message Jhon's tasks extension sends when a
-// background job ends (shell/lib/background-tasks-tools.ts
+// background job ends (shell/lib/agents/background-tasks-tools.ts
 // TASK_NOTICE_TYPE): `<job> exited with code <n> …`, `Command: <command>`,
 // then `Last output:` and the job's last lines; its details carry
 // jhonTasks.exitCode. When a background sub-agent ends it sends the same
@@ -131,7 +131,7 @@ var (
 	// carry it as `task`), and its end notice, or task_result's answer once
 	// it ended, opens with the same task (details jhonTasks.id, kind agent)
 	// and how it ended, its answer after a blank line
-	// (shell/lib/background-tasks-tools.ts taskText); one still running, or
+	// (shell/lib/agents/background-tasks-tools.ts taskText); one still running, or
 	// stopped before its answer, gave none. The notice opens with the shell's
 	// mark (ShellMark, T194); task_result's answer does not.
 	agentStarted = lazyregexp.New(`^Started background sub-agent (\S+) \(`)

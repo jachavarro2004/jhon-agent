@@ -6,12 +6,12 @@
  * compares it with the snapshot taken before the T174-S11/S12 rewrite, so
  * the rewrite changes no word the model reads.
  */
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { registerBackgroundTasks, type BackgroundTasksDeps } from "../lib/background-tasks-tools.ts";
-import type { AgentDef, ChildEvent, ChildResult, RunOptions } from "../lib/agents.ts";
-import { memorySettings } from "./fake-jhon-settings.ts";
+import { registerBackgroundTasks, type BackgroundTasksDeps } from "../../lib/agents/background-tasks-tools.ts";
+import type { AgentDef, ChildEvent, ChildResult, RunOptions } from "../../lib/agents/agents.ts";
+import { memorySettings } from "../fake-jhon-settings.ts";
 
 type Handler = (event: any, ctx: any) => unknown;
 type Exec = { command: string; output(text: string): void; finish(code: number | null): void; fail(error: Error): void };
@@ -274,7 +274,7 @@ export async function capture(): Promise<unknown> {
 	return JSON.parse(text);
 }
 
-/** `node --experimental-strip-types test/background-tasks-capture.ts <file>` writes the snapshot. */
+/** `node --experimental-strip-types test/support/background-tasks-capture.ts <file>` writes the snapshot. */
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").pop()!) && process.argv[2]) {
 	mkdirSync(join(process.argv[2], ".."), { recursive: true });
 	writeFileSync(process.argv[2], `${JSON.stringify(await capture(), null, "\t")}\n`);

@@ -19,8 +19,8 @@
  * goes back or closes; a move paints the hover; the wheel scrolls the thread.
  */
 import { Key, matchesKey, visibleWidth, wrapTextWithAnsi, type TuiMouseEvent, type TuiMouseEventResult } from "@earendil-works/pi-tui";
-import { agentDoes, type AgentRun, type JobRecord, type TaskRecord, type ThreadItem } from "../background-tasks.ts";
-import { taskOutcome, taskSucceeded } from "../background-tasks-tools.ts";
+import { agentDoes, type AgentRun, type JobRecord, type TaskRecord, type ThreadItem } from "../agents/background-tasks.ts";
+import { taskOutcome, taskSucceeded } from "../agents/background-tasks-tools.ts";
 import { formatCost, formatTokens } from "./bars.ts";
 import { sanitizeTerminalText } from "./terminal-theme.ts";
 import { toolFamily } from "./tool-icons.ts";

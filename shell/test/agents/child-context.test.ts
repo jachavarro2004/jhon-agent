@@ -5,16 +5,16 @@
  * memory protocol for a child without memory tools, the parent's exact skill
  * paths, and a base under a pinned byte budget, fixed for the whole run.
  *
- *   node --experimental-strip-types --test shell/test/child-context.test.ts
+ *   node --experimental-strip-types --test shell/test/agents/child-context.test.ts
  */
 
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { childArgs, parseAgent, runAgent } from "../lib/agents.ts";
+import { childArgs, parseAgent, runAgent } from "../../lib/agents/agents.ts";
 
 const temps: string[] = [];
 after(() => { for (const d of temps) rmSync(d, { recursive: true, force: true }); });

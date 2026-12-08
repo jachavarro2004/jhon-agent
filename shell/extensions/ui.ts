@@ -11,7 +11,7 @@ import { PALETTE_PATH } from "../lib/desktop-palette.ts";
 import { switchToRoseInk } from "../lib/rose-ink.ts";
 import { CUSTOMIZE_WORDS, customizeCompletions, customizeDescription, customizeRows, unknownCategoryNotice } from "../lib/ui/customize/registry.ts";
 import { completeWord } from "../lib/ui/jhon-commands.ts";
-import { backgroundTasksKey } from "../lib/background-tasks-tools.ts";
+import { backgroundTasksKey } from "../lib/agents/background-tasks-tools.ts";
 import { changeMode, type ModeData } from "../lib/ui/jhon-panel-grants.ts";
 import { idleAt, laneReads, lddForSidebar, lddLanes, lddOfSession, lddWatchTargets, permissionMode, readLddStatus, selectChange, shareSelection, type LddStatus } from "../lib/ui/ldd-status.ts";
 import { SessionWorktreeRegistry, resolveSessionWorktree, type WorktreeResolver } from "../lib/ui/session-worktree-registry.ts";
@@ -569,13 +569,13 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 		sessionProfile: () => sessionProfile,
 		...(deps.profilesJson ? { profilesJson: deps.profilesJson } : {}),
 	});
-	// This session's background tasks (lib/background-tasks-tools.ts): those
+	// This session's background tasks (lib/agents/background-tasks-tools.ts): those
 	// running, and those that ended in the last minute, which the pane keeps.
 	let shownJobs: RunningJobDisplay[] | undefined;
 	/** Something runs, or ended less than a minute ago: the clock keeps the pane's times and lingering rows live. */
 	const jobsLive = () => (shownJobs ?? []).some((job) => job.endedAt === undefined || deps.now() - job.endedAt < JOBS_FINISHED_TTL_MS);
 	let jobClock: ReturnType<typeof setInterval> | undefined;
-	/** Opens the agents view or the jobs view (lib/background-tasks-tools.ts). */
+	/** Opens the agents view or the jobs view (lib/agents/background-tasks-tools.ts). */
 	const openTasks = (ctx: ExtensionContext, view: "agents" | "jobs") => { pi.events.emit(OPEN_TASKS_EVENT, { ctx, view }); };
 	const displays = (items: unknown): RunningJobDisplay[] => Array.isArray(items)
 		? items.filter((item): item is RunningJobDisplay => typeof item?.id === "string" && typeof item.label === "string" && typeof item.startedAt === "number")

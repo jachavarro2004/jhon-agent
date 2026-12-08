@@ -1,24 +1,24 @@
 /**
- * lib/background-tasks-tools.ts: background tasks in Jhon's main session. A
+ * lib/agents/background-tasks-tools.ts: background tasks in Jhon's main session. A
  * job's exit reaches the agent as a follow-up message through pi's own
  * delivery, the shell UI hears the running tasks, task_list, task_result, and
  * task_stop take any task, and a sub-agent gets none of it. A foreground
  * wait (a standalone sleep while a task runs, a long sleep, a known long
  * wait) runs, and its result carries an advisory note (T155, L1394).
  */
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { after } from "node:test";
-import { backgroundTasksKey, registerBackgroundTasks, TASK_NOTICE_TYPE, type BackgroundTasksDeps } from "../lib/background-tasks-tools.ts";
-import { publishRunningWork, runningWork } from "../lib/conversation/announce-stop.ts";
-import { OPEN_TASKS_EVENT, TASKS_EVENT } from "../lib/events.ts";
-import { UI_USE_ENTRY } from "../lib/ui-use.ts";
-import type { JobExecOperations } from "../lib/background-tasks.ts";
-import type { AgentDef, ChildResult } from "../lib/agents.ts";
-import { envOverrides, memorySettings } from "./fake-jhon-settings.ts";
+import { backgroundTasksKey, registerBackgroundTasks, TASK_NOTICE_TYPE, type BackgroundTasksDeps } from "../../lib/agents/background-tasks-tools.ts";
+import { publishRunningWork, runningWork } from "../../lib/conversation/announce-stop.ts";
+import { OPEN_TASKS_EVENT, TASKS_EVENT } from "../../lib/events.ts";
+import { UI_USE_ENTRY } from "../../lib/ui-use.ts";
+import type { JobExecOperations } from "../../lib/agents/background-tasks.ts";
+import type { AgentDef, ChildResult } from "../../lib/agents/agents.ts";
+import { envOverrides, memorySettings } from "../fake-jhon-settings.ts";
 
 // The settings `jhon settings` would give the shell under an environment (S38).
 const envSettings = (env: NodeJS.ProcessEnv) => memorySettings({}, undefined, envOverrides(env));

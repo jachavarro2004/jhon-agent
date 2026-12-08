@@ -14,13 +14,13 @@ import test, { after, beforeEach, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createBashToolDefinition } from "@earendil-works/pi-coding-agent";
 import jhon, { CONFIG_FILE } from "../extensions/jhon.ts";
-import { childEnv } from "../lib/agents.ts";
-import { registerBackgroundTasks } from "../lib/background-tasks-tools.ts";
-import { createTaskRegistry } from "../lib/background-tasks.ts";
+import { childEnv } from "../lib/agents/agents.ts";
+import { registerBackgroundTasks } from "../lib/agents/background-tasks-tools.ts";
+import { createTaskRegistry } from "../lib/agents/background-tasks.ts";
 import { HOOK_TIMEOUT_MS, SHELL_CONTRACT } from "../lib/guards.ts";
 import { readSandboxStatus, SANDBOX_READ_REUSE_MS, sandboxOperations, sandboxShown, sandboxVerdict, wireSandbox } from "../lib/sandbox.ts";
 import { SANDBOX_EVENT } from "../lib/events.ts";
-import { waitFor } from "./bounded-wait.ts";
+import { waitFor } from "./support/bounded-wait.ts";
 import { useMemorySettings } from "./fake-jhon-settings.ts";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");

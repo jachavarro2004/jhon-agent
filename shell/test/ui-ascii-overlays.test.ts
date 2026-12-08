@@ -15,7 +15,7 @@ import { customizeRows as settingsRows } from "../lib/ui/customize/registry.ts";
 import { SettingsView } from "../lib/ui/settings-view.ts";
 import { stripAnsi } from "../lib/ui/terminal-theme.ts";
 import { TasksView } from "../lib/ui/tasks-view.ts";
-import type { TaskRecord } from "../lib/background-tasks.ts";
+import type { TaskRecord } from "../lib/agents/background-tasks.ts";
 import { memorySettings, useMemorySettings } from "./fake-jhon-settings.ts";
 
 const plain = { fg: (_r: string, t: string) => t, bold: (t: string) => t };

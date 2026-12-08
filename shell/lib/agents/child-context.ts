@@ -1,5 +1,5 @@
 /**
- * shell/lib/child-context.ts — the lean base a sub-agent child starts from (T115f).
+ * shell/lib/agents/child-context.ts — the lean base a sub-agent child starts from (T115f).
  *
  * A child pi process runs with `--no-skills` and `--no-context-files` (agents.ts
  * childArgs), so it carries neither pi's skills catalog nor the raw context

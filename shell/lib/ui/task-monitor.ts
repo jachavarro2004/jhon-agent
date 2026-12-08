@@ -1,6 +1,6 @@
 /**
  * shell/lib/ui/task-monitor.ts — the `monitor` tool's jobs: a background
- * command (lib/background-tasks.ts) whose every non-blank output line is an
+ * command (lib/agents/background-tasks.ts) whose every non-blank output line is an
  * event for the agent while the command keeps running, e.g.
  * `tail -f app.log | grep --line-buffered ERROR`.
  *
@@ -10,7 +10,7 @@
  * in MONITOR_FLOOD_WINDOW_MS, so a noisy command cannot spend the agent's
  * turns. Timers come from the caller's `schedule`, notices go to `deliver`.
  */
-import type { JobRecord, JobStartRequest, TaskRegistry } from "../background-tasks.ts";
+import type { JobRecord, JobStartRequest, TaskRegistry } from "../agents/background-tasks.ts";
 
 /**
  * A monitor's limits: a notice gathers the lines that come within `batchMs`
