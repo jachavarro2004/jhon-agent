@@ -13,14 +13,15 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
 func TestSettingsGetPrintsTheValueAsStored(t *testing.T) {
 	t.Parallel()
-	home := temp(t)
+	home := lddtest.Temp(t)
 	env := support.Env("HOME=" + home)
-	dir := temp(t)
+	dir := lddtest.Temp(t)
 	path := filepath.Join(home, "fa-می\u200cخواهم", "x\tTAB\\back")
 	if r := support.Jhon(t, dir, env, "settings", "set", "sandbox.allow_write", path); r.Code != 0 {
 		t.Fatalf("settings set: exit %d: %s", r.Code, r.Stderr)
@@ -33,9 +34,9 @@ func TestSettingsGetPrintsTheValueAsStored(t *testing.T) {
 
 func TestUnknownCommandEchoesNoRawControl(t *testing.T) {
 	t.Parallel()
-	dir := temp(t)
+	dir := lddtest.Temp(t)
 	for _, args := range [][]string{{"z\x1b]0;own\x07-\r-\u202e"}, {"publish", "z\x1b]0;own\x07"}, {"doctor", "z\x1b]0;own\x07"}} {
-		r := support.Jhon(t, dir, support.Env("HOME="+temp(t)), args...)
+		r := support.Jhon(t, dir, support.Env("HOME="+lddtest.Temp(t)), args...)
 		if strings.ContainsAny(r.Stderr, "\x1b\x07\r\u202e") {
 			t.Errorf("jhon %q: stderr holds a raw control: %q", args, r.Stderr)
 		}

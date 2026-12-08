@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
@@ -21,7 +22,7 @@ import (
 // a passing run on record that reached neither; the slice commits.
 func dataAccessRepo(t *testing.T) (root string, slices []string) {
 	t.Helper()
-	root = temp(t)
+	root = lddtest.Temp(t)
 	support.Write(t, root, map[string]string{
 		"openspec/config.yaml": "delivery: change\nexecutions_data_access: [app/repo/**]\nexecutions_database_tests: [app/tests/db/*.py]\n",
 		"app/repo/query.py":    "def page(): return []\n", "app/repo/other.py": "X = 1\n",
@@ -53,7 +54,7 @@ func dataAccessRepo(t *testing.T) (root string, slices []string) {
 }
 
 func acceptEnv(t *testing.T) (env []string, state string) {
-	home := temp(t)
+	home := lddtest.Temp(t)
 	state = filepath.Join(home, "state")
 	return support.Env("HOME="+home, "XDG_STATE_HOME="+state), state
 }
@@ -61,7 +62,7 @@ func acceptEnv(t *testing.T) (env []string, state string) {
 func mergeCheck(t *testing.T, root string, env []string) (reasons, notes []string) {
 	t.Helper()
 	r := support.Jhon(t, root, env, "deliver", "check", "c1", "--json", "--action", "merge")
-	o := object(t, r.Stdout)
+	o := lddtest.Object(t, r.Stdout)
 	for _, k := range []string{"reasons", "notes"} {
 		list, _ := o[k].([]any)
 		for _, x := range list {
@@ -86,29 +87,29 @@ func TestAcceptLiftsTheDataAccessLineForThatSliceOnly(t *testing.T) {
 	root, slices := dataAccessRepo(t)
 	env, state := acceptEnv(t)
 	reasons, notes := mergeCheck(t, root, env)
-	equal(t, reasons, []string{lineOf("Slice 1: a", "app/repo/query.py", slices[0]), lineOf("Slice 2: b", "app/repo/other.py", slices[1])}, "both held, each line naming the owner's command")
-	equal(t, len(notes), 0)
+	lddtest.Equal(t, reasons, []string{lineOf("Slice 1: a", "app/repo/query.py", slices[0]), lineOf("Slice 2: b", "app/repo/other.py", slices[1])}, "both held, each line naming the owner's command")
+	lddtest.Equal(t, len(notes), 0)
 
 	// Not a held commit: refused, naming the ones it takes; nothing written.
 	plan := strings.TrimSpace(support.Git(t, root, "rev-parse", "HEAD~2"))
 	r := support.Jhon(t, root, env, "accept", "data-access", plan, "--change", "c1", "--reason", "no database here")
-	equal(t, []any{r.Code, r.Stdout, r.Stderr}, []any{1, "", "jhon accept: " + plan[:12] + " is not a slice commit of c1 that the merge check holds for its data-access files (it holds: " + slices[0][:12] + ", " + slices[1][:12] + "); nothing written\n"})
-	if exists(filepath.Join(state, "jhon", "accepted")) {
+	lddtest.Equal(t, []any{r.Code, r.Stdout, r.Stderr}, []any{1, "", "jhon accept: " + plan[:12] + " is not a slice commit of c1 that the merge check holds for its data-access files (it holds: " + slices[0][:12] + ", " + slices[1][:12] + "); nothing written\n"})
+	if lddtest.Exists(filepath.Join(state, "jhon", "accepted")) {
 		t.Fatal("a refused acceptance writes nothing")
 	}
 	r = support.Jhon(t, root, env, "accept", "data-access", slices[0], "--change", "c1")
-	equal(t, []any{r.Code, r.Stdout, r.Stderr}, []any{2, "", "jhon accept: --reason \"<why>\" is required: the merge check quotes it\nusage: jhon accept data-access <slice commit> --reason \"<why>\" [--change <name>] [--root <path>]\n"})
+	lddtest.Equal(t, []any{r.Code, r.Stdout, r.Stderr}, []any{2, "", "jhon accept: --reason \"<why>\" is required: the merge check quotes it\nusage: jhon accept data-access <slice commit> --reason \"<why>\" [--change <name>] [--root <path>]\n"})
 
 	r = support.Jhon(t, root, env, "accept", "data-access", slices[0][:12], "--change", "c1", "--reason", "read-only replica, tested by hand")
-	equal(t, []any{r.Code, r.Stderr}, []any{0, ""})
-	equal(t, r.Stdout, "accepted: the slice commit "+slices[0][:12]+" of c1 merges without a real-database test reaching its data-access files: read-only replica, tested by hand\n")
+	lddtest.Equal(t, []any{r.Code, r.Stderr}, []any{0, ""})
+	lddtest.Equal(t, r.Stdout, "accepted: the slice commit "+slices[0][:12]+" of c1 merges without a real-database test reaching its data-access files: read-only replica, tested by hand\n")
 	day := time.Now().UTC().Format("2006-01-02")
 
 	reasons, notes = mergeCheck(t, root, env)
-	equal(t, reasons, []string{lineOf("Slice 2: b", "app/repo/other.py", slices[1])}, "the other slice is still held")
-	equal(t, notes, []string{"Slice 1: a of c1, committed at " + slices[0][:12] + ": its data-access files with no real-database test reaching them were accepted with `jhon accept` on " + day + ": read-only replica, tested by hand"})
-	st := object(t, support.Jhon(t, root, env, "status", "c1", "--json").Stdout)
-	if !anyMatch(st["notes"], `^data-access of c1 at `+slices[0][:12]+`: accepted with `+"`jhon accept`"+` on `+day+`: read-only replica, tested by hand$`) {
+	lddtest.Equal(t, reasons, []string{lineOf("Slice 2: b", "app/repo/other.py", slices[1])}, "the other slice is still held")
+	lddtest.Equal(t, notes, []string{"Slice 1: a of c1, committed at " + slices[0][:12] + ": its data-access files with no real-database test reaching them were accepted with `jhon accept` on " + day + ": read-only replica, tested by hand"})
+	st := lddtest.Object(t, support.Jhon(t, root, env, "status", "c1", "--json").Stdout)
+	if !lddtest.AnyMatch(st["notes"], `^data-access of c1 at `+slices[0][:12]+`: accepted with `+"`jhon accept`"+` on `+day+`: read-only replica, tested by hand$`) {
 		t.Errorf("status does not note the acceptance: %v", st["notes"])
 	}
 }
@@ -119,17 +120,17 @@ func TestAcceptIsNotReadByAnotherProjectRoot(t *testing.T) {
 	one, s1 := dataAccessRepo(t)
 	two, s2 := dataAccessRepo(t)
 	r := support.Jhon(t, one, env, "accept", "data-access", s1[0], "--change", "c1", "--reason", "owner's call")
-	equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
 	reasons, notes := mergeCheck(t, two, env)
-	equal(t, len(reasons), 2, "another project root keeps both lines")
-	equal(t, len(notes), 0)
+	lddtest.Equal(t, len(reasons), 2, "another project root keeps both lines")
+	lddtest.Equal(t, len(notes), 0)
 	if r := support.Jhon(t, two, env, "accept", "data-access", s1[0], "--change", "c1", "--reason", "x"); r.Code == 0 {
 		t.Errorf("one root's commit accepted in another: %s", r.Stdout)
 	}
 	r = support.Jhon(t, two, env, "accept", "data-access", s2[1], "--change", "c1", "--reason", "x")
-	equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
 	reasons, _ = mergeCheck(t, one, env)
-	equal(t, len(reasons), 1, "the first root keeps its own second slice")
+	lddtest.Equal(t, len(reasons), 1, "the first root keeps its own second slice")
 }
 
 // A clone holds the same slice commits at another project root: an
@@ -139,13 +140,13 @@ func TestAcceptIsNotReadByACloneWithTheSameCommits(t *testing.T) {
 	env, _ := acceptEnv(t)
 	one, s1 := dataAccessRepo(t)
 	r := support.Jhon(t, one, env, "accept", "data-access", s1[0], "--change", "c1", "--reason", "owner's call")
-	equal(t, r.Code, 0, r.Stderr)
-	clone := filepath.Join(temp(t), "clone")
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	clone := filepath.Join(lddtest.Temp(t), "clone")
 	support.Git(t, one, "clone", "-q", "-b", "c1", one, clone)
 	reasons, notes := mergeCheck(t, clone, env)
-	equal(t, len(reasons), 2, "a clone is another project root: both lines stay")
-	equal(t, len(notes), 0)
-	if st := object(t, support.Jhon(t, clone, env, "status", "c1", "--json").Stdout); anyMatch(st["notes"], "accepted with") {
+	lddtest.Equal(t, len(reasons), 2, "a clone is another project root: both lines stay")
+	lddtest.Equal(t, len(notes), 0)
+	if st := lddtest.Object(t, support.Jhon(t, clone, env, "status", "c1", "--json").Stdout); lddtest.AnyMatch(st["notes"], "accepted with") {
 		t.Errorf("the clone's status notes the other root's acceptance: %v", st["notes"])
 	}
 }
@@ -157,18 +158,18 @@ func TestAcceptOfACommitTheBranchNoLongerHoldsIsNotNoted(t *testing.T) {
 	env, _ := acceptEnv(t)
 	root, slices := dataAccessRepo(t)
 	r := support.Jhon(t, root, env, "accept", "data-access", slices[0], "--change", "c1", "--reason", "owner's call")
-	equal(t, r.Code, 0, r.Stderr)
-	st := object(t, support.Jhon(t, root, env, "status", "c1", "--json").Stdout)
-	if !anyMatch(st["notes"], "accepted with `jhon accept`") {
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	st := lddtest.Object(t, support.Jhon(t, root, env, "status", "c1", "--json").Stdout)
+	if !lddtest.AnyMatch(st["notes"], "accepted with `jhon accept`") {
 		t.Fatalf("status notes the acceptance the check applies: %v", st["notes"])
 	}
 	// Each commit rewritten, its tree kept.
 	support.Git(t, root, "rebase", "-q", "--exec", "git -c user.name=t -c user.email=t@example.invalid commit -q --amend -m rewritten", "main")
-	equal(t, strings.TrimSpace(support.Git(t, root, "rev-parse", "HEAD~1^{tree}")), strings.TrimSpace(support.Git(t, root, "rev-parse", slices[0]+"^{tree}")), "the tree kept")
+	lddtest.Equal(t, strings.TrimSpace(support.Git(t, root, "rev-parse", "HEAD~1^{tree}")), strings.TrimSpace(support.Git(t, root, "rev-parse", slices[0]+"^{tree}")), "the tree kept")
 	reasons, notes := mergeCheck(t, root, env)
-	equal(t, []any{len(reasons), len(notes)}, []any{2, 0}, "the rewritten slice commits are held again")
-	st = object(t, support.Jhon(t, root, env, "status", "c1", "--json").Stdout)
-	if anyMatch(st["notes"], "accepted with") {
+	lddtest.Equal(t, []any{len(reasons), len(notes)}, []any{2, 0}, "the rewritten slice commits are held again")
+	st = lddtest.Object(t, support.Jhon(t, root, env, "status", "c1", "--json").Stdout)
+	if lddtest.AnyMatch(st["notes"], "accepted with") {
 		t.Errorf("status notes an acceptance the merge check no longer applies: %v", st["notes"])
 	}
 }

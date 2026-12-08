@@ -11,12 +11,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
 func TestCommitDeliverCheckAndPRAgree(t *testing.T) {
 	t.Parallel()
-	root := workspace(t, "a", "true", "b", "true", "c", "true", "d", "true")
+	root := lddtest.Workspace(t, "a", "true", "b", "true", "c", "true", "d", "true")
 	config := filepath.Join(root, "openspec", "config.yaml")
 	b, err := os.ReadFile(config)
 	if err != nil {
@@ -44,7 +45,7 @@ func TestCommitDeliverCheckAndPRAgree(t *testing.T) {
 	}
 	check := func() (int, []string) {
 		t.Helper()
-		r := jhonGit(t, root, "deliver", "check", "c1", "--json")
+		r := lddtest.JhonGit(t, root, "deliver", "check", "c1", "--json")
 		var c struct{ Reasons []string }
 		if err := json.Unmarshal([]byte(r.Stdout), &c); err != nil {
 			t.Fatalf("deliver check: %v: %q %q", err, r.Stdout, r.Stderr)
@@ -65,15 +66,15 @@ func TestCommitDeliverCheckAndPRAgree(t *testing.T) {
 	// Its RED first: the merge holds the RED before GREEN a PR notes (T272).
 	cfg := support.Read(t, config)
 	support.Write(t, root, map[string]string{"openspec/config.yaml": strings.Replace(cfg, "  a: true\n", "  a: \"false\"\n", 1)})
-	equal(t, jhonGit(t, root, "executions", "run", "c1").Code, 1, "the slice's RED")
+	lddtest.Equal(t, lddtest.JhonGit(t, root, "executions", "run", "c1").Code, 1, "the slice's RED")
 	support.Write(t, root, map[string]string{"openspec/config.yaml": cfg})
 	support.Git(t, root, "update-index", "-q", "--refresh")
-	equal(t, jhonGit(t, root, "executions", "run", "c1").Code, 0, "the slice's tests pass")
+	lddtest.Equal(t, lddtest.JhonGit(t, root, "executions", "run", "c1").Code, 0, "the slice's tests pass")
 	support.Write(t, root, map[string]string{"openspec/changes/c1/tasks.md": "## Slice 1: a\n\nDelivers: CA-01\n\n- [x] 1.1 a\n" + outlined})
 
 	// The tested tree: the commit passes, and deliver check says the run
 	// tested it; the task checked off after the run is the change's record.
-	equal(t, guard("git add -A && git commit -m 'slice 1'").Code, 0, "the commit of the tested tree")
+	lddtest.Equal(t, guard("git add -A && git commit -m 'slice 1'").Code, 0, "the commit of the tested tree")
 	_, reasons := check()
 	if !has(reasons, "the last test run passed on it as it is: commit it") {
 		t.Errorf("deliver check of the tested tree: %q", reasons)
@@ -83,12 +84,12 @@ func TestCommitDeliverCheckAndPRAgree(t *testing.T) {
 	support.Write(t, root, map[string]string{"a/feature.go": "package a\n\nvar X = 1\n"})
 	untested := "1 file(s) changed after its last test run (a/feature.go)"
 	r := guard("git add -A && git commit -m 'slice 1'")
-	r = noted(t, r, "the commit of an untested tree", r.Stderr)
+	r = lddtest.Noted(t, r, "the commit of an untested tree", r.Stderr)
 	if !strings.Contains(r.Stderr, untested) {
 		t.Errorf("the commit's refusal: %q", r.Stderr)
 	}
 	code, reasons := check()
-	equal(t, code, 1, "deliver check of an untested tree", reasons)
+	lddtest.Equal(t, code, 1, "deliver check of an untested tree", reasons)
 	if !has(reasons, untested) {
 		t.Errorf("deliver check of an untested tree: %q", reasons)
 	}
@@ -100,11 +101,11 @@ func TestCommitDeliverCheckAndPRAgree(t *testing.T) {
 	support.Git(t, root, "commit", "-q", "-m", "slice 1")
 	code, reasons = check()
 	left := "delivery: change in openspec/config.yaml merges the change once, after its last slice; 1 slice(s) of tasks.md are outlined with no tasks yet (Slice 2: b): commit each slice on the change's branch and merge when every slice is done"
-	equal(t, code, 1, "deliver check with a slice left", reasons)
-	equal(t, strings.Join(reasons, "\n"), left, "deliver check's only reason")
+	lddtest.Equal(t, code, 1, "deliver check with a slice left", reasons)
+	lddtest.Equal(t, strings.Join(reasons, "\n"), left, "deliver check's only reason")
 	r = guard("gh pr create --title x --body y")
-	r = noted(t, r, "the PR with a slice left", r.Stderr)
-	equal(t, r.Stderr, "delivery note (not a refusal; the call ran): c1: "+left+". The merge to main stops without it.", "the PR's note is deliver check's reason")
+	r = lddtest.Noted(t, r, "the PR with a slice left", r.Stderr)
+	lddtest.Equal(t, r.Stderr, "delivery note (not a refusal; the call ran): c1: "+left+". The merge to main stops without it.", "the PR's note is deliver check's reason")
 
 	// Every slice done and committed: deliver check is ready, and the PR
 	// waits for no slice.
@@ -112,7 +113,7 @@ func TestCommitDeliverCheckAndPRAgree(t *testing.T) {
 	support.Git(t, root, "add", "-A")
 	support.Git(t, root, "commit", "-q", "-m", "slice 2")
 	code, reasons = check()
-	equal(t, code, 0, "deliver check with every slice done", reasons)
+	lddtest.Equal(t, code, 0, "deliver check with every slice done", reasons)
 	if r := guard("gh pr create --title x --body y"); strings.Contains(r.Stderr, "delivery: change") {
 		t.Errorf("the PR with every slice done: %q", r.Stderr)
 	}

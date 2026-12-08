@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
@@ -19,16 +20,16 @@ import (
 // record, so it names none.
 func TestExecutionsReportNamesTheEntryTheRunWrote(t *testing.T) {
 	t.Parallel()
-	f := workspaceFixture(t)
-	abs, err := filepath.EvalSymlinks(filepath.Join(f.app, "ldd", "changes", "c"))
+	f := lddtest.WorkspaceFixture(t)
+	abs, err := filepath.EvalSymlinks(filepath.Join(f.App, "ldd", "changes", "c"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	abs = filepath.Join(abs, "execution-record.json")
 	reportOf := func(dir string, args ...string) (support.Result, string) {
 		t.Helper()
-		report := filepath.Join(temp(t), "report")
-		r := support.Jhon(t, dir, append(f.env, "JHON_EXECUTIONS_REPORT="+report), args...)
+		report := filepath.Join(lddtest.Temp(t), "report")
+		r := support.Jhon(t, dir, append(f.Env, "JHON_EXECUTIONS_REPORT="+report), args...)
 		b, err := os.ReadFile(report)
 		if err != nil && !os.IsNotExist(err) {
 			t.Fatal(err)
@@ -46,26 +47,26 @@ func TestExecutionsReportNamesTheEntryTheRunWrote(t *testing.T) {
 	}
 
 	// The member's run, from the primary and from the member: its entry.
-	for _, dir := range []string{f.app, f.lib} {
+	for _, dir := range []string{f.App, f.Lib} {
 		r, report := reportOf(dir, "executions", "run", "c", "--repo", "lib")
-		equal(t, r.Code, 0, r.Out())
+		lddtest.Equal(t, r.Code, 0, r.Out())
 		path, entry := named(report)
-		equal(t, path, abs, report)
-		equal(t, entry, "repos.lib", report)
-		equal(t, strings.Count(report, "\n"), 1, report)
+		lddtest.Equal(t, path, abs, report)
+		lddtest.Equal(t, entry, "repos.lib", report)
+		lddtest.Equal(t, strings.Count(report, "\n"), 1, report)
 	}
 
 	// A unit's run of nothing leaves the record as the last run wrote it:
 	// it wrote no record, so it names none.
-	r, report := reportOf(f.app, "executions", "run", "c", "--affected")
-	equal(t, r.Code, 0, r.Out())
-	match(t, r.Stdout, `no project selected; the record is left as the last run wrote it`)
-	equal(t, report, "", "a run that wrote no record names one")
+	r, report := reportOf(f.App, "executions", "run", "c", "--affected")
+	lddtest.Equal(t, r.Code, 0, r.Out())
+	lddtest.Match(t, r.Stdout, `no project selected; the record is left as the last run wrote it`)
+	lddtest.Equal(t, report, "", "a run that wrote no record names one")
 
 	// The primary's own run names its record as before: the path alone.
-	r, report = reportOf(f.app, "executions", "run", "c")
-	equal(t, r.Code, 0, r.Out())
+	r, report = reportOf(f.App, "executions", "run", "c")
+	lddtest.Equal(t, r.Code, 0, r.Out())
 	path, entry := named(report)
-	equal(t, path, abs, report)
-	equal(t, entry, "", report)
+	lddtest.Equal(t, path, abs, report)
+	lddtest.Equal(t, entry, "", report)
 }

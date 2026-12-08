@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
@@ -20,12 +21,12 @@ func TestExecutionsASandboxedRunDoesNotSweepALiveRunsCopy(t *testing.T) {
 	if err != nil || exec.Command(bwrap, "--dev-bind", "/", "/", "--proc", "/proc", "--unshare-pid", "true").Run() != nil {
 		t.Skip("bubblewrap starts the other pid namespace")
 	}
-	p := newPytestProject(t)
-	equal(t, p.jhon(t, nil, "executions", "prime").Code, 0)
-	q := p.worktree(t)
-	mine, theirs := p.otherRecord(t, 0), p.otherRecord(t, 1)
+	p := lddtest.NewPytestProject(t)
+	lddtest.Equal(t, p.Jhon(t, nil, "executions", "prime").Code, 0)
+	q := p.Worktree(t)
+	mine, theirs := p.OtherRecord(t, 0), p.OtherRecord(t, 1)
 	host := exec.Command(support.Bin(t), "executions", "run", "c1", "--affected", "base", "--json")
-	host.Dir, host.Env = p.root, support.Env(append(append([]string{}, p.env...), "FAKE_UV_RECORD="+mine, "FAKE_UV_SLEEP=6")...)
+	host.Dir, host.Env = p.Root, support.Env(append(append([]string{}, p.Env...), "FAKE_UV_RECORD="+mine, "FAKE_UV_SLEEP=6")...)
 	if err := host.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -36,10 +37,10 @@ func TestExecutionsASandboxedRunDoesNotSweepALiveRunsCopy(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	r := support.Run(t, support.Cmd{Args: []string{bwrap, "--dev-bind", "/", "/", "--proc", "/proc", "--unshare-pid", "--die-with-parent", support.Bin(t), "executions", "run", "c1", "--affected", "base", "--json"},
-		Dir: q.root, Env: support.Env(append(append([]string{}, q.env...), "FAKE_UV_RECORD="+theirs)...)})
-	equal(t, r.Code, 0, r.Out())
+		Dir: q.Root, Env: support.Env(append(append([]string{}, q.Env...), "FAKE_UV_RECORD="+theirs)...)})
+	lddtest.Equal(t, r.Code, 0, r.Out())
 	if err := host.Wait(); err != nil {
 		t.Fatal(err)
 	}
-	equal(t, p.shared(t), support.Read(t, mine), "the run that finished last publishes its record")
+	lddtest.Equal(t, p.Shared(t), support.Read(t, mine), "the run that finished last publishes its record")
 }

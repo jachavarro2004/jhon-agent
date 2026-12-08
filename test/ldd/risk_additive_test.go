@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"testing"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
@@ -32,8 +33,8 @@ func riskOfMigration(t *testing.T, file, text string) (string, string, string) {
 			line = x.Level + " " + x.File + ": " + x.Why
 		}
 	}
-	h := jhonGit(t, root, "risk")
-	equal(t, h.Code, 0, h.Stderr)
+	h := lddtest.JhonGit(t, root, "risk")
+	lddtest.Equal(t, h.Code, 0, h.Stderr)
 	return r.Tier, line, h.Stdout
 }
 
@@ -158,10 +159,10 @@ func TestRiskAdditiveMigrationIsNotHigh(t *testing.T) {
 		t.Run(c.file, func(t *testing.T) {
 			t.Parallel()
 			tier, line, text := riskOfMigration(t, c.file, c.text)
-			equal(t, line, "medium "+c.file+": migration (additive)")
-			equal(t, tier, "medium", line)
-			match(t, text, `(?m)^risk: medium \(base HEAD\)$`)
-			match(t, text, `(?m)^  medium +`+regexp.QuoteMeta(c.file)+`: migration \(additive\)$`)
+			lddtest.Equal(t, line, "medium "+c.file+": migration (additive)")
+			lddtest.Equal(t, tier, "medium", line)
+			lddtest.Match(t, text, `(?m)^risk: medium \(base HEAD\)$`)
+			lddtest.Match(t, text, `(?m)^  medium +`+regexp.QuoteMeta(c.file)+`: migration \(additive\)$`)
 		})
 	}
 }
@@ -205,10 +206,10 @@ func TestRiskNonAdditiveMigrationStaysHigh(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			tier, line, text := riskOfMigration(t, c.file, c.text)
-			equal(t, line, "high "+c.file+": migration or schema")
-			equal(t, tier, "high", line)
-			match(t, text, `(?m)^risk: high \(base HEAD\)$`)
-			match(t, text, `(?m)^  high +`+regexp.QuoteMeta(c.file)+`: migration or schema$`)
+			lddtest.Equal(t, line, "high "+c.file+": migration or schema")
+			lddtest.Equal(t, tier, "high", line)
+			lddtest.Match(t, text, `(?m)^risk: high \(base HEAD\)$`)
+			lddtest.Match(t, text, `(?m)^  high +`+regexp.QuoteMeta(c.file)+`: migration or schema$`)
 		})
 	}
 }
@@ -229,8 +230,8 @@ func TestRiskUnreadableMigrationStaysHigh(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(p, 0o644) })
 	r := risk(t, root)
-	equal(t, r.Tier, "high", why(r))
-	match(t, why(r), `(?m)^high `+regexp.QuoteMeta(file)+`: migration or schema$`)
+	lddtest.Equal(t, r.Tier, "high", why(r))
+	lddtest.Match(t, why(r), `(?m)^high `+regexp.QuoteMeta(file)+`: migration or schema$`)
 }
 
 func TestRiskDeletedMigrationStaysHigh(t *testing.T) {
@@ -245,8 +246,8 @@ func TestRiskDeletedMigrationStaysHigh(t *testing.T) {
 	}
 	put(t, root, "test/app.test.ts", touched)
 	r := risk(t, root, "--base", "HEAD")
-	equal(t, r.Tier, "high", why(r))
-	match(t, why(r), `(?m)^high `+regexp.QuoteMeta(file)+`: migration or schema$`)
+	lddtest.Equal(t, r.Tier, "high", why(r))
+	lddtest.Match(t, why(r), `(?m)^high `+regexp.QuoteMeta(file)+`: migration or schema$`)
 }
 
 // The other rules still apply to an additive migration: Ruby code with no
@@ -256,15 +257,15 @@ func TestRiskAdditiveMigrationKeepsOtherReasons(t *testing.T) {
 	root := riskRepo(t)
 	put(t, root, "db/migrate/20240101000000_add_fax.rb", "class AddFax < ActiveRecord::Migration[7.1]\n  def change\n    add_column :contacts, :fax, :string\n  end\nend\n")
 	r := risk(t, root)
-	equal(t, r.Tier, "high", why(r))
-	match(t, why(r), `(?m)^high db/migrate/20240101000000_add_fax\.rb: code changed and no test touched \(add the test; keep the code\)$`)
+	lddtest.Equal(t, r.Tier, "high", why(r))
+	lddtest.Match(t, why(r), `(?m)^high db/migrate/20240101000000_add_fax\.rb: code changed and no test touched \(add the test; keep the code\)$`)
 
 	auth := riskRepo(t)
 	put(t, auth, "auth/migrations/0002_phone.sql", "ALTER TABLE users ADD COLUMN phone text;\n")
 	put(t, auth, "test/app.test.ts", touched)
 	r = risk(t, auth)
-	equal(t, r.Tier, "high", why(r))
-	match(t, why(r), `(?m)^high auth/migrations/0002_phone\.sql: security path$`)
+	lddtest.Equal(t, r.Tier, "high", why(r))
+	lddtest.Match(t, why(r), `(?m)^high auth/migrations/0002_phone\.sql: security path$`)
 }
 
 // A file that is no migration keeps its risk, whatever SQL it holds.
@@ -279,7 +280,7 @@ func TestRiskNonMigrationUnchanged(t *testing.T) {
 		t.Run(c.file, func(t *testing.T) {
 			t.Parallel()
 			_, line, _ := riskOfMigration(t, c.file, c.text)
-			equal(t, line, c.want)
+			lddtest.Equal(t, line, c.want)
 		})
 	}
 }

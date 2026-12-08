@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
@@ -17,7 +18,7 @@ import (
 // at the root, and config as its layout's config when not empty.
 func markerless(t *testing.T, config map[string]string) string {
 	t.Helper()
-	root := support.GitRepo(t, temp(t))
+	root := support.GitRepo(t, lddtest.Temp(t))
 	files := map[string]string{
 		"accounts.py":      "def load():\n    return []\n",
 		"test_accounts.py": "import unittest\n",
@@ -26,15 +27,15 @@ func markerless(t *testing.T, config map[string]string) string {
 		files[k] = v
 	}
 	support.Write(t, root, files)
-	commit(t, root, "base")
+	lddtest.Commit(t, root, "base")
 	return root
 }
 
 func rootProject(t *testing.T, dir string) map[string]any {
 	t.Helper()
-	r := jhonGit(t, dir, "init", "--json")
-	equal(t, r.Code, 0, r.Stderr)
-	projects, _ := object(t, r.Stdout)["projects"].([]any)
+	r := lddtest.JhonGit(t, dir, "init", "--json")
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	projects, _ := lddtest.Object(t, r.Stdout)["projects"].([]any)
 	if len(projects) != 1 {
 		t.Fatalf("projects %v, want the root alone:\n%s", projects, r.Stdout)
 	}
@@ -44,12 +45,12 @@ func rootProject(t *testing.T, dir string) map[string]any {
 func TestMarkerlessPythonIsTheRootProject(t *testing.T) {
 	t.Parallel()
 	p := rootProject(t, markerless(t, nil))
-	equal(t, p["path"], ".")
-	equal(t, p["stacks"], []any{"Python"})
-	equal(t, p["markers"], []any{})
-	equal(t, p["test_command"], nil, "no command is guessed")
-	equal(t, p["testability"], "unknown")
-	equal(t, p["testability_reason"], "no test command, but accounts.py is Python source (*.py)")
+	lddtest.Equal(t, p["path"], ".")
+	lddtest.Equal(t, p["stacks"], []any{"Python"})
+	lddtest.Equal(t, p["markers"], []any{})
+	lddtest.Equal(t, p["test_command"], nil, "no command is guessed")
+	lddtest.Equal(t, p["testability"], "unknown")
+	lddtest.Equal(t, p["testability_reason"], "no test command, but accounts.py is Python source (*.py)")
 }
 
 func TestMarkerlessPythonRunsTheInitOverride(t *testing.T) {
@@ -58,20 +59,20 @@ func TestMarkerlessPythonRunsTheInitOverride(t *testing.T) {
 	support.Git(t, root, "checkout", "-q", "-b", "fix/rows")
 	support.Write(t, root, map[string]string{"accounts.py": "def load():\n    return [1]\n"})
 	p := rootProject(t, root)
-	equal(t, p["test_command"], nil)
-	r := jhonGit(t, root, "status", "--json")
-	equal(t, r.Code, 0, r.Stderr)
-	projects, _ := object(t, r.Stdout)["projects"].([]any)
+	lddtest.Equal(t, p["test_command"], nil)
+	r := lddtest.JhonGit(t, root, "status", "--json")
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	projects, _ := lddtest.Object(t, r.Stdout)["projects"].([]any)
 	if len(projects) != 1 {
 		t.Fatalf("status projects %v", projects)
 	}
 	resolved := projects[0].(map[string]any)
-	equal(t, resolved["testability"], "testable")
-	equal(t, resolved["command"], "python3 -m unittest")
-	dry := jhonGit(t, root, "executions", "run", "fix-rows", "--dry-run")
-	equal(t, dry.Code, 0, dry.Stderr)
-	match(t, dry.Stdout, `python3 -m unittest`)
-	equal(t, exists(filepath.Join(root, ".git/jhon/changes/fix-rows/execution-record.json")), false, "nothing was written")
+	lddtest.Equal(t, resolved["testability"], "testable")
+	lddtest.Equal(t, resolved["command"], "python3 -m unittest")
+	dry := lddtest.JhonGit(t, root, "executions", "run", "fix-rows", "--dry-run")
+	lddtest.Equal(t, dry.Code, 0, dry.Stderr)
+	lddtest.Match(t, dry.Stdout, `python3 -m unittest`)
+	lddtest.Equal(t, lddtest.Exists(filepath.Join(root, ".git/jhon/changes/fix-rows/execution-record.json")), false, "nothing was written")
 }
 
 // Owner (T64): the marker-less path never changes a project discovery
@@ -82,22 +83,22 @@ func TestMarkerlessPythonLeavesFoundProjects(t *testing.T) {
 		"svc/go.mod":           "module example.com/svc\n",
 		"openspec/config.yaml": "test_command_override:\n  svc: go test ./...\n",
 	})
-	r := jhonGit(t, root, "init", "--json")
-	equal(t, r.Code, 0, r.Stderr)
-	d := object(t, r.Stdout)
+	r := lddtest.JhonGit(t, root, "init", "--json")
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	d := lddtest.Object(t, r.Stdout)
 	projects, _ := d["projects"].([]any)
 	if len(projects) != 1 || projects[0].(map[string]any)["path"] != "svc" {
 		t.Fatalf("projects %v, want svc alone", projects)
 	}
-	equal(t, d["openspec_config"], map[string]any{"path": "openspec/config.yaml", "exists": true})
-	equal(t, exists(filepath.Join(root, "ldd")), false, "jhon init created ldd/ beside openspec/")
+	lddtest.Equal(t, d["openspec_config"], map[string]any{"path": "openspec/config.yaml", "exists": true})
+	lddtest.Equal(t, lddtest.Exists(filepath.Join(root, "ldd")), false, "jhon init created ldd/ beside openspec/")
 }
 
 func TestMarkerlessPythonOpenSpecKeepsItsLayout(t *testing.T) {
 	t.Parallel()
 	root := markerless(t, map[string]string{"openspec/config.yaml": "test_command_override:\n  \".\": python3 -m unittest\n"})
-	r := jhonGit(t, root, "init", "--json")
-	equal(t, r.Code, 0, r.Stderr)
-	equal(t, object(t, r.Stdout)["openspec_config"], map[string]any{"path": "openspec/config.yaml", "exists": true})
-	equal(t, exists(filepath.Join(root, "ldd")), false, "jhon init created ldd/ beside openspec/")
+	r := lddtest.JhonGit(t, root, "init", "--json")
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, lddtest.Object(t, r.Stdout)["openspec_config"], map[string]any{"path": "openspec/config.yaml", "exists": true})
+	lddtest.Equal(t, lddtest.Exists(filepath.Join(root, "ldd")), false, "jhon init created ldd/ beside openspec/")
 }

@@ -20,6 +20,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
@@ -34,7 +35,7 @@ func realXdist(t *testing.T, cache string) []string {
 	t.Helper()
 	env := realUv(t, cache)
 	probe := exec.Command("uv", "run", "--with", "pytest-testmon", "--no-project", "--with", "pytest", "--with", "pytest-xdist", "pytest", "--version")
-	probe.Dir, probe.Env = temp(t), env
+	probe.Dir, probe.Env = lddtest.Temp(t), env
 	if b, err := probe.CombinedOutput(); err != nil {
 		t.Skipf("uv cannot run pytest-xdist offline: %s", b)
 	}
@@ -94,7 +95,7 @@ func workersLib(t *testing.T, command string, sleep float64) string {
 		}
 		files[fmt.Sprintf("lib/tests/test_m%02d.py", m)] = src
 	}
-	root := tree(t, files)
+	root := lddtest.Tree(t, files)
 	support.GitRepo(t, root)
 	support.Git(t, root, "add", "-A")
 	support.Git(t, root, "commit", "-q", "-m", "base")
@@ -110,12 +111,12 @@ var workersItems = regexp.MustCompile(`(?m)^4 workers \[(\d+) items?\]$`)
 
 func TestExecutionsRunsATestCommandWithWorkersWithRealXdist(t *testing.T) {
 	t.Parallel()
-	cache := temp(t)
+	cache := lddtest.Temp(t)
 	env := realXdist(t, cache)
 	root := workersLib(t, serialCommand, 0.25)
 	// The serial command builds the record.
 	r := support.Jhon(t, root, env, "executions", "run", "c1", "--affected", "base")
-	equal(t, r.Code, 0, r.Out())
+	lddtest.Equal(t, r.Code, 0, r.Out())
 	m := testmonEnvLine.FindStringSubmatch(r.Stdout)
 	if m == nil {
 		t.Fatalf("pytest-testmon named no environment:\n%s", r.Stdout)
@@ -128,7 +129,7 @@ func TestExecutionsRunsATestCommandWithWorkersWithRealXdist(t *testing.T) {
 		"lib/lib.py":           "def f(x):\n    y = x\n    return y + 1\n",
 	})
 	support.Git(t, root, "commit", "-qam", "workers; f changes")
-	probe, scratch := temp(t), temp(t)
+	probe, scratch := lddtest.Temp(t), lddtest.Temp(t)
 	reached, release := filepath.Join(scratch, "reached"), filepath.Join(scratch, "release")
 	t.Cleanup(func() { os.WriteFile(release, nil, 0o644) })
 	endAtCleanup(t, reached)
@@ -137,7 +138,7 @@ func TestExecutionsRunsATestCommandWithWorkersWithRealXdist(t *testing.T) {
 	waitFile(t, reached, run)
 	run.waitLines(t, "lib", `; 30 of 30 tests finished \(100%\); pytest is ending its session$`, 1)
 	touch(t, release)
-	equal(t, run.wait(t), 0, run.Stderr())
+	lddtest.Equal(t, run.wait(t), 0, run.Stderr())
 	out := run.Stdout()
 	if n := workersItems.FindStringSubmatch(out); n == nil || n[1] != "30" {
 		t.Fatalf("pytest-xdist did not run the 30 tests f reaches on 4 workers:\n%s", out)
@@ -150,7 +151,7 @@ func TestExecutionsRunsATestCommandWithWorkersWithRealXdist(t *testing.T) {
 	estimate := regexp.MustCompile(`; (\d+) of 30 tests finished \(\d+%\); about (\d+) s left by the last recorded durations, with 4 workers$`)
 	estimated := 0
 	for _, l := range progressLines(run.Stderr(), "lib") {
-		noMatch(t, l, `now in`, "a module is one of several")
+		lddtest.NoMatch(t, l, `now in`, "a module is one of several")
 		if e := estimate.FindStringSubmatch(l); e != nil {
 			done, _ := strconv.Atoi(e[1])
 			s, _ := strconv.Atoi(e[2])
@@ -180,35 +181,35 @@ func TestExecutionsRunsATestCommandWithWorkersWithRealXdist(t *testing.T) {
 			t.Fatal(err, string(b))
 		}
 		if p.Worker == "" {
-			equal(t, p.Plugin, true, "the controller loads Jhon's plugin")
+			lddtest.Equal(t, p.Plugin, true, "the controller loads Jhon's plugin")
 		} else {
 			workers++
-			equal(t, p.Plugin, false, p.Worker, "loads no plugin of Jhon's")
+			lddtest.Equal(t, p.Plugin, false, p.Worker, "loads no plugin of Jhon's")
 		}
-		equal(t, len(p.Env), 0, p.Worker, "no JHON_PYTEST variable reaches pytest's processes")
+		lddtest.Equal(t, len(p.Env), 0, p.Worker, "no JHON_PYTEST variable reaches pytest's processes")
 	}
-	equal(t, workers, 4)
+	lddtest.Equal(t, workers, 4)
 
 	// An edit of what one module's tests call selects those alone.
 	support.Write(t, root, map[string]string{"lib/other.py": "def f(x):\n    z = x\n    return z + 1\n"})
 	support.Git(t, root, "commit", "-qam", "other changes")
 	r = support.Jhon(t, root, env, "executions", "run", "c1", "--affected", "base")
-	equal(t, r.Code, 0, r.Out())
+	lddtest.Equal(t, r.Code, 0, r.Out())
 	if n := workersItems.FindStringSubmatch(r.Stdout); n == nil || n[1] != "10" {
 		t.Fatalf("pytest-testmon did not select test_m01.py's 10 tests:\n%s", r.Stdout)
 	}
-	match(t, r.Stdout, `=+ 10 passed in `)
+	lddtest.Match(t, r.Stdout, `=+ 10 passed in `)
 }
 
 func TestExecutionsAStoppedFirstRunWithWorkersSaysItKeptNoneWithRealXdist(t *testing.T) {
 	t.Parallel()
-	cache := temp(t)
+	cache := lddtest.Temp(t)
 	env := realXdist(t, cache)
 	root := workersLib(t, workersCommand, 1)
 	run := startJhon(t, root, support.Env(append(append([]string{}, env...), "JHON_EXECUTIONS_PROGRESS=0.2,0.2")...), "executions", "run", "c1", "--affected", "base")
 	run.waitLines(t, "lib", `; ([4-9]|[1-3]\d) of 40 tests finished`, 1)
 	run.cmd.Process.Signal(syscall.SIGINT)
-	equal(t, run.wait(t), 130, run.Stderr())
-	match(t, run.Stdout(), "(?m)^\\.\\.\\. lib: interrupted by SIGINT; kept none of the \\d+ tests that finished: under pytest-xdist, pytest-testmon writes a worker's tests only every 250 of them or at the session's end; ")
-	equal(t, recordCounts(t, testmonData(cache, filepath.Join(root, ".git"), "lib")), "", "no record")
+	lddtest.Equal(t, run.wait(t), 130, run.Stderr())
+	lddtest.Match(t, run.Stdout(), "(?m)^\\.\\.\\. lib: interrupted by SIGINT; kept none of the \\d+ tests that finished: under pytest-xdist, pytest-testmon writes a worker's tests only every 250 of them or at the session's end; ")
+	lddtest.Equal(t, recordCounts(t, lddtest.TestmonData(cache, filepath.Join(root, ".git"), "lib")), "", "no record")
 }

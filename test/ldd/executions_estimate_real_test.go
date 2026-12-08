@@ -13,22 +13,23 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
 func TestExecutionsANewEnvironmentIsEstimatedByThePreviousPackagesDurations(t *testing.T) {
 	t.Parallel()
-	cache := temp(t)
+	cache := lddtest.Temp(t)
 	env := realUv(t, cache)
-	wheel := harmlessWheel(t, temp(t))
+	wheel := harmlessWheel(t, lddtest.Temp(t))
 	probe := exec.Command("uv", "run", "--with", "pytest-testmon", "--no-project", "--with", "pytest", "--with", wheel, "pytest", "--version")
-	probe.Dir, probe.Env = temp(t), env
+	probe.Dir, probe.Env = lddtest.Temp(t), env
 	if b, err := probe.CombinedOutput(); err != nil {
 		t.Skipf("uv cannot install a local wheel offline: %s", strings.TrimSpace(string(b)))
 	}
 	t.Log("runs the real pytest-testmon through uv, offline")
 	root := realLib(t, 30, 15, 0)
-	scratch := temp(t)
+	scratch := lddtest.Temp(t)
 	// run holds pytest in test 15, the 15 before it finished, and wants the
 	// line said there.
 	run := func(n int, estimate string) {
@@ -43,7 +44,7 @@ func TestExecutionsANewEnvironmentIsEstimatedByThePreviousPackagesDurations(t *t
 		touch(t, f("release"))
 		waitFile(t, f("end"), r)
 		touch(t, f("end-release"))
-		equal(t, r.wait(t), 0, r.Stderr())
+		lddtest.Equal(t, r.wait(t), 0, r.Stderr())
 	}
 	run(1, `about \d+ s left at this run's pace`)
 	// One package more: an environment new to the record, every test runs.

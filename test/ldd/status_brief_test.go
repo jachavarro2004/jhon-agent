@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
@@ -23,9 +24,9 @@ var briefLines = []string{`^change      `, `^(next|command)     `, `^command    
 // line, and every other line one --brief printed before, in its order.
 func briefRiskLine(t *testing.T, root string, code int) string {
 	t.Helper()
-	b := jhonGit(t, root, "status", "--brief")
-	equal(t, b.Code, code, b.Out())
-	equal(t, b.Stderr, "")
+	b := lddtest.JhonGit(t, root, "status", "--brief")
+	lddtest.Equal(t, b.Code, code, b.Out())
+	lddtest.Equal(t, b.Stderr, "")
 	lines := strings.Split(strings.TrimRight(b.Stdout, "\n"), "\n")
 	if len(lines) < 2 || !strings.HasPrefix(lines[0], "change      ") || !strings.HasPrefix(lines[1], "risk        ") {
 		t.Fatalf("no risk line after the change line:\n%s", b.Stdout)
@@ -46,41 +47,41 @@ func briefRiskLine(t *testing.T, root string, code int) string {
 // --brief's (the PRESERVE half: their outputs are unchanged).
 func noRiskLine(t *testing.T, root string) {
 	t.Helper()
-	h := jhonGit(t, root, "status")
-	noMatch(t, h.Stdout, `(?m)^risk        `)
-	js := jhonGit(t, root, "status", "--json")
-	noMatch(t, js.Stdout, `small change"|no change selected"`)
-	r := jhonGit(t, root, "risk")
-	noMatch(t, r.Stdout, `small change|not small|no change selected`)
+	h := lddtest.JhonGit(t, root, "status")
+	lddtest.NoMatch(t, h.Stdout, `(?m)^risk        `)
+	js := lddtest.JhonGit(t, root, "status", "--json")
+	lddtest.NoMatch(t, js.Stdout, `small change"|no change selected"`)
+	r := lddtest.JhonGit(t, root, "risk")
+	lddtest.NoMatch(t, r.Stdout, `small change|not small|no change selected`)
 }
 
 func TestBriefNoChangeSelected(t *testing.T) {
 	t.Parallel()
-	equal(t, briefRiskLine(t, onMain(t), 0), "risk        none: no change selected")
+	lddtest.Equal(t, briefRiskLine(t, onMain(t), 0), "risk        none: no change selected")
 }
 
 func TestBriefNoLayout(t *testing.T) {
 	t.Parallel()
-	root := support.GitRepo(t, temp(t))
+	root := support.GitRepo(t, lddtest.Temp(t))
 	support.Write(t, root, map[string]string{"a.txt": "a\n"})
-	commit(t, root, "base")
-	code := jhonGit(t, root, "status").Code
-	equal(t, briefRiskLine(t, root, code), "risk        none: no change selected")
+	lddtest.Commit(t, root, "base")
+	code := lddtest.JhonGit(t, root, "status").Code
+	lddtest.Equal(t, briefRiskLine(t, root, code), "risk        none: no change selected")
 }
 
 func TestBriefSmallChangeAtPassiveRisk(t *testing.T) {
 	t.Parallel()
-	root := smallRepo(t)
+	root := lddtest.SmallRepo(t)
 	support.Git(t, root, "stash", "-u", "-q")
 	support.Write(t, root, map[string]string{"a/README.md": "# a\n"})
-	equal(t, briefRiskLine(t, root, 0), "risk        passive, small change")
+	lddtest.Equal(t, briefRiskLine(t, root, 0), "risk        passive, small change")
 	noRiskLine(t, root)
 }
 
 func TestBriefSmallChangeAtMediumRisk(t *testing.T) {
 	t.Parallel()
-	root := smallRepo(t)
-	equal(t, briefRiskLine(t, root, 0), "risk        medium, small change")
+	root := lddtest.SmallRepo(t)
+	lddtest.Equal(t, briefRiskLine(t, root, 0), "risk        medium, small change")
 	noRiskLine(t, root)
 }
 
@@ -90,7 +91,7 @@ func TestBriefTrackedChange(t *testing.T) {
 		"a/b.go": "package a\n\nvar B = 1\n", "a/b_test.go": "package a\n",
 		"openspec/changes/c1/tasks.md": "## Intent\n\nx\n\nDelivers: x\n\n- [ ] 1.1 x\n",
 	})
-	equal(t, briefRiskLine(t, root, 0), "risk        medium, not small")
+	lddtest.Equal(t, briefRiskLine(t, root, 0), "risk        medium, not small")
 	noRiskLine(t, root)
 }
 
@@ -99,10 +100,10 @@ func TestBriefTrackedChange(t *testing.T) {
 // and jhon risk.
 func TestBriefHighRisk(t *testing.T) {
 	t.Parallel()
-	root := smallRepo(t)
+	root := lddtest.SmallRepo(t)
 	support.Git(t, root, "stash", "-u", "-q")
 	support.Write(t, root, map[string]string{"a/b.go": "package a\n\nvar B = 1\n"})
-	equal(t, briefRiskLine(t, root, 0), "risk        high, not small")
+	lddtest.Equal(t, briefRiskLine(t, root, 0), "risk        high, not small")
 	noRiskLine(t, root)
-	match(t, jhonGit(t, root, "risk").Stdout, `(?m)\bhigh\b`)
+	lddtest.Match(t, lddtest.JhonGit(t, root, "risk").Stdout, `(?m)\bhigh\b`)
 }

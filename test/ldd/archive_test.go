@@ -16,6 +16,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
@@ -39,34 +40,16 @@ var (
 func archiveProject(t *testing.T) string {
 	t.Helper()
 	root := bareArchiveProject(t)
-	recordRedGreen(t, filepath.Join(root, archiveSource), true)
+	lddtest.RecordRedGreen(t, filepath.Join(root, archiveSource), true)
 	return root
 }
 
 // bareArchiveProject is archiveProject with no test run on record.
 func bareArchiveProject(t *testing.T) string {
 	t.Helper()
-	root := support.GitRepo(t, temp(t))
+	root := support.GitRepo(t, lddtest.Temp(t))
 	support.Write(t, filepath.Join(root, archiveSource), archiveFiles)
 	return root
-}
-
-// recordRedGreen writes the change directory dir's execution record: a
-// last run that passed, after an earlier one that failed when red (its RED
-// before GREEN), else with no earlier run.
-func recordRedGreen(t *testing.T, dir string, red bool) {
-	t.Helper()
-	support.Write(t, dir, map[string]string{"execution-record.json": redGreenRecord(red)})
-}
-
-// redGreenRecord is the content recordRedGreen writes.
-func redGreenRecord(red bool) string {
-	history := `[]`
-	if red {
-		history = `[{"timestamp":"2026-09-20T10:00:00.000Z","passed":false}]`
-	}
-	return `{"timestamp":"2026-09-20T10:01:00.000Z","complete":true,"scope":"full",` +
-		`"executions":[{"project":".","command":"true","status":"pass","exit_code":0}],"history":` + history + "}\n"
 }
 
 func archiveMove(t *testing.T, root string, args ...string) support.Result {
@@ -78,9 +61,9 @@ func archiveMove(t *testing.T, root string, args ...string) support.Result {
 // content.
 func assertArchived(t *testing.T, root string) {
 	t.Helper()
-	equal(t, exists(filepath.Join(root, archiveSource)), false, "the source directory is gone")
+	lddtest.Equal(t, lddtest.Exists(filepath.Join(root, archiveSource)), false, "the source directory is gone")
 	for rel, content := range archiveFiles {
-		equal(t, support.Read(t, filepath.Join(root, archiveDest, rel)), content, rel)
+		lddtest.Equal(t, support.Read(t, filepath.Join(root, archiveDest, rel)), content, rel)
 	}
 }
 
@@ -95,22 +78,22 @@ func TestArchiveTrackedUsesGitMv(t *testing.T) {
 	root := archiveProject(t)
 	commitSource(t, root, archiveSource)
 	r := archiveMove(t, root, archiveChange, archiveDate)
-	equal(t, r.Code, 0, r.Out())
-	match(t, r.Stdout, `(?m)^method: git-mv$`)
+	lddtest.Equal(t, r.Code, 0, r.Out())
+	lddtest.Match(t, r.Stdout, `(?m)^method: git-mv$`)
 	assertArchived(t, root)
-	match(t, support.Git(t, root, "ls-files", "--", archiveDest), `proposal\.md`)
-	equal(t, support.Git(t, root, "ls-files", "--", archiveSource), "")
+	lddtest.Match(t, support.Git(t, root, "ls-files", "--", archiveDest), `proposal\.md`)
+	lddtest.Equal(t, support.Git(t, root, "ls-files", "--", archiveSource), "")
 }
 
 func TestArchiveUntrackedUsesMv(t *testing.T) {
 	t.Parallel()
 	root := archiveProject(t)
 	r := archiveMove(t, root, archiveChange, archiveDate)
-	equal(t, r.Code, 0, r.Out())
-	match(t, r.Stdout, `(?m)^method: mv$`)
-	noMatch(t, r.Stderr, `fatal`)
+	lddtest.Equal(t, r.Code, 0, r.Out())
+	lddtest.Match(t, r.Stdout, `(?m)^method: mv$`)
+	lddtest.NoMatch(t, r.Stderr, `fatal`)
 	assertArchived(t, root)
-	equal(t, support.Git(t, root, "ls-files", "--", archiveDest), "")
+	lddtest.Equal(t, support.Git(t, root, "ls-files", "--", archiveDest), "")
 }
 
 func TestArchivePartiallyTracked(t *testing.T) {
@@ -118,8 +101,8 @@ func TestArchivePartiallyTracked(t *testing.T) {
 	root := archiveProject(t)
 	commitSource(t, root, filepath.Join(archiveSource, "proposal.md"))
 	r := archiveMove(t, root, archiveChange, archiveDate)
-	equal(t, r.Code, 0, r.Out())
-	match(t, r.Stdout, `(?m)^method: git-mv$`)
+	lddtest.Equal(t, r.Code, 0, r.Out())
+	lddtest.Match(t, r.Stdout, `(?m)^method: git-mv$`)
 	assertArchived(t, root)
 }
 
@@ -133,11 +116,11 @@ func TestArchiveFailedGitMvNeverFallsBack(t *testing.T) {
 	if r.Code == 0 {
 		t.Errorf("exit 0: %s", r.Out())
 	}
-	match(t, r.Stderr, `fatal: Unable to create '.*index\.lock': File exists`)
-	noMatch(t, r.Stdout, `(?m)^method: mv$`)
-	equal(t, exists(filepath.Join(root, archiveDest)), false, "no fallback moved the directory")
+	lddtest.Match(t, r.Stderr, `fatal: Unable to create '.*index\.lock': File exists`)
+	lddtest.NoMatch(t, r.Stdout, `(?m)^method: mv$`)
+	lddtest.Equal(t, lddtest.Exists(filepath.Join(root, archiveDest)), false, "no fallback moved the directory")
 	for rel, content := range archiveFiles {
-		equal(t, support.Read(t, filepath.Join(root, archiveSource, rel)), content, rel)
+		lddtest.Equal(t, support.Read(t, filepath.Join(root, archiveSource, rel)), content, rel)
 	}
 }
 
@@ -146,10 +129,10 @@ func TestArchiveDestinationCollision(t *testing.T) {
 	root := archiveProject(t)
 	support.Write(t, filepath.Join(root, archiveDest), map[string]string{"keep.md": "keep\n"})
 	r := archiveMove(t, root, archiveChange, archiveDate)
-	equal(t, r.Code, 1, r.Out())
-	match(t, r.Stderr, `archive destination collision`)
-	equal(t, support.Read(t, filepath.Join(root, archiveDest, "keep.md")), "keep\n")
-	equal(t, support.Read(t, filepath.Join(root, archiveSource, "proposal.md")), archiveFiles["proposal.md"])
+	lddtest.Equal(t, r.Code, 1, r.Out())
+	lddtest.Match(t, r.Stderr, `archive destination collision`)
+	lddtest.Equal(t, support.Read(t, filepath.Join(root, archiveDest, "keep.md")), "keep\n")
+	lddtest.Equal(t, support.Read(t, filepath.Join(root, archiveSource, "proposal.md")), archiveFiles["proposal.md"])
 }
 
 func TestArchiveRefusesBadArguments(t *testing.T) {
@@ -157,10 +140,10 @@ func TestArchiveRefusesBadArguments(t *testing.T) {
 	root := archiveProject(t)
 	for _, args := range [][]string{{}, {archiveChange}, {archiveChange, "23-09-2026"}, {"../x", archiveDate}, {"archive", archiveDate}} {
 		r := archiveMove(t, root, args...)
-		equal(t, r.Code, 2, fmt.Sprintf("%q: %s", args, r.Out()))
-		match(t, r.Stderr, `usage:`)
+		lddtest.Equal(t, r.Code, 2, fmt.Sprintf("%q: %s", args, r.Out()))
+		lddtest.Match(t, r.Stderr, `usage:`)
 	}
-	equal(t, exists(filepath.Join(root, archiveSource, "proposal.md")), true)
+	lddtest.Equal(t, lddtest.Exists(filepath.Join(root, archiveSource, "proposal.md")), true)
 }
 
 // Docket AJ: tdd-evidence.md, the apply's append-only TDD evidence, lives in
@@ -181,10 +164,10 @@ func TestArchiveCarriesTDDEvidence(t *testing.T) {
 				commitSource(t, root, archiveSource)
 			}
 			r := archiveMove(t, root, archiveChange, archiveDate)
-			equal(t, r.Code, 0, r.Out())
-			equal(t, support.Read(t, filepath.Join(root, archiveDest, "tdd-evidence.md")), evidence)
+			lddtest.Equal(t, r.Code, 0, r.Out())
+			lddtest.Equal(t, support.Read(t, filepath.Join(root, archiveDest, "tdd-evidence.md")), evidence)
 			_, err := os.Stat(filepath.Join(root, archiveSource, "tdd-evidence.md"))
-			equal(t, os.IsNotExist(err), true, "the source evidence is gone")
+			lddtest.Equal(t, os.IsNotExist(err), true, "the source evidence is gone")
 		})
 	}
 }
@@ -212,10 +195,10 @@ func TestArchiveDocNamesTheRealRedBeforeGreenField(t *testing.T) {
 		return v
 	}
 	root := archiveProject(t)
-	equal(t, at(statusJSON(t, root, archiveChange)), true, m[1]+" with its RED before GREEN on record")
+	lddtest.Equal(t, at(lddtest.StatusJSON(t, root, archiveChange)), true, m[1]+" with its RED before GREEN on record")
 	green := bareArchiveProject(t)
-	recordRedGreen(t, filepath.Join(green, archiveSource), false)
-	equal(t, at(statusJSON(t, green, archiveChange)), false, m[1]+" with a GREEN alone")
+	lddtest.RecordRedGreen(t, filepath.Join(green, archiveSource), false)
+	lddtest.Equal(t, at(lddtest.StatusJSON(t, green, archiveChange)), false, m[1]+" with a GREEN alone")
 }
 
 // T223 S2: `jhon archive` refuses a change with no RED before GREEN on
@@ -224,10 +207,10 @@ func TestArchiveDocNamesTheRealRedBeforeGreenField(t *testing.T) {
 // is missing, how to record it, and that no route archives without it.
 func TestArchiveRefusesWithoutRedBeforeGreen(t *testing.T) {
 	t.Parallel()
-	want := refusal(archiveChange, "openspec")
+	want := lddtest.Refusal(archiveChange, "openspec")
 	for name, setup := range map[string]func(t *testing.T, dir string){
 		"no run on record": func(t *testing.T, dir string) {},
-		"a GREEN alone":    func(t *testing.T, dir string) { recordRedGreen(t, dir, false) },
+		"a GREEN alone":    func(t *testing.T, dir string) { lddtest.RecordRedGreen(t, dir, false) },
 		"a RED alone": func(t *testing.T, dir string) {
 			support.Write(t, dir, map[string]string{"execution-record.json": `{"timestamp":"2026-09-20T10:00:00.000Z","complete":true,"scope":"full",` +
 				`"executions":[{"project":".","command":"false","status":"fail","exit_code":1}],"history":[]}` + "\n"})
@@ -237,17 +220,17 @@ func TestArchiveRefusesWithoutRedBeforeGreen(t *testing.T) {
 			t.Parallel()
 			root := bareArchiveProject(t)
 			setup(t, filepath.Join(root, archiveSource))
-			if s := statusJSON(t, root, archiveChange); s["tests"] != nil {
-				equal(t, s["tests"].(map[string]any)["red_before_green"], false, "status reports the same fact")
+			if s := lddtest.StatusJSON(t, root, archiveChange); s["tests"] != nil {
+				lddtest.Equal(t, s["tests"].(map[string]any)["red_before_green"], false, "status reports the same fact")
 			}
 			r := archiveMove(t, root, archiveChange, archiveDate)
-			equal(t, r.Code, 1, r.Out())
-			equal(t, r.Stdout, "", "nothing on stdout")
-			equal(t, r.Stderr, want)
-			equal(t, exists(filepath.Join(root, archiveDest)), false, "nothing was moved")
-			equal(t, exists(filepath.Join(root, "openspec", "changes", "archive")), false, "no archive directory")
+			lddtest.Equal(t, r.Code, 1, r.Out())
+			lddtest.Equal(t, r.Stdout, "", "nothing on stdout")
+			lddtest.Equal(t, r.Stderr, want)
+			lddtest.Equal(t, lddtest.Exists(filepath.Join(root, archiveDest)), false, "nothing was moved")
+			lddtest.Equal(t, lddtest.Exists(filepath.Join(root, "openspec", "changes", "archive")), false, "no archive directory")
 			for rel, content := range archiveFiles {
-				equal(t, support.Read(t, filepath.Join(root, archiveSource, rel)), content, rel)
+				lddtest.Equal(t, support.Read(t, filepath.Join(root, archiveSource, rel)), content, rel)
 			}
 		})
 	}
@@ -255,11 +238,11 @@ func TestArchiveRefusesWithoutRedBeforeGreen(t *testing.T) {
 	// ahead of the record.
 	root := bareArchiveProject(t)
 	r := archiveMove(t, root, archiveChange)
-	equal(t, r.Code, 2, r.Out())
-	match(t, r.Stderr, `^usage: jhon archive <change-name> <YYYY-MM-DD>`)
+	lddtest.Equal(t, r.Code, 2, r.Out())
+	lddtest.Match(t, r.Stderr, `^usage: jhon archive <change-name> <YYYY-MM-DD>`)
 	r = archiveMove(t, root, "ghost", archiveDate)
-	equal(t, r.Code, 1, r.Out())
-	equal(t, r.Stderr, "archive source "+filepath.Join("openspec", "changes", "ghost")+" is not a directory; nothing was moved.\n")
+	lddtest.Equal(t, r.Code, 1, r.Out())
+	lddtest.Equal(t, r.Stderr, "archive source "+filepath.Join("openspec", "changes", "ghost")+" is not a directory; nothing was moved.\n")
 }
 
 // PRESERVE (T223 S2): with its RED before GREEN on record, a change is
@@ -270,20 +253,10 @@ func TestArchiveWithRedBeforeGreenMovesAsBefore(t *testing.T) {
 	root := archiveProject(t)
 	record := support.Read(t, filepath.Join(root, archiveSource, "execution-record.json"))
 	r := archiveMove(t, root, archiveChange, archiveDate)
-	equal(t, r.Code, 0, r.Out())
-	match(t, r.Stdout, `(?m)^method: mv\nreadback: diff -r <snapshot> `+regexp.QuoteMeta(archiveDest)+`\nreadback: empty$`)
+	lddtest.Equal(t, r.Code, 0, r.Out())
+	lddtest.Match(t, r.Stdout, `(?m)^method: mv\nreadback: diff -r <snapshot> `+regexp.QuoteMeta(archiveDest)+`\nreadback: empty$`)
 	assertArchived(t, root)
-	equal(t, support.Read(t, filepath.Join(root, archiveDest, "execution-record.json")), record)
-}
-
-// refusal is `jhon archive`'s refusal of change with no RED before GREEN
-// on record, in a layout whose directory is dir.
-func refusal(change, dir string) string {
-	return "archive refused: " + change + " has no RED before GREEN on record (`tests.red_before_green` in `jhon status " + change + " --json` is not true); nothing was moved. " +
-		"Record it: run `jhon executions run " + change + " --affected <base>` while its new test fails (RED), a unit's run (`--affected`) between, and `--affected <base>` again once it passes (GREEN), " +
-		"where <base> is the commit the slice started from (with none, a full `jhon executions run " + change + "`); then archive again. " +
-		"Only a change that alters no behaviour archives without it, while a file outside " + dir + "/ differs from the default branch (before its merge): " +
-		"the standard and the verified route both keep the RED and GREEN runs of a change that alters behaviour (contracts/ldd.md, \"The record\").\n"
+	lddtest.Equal(t, support.Read(t, filepath.Join(root, archiveDest, "execution-record.json")), record)
 }
 
 // T223 S2 (L4, A3): a change whose route records no tests by design, one
@@ -295,10 +268,10 @@ func TestArchiveExemptsAChangeThatAltersNoBehaviour(t *testing.T) {
 	t.Parallel()
 	project := func(t *testing.T, files map[string]string) (root, def string) {
 		t.Helper()
-		root = support.GitRepo(t, temp(t))
+		root = support.GitRepo(t, lddtest.Temp(t))
 		def = strings.TrimSpace(support.Git(t, root, "rev-parse", "--abbrev-ref", "HEAD"))
 		support.Write(t, root, map[string]string{"src/app.py": "X = 1\n", "tests/test_app.py": "def test_x():\n    pass\n"})
-		commit(t, root, "base")
+		lddtest.Commit(t, root, "base")
 		support.Git(t, root, "checkout", "-q", "-b", "feat/c1")
 		support.Write(t, root, map[string]string{"openspec/changes/c1/tasks.md": "## Intent\nDelivers: the guide\n\n- [x] 1.1 guide\n"})
 		support.Write(t, root, files)
@@ -306,33 +279,33 @@ func TestArchiveExemptsAChangeThatAltersNoBehaviour(t *testing.T) {
 	}
 	refused := func(t *testing.T, root, what string) {
 		t.Helper()
-		s := statusJSON(t, root, "c1")
-		equal(t, s["next"] == "archive", false, what, s["next"], s["notes"])
+		s := lddtest.StatusJSON(t, root, "c1")
+		lddtest.Equal(t, s["next"] == "archive", false, what, s["next"], s["notes"])
 		if s["next"] == "apply" {
-			equal(t, anyMatch(s["notes"], "^no RED before GREEN on record for c1: "), true, what, s["notes"])
+			lddtest.Equal(t, lddtest.AnyMatch(s["notes"], "^no RED before GREEN on record for c1: "), true, what, s["notes"])
 		}
 		r := archiveMove(t, root, "c1", archiveDate)
-		equal(t, r.Code, 1, what, r.Out())
-		equal(t, r.Stdout, "", what)
-		equal(t, r.Stderr, refusal("c1", "openspec"), what)
-		equal(t, exists(filepath.Join(root, "openspec/changes/c1/tasks.md")), true, what, "nothing was moved")
+		lddtest.Equal(t, r.Code, 1, what, r.Out())
+		lddtest.Equal(t, r.Stdout, "", what)
+		lddtest.Equal(t, r.Stderr, lddtest.Refusal("c1", "openspec"), what)
+		lddtest.Equal(t, lddtest.Exists(filepath.Join(root, "openspec/changes/c1/tasks.md")), true, what, "nothing was moved")
 	}
 
 	// A docs-only change with a diff: no RED needed, said in one line.
 	docs, _ := project(t, map[string]string{"docs/guide.md": "# Guide\n"})
-	s := statusJSON(t, docs, "c1")
-	equal(t, s["route"].(map[string]any)["behaviour"], false, s["route"])
-	equal(t, s["next"], "archive", s["notes"])
-	equal(t, anyMatch(s["notes"], "RED before GREEN"), false, s["notes"])
+	s := lddtest.StatusJSON(t, docs, "c1")
+	lddtest.Equal(t, s["route"].(map[string]any)["behaviour"], false, s["route"])
+	lddtest.Equal(t, s["next"], "archive", s["notes"])
+	lddtest.Equal(t, lddtest.AnyMatch(s["notes"], "RED before GREEN"), false, s["notes"])
 	r := archiveMove(t, docs, "c1", archiveDate)
-	equal(t, r.Code, 0, r.Out())
-	equal(t, r.Stderr, "")
-	match(t, r.Stdout, `^no RED before GREEN needed: c1 alters no behaviour \(every file outside openspec/ that differs from the default branch is a test or a document\)\nmethod: mv\n`)
-	equal(t, exists(filepath.Join(docs, "openspec/changes/archive", archiveDate+"-c1", "tasks.md")), true, "archived")
+	lddtest.Equal(t, r.Code, 0, r.Out())
+	lddtest.Equal(t, r.Stderr, "")
+	lddtest.Match(t, r.Stdout, `^no RED before GREEN needed: c1 alters no behaviour \(every file outside openspec/ that differs from the default branch is a test or a document\)\nmethod: mv\n`)
+	lddtest.Equal(t, lddtest.Exists(filepath.Join(docs, "openspec/changes/archive", archiveDate+"-c1", "tasks.md")), true, "archived")
 
 	// The same change once merged: its diff is empty, no exemption.
 	merged, def := project(t, map[string]string{"docs/guide.md": "# Guide\n"})
-	commit(t, merged, "c1")
+	lddtest.Commit(t, merged, "c1")
 	support.Git(t, merged, "branch", "-f", def, "HEAD")
 	refused(t, merged, "the docs-only change after its merge")
 
@@ -345,11 +318,11 @@ func TestArchiveExemptsAChangeThatAltersNoBehaviour(t *testing.T) {
 // no RED before GREEN to record.
 func TestUmbrellaStatusOwesNoRedBeforeGreenNote(t *testing.T) {
 	t.Parallel()
-	root := support.GitRepo(t, temp(t))
+	root := support.GitRepo(t, lddtest.Temp(t))
 	support.Git(t, root, "checkout", "-q", "-b", "feat/u")
 	support.Write(t, root, map[string]string{"openspec/changes/u/exploration.md": "# e\n"})
-	s := statusJSON(t, root, "u")
-	equal(t, s["next"], "start-change", s["notes"])
-	equal(t, anyMatch(s["notes"], "^no RED before GREEN on record"), false, s["notes"])
-	equal(t, s["command"] == nil || s["command"] == "", true, s["command"])
+	s := lddtest.StatusJSON(t, root, "u")
+	lddtest.Equal(t, s["next"], "start-change", s["notes"])
+	lddtest.Equal(t, lddtest.AnyMatch(s["notes"], "^no RED before GREEN on record"), false, s["notes"])
+	lddtest.Equal(t, s["command"] == nil || s["command"] == "", true, s["command"])
 }

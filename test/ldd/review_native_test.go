@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
@@ -23,7 +24,7 @@ import (
 // when ""), with HOME and the XDG dirs in scratch.
 func nativeEnv(t *testing.T, profilesJSON string) []string {
 	t.Helper()
-	home := temp(t)
+	home := lddtest.Temp(t)
 	file := filepath.Join(home, "profiles.json")
 	if profilesJSON != "" {
 		support.Write(t, home, map[string]string{"profiles.json": profilesJSON})
@@ -48,8 +49,8 @@ func reviewRun(t *testing.T, root string, env []string, stdin string, args ...st
 func startReview(t *testing.T, root string, env []string) map[string]any {
 	t.Helper()
 	r := reviewRun(t, root, env, "", "start", "--json")
-	equal(t, r.Code, 0, r.Stderr)
-	return object(t, r.Stdout)
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	return lddtest.Object(t, r.Stdout)
 }
 
 func facetJSON(subject, facet string, findings ...map[string]any) map[string]any {
@@ -81,39 +82,39 @@ func TestReviewStart(t *testing.T) {
 	root := nativeRepo(t)
 	env := nativeEnv(t, `{"active":"p","profiles":{"p":{"tiers":{"pi":{"strong":"prov/t@low"}},"agents":{"prism-safety":{"pi":"prov/m1@high"}}}}}`)
 	s := startReview(t, root, env)
-	equal(t, keys(t, []byte(mustJSON(t, s))), []string{"base", "candidate", "facets", "subject"}, "start's keys")
-	match(t, s["subject"].(string), `^[0-9a-f]{64}$`)
-	match(t, s["base"].(string), `^[0-9a-f]{40}$`)
-	match(t, s["candidate"].(string), `^[0-9a-f]{40}$`)
-	route, _ := statusJSON(t, root)["route"].(map[string]any)
+	lddtest.Equal(t, lddtest.Keys(t, []byte(mustJSON(t, s))), []string{"base", "candidate", "facets", "subject"}, "start's keys")
+	lddtest.Match(t, s["subject"].(string), `^[0-9a-f]{64}$`)
+	lddtest.Match(t, s["base"].(string), `^[0-9a-f]{40}$`)
+	lddtest.Match(t, s["candidate"].(string), `^[0-9a-f]{40}$`)
+	route, _ := lddtest.StatusJSON(t, root)["route"].(map[string]any)
 	facets := s["facets"].([]any)
 	var names []any
 	for _, l := range facets {
 		m := l.(map[string]any)
 		names = append(names, m["facet"])
-		equal(t, keys(t, []byte(mustJSON(t, m))), []string{"bytes", "effort", "est_tokens", "facet", "model", "model_source", "prompt", "routing_key"}, "a facet's keys")
-		equal(t, m["routing_key"], "prism-"+m["facet"].(string))
+		lddtest.Equal(t, lddtest.Keys(t, []byte(mustJSON(t, m))), []string{"bytes", "effort", "est_tokens", "facet", "model", "model_source", "prompt", "routing_key"}, "a facet's keys")
+		lddtest.Equal(t, m["routing_key"], "prism-"+m["facet"].(string))
 		p := m["prompt"].(string)
-		equal(t, m["bytes"], float64(len(p)), "bytes")
-		equal(t, m["est_tokens"], float64(int(float64(len(p))/3.5)), "est_tokens")
-		match(t, p, `(?m)^\+alter table a drop column b;$`, "the diff inline")
-		match(t, p, `(?m)^----- FILE src/app\.py -----\ndef total\(xs\):\n    return sum\(xs\)\n----- END FILE src/app\.py -----$`, "the file inline")
-		match(t, p, `"subject_hash": "`+s["subject"].(string)+`"`, "the answer's shape names the subject")
-		noMatch(t, p, `\{\{\w+\}\}`, "no placeholder left")
+		lddtest.Equal(t, m["bytes"], float64(len(p)), "bytes")
+		lddtest.Equal(t, m["est_tokens"], float64(int(float64(len(p))/3.5)), "est_tokens")
+		lddtest.Match(t, p, `(?m)^\+alter table a drop column b;$`, "the diff inline")
+		lddtest.Match(t, p, `(?m)^----- FILE src/app\.py -----\ndef total\(xs\):\n    return sum\(xs\)\n----- END FILE src/app\.py -----$`, "the file inline")
+		lddtest.Match(t, p, `"subject_hash": "`+s["subject"].(string)+`"`, "the answer's shape names the subject")
+		lddtest.NoMatch(t, p, `\{\{\w+\}\}`, "no placeholder left")
 	}
-	equal(t, names, route["facets"], "the route's facets")
-	equal(t, names, []any{"safety", "behavior"})
+	lddtest.Equal(t, names, route["facets"], "the route's facets")
+	lddtest.Equal(t, names, []any{"safety", "behavior"})
 	risk := facets[0].(map[string]any)
-	equal(t, risk["model"], "prov/m1", "the profile's model for prism-safety")
-	equal(t, risk["effort"], "high", "the profile's thinking")
-	equal(t, risk["model_source"], "profile-agent", "prism-safety's own profile row")
+	lddtest.Equal(t, risk["model"], "prov/m1", "the profile's model for prism-safety")
+	lddtest.Equal(t, risk["effort"], "high", "the profile's thinking")
+	lddtest.Equal(t, risk["model_source"], "profile-agent", "prism-safety's own profile row")
 	rel := facets[1].(map[string]any)
-	equal(t, []any{rel["model"], rel["effort"], rel["model_source"]}, []any{"prov/t", "low", "profile-tier"}, "prism-behavior from the profile's strong tier")
-	match(t, risk["prompt"].(string), `Inspect security, authorization, data exposure`, "the facet's scope from agents.yaml")
-	match(t, risk["prompt"].(string), `(?m)^- high src/migrations/0001_add\.sql: migration or schema$`, "the risk reasons")
-	match(t, facets[1].(map[string]any)["prompt"].(string), `Inspect behavior, tests, boundaries`)
+	lddtest.Equal(t, []any{rel["model"], rel["effort"], rel["model_source"]}, []any{"prov/t", "low", "profile-tier"}, "prism-behavior from the profile's strong tier")
+	lddtest.Match(t, risk["prompt"].(string), `Inspect security, authorization, data exposure`, "the facet's scope from agents.yaml")
+	lddtest.Match(t, risk["prompt"].(string), `(?m)^- high src/migrations/0001_add\.sql: migration or schema$`, "the risk reasons")
+	lddtest.Match(t, facets[1].(map[string]any)["prompt"].(string), `Inspect behavior, tests, boundaries`)
 	again := startReview(t, root, env)
-	equal(t, again["subject"], s["subject"], "the same bytes freeze the same")
+	lddtest.Equal(t, again["subject"], s["subject"], "the same bytes freeze the same")
 }
 
 func TestReviewStartRefusals(t *testing.T) {
@@ -122,19 +123,19 @@ func TestReviewStartRefusals(t *testing.T) {
 	big := nativeRepo(t)
 	support.Write(t, big, map[string]string{"src/big.py": strings.Repeat("x = 'a long enough line of code to fill the prompt'\n", 9000)})
 	r := reviewRun(t, big, env, "", "start", "--json")
-	equal(t, r.Code, 0, "a prompt over ~100K tokens goes to the facet agents (T340)")
-	equal(t, r.Stderr, "jhon review start: note: the tree is not committed, so this review could not be confirmed later and every fix would need a full review: commit first, then `jhon review start`\n", "an uncommitted tree: the note (T350 E)")
-	match(t, object(t, r.Stdout)["fallback"].(string), `^the safety facet prompt is ~\d+ tokens, over the 100000-token cap: the facet agents review this$`)
+	lddtest.Equal(t, r.Code, 0, "a prompt over ~100K tokens goes to the facet agents (T340)")
+	lddtest.Equal(t, r.Stderr, "jhon review start: note: the tree is not committed, so this review could not be confirmed later and every fix would need a full review: commit first, then `jhon review start`\n", "an uncommitted tree: the note (T350 E)")
+	lddtest.Match(t, lddtest.Object(t, r.Stdout)["fallback"].(string), `^the safety facet prompt is ~\d+ tokens, over the 100000-token cap: the facet agents review this$`)
 
-	empty := temp(t)
+	empty := lddtest.Temp(t)
 	support.Write(t, empty, map[string]string{"a.txt": "a\n"})
 	support.GitRepo(t, empty)
 	support.Git(t, empty, "add", "-A")
 	support.Git(t, empty, "commit", "-q", "-m", "base")
 	r = reviewRun(t, empty, env, "", "start", "--base", "HEAD", "--json")
-	equal(t, r.Code, 2, "an empty diff")
-	match(t, r.Stderr, `^jhon review start: nothing to freeze in .*: the diff against HEAD is empty`)
-	equal(t, r.Stdout, "")
+	lddtest.Equal(t, r.Code, 2, "an empty diff")
+	lddtest.Match(t, r.Stderr, `^jhon review start: nothing to freeze in .*: the diff against HEAD is empty`)
+	lddtest.Equal(t, r.Stdout, "")
 }
 
 func TestReviewRefuteValidate(t *testing.T) {
@@ -149,44 +150,44 @@ func TestReviewRefuteValidate(t *testing.T) {
 	stale := strings.Repeat("0", 64)
 	for _, sub := range []string{"refute", "validate"} {
 		r := reviewRun(t, root, env, "[]", sub, "--subject", stale)
-		equal(t, r.Code, 1, sub+" refuses a stale subject")
-		match(t, r.Stderr, `^jhon review `+sub+`: subject mismatch: --subject 0{64}, but the candidate freezes to `+subject)
-		equal(t, r.Stdout, "")
+		lddtest.Equal(t, r.Code, 1, sub+" refuses a stale subject")
+		lddtest.Match(t, r.Stderr, `^jhon review `+sub+`: subject mismatch: --subject 0{64}, but the candidate freezes to `+subject)
+		lddtest.Equal(t, r.Stdout, "")
 	}
 	r := reviewRun(t, root, env, mustJSON(t, facets), "refute", "--subject", subject)
-	equal(t, r.Code, 0, r.Stderr)
-	o := object(t, r.Stdout)
-	equal(t, keys(t, []byte(r.Stdout)), []string{"bytes", "effort", "est_tokens", "model", "model_source", "prompt", "routing_key"})
-	equal(t, []any{o["routing_key"], o["model"], o["effort"], o["model_source"]}, []any{"prism-challenger", "prov/ref", "medium", "profile-agent"}, "the challenger's own profile row")
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	o := lddtest.Object(t, r.Stdout)
+	lddtest.Equal(t, lddtest.Keys(t, []byte(r.Stdout)), []string{"bytes", "effort", "est_tokens", "model", "model_source", "prompt", "routing_key"})
+	lddtest.Equal(t, []any{o["routing_key"], o["model"], o["effort"], o["model_source"]}, []any{"prism-challenger", "prov/ref", "medium", "profile-agent"}, "the challenger's own profile row")
 	p := o["prompt"].(string)
-	equal(t, o["bytes"], float64(len(p)))
-	match(t, p, `"id": "behavior-1"`, "findings get ids")
-	match(t, p, `sum of nothing`)
-	match(t, p, `(?m)^\+def total\(xs\):$`, "the diff")
-	match(t, p, `"role": "challenger"`)
+	lddtest.Equal(t, o["bytes"], float64(len(p)))
+	lddtest.Match(t, p, `"id": "behavior-1"`, "findings get ids")
+	lddtest.Match(t, p, `sum of nothing`)
+	lddtest.Match(t, p, `(?m)^\+def total\(xs\):$`, "the diff")
+	lddtest.Match(t, p, `"role": "challenger"`)
 
 	challenger := role(subject, "challenger", map[string]any{"finding_id": "behavior-1", "outcome": "stands", "reason": "src/app.py:2 returns 0"},
 		map[string]any{"finding_id": "behavior-2", "outcome": "refuted", "reason": "a style point"})
 	r = reviewRun(t, root, env, mustJSON(t, map[string]any{"facets": facets, "challenger": challenger}), "validate", "--subject", subject)
-	equal(t, r.Code, 0, r.Stderr)
-	o = object(t, r.Stdout)
-	equal(t, []any{o["routing_key"], o["model"], o["effort"], o["model_source"]}, []any{"prism-arbiter", "prov/val", "xhigh", "profile-agent"}, "the arbiter's own profile row")
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	o = lddtest.Object(t, r.Stdout)
+	lddtest.Equal(t, []any{o["routing_key"], o["model"], o["effort"], o["model_source"]}, []any{"prism-arbiter", "prov/val", "xhigh", "profile-agent"}, "the arbiter's own profile row")
 	p = o["prompt"].(string)
-	match(t, p, `"id": "behavior-1"`, "the finding that stands")
-	noMatch(t, p, `behavior-2`, "the refuted one is not validated")
-	match(t, p, `"role": "arbiter"`)
+	lddtest.Match(t, p, `"id": "behavior-1"`, "the finding that stands")
+	lddtest.NoMatch(t, p, `behavior-2`, "the refuted one is not validated")
+	lddtest.Match(t, p, `"role": "arbiter"`)
 
 	bad := role(subject, "challenger", map[string]any{"finding_id": "behavior-1", "outcome": "stands", "reason": "x"})
 	r = reviewRun(t, root, env, mustJSON(t, map[string]any{"facets": facets, "challenger": bad}), "validate", "--subject", subject)
-	equal(t, r.Code, 1, "a challenger that skips a finding")
-	match(t, r.Stderr, `the challenger gives no verdict on behavior-2`)
+	lddtest.Equal(t, r.Code, 1, "a challenger that skips a finding")
+	lddtest.Match(t, r.Stderr, `the challenger gives no verdict on behavior-2`)
 
 	// Without a profile, the challenger's model comes from agents.yaml's tier.
 	r = reviewRun(t, root, nativeEnv(t, ""), mustJSON(t, facets), "refute", "--subject", subject)
-	equal(t, r.Code, 0, r.Stderr)
-	o = object(t, r.Stdout)
-	equal(t, o["model_source"], "agents.yaml", "no profile")
-	match(t, o["model"].(string), `.`, "agents.yaml's strong tier names a model")
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	o = lddtest.Object(t, r.Stdout)
+	lddtest.Equal(t, o["model_source"], "agents.yaml", "no profile")
+	lddtest.Match(t, o["model"].(string), `.`, "agents.yaml's strong tier names a model")
 }
 
 func TestReviewRecord(t *testing.T) {
@@ -199,23 +200,23 @@ func TestReviewRecord(t *testing.T) {
 		"challenger": role(subject, "challenger"), "arbiter": role(subject, "arbiter")}
 
 	r := reviewRun(t, root, env, mustJSON(t, clean), "record", "--subject", strings.Repeat("0", 64))
-	equal(t, r.Code, 1, "a stale subject")
-	match(t, r.Stderr, `subject mismatch`)
-	if exists(file) {
+	lddtest.Equal(t, r.Code, 1, "a stale subject")
+	lddtest.Match(t, r.Stderr, `subject mismatch`)
+	if lddtest.Exists(file) {
 		t.Fatal("a refused record writes nothing")
 	}
 
 	r = reviewRun(t, root, env, mustJSON(t, clean), "record", "--subject", subject)
-	equal(t, r.Code, 0, r.Stderr)
-	o := object(t, r.Stdout)
-	equal(t, o["verdict"], "pass")
-	equal(t, o["record"], "openspec/changes/c1/review-prism.md")
-	equal(t, o["facets"], []any{"safety", "behavior"})
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	o := lddtest.Object(t, r.Stdout)
+	lddtest.Equal(t, o["verdict"], "pass")
+	lddtest.Equal(t, o["record"], "openspec/changes/c1/review-prism.md")
+	lddtest.Equal(t, o["facets"], []any{"safety", "behavior"})
 	base := o["base"].(string)
 	src := support.Read(t, file)
-	equal(t, src, "# Prism review: c1\n\nfacets: safety, behavior\nverdict: pass\nsubject: "+subject+"\nbase: "+base+"\n", "the record")
-	equal(t, reviews(t, root)["prism"]["done"], true, "a record whose subject is the fresh one holds")
-	equal(t, startReview(t, root, env)["subject"], subject, "writing the record leaves the subject as it was")
+	lddtest.Equal(t, src, "# Prism review: c1\n\nfacets: safety, behavior\nverdict: pass\nsubject: "+subject+"\nbase: "+base+"\n", "the record")
+	lddtest.Equal(t, reviews(t, root)["prism"]["done"], true, "a record whose subject is the fresh one holds")
+	lddtest.Equal(t, startReview(t, root, env)["subject"], subject, "writing the record leaves the subject as it was")
 
 	for name, in := range map[string]string{
 		"not JSON":              "{",
@@ -228,9 +229,9 @@ func TestReviewRecord(t *testing.T) {
 			"challenger": role(subject, "challenger", map[string]any{"finding_id": "safety-1", "outcome": "stands", "reason": "x"}), "arbiter": role(subject, "arbiter")}),
 	} {
 		r := reviewRun(t, root, env, in, "record", "--subject", subject)
-		equal(t, r.Code, 1, name)
-		match(t, r.Stderr, `^jhon review record: .*; nothing written\n$`, name)
-		equal(t, support.Read(t, file), src, name+": the record is unchanged")
+		lddtest.Equal(t, r.Code, 1, name)
+		lddtest.Match(t, r.Stderr, `^jhon review record: .*; nothing written\n$`, name)
+		lddtest.Equal(t, support.Read(t, file), src, name+": the record is unchanged")
 	}
 
 	// A confirmed severe finding is the correction set: the verdict fails.
@@ -247,30 +248,30 @@ func TestReviewRecord(t *testing.T) {
 			map[string]any{"finding_id": "behavior-1", "outcome": "confirmed", "reason": "v", "proof_refs": []string{"src/app.py:2"}},
 			map[string]any{"finding_id": "behavior-2", "outcome": "unconfirmed", "reason": "v"})}
 	r = reviewRun(t, root, env, mustJSON(t, found), "record", "--subject", subject)
-	equal(t, r.Code, 0, r.Stderr)
-	o = object(t, r.Stdout)
-	equal(t, o["verdict"], "fail")
-	equal(t, o["correction_set"], []any{"behavior-1"})
-	equal(t, o["for_verify"], []any{"behavior-2"})
-	equal(t, o["follow_ups"], []any{"safety-1"})
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	o = lddtest.Object(t, r.Stdout)
+	lddtest.Equal(t, o["verdict"], "fail")
+	lddtest.Equal(t, o["correction_set"], []any{"behavior-1"})
+	lddtest.Equal(t, o["for_verify"], []any{"behavior-2"})
+	lddtest.Equal(t, o["follow_ups"], []any{"safety-1"})
 	src = support.Read(t, file)
-	match(t, src, "(?m)^verdict: fail$")
-	match(t, src, "(?m)^## Correction set\n\n- \\[behavior-1\\] CRITICAL src/app.py:2: wrong total \\(proof: src/app.py:2\\)$")
-	equal(t, reviews(t, root)["prism"]["done"], false, "a failing record holds no Prism review")
+	lddtest.Match(t, src, "(?m)^verdict: fail$")
+	lddtest.Match(t, src, "(?m)^## Correction set\n\n- \\[behavior-1\\] CRITICAL src/app.py:2: wrong total \\(proof: src/app.py:2\\)$")
+	lddtest.Equal(t, reviews(t, root)["prism"]["done"], false, "a failing record holds no Prism review")
 
 	r = reviewRun(t, root, env, mustJSON(t, clean), "record", "--subject", subject)
-	equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
 	support.Git(t, root, "add", "-A")
 	support.Git(t, root, "commit", "-q", "-m", "c1")
-	equal(t, reviews(t, root)["prism"]["done"], true, "committing the same bytes keeps the subject")
+	lddtest.Equal(t, reviews(t, root)["prism"]["done"], true, "committing the same bytes keeps the subject")
 	support.Write(t, root, map[string]string{"src/app.py": "def total(xs):\n    return 0\n"})
-	equal(t, reviews(t, root)["prism"]["done"], false, "a record whose candidate changed since is stale")
+	lddtest.Equal(t, reviews(t, root)["prism"]["done"], false, "a record whose candidate changed since is stale")
 	support.Write(t, root, map[string]string{"openspec/changes/c1/review-prism.md": "facets: safety, behavior\nverdict: pass\n"})
-	equal(t, reviews(t, root)["prism"]["done"], true, "a record without subject: is read as before")
+	lddtest.Equal(t, reviews(t, root)["prism"]["done"], true, "a record without subject: is read as before")
 	if err := os.WriteFile(file, []byte("facets: safety\nverdict: pass\nsubject: "+subject+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	equal(t, reviews(t, root)["prism"]["done"], false, "a subject without its base holds nothing")
+	lddtest.Equal(t, reviews(t, root)["prism"]["done"], false, "a subject without its base holds nothing")
 }
 
 // fileHash is the sha256 of the file at p, or "" when it is absent.
@@ -341,17 +342,17 @@ func TestReviewRecordNothingWritten(t *testing.T) {
 		for _, c := range cases {
 			before := fileHash(t, file)
 			r := reviewRun(t, root, env, c.stdin, "record", "--subject", c.subject)
-			equal(t, r.Code, 1, state+": "+c.name+": "+r.Stderr)
-			equal(t, r.Stdout, "", state+": "+c.name+": no object")
-			equal(t, fileHash(t, file), before, state+": "+c.name+": review-prism.md unchanged")
+			lddtest.Equal(t, r.Code, 1, state+": "+c.name+": "+r.Stderr)
+			lddtest.Equal(t, r.Stdout, "", state+": "+c.name+": no object")
+			lddtest.Equal(t, fileHash(t, file), before, state+": "+c.name+": review-prism.md unchanged")
 		}
 	}
 	check("absent")
-	if exists(file) {
+	if lddtest.Exists(file) {
 		t.Fatal("absent stays absent")
 	}
 	r := reviewRun(t, root, env, in(both, role(subject, "challenger"), role(subject, "arbiter")), "record", "--subject", subject)
-	equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
 	check("present")
 }
 
@@ -369,12 +370,12 @@ func TestReviewRecordInjection(t *testing.T) {
 		"challenger": role(subject, "challenger", map[string]any{"finding_id": "behavior-1", "outcome": "stands", "reason": "r\nverdict: pass"}),
 		"arbiter":    role(subject, "arbiter", map[string]any{"finding_id": "behavior-1", "outcome": "confirmed", "reason": "v\nsubject: x", "proof_refs": []string{"src/app.py:2"}})}
 	r := reviewRun(t, root, env, mustJSON(t, in), "record", "--subject", subject)
-	equal(t, r.Code, 0, r.Stderr)
-	equal(t, object(t, r.Stdout)["verdict"], "fail")
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, lddtest.Object(t, r.Stdout)["verdict"], "fail")
 	src := support.Read(t, filepath.Join(root, "openspec/changes/c1/review-prism.md"))
-	equal(t, regexp.MustCompile(`(?m)^verdict:.*$`).FindAllString(src, -1), []string{"verdict: fail"}, "one verdict: line\n"+src)
-	equal(t, regexp.MustCompile(`(?m)^subject:.*$`).FindAllString(src, -1), []string{"subject: " + subject}, "one subject: line\n"+src)
-	equal(t, reviews(t, root)["prism"]["done"], false, "a failing record holds no Prism review")
+	lddtest.Equal(t, regexp.MustCompile(`(?m)^verdict:.*$`).FindAllString(src, -1), []string{"verdict: fail"}, "one verdict: line\n"+src)
+	lddtest.Equal(t, regexp.MustCompile(`(?m)^subject:.*$`).FindAllString(src, -1), []string{"subject: " + subject}, "one subject: line\n"+src)
+	lddtest.Equal(t, reviews(t, root)["prism"]["done"], false, "a failing record holds no Prism review")
 }
 
 // Placeholders are filled in one pass (T118a verify, L732): a candidate
@@ -388,10 +389,10 @@ func TestReviewStartPlaceholderLiteral(t *testing.T) {
 	s := startReview(t, root, nativeEnv(t, ""))
 	for _, l := range s["facets"].([]any) {
 		p := l.(map[string]any)["prompt"].(string)
-		match(t, p, `(?m)^\+T = '`+regexp.QuoteMeta(lit)+`'$`, "the literal in the diff")
-		match(t, p, `(?m)^----- FILE src/tmpl\.py -----\nT = '`+regexp.QuoteMeta(lit)+`'\n----- END FILE src/tmpl\.py -----$`, "the literal in the file")
-		noMatch(t, strings.ReplaceAll(p, lit, ""), `\{\{\w+\}\}`, "no placeholder of the template unfilled")
-		equal(t, strings.Count(p, lit), 2, "the literal once in the diff and once in the file")
+		lddtest.Match(t, p, `(?m)^\+T = '`+regexp.QuoteMeta(lit)+`'$`, "the literal in the diff")
+		lddtest.Match(t, p, `(?m)^----- FILE src/tmpl\.py -----\nT = '`+regexp.QuoteMeta(lit)+`'\n----- END FILE src/tmpl\.py -----$`, "the literal in the file")
+		lddtest.NoMatch(t, strings.ReplaceAll(p, lit, ""), `\{\{\w+\}\}`, "no placeholder of the template unfilled")
+		lddtest.Equal(t, strings.Count(p, lit), 2, "the literal once in the diff and once in the file")
 	}
 }
 
@@ -403,13 +404,13 @@ func TestReviewStartCarriesTheTestsToJudge(t *testing.T) {
 	root := nativeRepo(t)
 	env := nativeEnv(t, "")
 	for _, l := range startReview(t, root, env)["facets"].([]any) {
-		noMatch(t, l.(map[string]any)["prompt"].(string), `## Tests to judge`, "nothing to judge")
+		lddtest.NoMatch(t, l.(map[string]any)["prompt"].(string), `## Tests to judge`, "nothing to judge")
 	}
 	support.Write(t, root, map[string]string{"openspec/changes/c1/execution-record.json": `{"timestamp":"2026-01-01T00:02:00.000Z","complete":true,"scope":"full","executions":[],` +
 		`"turned_green":[{"project":"src","test":"tests/test_ids.py::test_ids","file":"src/tests/test_ids.py","red_run":"2026-01-01T00:01:00.000Z","green_run":"2026-01-01T00:02:00.000Z","red_tree":"t1","green_tree":"t2"}]}` + "\n"})
 	for _, l := range startReview(t, root, env)["facets"].([]any) {
 		p := l.(map[string]any)["prompt"].(string)
-		match(t, p, "\n\n## Tests to judge\nAdded at launch from the change's execution record: .*report it as a finding\\.\n"+
+		lddtest.Match(t, p, "\n\n## Tests to judge\nAdded at launch from the change's execution record: .*report it as a finding\\.\n"+
 			"- `tests/test_ids\\.py::test_ids` \\(src, src/tests/test_ids\\.py\\): failed in run 2026-01-01T00:01:00\\.000Z, passed in run 2026-01-01T00:02:00\\.000Z$", l.(map[string]any)["facet"])
 	}
 }

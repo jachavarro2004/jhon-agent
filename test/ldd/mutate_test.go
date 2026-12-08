@@ -16,6 +16,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
@@ -28,7 +29,7 @@ type mutateProject struct{ root, home string }
 
 func newMutateProject(t *testing.T) mutateProject {
 	t.Helper()
-	p := mutateProject{support.GitRepo(t, temp(t)), temp(t)}
+	p := mutateProject{support.GitRepo(t, lddtest.Temp(t)), lddtest.Temp(t)}
 	support.Write(t, p.root, map[string]string{"src/add.js": mutateSrc})
 	return p
 }
@@ -42,7 +43,7 @@ func (p mutateProject) pending(t *testing.T) []string {
 	t.Helper()
 	dir := filepath.Join(p.home, ".cache", "jhon", "mut")
 	out := []string{}
-	if !exists(dir) {
+	if !lddtest.Exists(dir) {
 		return out
 	}
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
@@ -70,12 +71,12 @@ func TestMutateWitness(t *testing.T) {
 	t.Parallel()
 	p := newMutateProject(t)
 	r := p.mutate(t, mutateArgs("src/add.js", "a + b", "a - b", mutateCheck...)...)
-	equal(t, r.Code, 0, r.Out())
-	match(t, r.Out(), `(?m)^witness: mutation$`)
-	match(t, r.Out(), `(?m)^mutant: exit 1 \(failed\)$`)
-	match(t, r.Out(), `(?m)^restored: exit 0 \(passed\)$`)
-	equal(t, support.Read(t, filepath.Join(p.root, "src", "add.js")), mutateSrc)
-	equal(t, p.pending(t), []string{}, "the backup outlived a clean restore")
+	lddtest.Equal(t, r.Code, 0, r.Out())
+	lddtest.Match(t, r.Out(), `(?m)^witness: mutation$`)
+	lddtest.Match(t, r.Out(), `(?m)^mutant: exit 1 \(failed\)$`)
+	lddtest.Match(t, r.Out(), `(?m)^restored: exit 0 \(passed\)$`)
+	lddtest.Equal(t, support.Read(t, filepath.Join(p.root, "src", "add.js")), mutateSrc)
+	lddtest.Equal(t, p.pending(t), []string{}, "the backup outlived a clean restore")
 }
 
 // Found mutating an executable script: the mutant and the restore were written without
@@ -92,13 +93,13 @@ func TestMutateKeepsMode(t *testing.T) {
 	q, _ := json.Marshal(seen)
 	r := p.mutate(t, mutateArgs("src/add.js", "a + b", "a - b", "node", "-e",
 		`const fs=require('fs');fs.appendFileSync(`+string(q)+`, (fs.statSync('src/add.js').mode & 0o777).toString(8)+'\n');process.exit(fs.readFileSync('src/add.js','utf8').includes('a + b')?0:1)`)...)
-	equal(t, r.Code, 0, r.Out())
-	equal(t, strings.Split(strings.TrimSpace(support.Read(t, seen)), "\n"), []string{"755", "755"}, "the mutant's mode, then the restored file's")
+	lddtest.Equal(t, r.Code, 0, r.Out())
+	lddtest.Equal(t, strings.Split(strings.TrimSpace(support.Read(t, seen)), "\n"), []string{"755", "755"}, "the mutant's mode, then the restored file's")
 	info, err := os.Stat(file)
 	if err != nil {
 		t.Fatal(err)
 	}
-	equal(t, info.Mode().Perm(), fs.FileMode(0o755))
+	lddtest.Equal(t, info.Mode().Perm(), fs.FileMode(0o755))
 }
 
 func TestMutateFailureLine(t *testing.T) {
@@ -106,17 +107,17 @@ func TestMutateFailureLine(t *testing.T) {
 	p := newMutateProject(t)
 	noisy := []string{"node", "-e", "if (!require('fs').readFileSync('src/add.js','utf8').includes('a + b')) { console.error('not ok 1 - add adds'); console.error('  }'); process.exit(1) }"}
 	r := p.mutate(t, mutateArgs("src/add.js", "a + b", "a - b", noisy...)...)
-	equal(t, r.Code, 0, r.Out())
-	match(t, r.Out(), `(?m)^failure: not ok 1 - add adds$`)
+	lddtest.Equal(t, r.Code, 0, r.Out())
+	lddtest.Match(t, r.Out(), `(?m)^failure: not ok 1 - add adds$`)
 }
 
 func TestMutateSurvivor(t *testing.T) {
 	t.Parallel()
 	p := newMutateProject(t)
 	r := p.mutate(t, mutateArgs("src/add.js", "add", "plus", mutateCheck...)...)
-	equal(t, r.Code, 1, r.Out())
-	match(t, r.Out(), `(?m)^mutant: exit 0 \(survived\)$`)
-	equal(t, support.Read(t, filepath.Join(p.root, "src", "add.js")), mutateSrc)
+	lddtest.Equal(t, r.Code, 1, r.Out())
+	lddtest.Match(t, r.Out(), `(?m)^mutant: exit 0 \(survived\)$`)
+	lddtest.Equal(t, support.Read(t, filepath.Join(p.root, "src", "add.js")), mutateSrc)
 }
 
 func TestMutateRefusals(t *testing.T) {
@@ -133,12 +134,12 @@ func TestMutateRefusals(t *testing.T) {
 		mutateArgs("src/add.js", "a + b", "a - b"),
 	} {
 		r := p.mutate(t, args...)
-		equal(t, r.Code, 2, strings.Join(args, " ")+": "+r.Out())
+		lddtest.Equal(t, r.Code, 2, strings.Join(args, " ")+": "+r.Out())
 	}
-	equal(t, support.Read(t, filepath.Join(p.root, "src", "add.js")), mutateSrc)
-	equal(t, support.Read(t, filepath.Join(p.root, "src", "twice.js")), "a + b; a + b;\n")
-	equal(t, support.Read(t, outside), "a + b\n")
-	equal(t, p.pending(t), []string{})
+	lddtest.Equal(t, support.Read(t, filepath.Join(p.root, "src", "add.js")), mutateSrc)
+	lddtest.Equal(t, support.Read(t, filepath.Join(p.root, "src", "twice.js")), "a + b; a + b;\n")
+	lddtest.Equal(t, support.Read(t, outside), "a + b\n")
+	lddtest.Equal(t, p.pending(t), []string{})
 }
 
 func TestMutateRestoreAfterCrash(t *testing.T) {
@@ -150,14 +151,14 @@ func TestMutateRestoreAfterCrash(t *testing.T) {
 	if run.Code == 0 {
 		t.Errorf("exit 0: %s", run.Out())
 	}
-	equal(t, support.Read(t, filepath.Join(p.root, "src", "add.js")), strings.Replace(mutateSrc, "a + b", "a - b", 1), "the kill left the mutant in place")
-	equal(t, len(p.pending(t)), 1)
+	lddtest.Equal(t, support.Read(t, filepath.Join(p.root, "src", "add.js")), strings.Replace(mutateSrc, "a + b", "a - b", 1), "the kill left the mutant in place")
+	lddtest.Equal(t, len(p.pending(t)), 1)
 	blocked := p.mutate(t, mutateArgs("src/add.js", "a - b", "a * b", mutateCheck...)...)
-	equal(t, blocked.Code, 2, blocked.Out())
-	match(t, blocked.Out(), `jhon mutate --restore`)
+	lddtest.Equal(t, blocked.Code, 2, blocked.Out())
+	lddtest.Match(t, blocked.Out(), `jhon mutate --restore`)
 	restore := p.mutate(t, "--restore")
-	equal(t, restore.Code, 0, restore.Out())
-	match(t, restore.Out(), `restored src/add\.js`)
-	equal(t, support.Read(t, filepath.Join(p.root, "src", "add.js")), mutateSrc)
-	equal(t, p.pending(t), []string{})
+	lddtest.Equal(t, restore.Code, 0, restore.Out())
+	lddtest.Match(t, restore.Out(), `restored src/add\.js`)
+	lddtest.Equal(t, support.Read(t, filepath.Join(p.root, "src", "add.js")), mutateSrc)
+	lddtest.Equal(t, p.pending(t), []string{})
 }

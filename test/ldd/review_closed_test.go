@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
@@ -80,9 +81,9 @@ func warned(t *testing.T) (root string, env []string, head, src string) {
 	root, env, head = committedRepo(t)
 	full := startReview(t, root, env)
 	r := recordOf(t, root, env, full, reviewAnswers(t, full, nil, found{"safety", "WARNING", "src/app.py:2", "no guard for None"}), "")
-	equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
 	src = support.Read(t, root+"/"+recordRel)
-	match(t, src, `(?m)^- \[safety-1\] WARNING src/app\.py:2: no guard for None$`)
+	lddtest.Match(t, src, `(?m)^- \[safety-1\] WARNING src/app\.py:2: no guard for None$`)
 	return root, env, head, src
 }
 
@@ -97,16 +98,16 @@ func TestReviewCloseAcceptedWarningIsDroppedOnTheSameCodeAndBackOnChangedCode(t 
 	k := keyOf("src/app.py", "return sum(xs)")
 
 	r := closeRun(t, root, env, "safety-1", "--accepted")
-	equal(t, []any{r.Code, r.Stdout, r.Stderr}, []any{2, "", "jhon review close: --accepted needs --reason \"<why>\": the next reviewers are given it; nothing written\n"}, "an empty reason")
-	equal(t, support.Read(t, root+"/"+recordRel), src, "nothing written")
+	lddtest.Equal(t, []any{r.Code, r.Stdout, r.Stderr}, []any{2, "", "jhon review close: --accepted needs --reason \"<why>\": the next reviewers are given it; nothing written\n"}, "an empty reason")
+	lddtest.Equal(t, support.Read(t, root+"/"+recordRel), src, "nothing written")
 
 	r = closeRun(t, root, env, "safety-1", "--accepted", "--reason", "callers never pass None")
-	equal(t, []any{r.Code, r.Stdout, r.Stderr}, []any{0, "closed: [safety-1] WARNING src/app.py:2 as accepted (key " + k + ")\n", ""})
+	lddtest.Equal(t, []any{r.Code, r.Stdout, r.Stderr}, []any{0, "closed: [safety-1] WARNING src/app.py:2 as accepted (key " + k + ")\n", ""})
 	closed := src + "\n## Closed\n\n- " + k + " [safety-1] WARNING src/app.py:2 (accepted): callers never pass None | claim: no guard for None\n"
-	equal(t, support.Read(t, root+"/"+recordRel), closed, "the closed section ends the record")
+	lddtest.Equal(t, support.Read(t, root+"/"+recordRel), closed, "the closed section ends the record")
 	r = closeRun(t, root, env, "safety-1", "--accepted", "--reason", "again")
-	equal(t, []any{r.Code, r.Stdout}, []any{0, "already closed: [safety-1] WARNING src/app.py:2 (key " + k + ")\n"})
-	equal(t, support.Read(t, root+"/"+recordRel), closed, "closed once")
+	lddtest.Equal(t, []any{r.Code, r.Stdout}, []any{0, "already closed: [safety-1] WARNING src/app.py:2 (key " + k + ")\n"})
+	lddtest.Equal(t, support.Read(t, root+"/"+recordRel), closed, "closed once")
 
 	// The confirmation of a fix elsewhere: its prompts carry the closed
 	// list; the warning reported again on the same code, by another facet,
@@ -121,20 +122,20 @@ func TestReviewCloseAcceptedWarningIsDroppedOnTheSameCodeAndBackOnChangedCode(t 
 	}
 	again := found{"behavior", "WARNING", "src/app.py:2", "still no guard for None"}
 	in := reviewAnswers(t, c, nil, again)
-	for sub, stdin := range map[string]string{"refute": mustJSON(t, object(t, in)["facets"]), "validate": in} {
+	for sub, stdin := range map[string]string{"refute": mustJSON(t, lddtest.Object(t, in)["facets"]), "validate": in} {
 		r = reviewRun(t, root, env, stdin, sub, "--subject", c["subject"].(string), "--base", head)
-		equal(t, r.Code, 0, r.Stderr)
-		if p := object(t, r.Stdout)["prompt"].(string); !strings.Contains(p, earlier+"\n\n## Answer") {
+		lddtest.Equal(t, r.Code, 0, r.Stderr)
+		if p := lddtest.Object(t, r.Stdout)["prompt"].(string); !strings.Contains(p, earlier+"\n\n## Answer") {
 			t.Errorf("the %s prompt does not carry the closed list:\n%s", sub, p)
 		}
 	}
 	r = recordOf(t, root, env, c, in, head)
-	equal(t, r.Code, 0, r.Stderr)
-	out := object(t, r.Stdout)
-	equal(t, []any{out["already_closed"], out["information"], out["verdict"]}, []any{float64(1), []any{}, "pass"}, "dropped and counted")
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	out := lddtest.Object(t, r.Stdout)
+	lddtest.Equal(t, []any{out["already_closed"], out["information"], out["verdict"]}, []any{float64(1), []any{}, "pass"}, "dropped and counted")
 	got := support.Read(t, root+"/"+recordRel)
-	match(t, got, `(?m)^confirmed-facets: [a-z, ]+\nalready_closed: 1\n$`)
-	noMatch(t, got, `still no guard`)
+	lddtest.Match(t, got, `(?m)^confirmed-facets: [a-z, ]+\nalready_closed: 1\n$`)
+	lddtest.NoMatch(t, got, `still no guard`)
 	if !strings.HasPrefix(got, closed+"\n## Confirmation\n") {
 		t.Errorf("the confirmation keeps the closed section before it:\n%s", got)
 	}
@@ -145,12 +146,12 @@ func TestReviewCloseAcceptedWarningIsDroppedOnTheSameCodeAndBackOnChangedCode(t 
 	support.Git(t, root, "commit", "-q", "-m", "extra")
 	full := startReview(t, root, env)
 	for _, f := range full["facets"].([]any) {
-		match(t, f.(map[string]any)["prompt"].(string), regexp.QuoteMeta(earlier), "a new full review's prompts carry the closed list")
+		lddtest.Match(t, f.(map[string]any)["prompt"].(string), regexp.QuoteMeta(earlier), "a new full review's prompts carry the closed list")
 	}
 	r = recordOf(t, root, env, full, reviewAnswers(t, full, nil, found{"safety", "CRITICAL", "src/app.py:2", "None crashes"}), "")
-	equal(t, r.Code, 0, r.Stderr)
-	out = object(t, r.Stdout)
-	equal(t, []any{out["already_closed"], out["correction_set"]}, []any{nil, []any{"safety-1"}}, "a severe finding is not dropped")
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	out = lddtest.Object(t, r.Stdout)
+	lddtest.Equal(t, []any{out["already_closed"], out["correction_set"]}, []any{nil, []any{"safety-1"}}, "a severe finding is not dropped")
 	tail := "\n## Closed\n\n- " + k + " [safety-1] WARNING src/app.py:2 (accepted): callers never pass None | claim: no guard for None\n"
 	if got = support.Read(t, root+"/"+recordRel); !strings.HasSuffix(got, tail) {
 		t.Errorf("the full review carries the closed section:\n%s", got)
@@ -161,33 +162,33 @@ func TestReviewCloseAcceptedWarningIsDroppedOnTheSameCodeAndBackOnChangedCode(t 
 	support.Git(t, root, "commit", "-q", "-am", "changed")
 	full = startReview(t, root, env)
 	r = recordOf(t, root, env, full, reviewAnswers(t, full, nil, again), "")
-	equal(t, r.Code, 0, r.Stderr)
-	out = object(t, r.Stdout)
-	equal(t, []any{out["already_closed"], out["information"]}, []any{nil, []any{"behavior-1"}}, "a changed line is a new finding")
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	out = lddtest.Object(t, r.Stdout)
+	lddtest.Equal(t, []any{out["already_closed"], out["information"]}, []any{nil, []any{"behavior-1"}}, "a changed line is a new finding")
 	got = support.Read(t, root+"/"+recordRel)
-	match(t, got, `(?m)^- \[behavior-1\] WARNING src/app\.py:2: still no guard for None$`)
-	equal(t, strings.HasSuffix(got, tail), true, "carried again")
+	lddtest.Match(t, got, `(?m)^- \[behavior-1\] WARNING src/app\.py:2: still no guard for None$`)
+	lddtest.Equal(t, strings.HasSuffix(got, tail), true, "carried again")
 }
 
 func TestReviewCloseFixedIsRefusedUntilTheCodeChanges(t *testing.T) {
 	t.Parallel()
 	root, env, _, src := warned(t)
 	r := closeRun(t, root, env, "safety-1", "--fixed")
-	equal(t, []any{r.Code, r.Stdout, r.Stderr}, []any{1, "", "jhon review close: the code src/app.py:2 names is unchanged since the review: fix safety-1 first, or close it with --accepted --reason \"<why>\"; nothing written\n"})
-	equal(t, support.Read(t, root+"/"+recordRel), src, "nothing written")
+	lddtest.Equal(t, []any{r.Code, r.Stdout, r.Stderr}, []any{1, "", "jhon review close: the code src/app.py:2 names is unchanged since the review: fix safety-1 first, or close it with --accepted --reason \"<why>\"; nothing written\n"})
+	lddtest.Equal(t, support.Read(t, root+"/"+recordRel), src, "nothing written")
 	// A whitespace edit is no fix, nor is a line added above the code.
 	fix(t, root, " sum(xs)")
 	r = closeRun(t, root, env, "safety-1", "--fixed")
-	equal(t, r.Code, 1, "whitespace is collapsed")
+	lddtest.Equal(t, r.Code, 1, "whitespace is collapsed")
 	support.Write(t, root, map[string]string{"src/app.py": "# a comment\ndef total(xs):\n    return sum(xs)\n"})
 	r = closeRun(t, root, env, "safety-1", "--fixed")
-	equal(t, []any{r.Code, r.Stdout}, []any{1, ""}, "the code moved a line down, unchanged")
-	equal(t, support.Read(t, root+"/"+recordRel), src, "nothing written")
+	lddtest.Equal(t, []any{r.Code, r.Stdout}, []any{1, ""}, "the code moved a line down, unchanged")
+	lddtest.Equal(t, support.Read(t, root+"/"+recordRel), src, "nothing written")
 	fix(t, root, "sum(x for x in xs if x is not None)")
 	r = closeRun(t, root, env, "safety-1", "--fixed")
 	k := keyOf("src/app.py", "return sum(xs)")
-	equal(t, []any{r.Code, r.Stdout, r.Stderr}, []any{0, "closed: [safety-1] WARNING src/app.py:2 as fixed (key " + k + ")\n", ""})
-	equal(t, support.Read(t, root+"/"+recordRel), src+"\n## Closed\n\n- "+k+" [safety-1] WARNING src/app.py:2 (fixed) | claim: no guard for None\n")
+	lddtest.Equal(t, []any{r.Code, r.Stdout, r.Stderr}, []any{0, "closed: [safety-1] WARNING src/app.py:2 as fixed (key " + k + ")\n", ""})
+	lddtest.Equal(t, support.Read(t, root+"/"+recordRel), src+"\n## Closed\n\n- "+k+" [safety-1] WARNING src/app.py:2 (fixed) | claim: no guard for None\n")
 }
 
 func TestReviewCloseRefusesASevereUnknownOrAmbiguousFinding(t *testing.T) {
@@ -195,7 +196,7 @@ func TestReviewCloseRefusesASevereUnknownOrAmbiguousFinding(t *testing.T) {
 	root, env, head := committedRepo(t)
 	full := startReview(t, root, env)
 	r := recordOf(t, root, env, full, failingResults(t, full["subject"].(string)), "")
-	equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
 	src := support.Read(t, root+"/"+recordRel)
 	s := head[:12]
 	for _, c := range []struct {
@@ -209,37 +210,37 @@ func TestReviewCloseRefusesASevereUnknownOrAmbiguousFinding(t *testing.T) {
 		{[]string{"safety-1", "--fixed", "--in", "both"}, 2, ""},
 	} {
 		r = closeRun(t, root, env, c.args...)
-		equal(t, []any{r.Code, r.Stdout}, []any{c.code, ""}, c.args)
+		lddtest.Equal(t, []any{r.Code, r.Stdout}, []any{c.code, ""}, c.args)
 		if c.err != "" {
-			equal(t, r.Stderr, c.err, c.args)
+			lddtest.Equal(t, r.Stderr, c.err, c.args)
 		}
-		equal(t, support.Read(t, root+"/"+recordRel), src, "nothing written", c.args)
+		lddtest.Equal(t, support.Read(t, root+"/"+recordRel), src, "nothing written", c.args)
 	}
 
 	// An id in the full review and in its confirmation: said which, or refused.
 	root, env, head = committedRepo(t)
 	full = startReview(t, root, env)
 	r = recordOf(t, root, env, full, reviewAnswers(t, full, nil, found{"behavior", "WARNING", "src/app.py:2", "no guard for None"}), "")
-	equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
 	fix(t, root, "sum(xs) or 0")
 	c := startAt(t, root, env, head)
 	r = recordOf(t, root, env, c, reviewAnswers(t, c, nil, found{"behavior", "SUGGESTION", "src/app.py:1", "name it totals"}), head)
-	equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
 	src = support.Read(t, root+"/"+recordRel)
 	r = closeRun(t, root, env, "behavior-1", "--accepted", "--reason", "fine")
-	equal(t, []any{r.Code, r.Stdout, r.Stderr}, []any{1, "", "jhon review close: behavior-1 names a finding of the full review and one of its confirmation: say which with --in full or --in confirmation; nothing written\n"})
-	equal(t, support.Read(t, root+"/"+recordRel), src)
+	lddtest.Equal(t, []any{r.Code, r.Stdout, r.Stderr}, []any{1, "", "jhon review close: behavior-1 names a finding of the full review and one of its confirmation: say which with --in full or --in confirmation; nothing written\n"})
+	lddtest.Equal(t, support.Read(t, root+"/"+recordRel), src)
 	r = closeRun(t, root, env, "behavior-1", "--in", "confirmation", "--accepted", "--reason", "fine")
-	equal(t, []any{r.Code, r.Stdout}, []any{0, "closed: [behavior-1] SUGGESTION src/app.py:1 as accepted (key " + keyOf("src/app.py", "def total(xs):") + ")\n"})
+	lddtest.Equal(t, []any{r.Code, r.Stdout}, []any{0, "closed: [behavior-1] SUGGESTION src/app.py:1 as accepted (key " + keyOf("src/app.py", "def total(xs):") + ")\n"})
 	before, _, _ := strings.Cut(support.Read(t, root+"/"+recordRel), "\n## Confirmation\n")
-	match(t, before, `\n## Closed\n\n- [0-9a-f]{12} \[behavior-1\] SUGGESTION src/app\.py:1 \(accepted\): fine \| claim: name it totals\n$`, "placed before the confirmation")
+	lddtest.Match(t, before, `\n## Closed\n\n- [0-9a-f]{12} \[behavior-1\] SUGGESTION src/app\.py:1 \(accepted\): fine \| claim: name it totals\n$`, "placed before the confirmation")
 
 	// A record of the old shape names no reviewed commit.
 	old := "facets: safety\nverdict: pass\n- [safety-1] WARNING src/app.py:2: x\n"
 	support.Write(t, root, map[string]string{recordRel: old})
 	r = closeRun(t, root, env, "safety-1", "--accepted", "--reason", "fine")
-	equal(t, []any{r.Code, r.Stdout, r.Stderr}, []any{1, "", "jhon review close: the change's review-prism.md names no reviewed commit: commit the change, then review it (" + fullCmds + "), then close its warnings; nothing written\n"})
-	equal(t, support.Read(t, root+"/"+recordRel), old)
+	lddtest.Equal(t, []any{r.Code, r.Stdout, r.Stderr}, []any{1, "", "jhon review close: the change's review-prism.md names no reviewed commit: commit the change, then review it (" + fullCmds + "), then close its warnings; nothing written\n"})
+	lddtest.Equal(t, support.Read(t, root+"/"+recordRel), old)
 }
 
 // Nothing closed: the prompts are main's ({{earlier}} empty); twenty-five
@@ -251,8 +252,8 @@ func TestReviewEarlierRoundsReachThePromptsBoundedAndCounted(t *testing.T) {
 	support.Write(t, root, map[string]string{"src/extra.py": "def extra():\n    return 1\n"})
 	for _, f := range startAt(t, root, env, head)["facets"].([]any) {
 		p := f.(map[string]any)["prompt"].(string)
-		noMatch(t, p, `Closed in earlier rounds|\{\{earlier\}\}`)
-		match(t, p, `----- END FILE src/extra\.py -----\n\n\n## Answer\n`, "the files end as on main")
+		lddtest.NoMatch(t, p, `Closed in earlier rounds|\{\{earlier\}\}`)
+		lddtest.Match(t, p, `----- END FILE src/extra\.py -----\n\n\n## Answer\n`, "the files end as on main")
 	}
 	var lines []string
 	for i := range 25 {
@@ -267,9 +268,9 @@ func TestReviewEarlierRoundsReachThePromptsBoundedAndCounted(t *testing.T) {
 		t.Fatalf("the prompt carries no closed list:\n%s", p)
 	}
 	got := strings.Split(parts[1], "\n")
-	equal(t, len(got), 20, "at most twenty lines")
-	equal(t, got[19], "- and 6 more")
-	equal(t, got[0], "- [safety-1] WARNING src/app.py:1 (accepted): "+strings.Repeat("r", 113)+"…", "at most 160 characters")
+	lddtest.Equal(t, len(got), 20, "at most twenty lines")
+	lddtest.Equal(t, got[19], "- and 6 more")
+	lddtest.Equal(t, got[0], "- [safety-1] WARNING src/app.py:1 (accepted): "+strings.Repeat("r", 113)+"…", "at most 160 characters")
 
 	// The size at which a confirmation is too large: lower with the list.
 	tooLargeAt := func(withClosed bool) int {
@@ -301,7 +302,7 @@ func TestReviewEarlierRoundsReachThePromptsBoundedAndCounted(t *testing.T) {
 func prismOf(t *testing.T, root string, env []string) map[string]any {
 	t.Helper()
 	r := support.Jhon(t, root, env, "status", "--json")
-	route, _ := object(t, r.Stdout)["route"].(map[string]any)
+	route, _ := lddtest.Object(t, r.Stdout)["route"].(map[string]any)
 	list, _ := route["reviews"].([]any)
 	for _, x := range list {
 		if m := x.(map[string]any); m["review"] == "prism" {

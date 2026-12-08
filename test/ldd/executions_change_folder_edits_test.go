@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
@@ -23,7 +24,7 @@ const affectedRunOrder = "; order: a passing run (`jhon executions run c1 --affe
 // and c1's branch holding uncommitted work its GREEN run passed on.
 func changeFolderRepo(t *testing.T, dir string) string {
 	t.Helper()
-	root := support.GitRepo(t, temp(t))
+	root := support.GitRepo(t, lddtest.Temp(t))
 	support.Write(t, root, map[string]string{
 		"a/go.mod": "module example.com/a\n",
 		"a/a.go":   "package a\n",
@@ -32,17 +33,17 @@ func changeFolderRepo(t *testing.T, dir string) string {
 		dir + "/changes/c1/tasks.md": "- [ ] 1.1 add B\n",
 		dir + "/changes/c2/tasks.md": "- [ ] 1.1 other\n",
 	})
-	commit(t, root, "base")
+	lddtest.Commit(t, root, "base")
 	support.Git(t, root, "checkout", "-q", "-b", "c1")
 	support.Write(t, root, map[string]string{"a/b.go": "package a\n\nvar B = 1\n", "a/b_test.go": "package a\n"})
 	// Its RED first: the merge check holds the RED before GREEN (T272).
 	config := support.Read(t, filepath.Join(root, dir, "config.yaml"))
 	support.Write(t, root, map[string]string{dir + "/config.yaml": strings.Replace(config, "  a: \"true\"\n", "  a: \"false\"\n", 1)})
-	equal(t, jhonGit(t, root, "executions", "run", "c1").Code, 1, "RED")
+	lddtest.Equal(t, lddtest.JhonGit(t, root, "executions", "run", "c1").Code, 1, "RED")
 	support.Write(t, root, map[string]string{dir + "/config.yaml": config})
 	support.Git(t, root, "update-index", "-q", "--refresh")
-	r := jhonGit(t, root, "executions", "run", "c1")
-	equal(t, r.Code, 0, "GREEN", r.Out())
+	r := lddtest.JhonGit(t, root, "executions", "run", "c1")
+	lddtest.Equal(t, r.Code, 0, "GREEN", r.Out())
 	return root
 }
 
@@ -57,13 +58,13 @@ func TestChangeFolderEditsAfterGreenNeedNoRerun(t *testing.T) {
 				dir + "/changes/c1/proposal.md": "## Why\nB.\n",
 				dir + "/changes/c1/design.md":   "## Design\nB is 1.\n",
 			})
-			commit(t, root, "c1, tasks marked")
-			d := jhonGit(t, root, "deliver", "check", "c1", "--json")
-			equal(t, d.Code, 0, d.Out())
-			c := object(t, d.Stdout)
-			equal(t, c["ready"], true, c["reasons"])
-			equal(t, c["reasons"], []any{})
-			equal(t, anyMatch(c["notes"], evidenceNote), true, c["notes"])
+			lddtest.Commit(t, root, "c1, tasks marked")
+			d := lddtest.JhonGit(t, root, "deliver", "check", "c1", "--json")
+			lddtest.Equal(t, d.Code, 0, d.Out())
+			c := lddtest.Object(t, d.Stdout)
+			lddtest.Equal(t, c["ready"], true, c["reasons"])
+			lddtest.Equal(t, c["reasons"], []any{})
+			lddtest.Equal(t, lddtest.AnyMatch(c["notes"], lddtest.EvidenceNote), true, c["notes"])
 		})
 	}
 }
@@ -80,20 +81,20 @@ func TestEditsOutsideTheChangeFolderStillCount(t *testing.T) {
 				t.Parallel()
 				root := changeFolderRepo(t, dir)
 				support.Write(t, root, edit)
-				commit(t, root, "c1, edited after its run")
-				d := jhonGit(t, root, "deliver", "check", "c1", "--json")
-				equal(t, d.Code, 1, d.Out())
-				c := object(t, d.Stdout)
-				equal(t, c["ready"], false)
+				lddtest.Commit(t, root, "c1, edited after its run")
+				d := lddtest.JhonGit(t, root, "deliver", "check", "c1", "--json")
+				lddtest.Equal(t, d.Code, 1, d.Out())
+				c := lddtest.Object(t, d.Stdout)
+				lddtest.Equal(t, c["ready"], false)
 				differ := "2 path(s) differ (a/b.go, a/b_test.go)"
 				if name == "other change" {
 					differ = "3 path(s) differ (a/b.go, a/b_test.go, " + dir + "/changes/c2/tasks.md)"
 				}
-				equal(t, c["reasons"], []any{
+				lddtest.Equal(t, c["reasons"], []any{
 					"the last test run started on a working tree that was not clean" + affectedRunOrder,
 					"HEAD's tree is not the tested tree: " + differ + "; test this revision" + affectedRunOrder,
 				})
-				equal(t, anyMatch(c["notes"], evidenceNote), false, c["notes"])
+				lddtest.Equal(t, lddtest.AnyMatch(c["notes"], lddtest.EvidenceNote), false, c["notes"])
 			})
 		}
 	}

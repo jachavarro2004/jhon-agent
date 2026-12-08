@@ -23,6 +23,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 	"github.com/jachavarro2004/jhon-agent/test/support/shells"
 )
@@ -38,13 +39,6 @@ const credsFile = "." + "env"
 // hostileRef is the same for a git ref, which refuses C0 controls: the C1
 // control and the bidi override.
 const hostileRef = "b-\u009b-\u202e-x"
-
-// dryRunQuote is s as the dry run quotes a command after `sh -c` (typed.Quote):
-// in single quotes, a quote inside as '"'"' and a backslash as '"\\"', read
-// literally in fish, bash, zsh and sh.
-func dryRunQuote(s string) string {
-	return "'" + strings.NewReplacer(`'`, `'"'"'`, `\`, `'"\\"'`).Replace(s) + "'"
-}
 
 // rawControls are the lines of s holding a character the owner's terminal
 // would act on or hide: a control (but a line end and a tab), DEL, a C1
@@ -120,7 +114,7 @@ func noRawControl(t *testing.T, label string, r support.Result, asJSON bool) {
 // and URL hold them too. It returns the repository and the change's name.
 func hostileRepo(t *testing.T) (string, string) {
 	t.Helper()
-	base := temp(t)
+	base := lddtest.Temp(t)
 	root := filepath.Join(base, "p"+hostileValue)
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		t.Fatal(err)
@@ -144,7 +138,7 @@ func hostileRepo(t *testing.T) (string, string) {
 		"openspec/config.yaml": "test_command_override:\n  a: \"true '" + inline + "'\"\n" +
 			"workspace:\n  w" + inline + ": ../w" + inline + "\n",
 	})
-	commit(t, root, "base")
+	lddtest.Commit(t, root, "base")
 	// What the archived change k2 left behind: its branch, checked out in a
 	// linked worktree whose folder holds what of hostileValue git lists (a line
 	// break ends git's list).
@@ -160,7 +154,7 @@ func hostileRepo(t *testing.T) (string, string) {
 func TestNoProjectValueReachesTheTerminalRaw(t *testing.T) {
 	t.Parallel()
 	root, change := hostileRepo(t)
-	home := temp(t)
+	home := lddtest.Temp(t)
 	env := support.Env("JHON_EXECUTIONS_REPORT=", "HOME="+home)
 	run := func(args ...string) support.Result { return support.Jhon(t, root, env, args...) }
 	for _, c := range []struct {
@@ -211,12 +205,12 @@ func TestNoProjectValueReachesTheTerminalRaw(t *testing.T) {
 	inline := strings.NewReplacer("\r", "", "\n", "").Replace(hostileValue)
 	src := support.Fixture("audit", "apply-bypass-archive", "09d545d6-5c4b-4ce1-9282-bb265f244184.jsonl")
 	transcript := strings.NewReplacer("add-single-route-test", esc("a"+inline), "/work/testing-jhon", esc(root), `"gitBranch":"main"`, `"gitBranch":"`+esc(hostileValue)+`"`, `"sessionKind":"bg"`, `"sessionKind":"`+esc(hostileValue)+`"`).Replace(support.Read(t, src))
-	dir := filepath.Join(temp(t), "s"+hostileValue)
+	dir := filepath.Join(lddtest.Temp(t), "s"+hostileValue)
 	support.Write(t, dir, map[string]string{"09d545d6-5c4b-4ce1-9282-bb265f244184.jsonl": transcript})
 	noRawControl(t, "audit", run("audit", filepath.Join(dir, "09d545d6-5c4b-4ce1-9282-bb265f244184.jsonl")), false)
 	// publish over a source with no commit, in a folder holding hostileValue: it
 	// names the folder, and pushes nothing (no HEAD).
-	source := filepath.Join(temp(t), "j"+hostileValue)
+	source := filepath.Join(lddtest.Temp(t), "j"+hostileValue)
 	if err := os.MkdirAll(source, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -229,7 +223,7 @@ func TestNoProjectValueReachesTheTerminalRaw(t *testing.T) {
 func TestTheHooksWordsHoldNoRawControl(t *testing.T) {
 	t.Parallel()
 	root, _ := hostileRepo(t)
-	env := support.Env("JHON_SANDBOX=off", "HOME="+temp(t))
+	env := support.Env("JHON_SANDBOX=off", "HOME="+lddtest.Temp(t))
 	for _, c := range []struct {
 		label string
 		hook  string
@@ -266,21 +260,21 @@ func TestTheHooksWordsHoldNoRawControl(t *testing.T) {
 // origin/main.
 func baseGatedRepo(t *testing.T) string {
 	t.Helper()
-	root := filepath.Join(temp(t), "p")
+	root := filepath.Join(lddtest.Temp(t), "p")
 	support.Write(t, root, map[string]string{
 		"openspec/config.yaml": "test_command_override:\n  a: \"true\"\n",
 		"a/go.mod":             "module example.com/a\n",
 		"a/a.go":               "package a\n",
 	})
 	support.GitInit(t, root)
-	commit(t, root, "base")
+	lddtest.Commit(t, root, "base")
 	support.Git(t, root, "branch", "-M", "main")
 	support.Git(t, root, "remote", "add", "origin", "https://github.com/acme/app.git")
 	support.Git(t, root, "update-ref", "refs/remotes/origin/main", "main")
 	support.Git(t, root, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
 	support.Git(t, root, "checkout", "-q", "-b", "feat")
 	support.Write(t, root, map[string]string{"openspec/changes/c1/tasks.md": "- [ ] 1.1 a\n", "a/a.go": "package a\n\nconst X = 1\n"})
-	commit(t, root, "change")
+	lddtest.Commit(t, root, "change")
 	return root
 }
 
@@ -294,22 +288,22 @@ func TestTheBaseGuardsWordsHoldNoRawControl(t *testing.T) {
 	// and a default branch whose name holds what a ref can (hostileRef).
 	support.Git(t, root, "config", "branch.main.remote", hostileValue)
 	support.Git(t, root, "update-ref", "refs/remotes/origin/"+hostileRef, "main")
-	env := support.Env("JHON_SANDBOX=off", "HOME="+temp(t))
-	q := dryRunQuote(hostileValue)
+	env := support.Env("JHON_SANDBOX=off", "HOME="+lddtest.Temp(t))
+	q := lddtest.DryRunQuote(hostileValue)
 	for _, c := range []struct{ label, command string }{
 		{"a write to the tracking ref", "git update-ref refs/remotes/origin/main " + q},
 		{"a remote renamed", "git remote rename " + q + " other"},
 		{"a remote removed", "git remote remove " + q},
-		{"a set-url to a local path", "git remote set-url origin " + dryRunQuote("/tmp/r"+hostileValue)},
+		{"a set-url to a local path", "git remote set-url origin " + lddtest.DryRunQuote("/tmp/r"+hostileValue)},
 		{"a set-url --delete", "git remote set-url --delete " + q + " x"},
-		{"a shallow fetch from another remote", "git fetch --depth=1 " + dryRunQuote("r"+hostileValue)},
+		{"a shallow fetch from another remote", "git fetch --depth=1 " + lddtest.DryRunQuote("r"+hostileValue)},
 		{"GIT_SSH_COMMAND on a fetch", "GIT_SSH_COMMAND=" + q + " git fetch origin"},
 		{"core.sshCommand written", "git config core.sshCommand " + q},
-		{"branch.main.remote changed", "git config branch.main.remote " + dryRunQuote("o"+hostileValue)},
+		{"branch.main.remote changed", "git config branch.main.remote " + lddtest.DryRunQuote("o"+hostileValue)},
 		{"main's upstream set", "git branch --set-upstream-to=" + q + " main"},
-		{"a fetch refspec from another source", "git fetch origin " + dryRunQuote("s"+hostileValue) + ":refs/remotes/origin/main"},
-		{"a URL rewritten", "git config " + dryRunQuote("url./tmp/u"+hostileValue+".insteadOf") + " https://github.com/"},
-		{"a section changed", "git config --remove-section " + dryRunQuote("remote."+hostileValue)},
+		{"a fetch refspec from another source", "git fetch origin " + lddtest.DryRunQuote("s"+hostileValue) + ":refs/remotes/origin/main"},
+		{"a URL rewritten", "git config " + lddtest.DryRunQuote("url./tmp/u"+hostileValue+".insteadOf") + " https://github.com/"},
+		{"a section changed", "git config --remove-section " + lddtest.DryRunQuote("remote."+hostileValue)},
 		{"set-head to a branch", "git remote set-head origin " + q},
 	} {
 		payload := map[string]any{"tool_name": "Bash", "cwd": root, "permission_mode": "default", "tool_input": map[string]any{"command": c.command}}
@@ -346,7 +340,7 @@ func TestTheBaseGuardsWordsHoldNoRawControl(t *testing.T) {
 func shallowCloneRepo(t *testing.T, remote string) (string, string) {
 	t.Helper()
 	src := baseGatedRepo(t)
-	scratch := temp(t)
+	scratch := lddtest.Temp(t)
 	bare := filepath.Join(scratch, "origin.git")
 	support.Git(t, scratch, "clone", "-q", "--bare", src, bare)
 	support.Git(t, bare, "symbolic-ref", "HEAD", "refs/heads/main")
@@ -368,7 +362,7 @@ func shallowCloneRepo(t *testing.T, remote string) (string, string) {
 func TestTheShallowReasonHoldsNoRawControl(t *testing.T) {
 	t.Parallel()
 	clone, change := shallowCloneRepo(t, hostileValue)
-	env := support.Env("JHON_EXECUTIONS_REPORT=", "HOME="+temp(t))
+	env := support.Env("JHON_EXECUTIONS_REPORT=", "HOME="+lddtest.Temp(t))
 	for _, c := range []struct {
 		label  string
 		args   []string
@@ -408,7 +402,7 @@ func TestTheUnshallowLineRunsWhenPasted(t *testing.T) {
 		}
 		clone, change := shallowCloneRepo(t, remote)
 		support.Git(t, filepath.Dir(clone), "clone", "-q", "--bare", filepath.Join(filepath.Dir(clone), "origin.git"), filepath.Join(clone, remote))
-		env := support.Env("HOME=" + temp(t))
+		env := support.Env("HOME=" + lddtest.Temp(t))
 		r := support.Jhon(t, clone, env, "risk")
 		m := unshallow.FindStringSubmatch(r.Stdout)
 		if m == nil {
@@ -421,7 +415,7 @@ func TestTheUnshallowLineRunsWhenPasted(t *testing.T) {
 		if !strings.Contains(s.Stdout, "\ncommand     "+m[1]+"\n") {
 			t.Errorf("%s: status's command: %q", shell, s.Stdout)
 		}
-		p := support.Run(t, support.Cmd{Args: []string{shell, "-c", m[1]}, Dir: clone, Env: support.Env("HOME=" + temp(t))})
+		p := support.Run(t, support.Cmd{Args: []string{shell, "-c", m[1]}, Dir: clone, Env: support.Env("HOME=" + lddtest.Temp(t))})
 		if p.Code != 0 {
 			t.Errorf("%s: the pasted line failed: exit %d: %q", shell, p.Code, p.Stderr)
 		}
@@ -476,9 +470,9 @@ func TestTheAlwaysLinesAndTheOwnerActsHoldNoRawControl(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	settings := filepath.Join(temp(t), "settings.toml")
+	settings := filepath.Join(lddtest.Temp(t), "settings.toml")
 	support.Write(t, filepath.Dir(settings), map[string]string{"settings.toml": "[sandbox]\nmode = \"off\"\n"})
-	env := support.Env("HOME="+temp(t), "XDG_STATE_HOME="+temp(t), "JHON_SETTINGS="+settings)
+	env := support.Env("HOME="+lddtest.Temp(t), "XDG_STATE_HOME="+lddtest.Temp(t), "JHON_SETTINGS="+settings)
 	run := func(args ...string) support.Result { return support.Jhon(t, root, env, args...) }
 
 	// A typable folder holding a space, a quote and a non-ASCII letter: granted

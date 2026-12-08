@@ -11,11 +11,12 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
 func mainOf(c string) string {
-	if p := support.Fixture("compose", c, "main.md"); exists(p) {
+	if p := support.Fixture("compose", c, "main.md"); lddtest.Exists(p) {
 		return p
 	}
 	return support.Fixture("compose", "base-main.md")
@@ -27,7 +28,7 @@ type staged struct{ dir, main, delta string }
 // mutate.
 func stage(t *testing.T, c string) staged {
 	t.Helper()
-	dir := temp(t)
+	dir := lddtest.Temp(t)
 	s := staged{dir, filepath.Join(dir, "spec.md"), filepath.Join(dir, "delta.md")}
 	support.Write(t, dir, map[string]string{
 		"spec.md":  support.Read(t, mainOf(c)),
@@ -45,8 +46,8 @@ func TestComposeWrites(t *testing.T) {
 	t.Parallel()
 	s := stage(t, "combined")
 	r := compose(t, s.main, s.delta)
-	equal(t, r.Code, 0, r.Stderr)
-	equal(t, support.Read(t, s.main) == support.Read(t, support.Fixture("compose", "combined", "expected.md")), true, "composed spec differs from expected.md")
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, support.Read(t, s.main) == support.Read(t, support.Fixture("compose", "combined", "expected.md")), true, "composed spec differs from expected.md")
 }
 
 func TestComposeRefusals(t *testing.T) {
@@ -70,8 +71,8 @@ func TestComposeRefusals(t *testing.T) {
 			if r.Code == 0 {
 				t.Error("exit 0")
 			}
-			match(t, r.Stderr, c.message)
-			equal(t, support.Read(t, s.main) == before, true, "main spec bytes changed")
+			lddtest.Match(t, r.Stderr, c.message)
+			lddtest.Equal(t, support.Read(t, s.main) == before, true, "main spec bytes changed")
 		})
 	}
 }
@@ -104,10 +105,10 @@ func TestComposeDepthRefusals(t *testing.T) {
 				t.Error("exit 0")
 			}
 			path := regexp.QuoteMeta(filepath.Join(s.dir, c.file))
-			match(t, r.Stderr, path+`.*line `+strconv.Itoa(c.line)+`.*level `+strconv.Itoa(c.found)+`.*level `+strconv.Itoa(c.expected))
-			match(t, r.Stderr, c.why)
-			noMatch(t, r.Stderr, `no such requirement`)
-			equal(t, support.Read(t, s.main) == before, true, "main spec bytes changed")
+			lddtest.Match(t, r.Stderr, path+`.*line `+strconv.Itoa(c.line)+`.*level `+strconv.Itoa(c.found)+`.*level `+strconv.Itoa(c.expected))
+			lddtest.Match(t, r.Stderr, c.why)
+			lddtest.NoMatch(t, r.Stderr, `no such requirement`)
+			lddtest.Equal(t, support.Read(t, s.main) == before, true, "main spec bytes changed")
 		})
 	}
 }
@@ -120,8 +121,8 @@ func TestComposeMissingMain(t *testing.T) {
 	if r.Code == 0 {
 		t.Error("exit 0")
 	}
-	match(t, r.Stderr, `does not exist`)
-	equal(t, exists(absent), false)
+	lddtest.Match(t, r.Stderr, `does not exist`)
+	lddtest.Equal(t, lddtest.Exists(absent), false)
 }
 
 func TestComposeInvalidUTF8(t *testing.T) {
@@ -135,6 +136,6 @@ func TestComposeInvalidUTF8(t *testing.T) {
 	if r.Code == 0 {
 		t.Error("exit 0")
 	}
-	match(t, r.Stderr, `UTF-8`)
-	equal(t, support.Read(t, s.main) == before, true, "main spec bytes changed")
+	lddtest.Match(t, r.Stderr, `UTF-8`)
+	lddtest.Equal(t, support.Read(t, s.main) == before, true, "main spec bytes changed")
 }

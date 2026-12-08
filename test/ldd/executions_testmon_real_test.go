@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
@@ -36,7 +37,7 @@ func realUv(t *testing.T, cache string) []string {
 	env := support.Env("XDG_CACHE_HOME="+cache, "UV_CACHE_DIR="+strings.TrimSpace(string(out)), "UV_OFFLINE=1", "UV_NO_PROGRESS=1", "UV_PYTHON_DOWNLOADS=never")
 	// The project's test command as an affected run runs it (testCommand).
 	probe := exec.Command(uv, "run", "--with", "pytest-testmon", "--no-project", "--with", "pytest", "pytest", "--version")
-	probe.Dir, probe.Env = temp(t), env
+	probe.Dir, probe.Env = lddtest.Temp(t), env
 	if b, err := probe.CombinedOutput(); err != nil {
 		t.Skipf("uv cannot run pytest and pytest-testmon offline: %s", strings.TrimSpace(string(b)))
 	}
@@ -49,9 +50,9 @@ const testCommand = "uv run --no-project --with pytest pytest"
 
 func TestExecutionsASecondWorktreeSelectsOnlyTheAffectedTestsWithRealTestmon(t *testing.T) {
 	t.Parallel()
-	cache := temp(t)
+	cache := lddtest.Temp(t)
 	env := realUv(t, cache)
-	root := tree(t, map[string]string{
+	root := lddtest.Tree(t, map[string]string{
 		"lib/pyproject.toml":           "[project]\nname = \"lib\"\nversion = \"0.0.0\"\n",
 		"lib/a.py":                     "def a():\n    return 1\n",
 		"lib/b.py":                     "def b():\n    return 2\n",
@@ -73,25 +74,25 @@ func TestExecutionsASecondWorktreeSelectsOnlyTheAffectedTestsWithRealTestmon(t *
 	run := func(dir string, args ...string) support.Result {
 		t.Helper()
 		r := support.Jhon(t, dir, env, append([]string{"executions", "run", "c1", "--affected", "base"}, args...)...)
-		equal(t, r.Code, 0, r.Out())
+		lddtest.Equal(t, r.Code, 0, r.Out())
 		return r
 	}
 	first := run(root)
-	match(t, first.Stdout, `--testmon-noselect`, "the main checkout's first run builds the record")
-	match(t, first.Stdout, `2 passed`)
+	lddtest.Match(t, first.Stdout, `--testmon-noselect`, "the main checkout's first run builds the record")
+	lddtest.Match(t, first.Stdout, `2 passed`)
 
-	wt := filepath.Join(temp(t), "wt")
+	wt := filepath.Join(lddtest.Temp(t), "wt")
 	support.Git(t, root, "worktree", "add", "-q", "-b", "feat2", wt, "feat")
 	support.Write(t, wt, map[string]string{"lib/b.py": "def b():\n    return 1 + 1\n"})
 	dry := support.Jhon(t, wt, env, "executions", "run", "c1", "--affected", "base", "--dry-run")
-	equal(t, dry.Code, 0, dry.Out())
-	match(t, dry.Stdout, `--testmon --rootdir=`, "the second worktree narrows from the shared record")
-	noMatch(t, dry.Stdout, `--testmon-noselect|no record`)
+	lddtest.Equal(t, dry.Code, 0, dry.Out())
+	lddtest.Match(t, dry.Stdout, `--testmon --rootdir=`, "the second worktree narrows from the shared record")
+	lddtest.NoMatch(t, dry.Stdout, `--testmon-noselect|no record`)
 	second := run(wt)
-	match(t, second.Stdout, `(?m)^collected 1 item$`, "only the test of the changed file runs")
-	match(t, second.Stdout, `(?m)^tests/test_b\.py \.`)
-	noMatch(t, second.Stdout, `tests/test_a\.py`)
-	match(t, second.Stdout, `=+ 1 passed in `)
+	lddtest.Match(t, second.Stdout, `(?m)^collected 1 item$`, "only the test of the changed file runs")
+	lddtest.Match(t, second.Stdout, `(?m)^tests/test_b\.py \.`)
+	lddtest.NoMatch(t, second.Stdout, `tests/test_a\.py`)
+	lddtest.Match(t, second.Stdout, `=+ 1 passed in `)
 }
 
 // realConftest is realLib's conftest (each file it makes holds pytest's
@@ -173,7 +174,7 @@ func realLib(t *testing.T, n, block int, sleep float64) string {
 		}
 		files[fmt.Sprintf("lib/tests/test_m%02d.py", m)] = src
 	}
-	root := tree(t, files)
+	root := lddtest.Tree(t, files)
 	support.GitRepo(t, root)
 	support.Git(t, root, "add", "-A")
 	support.Git(t, root, "commit", "-q", "-m", "base")
@@ -237,15 +238,15 @@ func TestExecutionsACutRealPytestRunKeepsWhatItRanAndTheNextRunRunsTheRest(t *te
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			cache := temp(t)
+			cache := lddtest.Temp(t)
 			env := realUv(t, cache)
 			if c.cut == "SIGKILL fork" {
 				env = shellShapes(t)["a shell that forks and waits"](env)
 				c.cut = "SIGKILL"
 			}
 			root := realLib(t, 40, c.block, 0)
-			data := testmonData(cache, filepath.Join(root, ".git"), "lib")
-			scratch := temp(t)
+			data := lddtest.TestmonData(cache, filepath.Join(root, ".git"), "lib")
+			scratch := lddtest.Temp(t)
 			reached, release := filepath.Join(scratch, "reached"), filepath.Join(scratch, "release")
 			// Whatever happens, the blocking test stops waiting when the test
 			// ends, and no pytest of it is left.
@@ -265,7 +266,7 @@ func TestExecutionsACutRealPytestRunKeepsWhatItRanAndTheNextRunRunsTheRest(t *te
 			if err := run.Start(); err != nil {
 				t.Fatal(err)
 			}
-			for end := time.Now().Add(60 * time.Second); !exists(reached); time.Sleep(50 * time.Millisecond) {
+			for end := time.Now().Add(60 * time.Second); !lddtest.Exists(reached); time.Sleep(50 * time.Millisecond) {
 				if time.Now().After(end) {
 					run.Process.Kill()
 					t.Fatalf("the run never reached test %d:\n%s", c.block, out.String())
@@ -281,14 +282,14 @@ func TestExecutionsACutRealPytestRunKeepsWhatItRanAndTheNextRunRunsTheRest(t *te
 			kept := fmt.Sprintf("kept the record of %d of 40 tests; `jhon executions prime --timeout <minutes>` goes on from there", c.block)
 			switch c.cut {
 			case "deadline":
-				equal(t, run.ProcessState.ExitCode(), 1, out.String())
-				match(t, out.String(), "(?m)^\\.\\.\\. lib: the first run under pytest-testmon hit its 0\\.25 min deadline; "+regexp.QuoteMeta(kept)+"$")
+				lddtest.Equal(t, run.ProcessState.ExitCode(), 1, out.String())
+				lddtest.Match(t, out.String(), "(?m)^\\.\\.\\. lib: the first run under pytest-testmon hit its 0\\.25 min deadline; "+regexp.QuoteMeta(kept)+"$")
 			case "SIGINT":
-				equal(t, run.ProcessState.ExitCode(), 130, out.String())
-				match(t, out.String(), "(?m)^\\.\\.\\. lib: interrupted by SIGINT; "+regexp.QuoteMeta(kept)+"$")
+				lddtest.Equal(t, run.ProcessState.ExitCode(), 130, out.String())
+				lddtest.Match(t, out.String(), "(?m)^\\.\\.\\. lib: interrupted by SIGINT; "+regexp.QuoteMeta(kept)+"$")
 			case "SIGKILL":
 				files, _ := filepath.Glob(data + ".*.building")
-				equal(t, len(files), 1, "the killed run's file")
+				lddtest.Equal(t, len(files), 1, "the killed run's file")
 				lockFree(t, files[0])
 				data = files[0]
 			}
@@ -296,20 +297,20 @@ func TestExecutionsACutRealPytestRunKeepsWhatItRanAndTheNextRunRunsTheRest(t *te
 			for i := c.block; i < 40; i++ {
 				pending = append(pending, fmt.Sprintf("lib/tests/test_m%02d.py::test_%02d", i/10, i))
 			}
-			equal(t, recordCounts(t, data), fmt.Sprintf("%d %d", c.block, 40-c.block), "the tests that finished, no more")
-			equal(t, notRunYet(t, data), pending, "the test it was in and every later one are not run yet")
+			lddtest.Equal(t, recordCounts(t, data), fmt.Sprintf("%d %d", c.block, 40-c.block), "the tests that finished, no more")
+			lddtest.Equal(t, notRunYet(t, data), pending, "the test it was in and every later one are not run yet")
 
 			r := support.Jhon(t, root, env, "executions", "prime")
-			equal(t, r.Code, 0, r.Out())
+			lddtest.Equal(t, r.Code, 0, r.Out())
 			if c.cut == "SIGKILL" {
-				match(t, r.Stdout, fmt.Sprintf(`(?m)^\.\.\. lib: its pytest-testmon record is now what a run that was killed left beside it \(%d of 40 tests ran\)$`, c.block))
-				data = testmonData(cache, filepath.Join(root, ".git"), "lib")
+				lddtest.Match(t, r.Stdout, fmt.Sprintf(`(?m)^\.\.\. lib: its pytest-testmon record is now what a run that was killed left beside it \(%d of 40 tests ran\)$`, c.block))
+				data = lddtest.TestmonData(cache, filepath.Join(root, ".git"), "lib")
 			}
-			match(t, r.Stdout, fmt.Sprintf(`(?m)^\.\.\. lib: its pytest-testmon record is partial: a cut run kept the record of %d of 40 tests; this run goes on from there`, c.block))
-			equal(t, pytestSelected(t, r.Stdout), 40-c.block, "prime selects exactly the tests not run yet")
-			match(t, r.Stdout, fmt.Sprintf(`(?m)^=+ %d passed(, \d+ deselected)? in `, 40-c.block))
-			equal(t, recordCounts(t, data), "40 0", "every test is run once")
-			equal(t, notRunYet(t, data), []string(nil))
+			lddtest.Match(t, r.Stdout, fmt.Sprintf(`(?m)^\.\.\. lib: its pytest-testmon record is partial: a cut run kept the record of %d of 40 tests; this run goes on from there`, c.block))
+			lddtest.Equal(t, pytestSelected(t, r.Stdout), 40-c.block, "prime selects exactly the tests not run yet")
+			lddtest.Match(t, r.Stdout, fmt.Sprintf(`(?m)^=+ %d passed(, \d+ deselected)? in `, 40-c.block))
+			lddtest.Equal(t, recordCounts(t, data), "40 0", "every test is run once")
+			lddtest.Equal(t, notRunYet(t, data), []string(nil))
 		})
 	}
 }
@@ -326,10 +327,10 @@ func TestExecutionsACutRealPytestRunKeepsWhatItRanAndTheNextRunRunsTheRest(t *te
 // test finished the line says pytest is ending its session.
 func TestExecutionsProgressOfARealPytestRun(t *testing.T) {
 	t.Parallel()
-	cache := temp(t)
+	cache := lddtest.Temp(t)
 	env := realUv(t, cache)
 	root := realLib(t, 30, 15, 0)
-	scratch := temp(t)
+	scratch := lddtest.Temp(t)
 	run := func(n int, held, estimate string) string {
 		t.Helper()
 		f := func(name string) string { return filepath.Join(scratch, name+strconv.Itoa(n)) }
@@ -344,36 +345,36 @@ func TestExecutionsProgressOfARealPytestRun(t *testing.T) {
 		waitFile(t, f("end"), r)
 		r.waitLines(t, "lib", `^\.\.\. lib: running \d+ s; 30 of 30 tests finished \(100%\); pytest is ending its session$`, 1)
 		touch(t, f("end-release"))
-		equal(t, r.wait(t), 0, r.Stderr())
+		lddtest.Equal(t, r.wait(t), 0, r.Stderr())
 		for _, l := range progressLines(r.Stderr(), "lib") {
 			if regexp.MustCompile(`tests finished`).MatchString(l) {
-				match(t, l, `^\.\.\. lib: running \d+ s; \d+ of 30 tests finished \(\d+%\)((, now in lib/tests/test_m0[0-2]\.py)?; (no estimate yet|about \d+ (s|min) left (at this run's pace|by the last recorded durations))|; pytest is ending its session)$`)
+				lddtest.Match(t, l, `^\.\.\. lib: running \d+ s; \d+ of 30 tests finished \(\d+%\)((, now in lib/tests/test_m0[0-2]\.py)?; (no estimate yet|about \d+ (s|min) left (at this run's pace|by the last recorded durations))|; pytest is ending its session)$`)
 			}
 		}
 		return r.Stderr()
 	}
 	// The first run takes the tests in order: 15 finished before test 15.
 	first := run(1, "15", `about \d+ s left at this run's pace`)
-	noMatch(t, first, `recorded`, "a first run has no duration an earlier run recorded")
-	match(t, first, `(?m)^plugins: testmon-[0-9.]+$`, "pytest's header does not list Jhon's plugin")
-	data := testmonData(cache, filepath.Join(root, ".git"), "lib")
+	lddtest.NoMatch(t, first, `recorded`, "a first run has no duration an earlier run recorded")
+	lddtest.Match(t, first, `(?m)^plugins: testmon-[0-9.]+$`, "pytest's header does not list Jhon's plugin")
+	data := lddtest.TestmonData(cache, filepath.Join(root, ".git"), "lib")
 	out, err := exec.Command("python3", "-I", "-c", `import sqlite3, sys
 c = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)
 print(c.execute("select system_packages from environment").fetchall())`, data).CombinedOutput()
 	if err != nil {
 		t.Fatal(err, string(out))
 	}
-	noMatch(t, string(out), `jhon`, "the record's packages are the project's")
+	lddtest.NoMatch(t, string(out), `jhon`, "the record's packages are the project's")
 	// pytest-testmon alone, with no plugin, narrows from that record: in
 	// the environment the run named (T336), the plugin no package of it.
-	bare := exec.Command("uv", "run", "--no-project", "--with", "pytest", "--with", "pytest-testmon", "pytest", "--testmon", "--rootdir="+root, "-o", "environment_expression="+envExpression)
+	bare := exec.Command("uv", "run", "--no-project", "--with", "pytest", "--with", "pytest-testmon", "pytest", "--testmon", "--rootdir="+root, "-o", "environment_expression="+lddtest.EnvExpression)
 	bare.Dir, bare.Env = filepath.Join(root, "lib"), append(append([]string{}, env...), "TESTMON_DATAFILE="+data)
 	b, err := bare.CombinedOutput()
 	if err != nil && bare.ProcessState.ExitCode() != 5 {
 		t.Fatal(err, string(b))
 	}
-	noMatch(t, string(b), `packages installed in your Python environment have been changed`)
-	equal(t, pytestSelected(t, string(b)), 0, "every test is up to date")
+	lddtest.NoMatch(t, string(b), `packages installed in your Python environment have been changed`)
+	lddtest.Equal(t, pytestSelected(t, string(b)), 0, "every test is up to date")
 	// A change of code every test runs (pytest-testmon fingerprints code,
 	// not comments): the next run estimates by what the first one recorded.
 	support.Write(t, root, map[string]string{"lib/lib.py": "def f(x):\n    y = x + 1\n    return y\n"})
@@ -412,7 +413,7 @@ func TestExecutionsACutBetweenTwoTestsKeepsEveryFinishedTest(t *testing.T) {
 	} {
 		t.Run(c.where+"/"+c.sig.String(), func(t *testing.T) {
 			t.Parallel()
-			cache := temp(t)
+			cache := lddtest.Temp(t)
 			env := realUv(t, cache)
 			where, forks := strings.CutSuffix(c.where, " fork")
 			if forks {
@@ -420,7 +421,7 @@ func TestExecutionsACutBetweenTwoTestsKeepsEveryFinishedTest(t *testing.T) {
 				env = shellShapes(t)["a shell that forks and waits"](env)
 			}
 			root := realLib(t, c.n, -1, 0)
-			scratch := temp(t)
+			scratch := lddtest.Temp(t)
 			reached, release := filepath.Join(scratch, "reached"), filepath.Join(scratch, "release")
 			t.Cleanup(func() { os.WriteFile(release, nil, 0o644) })
 			endAtCleanup(t, reached)
@@ -433,22 +434,22 @@ func TestExecutionsACutBetweenTwoTestsKeepsEveryFinishedTest(t *testing.T) {
 			// The interrupt waits for the next test's start: pytest goes on.
 			touch(t, release)
 			code := r.wait(t)
-			data := testmonData(cache, filepath.Join(root, ".git"), "lib")
+			data := lddtest.TestmonData(cache, filepath.Join(root, ".git"), "lib")
 			if c.sig == syscall.SIGKILL {
 				files, _ := filepath.Glob(data + ".*.building")
-				equal(t, len(files), 1, "the killed run's file")
+				lddtest.Equal(t, len(files), 1, "the killed run's file")
 				lockFree(t, files[0])
 				data = files[0]
 			} else {
-				equal(t, code, 128+int(c.sig), r.Stdout()+r.Stderr())
-				match(t, r.Stdout()+r.Stderr(), regexp.QuoteMeta(fmt.Sprintf("kept the record of %d of %d tests", c.kept, c.n)))
+				lddtest.Equal(t, code, 128+int(c.sig), r.Stdout()+r.Stderr())
+				lddtest.Match(t, r.Stdout()+r.Stderr(), regexp.QuoteMeta(fmt.Sprintf("kept the record of %d of %d tests", c.kept, c.n)))
 			}
 			var pending []string
 			for i := c.kept; i < c.n; i++ {
 				pending = append(pending, fmt.Sprintf("lib/tests/test_m%02d.py::test_%02d", i/10, i))
 			}
-			equal(t, recordCounts(t, data), fmt.Sprintf("%d %d", c.kept, c.n-c.kept), "every test that finished, no more")
-			equal(t, notRunYet(t, data), pending)
+			lddtest.Equal(t, recordCounts(t, data), fmt.Sprintf("%d %d", c.kept, c.n-c.kept), "every test that finished, no more")
+			lddtest.Equal(t, notRunYet(t, data), pending)
 		})
 	}
 }
@@ -459,10 +460,10 @@ func TestExecutionsACutBetweenTwoTestsKeepsEveryFinishedTest(t *testing.T) {
 // can end the run.
 func TestExecutionsASecondInterruptEndsTheRunAtOnce(t *testing.T) {
 	t.Parallel()
-	cache := temp(t)
+	cache := lddtest.Temp(t)
 	env := realUv(t, cache)
 	root := realLib(t, 20, 5, 0)
-	scratch := temp(t)
+	scratch := lddtest.Temp(t)
 	reached, end, never := filepath.Join(scratch, "reached"), filepath.Join(scratch, "end"), filepath.Join(scratch, "never")
 	endAtCleanup(t, reached, end)
 	r := startJhon(t, root, support.Env(append(append([]string{}, env...), "T299_BLOCK=1", "T299_REACHED="+reached, "T299_END_REACHED="+end, "T299_END_RELEASE="+never)...), "executions", "run", "c1", "--affected", "base")
@@ -477,11 +478,11 @@ func TestExecutionsASecondInterruptEndsTheRunAtOnce(t *testing.T) {
 	}
 	second := time.Now()
 	r.cmd.Process.Signal(syscall.SIGINT)
-	equal(t, r.wait(t), 130, r.Stderr())
+	lddtest.Equal(t, r.wait(t), 130, r.Stderr())
 	if took := time.Since(second); took > 15*time.Second {
 		t.Errorf("the second interrupt took %v to end the run (the first's grace is 30 s)", took)
 	}
-	equal(t, recordCounts(t, testmonData(cache, filepath.Join(root, ".git"), "lib")), "5 15", "what finished before the first interrupt")
+	lddtest.Equal(t, recordCounts(t, lddtest.TestmonData(cache, filepath.Join(root, ".git"), "lib")), "5 15", "what finished before the first interrupt")
 }
 
 // T299 B3 and B6 and the plugin's footprint (L131): with Jhon's plugin a
@@ -494,9 +495,9 @@ func TestExecutionsASecondInterruptEndsTheRunAtOnce(t *testing.T) {
 // project's. With pytest's plugin autoload off the same holds.
 func TestExecutionsThePluginLeavesTheTestsAsTheyWere(t *testing.T) {
 	t.Parallel()
-	cache := temp(t)
+	cache := lddtest.Temp(t)
 	env := realUv(t, cache)
-	root := tree(t, map[string]string{
+	root := lddtest.Tree(t, map[string]string{
 		"lib/pyproject.toml":           "[project]\nname = \"lib\"\nversion = \"0.0.0\"\n",
 		"lib/jhon_pytest.py":           "WHO = \"project\"\n",
 		"lib/tests/conftest.py":        "import os, sys\nsys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))\n",
@@ -519,12 +520,12 @@ func TestExecutionsThePluginLeavesTheTestsAsTheyWere(t *testing.T) {
 	if err != nil {
 		t.Fatal(err, string(b))
 	}
-	match(t, string(b), `(?m)^=+ 5 passed in `)
-	equal(t, warnings.FindAllString(string(b), -1), []string(nil), "pytest alone warns of nothing")
+	lddtest.Match(t, string(b), `(?m)^=+ 5 passed in `)
+	lddtest.Equal(t, warnings.FindAllString(string(b), -1), []string(nil), "pytest alone warns of nothing")
 	for _, extra := range [][]string{nil, {"PYTEST_DISABLE_PLUGIN_AUTOLOAD=1"}} {
 		r := support.Jhon(t, root, support.Env(append(append([]string{}, env...), extra...)...), "executions", "run", "c1", "--force")
-		equal(t, r.Code, 0, r.Out())
-		match(t, r.Stdout, `(?m)^=+ 5 passed in `, extra)
-		equal(t, warnings.FindAllString(r.Stdout, -1), []string(nil), "no warning pytest alone does not print", extra)
+		lddtest.Equal(t, r.Code, 0, r.Out())
+		lddtest.Match(t, r.Stdout, `(?m)^=+ 5 passed in `, extra)
+		lddtest.Equal(t, warnings.FindAllString(r.Stdout, -1), []string(nil), "no warning pytest alone does not print", extra)
 	}
 }

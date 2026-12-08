@@ -7,20 +7,21 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
 // The native layout (T57c): ldd/ in place of openspec/, read the same way,
 // held to the same delivery refusal; openspec/ comes first when both are.
 func TestNativeLayout(t *testing.T) {
-	root := support.GitRepo(t, temp(t))
-	env := support.Env("XDG_STATE_HOME=" + temp(t))
+	root := support.GitRepo(t, lddtest.Temp(t))
+	env := support.Env("XDG_STATE_HOME=" + lddtest.Temp(t))
 	support.Write(t, root, map[string]string{
 		"ldd/config.yaml":         "delivery: slice\n",
 		"ldd/changes/c1/tasks.md": "## Intent\nDelivers: X is 2\n",
 		"src/app.py":              "X = 1\n",
 	})
-	commit(t, root, "base")
+	lddtest.Commit(t, root, "base")
 	support.Write(t, root, map[string]string{"src/app.py": "X = 2\n"})
 
 	r := support.Jhon(t, root, env, "status", "c1", "--json")
@@ -39,18 +40,18 @@ func TestNativeLayout(t *testing.T) {
 	pr := map[string]any{"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": map[string]any{"command": "gh pr create --title x --body y"}, "cwd": root, "session_id": "s"}
 	h := support.Hook(t, env, "route-guard", pr)
 	// T272: a note, in the native layout's words.
-	h = noted(t, h, "a native LDD repository's PR without RED→GREEN")
+	h = lddtest.Noted(t, h, "a native LDD repository's PR without RED→GREEN")
 	// The refusal names the native layout's paths, never openspec's (L479).
 	if strings.Contains(h.Stderr, "openspec") {
 		t.Errorf("a native repository's refusal names openspec: %s", h.Stderr)
 	}
 	// A record missing: its refusal names ldd/changes/<change>/.
-	other := support.GitRepo(t, temp(t))
+	other := support.GitRepo(t, lddtest.Temp(t))
 	support.Write(t, other, map[string]string{"ldd/config.yaml": "delivery: slice\n", "src/app.py": "X = 1\n"})
-	commit(t, other, "base")
+	lddtest.Commit(t, other, "base")
 	support.Write(t, other, map[string]string{"src/app.py": "X = 2\n"})
 	pr["cwd"] = other
-	m := noted(t, support.Hook(t, env, "route-guard", pr), "a native repository's missing record")
+	m := lddtest.Noted(t, support.Hook(t, env, "route-guard", pr), "a native repository's missing record")
 	if !strings.Contains(m.Stderr, "under ldd/changes/<change>/") || strings.Contains(m.Stderr, "openspec") {
 		t.Errorf("a native repository's missing-record refusal: exit %d %s", m.Code, m.Stderr)
 	}
@@ -71,14 +72,14 @@ func TestNativeLayoutNeverAboveTheRepository(t *testing.T) {
 		"changes only":       {"ldd/changes/c1/tasks.md": "## Intent\nDelivers: X\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			parent := temp(t)
+			parent := lddtest.Temp(t)
 			support.Write(t, parent, files)
 			inner := filepath.Join(parent, "inner")
 			if err := os.MkdirAll(inner, 0o755); err != nil {
 				t.Fatal(err)
 			}
 			support.GitRepo(t, inner)
-			env := support.Env("XDG_STATE_HOME=" + temp(t))
+			env := support.Env("XDG_STATE_HOME=" + lddtest.Temp(t))
 			r := support.Jhon(t, inner, env, "status", "--json")
 			var s struct {
 				Change *string `json:"change"`
@@ -107,14 +108,14 @@ func TestNativeLayoutNeverAboveTheRepository(t *testing.T) {
 // repository sees no change and no LDD; a folder in no repository still
 // finds the openspec/ above it, as before.
 func TestOpenSpecAboveTheRepositoryIgnored(t *testing.T) {
-	parent := temp(t)
+	parent := lddtest.Temp(t)
 	support.Write(t, parent, map[string]string{"openspec/config.yaml": "delivery: slice\n", "openspec/changes/c1/tasks.md": "## Intent\nDelivers: X\n", "loose/notes.txt": "x\n"})
 	inner := filepath.Join(parent, "inner")
 	if err := os.MkdirAll(inner, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	support.GitRepo(t, inner)
-	env := support.Env("XDG_STATE_HOME=" + temp(t))
+	env := support.Env("XDG_STATE_HOME=" + lddtest.Temp(t))
 	r := support.Jhon(t, inner, env, "status", "--json")
 	var s struct {
 		Change *string `json:"change"`
@@ -143,15 +144,15 @@ func TestOpenSpecAboveTheRepositoryIgnored(t *testing.T) {
 func TestNativeLayoutReadsItsConfigOverrides(t *testing.T) {
 	for _, dir := range []string{"openspec", "ldd"} {
 		t.Run(dir, func(t *testing.T) {
-			root := support.GitRepo(t, temp(t))
+			root := support.GitRepo(t, lddtest.Temp(t))
 			support.Write(t, root, map[string]string{
 				dir + "/config.yaml":         "strict_tdd_policy: require\ntest_command_override:\n  \".\": \"python3 -m unittest\"\n",
 				dir + "/changes/c1/tasks.md": "## Intent\nDelivers: X\n",
 				"pyproject.toml":             "[project]\nname = \"x\"\n",
 				"app.py":                     "X = 1\n",
 			})
-			commit(t, root, "base")
-			env := support.Env("XDG_STATE_HOME=" + temp(t))
+			lddtest.Commit(t, root, "base")
+			env := support.Env("XDG_STATE_HOME=" + lddtest.Temp(t))
 			r := support.Jhon(t, root, env, "status", "c1", "--json")
 			var s struct {
 				Projects []struct {

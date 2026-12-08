@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
@@ -28,57 +29,57 @@ const smallFirstLine = "jhon executions: change feat-small-fix (branch feat/smal
 func TestExecutionsRunWithNoNameRunsTheBranchsChange(t *testing.T) {
 	t.Parallel()
 	for _, args := range [][]string{{"executions", "run"}, {"executions", "run", "--affected"}} {
-		root := smallRepo(t)
-		r := jhonGit(t, root, args...)
-		equal(t, r.Code, 0, args, r.Out())
-		equal(t, strings.SplitN(r.Stdout, "\n", 2)[0], smallFirstLine, args)
-		equal(t, exists(filepath.Join(root, smallRecord)), true, args)
+		root := lddtest.SmallRepo(t)
+		r := lddtest.JhonGit(t, root, args...)
+		lddtest.Equal(t, r.Code, 0, args, r.Out())
+		lddtest.Equal(t, strings.SplitN(r.Stdout, "\n", 2)[0], smallFirstLine, args)
+		lddtest.Equal(t, lddtest.Exists(filepath.Join(root, lddtest.SmallRecord)), true, args)
 	}
 	// With --json, stdout stays one JSON document: the line goes to stderr.
-	root := smallRepo(t)
-	j := jhonGit(t, root, "executions", "run", "--json")
-	equal(t, j.Code, 0, j.Out())
-	equal(t, object(t, j.Stdout)["record"], smallRecord)
-	equal(t, strings.SplitN(j.Stderr, "\n", 2)[0], smallFirstLine)
+	root := lddtest.SmallRepo(t)
+	j := lddtest.JhonGit(t, root, "executions", "run", "--json")
+	lddtest.Equal(t, j.Code, 0, j.Out())
+	lddtest.Equal(t, lddtest.Object(t, j.Stdout)["record"], lddtest.SmallRecord)
+	lddtest.Equal(t, strings.SplitN(j.Stderr, "\n", 2)[0], smallFirstLine)
 
 	// A change with a folder that the branch names is taken the same way.
 	folder := recordRepo(t, map[string]string{"a/b.go": "package a\n\nvar B = 1\n", "a/b_test.go": "package a\n"})
-	f := jhonGit(t, folder, "executions", "run")
-	equal(t, f.Code, 0, f.Out())
-	equal(t, strings.SplitN(f.Stdout, "\n", 2)[0], "jhon executions: change c1 (branch feat/c1)")
-	equal(t, exists(filepath.Join(folder, "openspec/changes/c1/execution-record.json")), true)
+	f := lddtest.JhonGit(t, folder, "executions", "run")
+	lddtest.Equal(t, f.Code, 0, f.Out())
+	lddtest.Equal(t, strings.SplitN(f.Stdout, "\n", 2)[0], "jhon executions: change c1 (branch feat/c1)")
+	lddtest.Equal(t, lddtest.Exists(filepath.Join(folder, "openspec/changes/c1/execution-record.json")), true)
 }
 
 // No change is selected: nothing runs, and the refusal says how to name one.
 func TestExecutionsRunWithNoNameAndNoChange(t *testing.T) {
 	t.Parallel()
-	root := smallRepo(t)
+	root := lddtest.SmallRepo(t)
 	support.Git(t, root, "checkout", "-q", "main")
-	r := jhonGit(t, root, "executions", "run")
-	equal(t, r.Code, 2, r.Out())
-	equal(t, r.Stdout, "")
+	r := lddtest.JhonGit(t, root, "executions", "run")
+	lddtest.Equal(t, r.Code, 2, r.Out())
+	lddtest.Equal(t, r.Stdout, "")
 	// On the default branch, the commands a small change starts with (T146g G1).
-	match(t, r.Stderr, "^jhon executions: no change named, and jhon status selects none on this branch: no active change under openspec/changes/: a small change [^\n]*`git switch -c <name>`, then `jhon executions run`[^\n]*\n$")
-	equal(t, exists(filepath.Join(root, ".git/jhon")), false)
+	lddtest.Match(t, r.Stderr, "^jhon executions: no change named, and jhon status selects none on this branch: no active change under openspec/changes/: a small change [^\n]*`git switch -c <name>`, then `jhon executions run`[^\n]*\n$")
+	lddtest.Equal(t, lddtest.Exists(filepath.Join(root, ".git/jhon")), false)
 }
 
 // Status prints the exact next command, the name and the base filled in.
 func TestStatusPrintsTheNextCommand(t *testing.T) {
 	t.Parallel()
-	root := smallRepo(t)
-	h := jhonGit(t, root, "status")
-	equal(t, h.Code, 0, h.Stderr)
+	root := lddtest.SmallRepo(t)
+	h := lddtest.JhonGit(t, root, "status")
+	lddtest.Equal(t, h.Code, 0, h.Stderr)
 	// T146h L4: a small change's run is the bare one.
-	match(t, h.Stdout, `(?m)^next        apply  \(suggestion\)\ncommand     jhon executions run$`)
-	b := jhonGit(t, root, "status", "--brief")
-	match(t, b.Stdout, `(?m)^command     jhon executions run$`)
+	lddtest.Match(t, h.Stdout, `(?m)^next        apply  \(suggestion\)\ncommand     jhon executions run$`)
+	b := lddtest.JhonGit(t, root, "status", "--brief")
+	lddtest.Match(t, b.Stdout, `(?m)^command     jhon executions run$`)
 
 	redThenGreen(t, root)
-	h = jhonGit(t, root, "status")
-	match(t, h.Stdout, `(?m)^next        merge  \(suggestion\)\ncommand     jhon deliver check feat-small-fix  \(once the tested tree is committed\)$`)
-	commit(t, root, "small fix")
-	h = jhonGit(t, root, "status")
-	match(t, h.Stdout, `(?m)^command     jhon deliver check feat-small-fix$`)
+	h = lddtest.JhonGit(t, root, "status")
+	lddtest.Match(t, h.Stdout, `(?m)^next        merge  \(suggestion\)\ncommand     jhon deliver check feat-small-fix  \(once the tested tree is committed\)$`)
+	lddtest.Commit(t, root, "small fix")
+	h = lddtest.JhonGit(t, root, "status")
+	lddtest.Match(t, h.Stdout, `(?m)^command     jhon deliver check feat-small-fix$`)
 }
 
 // smallNote is what status tells a small change.
@@ -87,20 +88,20 @@ const smallNote = "small change (no folder, one component, under the advisory si
 // A small change is told the fast path; a change over it is not.
 func TestStatusTellsASmallChangeTheFastPath(t *testing.T) {
 	t.Parallel()
-	root := smallRepo(t)
-	s := object(t, jhonGit(t, root, "status", "--json").Stdout)
-	equal(t, anyMatch(s["notes"], "^"+regexp.QuoteMeta(smallNote)+"$"), true, s["notes"])
-	match(t, jhonGit(t, root, "status").Stdout, `(?m)^  - `+regexp.QuoteMeta(smallNote)+`$`)
+	root := lddtest.SmallRepo(t)
+	s := lddtest.Object(t, lddtest.JhonGit(t, root, "status", "--json").Stdout)
+	lddtest.Equal(t, lddtest.AnyMatch(s["notes"], "^"+regexp.QuoteMeta(smallNote)+"$"), true, s["notes"])
+	lddtest.Match(t, lddtest.JhonGit(t, root, "status").Stdout, `(?m)^  - `+regexp.QuoteMeta(smallNote)+`$`)
 
 	// High risk (untested code) needs tasks.md: not small.
-	high := smallRepo(t)
+	high := lddtest.SmallRepo(t)
 	os.Remove(filepath.Join(high, "a/b_test.go"))
-	h := object(t, jhonGit(t, high, "status", "--json").Stdout)
-	equal(t, anyMatch(h["notes"], "^small change"), false, h["notes"])
+	h := lddtest.Object(t, lddtest.JhonGit(t, high, "status", "--json").Stdout)
+	lddtest.Equal(t, lddtest.AnyMatch(h["notes"], "^small change"), false, h["notes"])
 	// A change with a folder is not told it either.
 	folder := recordRepo(t, map[string]string{"a/b.go": "package a\n\nvar B = 1\n", "a/b_test.go": "package a\n"})
-	f := object(t, jhonGit(t, folder, "status", "c1", "--json").Stdout)
-	equal(t, anyMatch(f["notes"], "^small change"), false, f["notes"])
+	f := lddtest.Object(t, lddtest.JhonGit(t, folder, "status", "c1", "--json").Stdout)
+	lddtest.Equal(t, lddtest.AnyMatch(f["notes"], "^small change"), false, f["notes"])
 }
 
 // redThenGreen records the RED run (the tests fail while `red` exists) and
@@ -108,9 +109,9 @@ func TestStatusTellsASmallChangeTheFastPath(t *testing.T) {
 func redThenGreen(t *testing.T, root string) {
 	t.Helper()
 	support.Write(t, root, map[string]string{"red": ""})
-	equal(t, jhonGit(t, root, "executions", "run", smallChange, "--affected", "main").Code, 1, "RED")
+	lddtest.Equal(t, lddtest.JhonGit(t, root, "executions", "run", lddtest.SmallChange, "--affected", "main").Code, 1, "RED")
 	os.Remove(filepath.Join(root, "red"))
-	equal(t, jhonGit(t, root, "executions", "run", smallChange, "--affected", "main").Code, 0, "GREEN")
+	lddtest.Equal(t, lddtest.JhonGit(t, root, "executions", "run", lddtest.SmallChange, "--affected", "main").Code, 0, "GREEN")
 }
 
 // One recorded run is the small change's GREEN and its delivery evidence:
@@ -118,34 +119,31 @@ func redThenGreen(t *testing.T, root string) {
 // tree it tested. A commit that is not that tree is still refused.
 func TestSmallChangeDeliversOnItsGreenRun(t *testing.T) {
 	t.Parallel()
-	root := smallRepo(t)
+	root := lddtest.SmallRepo(t)
 	redThenGreen(t, root)
-	commit(t, root, "small fix")
-	d := jhonGit(t, root, "deliver", "check", smallChange, "--json")
-	equal(t, d.Code, 0, d.Out())
-	c := object(t, d.Stdout)
-	equal(t, c["ready"], true, c["reasons"])
-	equal(t, c["tested_tree"], c["head_tree"])
-	equal(t, anyMatch(c["notes"], `^the last test run tested this tree before its commit`), true, c["notes"])
-	equal(t, exists(filepath.Join(root, ".git/jhon/changes", smallChange, "delivery.json")), true)
+	lddtest.Commit(t, root, "small fix")
+	d := lddtest.JhonGit(t, root, "deliver", "check", lddtest.SmallChange, "--json")
+	lddtest.Equal(t, d.Code, 0, d.Out())
+	c := lddtest.Object(t, d.Stdout)
+	lddtest.Equal(t, c["ready"], true, c["reasons"])
+	lddtest.Equal(t, c["tested_tree"], c["head_tree"])
+	lddtest.Equal(t, lddtest.AnyMatch(c["notes"], `^the last test run tested this tree before its commit`), true, c["notes"])
+	lddtest.Equal(t, lddtest.Exists(filepath.Join(root, ".git/jhon/changes", lddtest.SmallChange, "delivery.json")), true)
 
 	// The committed tree differs from the tested one: refused as before.
-	other := smallRepo(t)
+	other := lddtest.SmallRepo(t)
 	redThenGreen(t, other)
 	support.Write(t, other, map[string]string{"a/b.go": "package a\n\nvar B = 2\n"})
-	commit(t, other, "small fix, edited after its run")
-	o := jhonGit(t, other, "deliver", "check", smallChange, "--json")
-	equal(t, o.Code, 1, o.Out())
-	equal(t, anyMatch(object(t, o.Stdout)["reasons"], `^the last test run started on a working tree that was not clean`), true, o.Stdout)
+	lddtest.Commit(t, other, "small fix, edited after its run")
+	o := lddtest.JhonGit(t, other, "deliver", "check", lddtest.SmallChange, "--json")
+	lddtest.Equal(t, o.Code, 1, o.Out())
+	lddtest.Equal(t, lddtest.AnyMatch(lddtest.Object(t, o.Stdout)["reasons"], `^the last test run started on a working tree that was not clean`), true, o.Stdout)
 }
 
 // T146d (L1223-L1224): the committed-tree acceptance trusts only a run that
 // passed, finished, and saw its working tree unchanged from its start to its
 // end. The working tree is read again after the run: one edited while the
 // run went on is marked dirty, so its start-of-run tree is no evidence.
-
-// evidenceNote is the note a run accepted for its committed tree carries.
-const evidenceNote = `^the last test run tested this tree before its commit`
 
 // whileItRuns runs the small change's affected run in the background, calls
 // during at about 1.2 s (the test command sleeps 3 s first, so the run's
@@ -159,7 +157,9 @@ func whileItRuns(t *testing.T, root, test string, during func()) support.Result 
 		"lint_command_override:\n  a: \"true\"\nformat_command_override:\n  a: \"true\"\n"})
 	support.Bin(t) // a build failure fails here, not in the goroutine
 	done := make(chan support.Result, 1)
-	go func() { done <- jhonGit(t, root, "executions", "run", smallChange, "--affected", "main") }()
+	go func() {
+		done <- lddtest.JhonGit(t, root, "executions", "run", lddtest.SmallChange, "--affected", "main")
+	}()
 	for deadline := time.Now().Add(2 * time.Minute); ; time.Sleep(50 * time.Millisecond) {
 		if _, err := os.Stat(started); err == nil {
 			break
@@ -182,13 +182,13 @@ func whileItRuns(t *testing.T, root, test string, during func()) support.Result 
 // no evidence note.
 func refused(t *testing.T, root, reason string, msg ...any) {
 	t.Helper()
-	d := jhonGit(t, root, "deliver", "check", smallChange, "--json")
-	equal(t, d.Code, 1, append(msg, d.Out())...)
-	c := object(t, d.Stdout)
-	equal(t, c["ready"], false, msg...)
-	equal(t, anyMatch(c["notes"], evidenceNote), false, append(msg, c["notes"])...)
+	d := lddtest.JhonGit(t, root, "deliver", "check", lddtest.SmallChange, "--json")
+	lddtest.Equal(t, d.Code, 1, append(msg, d.Out())...)
+	c := lddtest.Object(t, d.Stdout)
+	lddtest.Equal(t, c["ready"], false, msg...)
+	lddtest.Equal(t, lddtest.AnyMatch(c["notes"], lddtest.EvidenceNote), false, append(msg, c["notes"])...)
 	if reason != "" {
-		equal(t, anyMatch(c["reasons"], reason), true, append(msg, c["reasons"])...)
+		lddtest.Equal(t, lddtest.AnyMatch(c["reasons"], reason), true, append(msg, c["reasons"])...)
 	}
 }
 
@@ -197,12 +197,12 @@ func refused(t *testing.T, root, reason string, msg ...any) {
 // run did not test it alone. Refused.
 func TestSmallChangeRefusesARunEditedWhileItRan(t *testing.T) {
 	t.Parallel()
-	root := smallRepo(t)
+	root := lddtest.SmallRepo(t)
 	support.Write(t, root, map[string]string{"flag": "A\n"})
 	r := whileItRuns(t, root, "grep -qx B ../flag", func() { support.Write(t, root, map[string]string{"flag": "B\n"}) })
-	equal(t, r.Code, 0, r.Out())
+	lddtest.Equal(t, r.Code, 0, r.Out())
 	support.Write(t, root, map[string]string{"flag": "A\n"})
-	commit(t, root, "small fix")
+	lddtest.Commit(t, root, "small fix")
 	refused(t, root, `^the candidate changed during the last test run`)
 }
 
@@ -210,11 +210,11 @@ func TestSmallChangeRefusesARunEditedWhileItRan(t *testing.T) {
 // and was removed before the commit: refused the same way.
 func TestSmallChangeRefusesAnUntrackedFileRemovedBeforeCommit(t *testing.T) {
 	t.Parallel()
-	root := smallRepo(t)
+	root := lddtest.SmallRepo(t)
 	r := whileItRuns(t, root, "test -f ../untracked", func() { support.Write(t, root, map[string]string{"untracked": "x\n"}) })
-	equal(t, r.Code, 0, r.Out())
+	lddtest.Equal(t, r.Code, 0, r.Out())
 	os.Remove(filepath.Join(root, "untracked"))
-	commit(t, root, "small fix")
+	lddtest.Commit(t, root, "small fix")
 	refused(t, root, `^the candidate changed during the last test run`)
 }
 
@@ -222,12 +222,12 @@ func TestSmallChangeRefusesAnUntrackedFileRemovedBeforeCommit(t *testing.T) {
 // tested is not one revision. Refused.
 func TestSmallChangeRefusesARunWhoseHeadMovedWhileItRan(t *testing.T) {
 	t.Parallel()
-	root := smallRepo(t)
+	root := lddtest.SmallRepo(t)
 	r := whileItRuns(t, root, "true", func() { commitNow(t, root, "small fix, mid-run") })
-	equal(t, r.Code, 0, r.Out())
+	lddtest.Equal(t, r.Code, 0, r.Out())
 	// The premise held: the run saw HEAD move (else the test lost its race).
-	equal(t, object(t, support.Read(t, filepath.Join(root, smallRecord)))["dirty"], true, "the record of a run whose HEAD moved")
-	commit(t, root, "small fix")
+	lddtest.Equal(t, lddtest.Object(t, support.Read(t, filepath.Join(root, lddtest.SmallRecord)))["dirty"], true, "the record of a run whose HEAD moved")
+	lddtest.Commit(t, root, "small fix")
 	refused(t, root, `^the candidate changed during the last test run`)
 }
 
@@ -249,22 +249,22 @@ func commitNow(t *testing.T, root, message string) {
 // is reused by nothing: the re-run on the clean tree runs the test again.
 func TestSmallChangeOldRecordOnTheCommittedTreeReusesNothing(t *testing.T) {
 	t.Parallel()
-	root := smallRepo(t)
+	root := lddtest.SmallRepo(t)
 	support.Write(t, root, map[string]string{"flag": "A\n"})
 	r := whileItRuns(t, root, "grep -qx B ../flag", func() { support.Write(t, root, map[string]string{"flag": "B\n"}) })
-	equal(t, r.Code, 0, r.Out())
-	rec := object(t, support.Read(t, filepath.Join(root, smallRecord)))
+	lddtest.Equal(t, r.Code, 0, r.Out())
+	rec := lddtest.Object(t, support.Read(t, filepath.Join(root, lddtest.SmallRecord)))
 	delete(rec, "after_working_tree") // as jhon 0.3.1-0.3.5 wrote it
 	rec["dirty"] = false
 	b, err := json.Marshal(rec)
 	if err != nil {
 		t.Fatal(err)
 	}
-	support.Write(t, root, map[string]string{smallRecord: string(b), "flag": "A\n"})
-	commit(t, root, "small fix")
-	again := jhonGit(t, root, "executions", "run", smallChange, "--affected", "main")
-	equal(t, strings.Contains(again.Stdout, "(reused:"), false, again.Out())
-	equal(t, again.Code, 1, again.Out())
+	support.Write(t, root, map[string]string{lddtest.SmallRecord: string(b), "flag": "A\n"})
+	lddtest.Commit(t, root, "small fix")
+	again := lddtest.JhonGit(t, root, "executions", "run", lddtest.SmallChange, "--affected", "main")
+	lddtest.Equal(t, strings.Contains(again.Stdout, "(reused:"), false, again.Out())
+	lddtest.Equal(t, again.Code, 1, again.Out())
 	refused(t, root, `^the last test run did not pass`)
 }
 
@@ -272,23 +272,23 @@ func TestSmallChangeOldRecordOnTheCommittedTreeReusesNothing(t *testing.T) {
 // never the committed tree's evidence: refused, with no evidence note.
 func TestSmallChangeRefusesFailedPartialAndOldRuns(t *testing.T) {
 	t.Parallel()
-	failed := smallRepo(t)
+	failed := lddtest.SmallRepo(t)
 	support.Write(t, failed, map[string]string{"red": ""})
-	equal(t, jhonGit(t, failed, "executions", "run", smallChange, "--affected", "main").Code, 1, "RED")
-	commit(t, failed, "a failing test committed")
+	lddtest.Equal(t, lddtest.JhonGit(t, failed, "executions", "run", lddtest.SmallChange, "--affected", "main").Code, 1, "RED")
+	lddtest.Commit(t, failed, "a failing test committed")
 	refused(t, failed, `^the last test run did not pass`, "failed")
 
 	edited := func(name string, edit func(map[string]any)) string {
-		root := smallRepo(t)
-		equal(t, jhonGit(t, root, "executions", "run", smallChange, "--affected", "main").Code, 0, name)
-		commit(t, root, "small fix")
-		rec := object(t, support.Read(t, filepath.Join(root, smallRecord)))
+		root := lddtest.SmallRepo(t)
+		lddtest.Equal(t, lddtest.JhonGit(t, root, "executions", "run", lddtest.SmallChange, "--affected", "main").Code, 0, name)
+		lddtest.Commit(t, root, "small fix")
+		rec := lddtest.Object(t, support.Read(t, filepath.Join(root, lddtest.SmallRecord)))
 		edit(rec)
 		b, err := json.Marshal(rec)
 		if err != nil {
 			t.Fatal(err)
 		}
-		support.Write(t, root, map[string]string{smallRecord: string(b)})
+		support.Write(t, root, map[string]string{lddtest.SmallRecord: string(b)})
 		return root
 	}
 	partial := edited("partial", func(r map[string]any) { r["complete"] = false })
@@ -303,19 +303,19 @@ func TestSmallChangeRefusesFailedPartialAndOldRuns(t *testing.T) {
 // names the run that writes a record which can.
 func TestSmallChangeRefusesARecordWithNoAfterWorkingTree(t *testing.T) {
 	t.Parallel()
-	root := smallRepo(t)
-	equal(t, jhonGit(t, root, "executions", "run", smallChange, "--affected", "main").Code, 0, "GREEN")
-	commit(t, root, "small fix")
-	rec := object(t, support.Read(t, filepath.Join(root, smallRecord)))
-	equal(t, rec["after_working_tree"], rec["working_tree"], "the record names both")
+	root := lddtest.SmallRepo(t)
+	lddtest.Equal(t, lddtest.JhonGit(t, root, "executions", "run", lddtest.SmallChange, "--affected", "main").Code, 0, "GREEN")
+	lddtest.Commit(t, root, "small fix")
+	rec := lddtest.Object(t, support.Read(t, filepath.Join(root, lddtest.SmallRecord)))
+	lddtest.Equal(t, rec["after_working_tree"], rec["working_tree"], "the record names both")
 	delete(rec, "after_working_tree")
 	b, err := json.Marshal(rec)
 	if err != nil {
 		t.Fatal(err)
 	}
-	support.Write(t, root, map[string]string{smallRecord: string(b)})
+	support.Write(t, root, map[string]string{lddtest.SmallRecord: string(b)})
 	refused(t, root, `^the last test run recorded no working tree at its end.*run the tests again, `+
-		regexp.QuoteMeta("`jhon executions run "+smallChange+" --affected <base>`"))
+		regexp.QuoteMeta("`jhon executions run "+lddtest.SmallChange+" --affected <base>`"))
 }
 
 // T146f (L1232-L1233): following that refusal, a re-run reuses nothing of
@@ -323,22 +323,22 @@ func TestSmallChangeRefusesARecordWithNoAfterWorkingTree(t *testing.T) {
 // passes saw. Its test runs again, on the start's bytes, and fails.
 func TestSmallChangeNeverReusesARecordWithNoAfterWorkingTree(t *testing.T) {
 	t.Parallel()
-	root := smallRepo(t)
+	root := lddtest.SmallRepo(t)
 	support.Write(t, root, map[string]string{"flag": "A\n"})
 	r := whileItRuns(t, root, "grep -qx B ../flag", func() { support.Write(t, root, map[string]string{"flag": "B\n"}) })
-	equal(t, r.Code, 0, r.Out())
-	rec := object(t, support.Read(t, filepath.Join(root, smallRecord)))
+	lddtest.Equal(t, r.Code, 0, r.Out())
+	rec := lddtest.Object(t, support.Read(t, filepath.Join(root, lddtest.SmallRecord)))
 	delete(rec, "after_working_tree")
 	rec["dirty"] = false
 	b, err := json.Marshal(rec)
 	if err != nil {
 		t.Fatal(err)
 	}
-	support.Write(t, root, map[string]string{smallRecord: string(b), "flag": "A\n"})
-	again := jhonGit(t, root, "executions", "run", smallChange, "--affected", "main")
-	equal(t, strings.Contains(again.Stdout, "(reused:"), false, again.Out())
-	equal(t, again.Code, 1, again.Out())
-	commit(t, root, "small fix")
+	support.Write(t, root, map[string]string{lddtest.SmallRecord: string(b), "flag": "A\n"})
+	again := lddtest.JhonGit(t, root, "executions", "run", lddtest.SmallChange, "--affected", "main")
+	lddtest.Equal(t, strings.Contains(again.Stdout, "(reused:"), false, again.Out())
+	lddtest.Equal(t, again.Code, 1, again.Out())
+	lddtest.Commit(t, root, "small fix")
 	refused(t, root, `^the last test run did not pass`)
 }
 
@@ -346,11 +346,11 @@ func TestSmallChangeNeverReusesARecordWithNoAfterWorkingTree(t *testing.T) {
 // committed: refused as a unit's, and with no evidence note.
 func TestSmallChangeUnitRunGivesNoEvidenceNote(t *testing.T) {
 	t.Parallel()
-	root := smallRepo(t)
-	equal(t, jhonGit(t, root, "executions", "run", smallChange, "--affected", "main").Code, 0, "GREEN")
+	root := lddtest.SmallRepo(t)
+	lddtest.Equal(t, lddtest.JhonGit(t, root, "executions", "run", lddtest.SmallChange, "--affected", "main").Code, 0, "GREEN")
 	support.Write(t, root, map[string]string{"extra.txt": "x\n"})
-	equal(t, jhonGit(t, root, "executions", "run", smallChange, "--affected").Code, 0, "unit")
-	equal(t, object(t, support.Read(t, filepath.Join(root, smallRecord)))["unit"], true, "a unit's record")
-	commit(t, root, "small fix")
+	lddtest.Equal(t, lddtest.JhonGit(t, root, "executions", "run", lddtest.SmallChange, "--affected").Code, 0, "unit")
+	lddtest.Equal(t, lddtest.Object(t, support.Read(t, filepath.Join(root, lddtest.SmallRecord)))["unit"], true, "a unit's record")
+	lddtest.Commit(t, root, "small fix")
 	refused(t, root, `^the last test run was a unit's`)
 }

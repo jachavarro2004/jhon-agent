@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
@@ -23,29 +24,19 @@ var (
 	cycle     = filepath.Join(statusFix, "cycle")
 )
 
-func jhonGit(t *testing.T, dir string, args ...string) support.Result {
-	t.Helper()
-	return support.Jhon(t, dir, support.Env(), args...)
-}
-
-func statusJSON(t *testing.T, dir string, args ...string) map[string]any {
-	t.Helper()
-	return object(t, jhonGit(t, dir, append(append([]string{"status"}, args...), "--json")...).Stdout)
-}
-
 func TestStatusJSON(t *testing.T) {
 	t.Parallel()
-	r := jhonGit(t, cycle, "status", "tasks-partial", "--json")
-	equal(t, r.Code, 0, r.Stderr)
-	s := object(t, r.Stdout)
-	equal(t, s["change"], "tasks-partial")
-	equal(t, s["next"], "apply")
+	r := lddtest.JhonGit(t, cycle, "status", "tasks-partial", "--json")
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	s := lddtest.Object(t, r.Stdout)
+	lddtest.Equal(t, s["change"], "tasks-partial")
+	lddtest.Equal(t, s["next"], "apply")
 }
 
 func TestStatusHumanReportOrder(t *testing.T) {
 	t.Parallel()
-	r := jhonGit(t, filepath.Join(statusFix, "single"), "status")
-	equal(t, r.Code, 0, r.Stderr)
+	r := lddtest.JhonGit(t, filepath.Join(statusFix, "single"), "status")
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
 	var order []int
 	for _, h := range []string{"change", "artifacts", "tasks", "tests", "next"} {
 		loc := regexp.MustCompile(`(?m)^` + h + `\b`).FindStringIndex(r.Stdout)
@@ -61,42 +52,42 @@ func TestStatusHumanReportOrder(t *testing.T) {
 
 func TestStatusUnselectableChange(t *testing.T) {
 	t.Parallel()
-	r := jhonGit(t, cycle, "status", "--json")
+	r := lddtest.JhonGit(t, cycle, "status", "--json")
 	if r.Code == 0 {
 		t.Error("exit 0 with no change selected")
 	}
-	equal(t, object(t, r.Stdout)["next"], "select-change")
-	ghost := jhonGit(t, cycle, "status", "ghost", "--json")
+	lddtest.Equal(t, lddtest.Object(t, r.Stdout)["next"], "select-change")
+	ghost := lddtest.JhonGit(t, cycle, "status", "ghost", "--json")
 	if ghost.Code == 0 {
 		t.Error("exit 0 for an unknown change")
 	}
-	equal(t, object(t, ghost.Stdout)["next"], "select-change")
+	lddtest.Equal(t, lddtest.Object(t, ghost.Stdout)["next"], "select-change")
 }
 
 func TestStatusIdle(t *testing.T) {
 	t.Parallel()
 	none := filepath.Join(statusFix, "none")
-	r := jhonGit(t, none, "status", "--json")
-	equal(t, r.Code, 0, r.Stderr)
-	equal(t, object(t, r.Stdout)["next"], "start-change")
-	h := jhonGit(t, none, "status")
-	equal(t, h.Code, 0, h.Stderr)
-	match(t, h.Stdout, `(?m)^change\s+none selected`)
+	r := lddtest.JhonGit(t, none, "status", "--json")
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, lddtest.Object(t, r.Stdout)["next"], "start-change")
+	h := lddtest.JhonGit(t, none, "status")
+	lddtest.Equal(t, h.Code, 0, h.Stderr)
+	lddtest.Match(t, h.Stdout, `(?m)^change\s+none selected`)
 	// On the default branch, the commands a small change starts with; start-change is no command (T146g G1).
-	match(t, h.Stdout, `(?m)^command\s+git switch -c <name>, then jhon executions run$`)
-	noMatch(t, h.Stdout, `start-change`)
-	noMatch(t, h.Stdout, `(?m)^blockers`)
-	match(t, h.Stdout, `no active change`)
+	lddtest.Match(t, h.Stdout, `(?m)^command\s+git switch -c <name>, then jhon executions run$`)
+	lddtest.NoMatch(t, h.Stdout, `start-change`)
+	lddtest.NoMatch(t, h.Stdout, `(?m)^blockers`)
+	lddtest.Match(t, h.Stdout, `no active change`)
 	// After set-up, the next step names the record and a recorded run (T104, L682).
 	// One that is not small keeps today's words (T146g G1).
-	match(t, h.Stdout, `(?m)^  - no active change under openspec/changes/: a small change .*; a change that is not small \(several components, over the advisory size, or high risk\): before you finish, start one \(tasks\.md\) and record a run \(`+"`jhon executions run`"+`\)$`)
+	lddtest.Match(t, h.Stdout, `(?m)^  - no active change under openspec/changes/: a small change .*; a change that is not small \(several components, over the advisory size, or high risk\): before you finish, start one \(tasks\.md\) and record a run \(`+"`jhon executions run`"+`\)$`)
 }
 
 func TestStatusBrief(t *testing.T) {
 	t.Parallel()
-	r := jhonGit(t, cycle, "status", "tasks-partial", "--brief")
-	equal(t, r.Code, 0, r.Stderr)
-	equal(t, strings.TrimRight(r.Stdout, " \t\r\n"), strings.Join([]string{
+	r := lddtest.JhonGit(t, cycle, "status", "tasks-partial", "--brief")
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, strings.TrimRight(r.Stdout, " \t\r\n"), strings.Join([]string{
 		"change      tasks-partial",
 		"next        apply  (suggestion)",
 		"tasks       1/3 checked",
@@ -104,10 +95,10 @@ func TestStatusBrief(t *testing.T) {
 		"strict_tdd  true",
 		"tree        none",
 	}, "\n"))
-	f := jhonGit(t, cycle, "status", "verify-fail", "--brief")
-	match(t, f.Stdout, `(?m)^next\s+verify\s+\(suggestion\)$`)
-	noMatch(t, f.Stdout, `(?m)^(artifacts|projects|phases|deliver|blockers|phase)\b`)
-	if both := jhonGit(t, cycle, "status", "tasks-partial", "--brief", "--json"); both.Code == 0 {
+	f := lddtest.JhonGit(t, cycle, "status", "verify-fail", "--brief")
+	lddtest.Match(t, f.Stdout, `(?m)^next\s+verify\s+\(suggestion\)$`)
+	lddtest.NoMatch(t, f.Stdout, `(?m)^(artifacts|projects|phases|deliver|blockers|phase)\b`)
+	if both := lddtest.JhonGit(t, cycle, "status", "tasks-partial", "--brief", "--json"); both.Code == 0 {
 		t.Error("--brief and --json are exclusive")
 	}
 }
@@ -157,9 +148,9 @@ func TestStatusFixture8SameStrictTDD(t *testing.T) {
 	t.Parallel()
 	for _, config := range []*string{ptr("strict_tdd: true\n"), ptr("strict_tdd: false\n"), nil} {
 		root := strictProject(t, config)
-		raw := jhonGit(t, root, "status", "to-apply", "--json").Stdout
-		equal(t, keys(t, field(t, []byte(raw), "strict_tdd")), []string{"value", "source", "evidence", "reason", "notes"})
-		equal(t, statusJSON(t, root, "to-verify")["strict_tdd"], object(t, raw)["strict_tdd"])
+		raw := lddtest.JhonGit(t, root, "status", "to-apply", "--json").Stdout
+		lddtest.Equal(t, lddtest.Keys(t, lddtest.Field(t, []byte(raw), "strict_tdd")), []string{"value", "source", "evidence", "reason", "notes"})
+		lddtest.Equal(t, lddtest.StatusJSON(t, root, "to-verify")["strict_tdd"], lddtest.Object(t, raw)["strict_tdd"])
 	}
 }
 
@@ -172,28 +163,28 @@ func TestStatusIdleStrictTDDInvalid(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(root, "openspec", "changes", "archive"), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	r := jhonGit(t, root, "status", "--json")
-	equal(t, r.Code, 0, r.Stderr)
-	s := object(t, r.Stdout)
+	r := lddtest.JhonGit(t, root, "status", "--json")
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	s := lddtest.Object(t, r.Stdout)
 	tdd, _ := s["strict_tdd"].(map[string]any)
-	equal(t, []any{tdd["value"], tdd["evidence"], s["next"]}, []any{true, "invalid", "start-change"})
-	equal(t, jhonGit(t, root, "status").Code, 0)
+	lddtest.Equal(t, []any{tdd["value"], tdd["evidence"], s["next"]}, []any{true, "invalid", "start-change"})
+	lddtest.Equal(t, lddtest.JhonGit(t, root, "status").Code, 0)
 }
 
 func TestStatusLegacyStrictTDDNote(t *testing.T) {
 	t.Parallel()
-	r := jhonGit(t, strictProject(t, ptr("strict_tdd: false\n")), "status", "--json")
+	r := lddtest.JhonGit(t, strictProject(t, ptr("strict_tdd: false\n")), "status", "--json")
 	var notes []string
-	for _, n := range object(t, r.Stdout)["notes"].([]any) {
+	for _, n := range lddtest.Object(t, r.Stdout)["notes"].([]any) {
 		notes = append(notes, n.(string))
 	}
-	match(t, strings.Join(notes, "\n"), `/jhon-ldd init`, r.Stderr)
+	lddtest.Match(t, strings.Join(notes, "\n"), `/jhon-ldd init`, r.Stderr)
 }
 
 func TestStatusHumanStrictTDD(t *testing.T) {
 	t.Parallel()
-	r := jhonGit(t, strictProject(t, ptr("strict_tdd: true\n")), "status", "to-apply")
-	match(t, r.Stdout, `(?m)^strict_tdd\s+true\s+\(source legacy, evidence invalid\)`)
+	r := lddtest.JhonGit(t, strictProject(t, ptr("strict_tdd: true\n")), "status", "to-apply")
+	lddtest.Match(t, r.Stdout, `(?m)^strict_tdd\s+true\s+\(source legacy, evidence invalid\)`)
 }
 
 // ── git ─────────────────────────────────────────────────────────────────────
@@ -214,7 +205,7 @@ func vcsProject(t *testing.T, setup func(testing.TB, string) string) string {
 
 func TestStatusVCS(t *testing.T) {
 	t.Parallel()
-	states := vocab(t, "vcs_state")
+	states := lddtest.Vocab(t, "vcs_state")
 	for _, c := range []struct {
 		label string
 		setup func(testing.TB, string) string
@@ -225,10 +216,10 @@ func TestStatusVCS(t *testing.T) {
 	} {
 		t.Run(c.label+": jhon status prints vcs "+c.want+" and the unchanged suggestion", func(t *testing.T) {
 			t.Parallel()
-			r := jhonGit(t, vcsProject(t, c.setup), "status", "to-apply")
-			equal(t, r.Code, 0, r.Stderr)
-			match(t, r.Stdout, `(?m)^vcs\s+`+c.want+`\b`)
-			match(t, r.Stdout, `(?m)^next\s+apply`)
+			r := lddtest.JhonGit(t, vcsProject(t, c.setup), "status", "to-apply")
+			lddtest.Equal(t, r.Code, 0, r.Stderr)
+			lddtest.Match(t, r.Stdout, `(?m)^vcs\s+`+c.want+`\b`)
+			lddtest.Match(t, r.Stdout, `(?m)^next\s+apply`)
 		})
 		t.Run(c.label+": with no active change, jhon status exits 0", func(t *testing.T) {
 			t.Parallel()
@@ -240,8 +231,8 @@ func TestStatusVCS(t *testing.T) {
 			if err := os.MkdirAll(changes, 0o777); err != nil {
 				t.Fatal(err)
 			}
-			r := jhonGit(t, root, "status")
-			equal(t, r.Code, 0, r.Stdout)
+			r := lddtest.JhonGit(t, root, "status")
+			lddtest.Equal(t, r.Code, 0, r.Stdout)
 		})
 	}
 }
@@ -256,8 +247,8 @@ func TestStatusFailingLastRun(t *testing.T) {
 	support.Write(t, root, map[string]string{"openspec/changes/to-apply/execution-record.json": `{"schema":"jhon.execution-record/v1","timestamp":"2026-10-08T10:00:00Z",` +
 		`"candidate_commit":"` + strings.Repeat("c", 40) + `","candidate_tree":"` + strings.Repeat("t", 40) + `","working_tree_clean":true,` +
 		`"executions":[{"project":"p0","command":"true","cwd":"p0","exit_code":0},{"project":"p1","command":"true","cwd":"p1","exit_code":1}]}`})
-	r := jhonGit(t, root, "status", "to-apply")
-	match(t, r.Stdout, `(?m)^tests\s+fail\b.*p1`)
+	r := lddtest.JhonGit(t, root, "status", "to-apply")
+	lddtest.Match(t, r.Stdout, `(?m)^tests\s+fail\b.*p1`)
 }
 
 // `jhon status` reports the lines of code the slice in progress adds, in
@@ -266,7 +257,7 @@ func TestStatusFailingLastRun(t *testing.T) {
 // `next` stays a suggestion (S10).
 func TestStatusSliceSize(t *testing.T) {
 	t.Parallel()
-	root := temp(t)
+	root := lddtest.Temp(t)
 	support.Write(t, root, map[string]string{"openspec/config.yaml": "schema: spec-driven\n", "src/base.py": "X = 1\n"})
 	support.GitRepo(t, root)
 	support.Git(t, root, "add", "-A")
@@ -275,16 +266,16 @@ func TestStatusSliceSize(t *testing.T) {
 	support.Write(t, root, map[string]string{"openspec/changes/c1/tasks.md": "## Slice 1: a\n- [ ] 1.1 a\n",
 		"src/app.py": strings.Repeat("x = 1\n", 450), "docs/guide.md": strings.Repeat("x\n", 450)})
 	note := "slice 1 adds 450 lines of code, over the advisory 400: say so to the owner and offer to split it into slices that each build, test, and deliver"
-	s := statusJSON(t, root)
+	s := lddtest.StatusJSON(t, root)
 	route, _ := s["route"].(map[string]any)
-	equal(t, route["slice"], map[string]any{"slice": "1", "lines": float64(450), "advisory": float64(400)}, "route.slice")
+	lddtest.Equal(t, route["slice"], map[string]any{"slice": "1", "lines": float64(450), "advisory": float64(400)}, "route.slice")
 	if notes, _ := s["notes"].([]any); !slices.Contains(notes, any(note)) {
 		t.Errorf("no size note: %v", notes)
 	}
-	h := jhonGit(t, root, "status")
-	equal(t, h.Code, 0, h.Stderr)
-	match(t, h.Stdout, `(?m)^slice       slice 1 adds 450 lines of code \(advisory 400\)$`)
-	match(t, h.Stdout, regexp.QuoteMeta("  - "+note))
+	h := lddtest.JhonGit(t, root, "status")
+	lddtest.Equal(t, h.Code, 0, h.Stderr)
+	lddtest.Match(t, h.Stdout, `(?m)^slice       slice 1 adds 450 lines of code \(advisory 400\)$`)
+	lddtest.Match(t, h.Stdout, regexp.QuoteMeta("  - "+note))
 }
 
 // T127 (L837): `jhon status` counts done over every `## Slice` heading of an
@@ -307,30 +298,30 @@ func TestStatusSlicesOutline(t *testing.T) {
 			tasks += "- [ ] 5.1 RED\n- [ ] 5.2 GREEN\n\n"
 		}
 	}
-	root := tree(t, map[string]string{"openspec/config.yaml": "schema: spec-driven\n", "openspec/changes/c1/tasks.md": tasks})
-	h := jhonGit(t, root, "status", "c1")
-	equal(t, h.Code, 0, h.Stderr)
-	match(t, h.Stdout, `(?m)^slices      2/6 done, current Slice 3: durations \(0/14 checked\), next Slice 4: blocking \(outline\)$`)
-	match(t, h.Stdout, regexp.QuoteMeta("1 task(s) in a later slice than the current one (Slice 5: cross-validation); write them when its turn comes"))
-	s := statusJSON(t, root, "c1")
+	root := lddtest.Tree(t, map[string]string{"openspec/config.yaml": "schema: spec-driven\n", "openspec/changes/c1/tasks.md": tasks})
+	h := lddtest.JhonGit(t, root, "status", "c1")
+	lddtest.Equal(t, h.Code, 0, h.Stderr)
+	lddtest.Match(t, h.Stdout, `(?m)^slices      2/6 done, current Slice 3: durations \(0/14 checked\), next Slice 4: blocking \(outline\)$`)
+	lddtest.Match(t, h.Stdout, regexp.QuoteMeta("1 task(s) in a later slice than the current one (Slice 5: cross-validation); write them when its turn comes"))
+	s := lddtest.StatusJSON(t, root, "c1")
 	tk, _ := s["tasks"].(map[string]any)
-	equal(t, tk["slicesDone"], float64(2), "slicesDone")
-	equal(t, tk["current"], "Slice 3: durations", "current")
-	equal(t, tk["next"], "Slice 4: blocking", "next")
-	equal(t, tk["slice"], "Slice 3: durations", "slice")
+	lddtest.Equal(t, tk["slicesDone"], float64(2), "slicesDone")
+	lddtest.Equal(t, tk["current"], "Slice 3: durations", "current")
+	lddtest.Equal(t, tk["next"], "Slice 4: blocking", "next")
+	lddtest.Equal(t, tk["slice"], "Slice 3: durations", "slice")
 	sl, _ := tk["slices"].([]any)
-	equal(t, len(sl), 6, "slices")
+	lddtest.Equal(t, len(sl), 6, "slices")
 	four, _ := sl[3].(map[string]any)
-	equal(t, four["outline"], true, "slice 4 outline")
+	lddtest.Equal(t, four["outline"], true, "slice 4 outline")
 	three, _ := sl[2].(map[string]any)
-	equal(t, three["outline"], false, "slice 3 outline")
+	lddtest.Equal(t, three["outline"], false, "slice 3 outline")
 
 	// An old single-slice tasks.md reads as before.
-	old := tree(t, map[string]string{"openspec/config.yaml": "schema: spec-driven\n", "openspec/changes/c1/tasks.md": "## Slice 1: a\n\nDelivers: x\n\n- [x] 1.1 RED\n- [ ] 1.2 GREEN\n"})
-	h = jhonGit(t, old, "status", "c1")
-	equal(t, h.Code, 0, h.Stderr)
-	match(t, h.Stdout, `(?m)^slices      0/1 done, current Slice 1: a \(1/2 checked\)$`)
-	noMatch(t, h.Stdout, `next Slice|outline|later slice`)
+	old := lddtest.Tree(t, map[string]string{"openspec/config.yaml": "schema: spec-driven\n", "openspec/changes/c1/tasks.md": "## Slice 1: a\n\nDelivers: x\n\n- [x] 1.1 RED\n- [ ] 1.2 GREEN\n"})
+	h = lddtest.JhonGit(t, old, "status", "c1")
+	lddtest.Equal(t, h.Code, 0, h.Stderr)
+	lddtest.Match(t, h.Stdout, `(?m)^slices      0/1 done, current Slice 1: a \(1/2 checked\)$`)
+	lddtest.NoMatch(t, h.Stdout, `next Slice|outline|later slice`)
 }
 
 // L842 A1: an outline current slice is next to be tasked: status suggests
@@ -350,27 +341,27 @@ func TestStatusSlicesOutlineCurrent(t *testing.T) {
 			`slices      1/2 done, current Slice 2: b \(0/1 checked\)`},
 	} {
 		root := recordRepo(t, map[string]string{"docs/guide.md": "# Guide\n", "openspec/changes/c1/tasks.md": c.tasks})
-		s := statusJSON(t, root, "c1")
-		equal(t, s["next"], "tasks", c.name, s["notes"])
-		equal(t, anyMatch(s["notes"], "^"+regexp.QuoteMeta(note)+"$"), true, c.name, s["notes"])
+		s := lddtest.StatusJSON(t, root, "c1")
+		lddtest.Equal(t, s["next"], "tasks", c.name, s["notes"])
+		lddtest.Equal(t, lddtest.AnyMatch(s["notes"], "^"+regexp.QuoteMeta(note)+"$"), true, c.name, s["notes"])
 		tk, _ := s["tasks"].(map[string]any)
-		equal(t, tk["current"], "Slice 2: b", c.name)
-		equal(t, tk["slicesDone"], float64(1), c.name)
-		h := jhonGit(t, root, "status", "c1")
-		equal(t, h.Code, 0, h.Stderr)
-		match(t, h.Stdout, `(?m)^`+c.line+`$`)
-		match(t, h.Stdout, `(?m)^next        tasks  \(suggestion\)$`)
+		lddtest.Equal(t, tk["current"], "Slice 2: b", c.name)
+		lddtest.Equal(t, tk["slicesDone"], float64(1), c.name)
+		h := lddtest.JhonGit(t, root, "status", "c1")
+		lddtest.Equal(t, h.Code, 0, h.Stderr)
+		lddtest.Match(t, h.Stdout, `(?m)^`+c.line+`$`)
+		lddtest.Match(t, h.Stdout, `(?m)^next        tasks  \(suggestion\)$`)
 	}
 
 	all := first + "## Slice 2: b\n\nDelivers: y\n\n- [x] 2.1 b\n\n## Slice 3: c\n\nDelivers: z\n\n- [x] 3.1 c\n"
 	root := recordRepo(t, map[string]string{"docs/guide.md": "# Guide\n", "openspec/changes/c1/tasks.md": all})
-	s := statusJSON(t, root, "c1")
-	equal(t, s["next"], "archive", s["notes"])
-	equal(t, anyMatch(s["notes"], "is next: write its"), false, s["notes"])
+	s := lddtest.StatusJSON(t, root, "c1")
+	lddtest.Equal(t, s["next"], "archive", s["notes"])
+	lddtest.Equal(t, lddtest.AnyMatch(s["notes"], "is next: write its"), false, s["notes"])
 	tk, _ := s["tasks"].(map[string]any)
-	equal(t, tk["slicesDone"], float64(3), "slicesDone")
-	equal(t, tk["current"], nil, "current")
-	h := jhonGit(t, root, "status", "c1")
-	match(t, h.Stdout, `(?m)^slices      3/3 done$`)
-	match(t, h.Stdout, `(?m)^next        archive  \(suggestion\)$`)
+	lddtest.Equal(t, tk["slicesDone"], float64(3), "slicesDone")
+	lddtest.Equal(t, tk["current"], nil, "current")
+	h := lddtest.JhonGit(t, root, "status", "c1")
+	lddtest.Match(t, h.Stdout, `(?m)^slices      3/3 done$`)
+	lddtest.Match(t, h.Stdout, `(?m)^next        archive  \(suggestion\)$`)
 }

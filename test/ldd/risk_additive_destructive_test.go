@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"testing"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
@@ -34,10 +35,10 @@ func TestRiskDestructiveLookalikeStaysHigh(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			tier, line, text := riskOfMigration(t, c.file, c.text)
-			equal(t, line, "high "+c.file+": migration or schema")
-			equal(t, tier, "high", line)
-			match(t, text, `(?m)^risk: high \(base HEAD\)$`)
-			match(t, text, `(?m)^  high +`+regexp.QuoteMeta(c.file)+`: migration or schema$`)
+			lddtest.Equal(t, line, "high "+c.file+": migration or schema")
+			lddtest.Equal(t, tier, "high", line)
+			lddtest.Match(t, text, `(?m)^risk: high \(base HEAD\)$`)
+			lddtest.Match(t, text, `(?m)^  high +`+regexp.QuoteMeta(c.file)+`: migration or schema$`)
 		})
 	}
 }
@@ -46,7 +47,7 @@ func TestRiskDestructiveLookalikeStaysHigh(t *testing.T) {
 func TestRiskForceMigrationRoute(t *testing.T) {
 	t.Parallel()
 	c := destructiveLookalikes[0]
-	root := support.GitRepo(t, temp(t))
+	root := support.GitRepo(t, lddtest.Temp(t))
 	support.Write(t, root, map[string]string{
 		"src/app.ts":           "export const one = 1;\n",
 		"test/app.test.ts":     "import { one } from '../src/app';\n",
@@ -58,10 +59,10 @@ func TestRiskForceMigrationRoute(t *testing.T) {
 	put(t, root, c.file, c.text)
 	put(t, root, "test/app.test.ts", touched)
 	r := risk(t, root)
-	equal(t, r.Tier, "high", why(r))
-	match(t, why(r), `(?m)^high `+regexp.QuoteMeta(c.file)+`: migration or schema$`)
-	route, _ := statusJSON(t, root)["route"].(map[string]any)
-	equal(t, route["level"], "verified", route)
-	equal(t, route["tier"], "high", route)
-	equal(t, route["facets"], []any{"safety"}, route)
+	lddtest.Equal(t, r.Tier, "high", why(r))
+	lddtest.Match(t, why(r), `(?m)^high `+regexp.QuoteMeta(c.file)+`: migration or schema$`)
+	route, _ := lddtest.StatusJSON(t, root)["route"].(map[string]any)
+	lddtest.Equal(t, route["level"], "verified", route)
+	lddtest.Equal(t, route["tier"], "high", route)
+	lddtest.Equal(t, route["facets"], []any{"safety"}, route)
 }

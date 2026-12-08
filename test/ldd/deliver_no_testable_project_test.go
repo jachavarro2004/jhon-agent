@@ -19,6 +19,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
@@ -41,11 +42,11 @@ const (
 // path mapped to "" is removed with git rm).
 func noTestsRepo(t *testing.T, base, change map[string]string) string {
 	t.Helper()
-	root := support.GitRepo(t, temp(t))
-	files := map[string]string{"docs/index.md": "# Docs\n", deliverDir + "/tasks.md": "- [x] done\n", "openspec/config.yaml": "schema: spec-driven\n"}
+	root := support.GitRepo(t, lddtest.Temp(t))
+	files := map[string]string{"docs/index.md": "# Docs\n", lddtest.DeliverDir + "/tasks.md": "- [x] done\n", "openspec/config.yaml": "schema: spec-driven\n"}
 	maps.Copy(files, base)
 	support.Write(t, root, files)
-	commit(t, root, "base")
+	lddtest.Commit(t, root, "base")
 	support.Git(t, root, "checkout", "-q", "-b", "feat")
 	written := map[string]string{"docs/more.md": "# More\n"}
 	for p, s := range change {
@@ -56,17 +57,17 @@ func noTestsRepo(t *testing.T, base, change map[string]string) string {
 		}
 	}
 	support.Write(t, root, written)
-	commit(t, root, "the change")
+	lddtest.Commit(t, root, "the change")
 	return root
 }
 
 // fullRun is the change's full run, passed, its record committed.
 func fullRun(t *testing.T, root string) (support.Result, map[string]any) {
 	t.Helper()
-	r := jhonGit(t, root, "executions", "run", deliverChange, "--json")
-	equal(t, r.Code, 0, r.Out())
-	rec := object(t, support.Read(t, filepath.Join(root, deliverDir, "execution-record.json")))
-	commit(t, root, "record")
+	r := lddtest.JhonGit(t, root, "executions", "run", lddtest.DeliverChange, "--json")
+	lddtest.Equal(t, r.Code, 0, r.Out())
+	rec := lddtest.Object(t, support.Read(t, filepath.Join(root, lddtest.DeliverDir, "execution-record.json")))
+	lddtest.Commit(t, root, "record")
 	return r, rec
 }
 
@@ -82,15 +83,15 @@ func mergeGuard(t *testing.T, root string) support.Result {
 // route-guard lets through.
 func taken(t *testing.T, root, note string) {
 	t.Helper()
-	c := check(t, root)
-	equal(t, c.Code, 0, c.Out())
-	equal(t, c.json["notes"], []any{note})
-	c = check(t, root, "--action", "merge")
-	equal(t, c.Code, 0, c.Out())
-	equal(t, c.json["reasons"], []any{})
-	equal(t, c.json["notes"], []any{note})
+	c := lddtest.Check(t, root)
+	lddtest.Equal(t, c.Code, 0, c.Out())
+	lddtest.Equal(t, c.JSON["notes"], []any{note})
+	c = lddtest.Check(t, root, "--action", "merge")
+	lddtest.Equal(t, c.Code, 0, c.Out())
+	lddtest.Equal(t, c.JSON["reasons"], []any{})
+	lddtest.Equal(t, c.JSON["notes"], []any{note})
 	g := mergeGuard(t, root)
-	equal(t, g.Code, 0, "gh pr merge of the tested tree", g.Out())
+	lddtest.Equal(t, g.Code, 0, "gh pr merge of the tested tree", g.Out())
 }
 
 // refusedNoTests is a merge check of root refused with exactly reason among its
@@ -98,12 +99,12 @@ func taken(t *testing.T, root, note string) {
 // merge.
 func refusedNoTests(t *testing.T, root, reason string) {
 	t.Helper()
-	c := check(t, root, "--action", "merge")
-	equal(t, c.Code, 1, c.Out())
-	equal(t, slices.Contains(c.json["reasons"].([]any), any(reason)), true, c.json["reasons"])
-	equal(t, anyMatch(c.json["notes"], "found no project with tests|ran no test here"), false, c.json["notes"])
+	c := lddtest.Check(t, root, "--action", "merge")
+	lddtest.Equal(t, c.Code, 1, c.Out())
+	lddtest.Equal(t, slices.Contains(c.JSON["reasons"].([]any), any(reason)), true, c.JSON["reasons"])
+	lddtest.Equal(t, lddtest.AnyMatch(c.JSON["notes"], "found no project with tests|ran no test here"), false, c.JSON["notes"])
 	g := mergeGuard(t, root)
-	equal(t, g.Code, 2, "gh pr merge of an untested tree", g.Out())
+	lddtest.Equal(t, g.Code, 2, "gh pr merge of an untested tree", g.Out())
 }
 
 // A repository with no project, and one whose only project is
@@ -125,16 +126,16 @@ func TestAFullRunWithNoProjectWithTestsIsTheTestedTree(t *testing.T) {
 			root := noTestsRepo(t, c.base, nil)
 			main := strings.TrimSpace(support.Git(t, root, "rev-parse", "main"))
 			r, rec := fullRun(t, root)
-			notes := notesOf(t, r.Stdout)
-			equal(t, slices.Contains(notes, "no project selected; the record holds no execution"), true, notes)
-			equal(t, slices.Contains(notes, c.said), true, notes)
+			notes := lddtest.NotesOf(t, r.Stdout)
+			lddtest.Equal(t, slices.Contains(notes, "no project selected; the record holds no execution"), true, notes)
+			lddtest.Equal(t, slices.Contains(notes, c.said), true, notes)
 			want := map[string]any{"base": main}
 			if c.base != nil {
 				want["exempt"] = []any{"."}
 			}
-			equal(t, rec["no_testable_project"], want)
-			equal(t, rec["executions"], []any{})
-			equal(t, rec["scope"], "full")
+			lddtest.Equal(t, rec["no_testable_project"], want)
+			lddtest.Equal(t, rec["executions"], []any{})
+			lddtest.Equal(t, rec["scope"], "full")
 			taken(t, root, c.note)
 		})
 	}
@@ -158,9 +159,9 @@ func TestAnUnknownProjectIsRefusedWithItsFix(t *testing.T) {
 			t.Parallel()
 			root := noTestsRepo(t, base, nil)
 			r, rec := fullRun(t, root)
-			equal(t, slices.Contains(notesOf(t, r.Stdout), "not run, unknown: ."), true, r.Stdout)
-			equal(t, rec["unknown_projects"], []any{"."})
-			equal(t, rec["no_testable_project"], nil)
+			lddtest.Equal(t, slices.Contains(lddtest.NotesOf(t, r.Stdout), "not run, unknown: ."), true, r.Stdout)
+			lddtest.Equal(t, rec["unknown_projects"], []any{"."})
+			lddtest.Equal(t, rec["no_testable_project"], nil)
 			refusedNoTests(t, root, reason)
 		})
 	}
@@ -202,8 +203,8 @@ func TestAChangeThatTakesTheTestsAwayIsRefused(t *testing.T) {
 			if c.exempt {
 				want["exempt"] = []any{"."}
 			}
-			equal(t, rec["no_testable_project"], want)
-			equal(t, slices.Contains(notesOf(t, r.Stdout), "no project with tests was found here, but the change's base has "+c.at+" with tests, a code check, or tests with no certain command: the change removes them or what runs them, so `jhon deliver check` does not take this run as the tested tree"), true, r.Stdout)
+			lddtest.Equal(t, rec["no_testable_project"], want)
+			lddtest.Equal(t, slices.Contains(lddtest.NotesOf(t, r.Stdout), "no project with tests was found here, but the change's base has "+c.at+" with tests, a code check, or tests with no certain command: the change removes them or what runs them, so `jhon deliver check` does not take this run as the tested tree"), true, r.Stdout)
 			refusedNoTests(t, root, "the last test run did not pass: it ran no project and found none with tests here, but the change's base has "+c.at+" with tests, a code check, or tests with no certain command: the change removes them or what runs them, which no run here tests; restore them and run `jhon executions run v` (the full run), or, if the change means to remove them, tell the owner, who decides")
 		})
 	}
@@ -229,9 +230,9 @@ func TestAFullRunOfAProjectWithTestsWritesNoSuchField(t *testing.T) {
 	root := noTestsRepo(t, map[string]string{"a/go.mod": "module example.com/a\n", "a/a.go": "package a\n",
 		"openspec/config.yaml": "schema: spec-driven\nexecutions_inert: [a/]\ntest_command_override:\n  a: \"true\"\nlint_command_override:\n  a: \"true\"\nformat_command_override:\n  a: \"true\"\n"}, nil)
 	_, rec := fullRun(t, root)
-	equal(t, len(rec["executions"].([]any)) > 0, true, rec["executions"])
-	equal(t, rec["no_testable_project"], nil)
-	equal(t, rec["unknown_projects"], nil)
+	lddtest.Equal(t, len(rec["executions"].([]any)) > 0, true, rec["executions"])
+	lddtest.Equal(t, rec["no_testable_project"], nil)
+	lddtest.Equal(t, rec["unknown_projects"], nil)
 }
 
 // PRESERVE (T278 option B): in a repository with no project with tests, an
@@ -240,36 +241,36 @@ func TestAFullRunOfAProjectWithTestsWritesNoSuchField(t *testing.T) {
 func TestAnAffectedRunWithNoTestsKeepsOptionB(t *testing.T) {
 	t.Parallel()
 	root := noTestsRepo(t, nil, nil)
-	r := jhonGit(t, root, "executions", "run", deliverChange, "--affected", "main", "--json")
-	equal(t, r.Code, 0, r.Out())
-	equal(t, slices.Contains(notesOf(t, r.Stdout), noTestsSaid), false, r.Stdout)
-	rec := object(t, support.Read(t, filepath.Join(root, deliverDir, "execution-record.json")))
-	equal(t, rec["no_testable_project"], nil)
-	commit(t, root, "record")
-	c := check(t, root, "--action", "merge")
-	equal(t, c.Code, 0, c.Out())
-	equal(t, c.json["notes"], []any{"the last test run (`--affected` from the change's base) ran no test here: the change selects no project's tests, or leaves every selected project's tests to the PR's CI, so the PR's CI tests it"})
+	r := lddtest.JhonGit(t, root, "executions", "run", lddtest.DeliverChange, "--affected", "main", "--json")
+	lddtest.Equal(t, r.Code, 0, r.Out())
+	lddtest.Equal(t, slices.Contains(lddtest.NotesOf(t, r.Stdout), noTestsSaid), false, r.Stdout)
+	rec := lddtest.Object(t, support.Read(t, filepath.Join(root, lddtest.DeliverDir, "execution-record.json")))
+	lddtest.Equal(t, rec["no_testable_project"], nil)
+	lddtest.Commit(t, root, "record")
+	c := lddtest.Check(t, root, "--action", "merge")
+	lddtest.Equal(t, c.Code, 0, c.Out())
+	lddtest.Equal(t, c.JSON["notes"], []any{"the last test run (`--affected` from the change's base) ran no test here: the change selects no project's tests, or leaves every selected project's tests to the PR's CI, so the PR's CI tests it"})
 }
 
 // The commit that closes a slice of a `delivery: change` after such a full
 // run runs with the note (a delivery note, as option B's).
 func TestASliceCommitAfterAFullRunWithNoTestsHasTheNote(t *testing.T) {
 	t.Parallel()
-	root := support.GitRepo(t, temp(t))
-	support.Write(t, root, map[string]string{"openspec/config.yaml": "delivery: change\n", "openspec/changes/c1/tasks.md": openSlice, "docs/index.md": "# Docs\n"})
-	commit(t, root, "base")
+	root := support.GitRepo(t, lddtest.Temp(t))
+	support.Write(t, root, map[string]string{"openspec/config.yaml": "delivery: change\n", "openspec/changes/c1/tasks.md": lddtest.OpenSlice, "docs/index.md": "# Docs\n"})
+	lddtest.Commit(t, root, "base")
 	// The branch has a commit of its own: with none, the change's base is
 	// HEAD itself, which no run of nothing is taken from.
 	support.Git(t, root, "checkout", "-q", "-b", "feat")
 	support.Write(t, root, map[string]string{"docs/more.md": "# More\n"})
-	commit(t, root, "the notes")
-	support.Write(t, root, map[string]string{"openspec/changes/c1/tasks.md": closedSlice})
-	r := jhonGit(t, root, "executions", "run", "c1", "--json")
-	equal(t, r.Code, 0, r.Out())
+	lddtest.Commit(t, root, "the notes")
+	support.Write(t, root, map[string]string{"openspec/changes/c1/tasks.md": lddtest.ClosedSlice})
+	r := lddtest.JhonGit(t, root, "executions", "run", "c1", "--json")
+	lddtest.Equal(t, r.Code, 0, r.Out())
 	// The note as the runtime reads it (noted: exit 0, nothing on stderr).
-	c := noted(t, sliceCommit(t, root), "the slice commit")
-	match(t, c.Stderr, regexp.QuoteMeta(deliveryNote+"this commit closes Slice 1: a of c1, and "+noTestsNote+"."))
-	noMatch(t, c.Stderr, `holds no execution|stops without it`)
+	c := lddtest.Noted(t, lddtest.SliceCommit(t, root), "the slice commit")
+	lddtest.Match(t, c.Stderr, regexp.QuoteMeta(lddtest.DeliveryNote+"this commit closes Slice 1: a of c1, and "+noTestsNote+"."))
+	lddtest.NoMatch(t, c.Stderr, `holds no execution|stops without it`)
 }
 
 // A workspace member with tests while the primary has none: the primary's
@@ -277,30 +278,30 @@ func TestASliceCommitAfterAFullRunWithNoTestsHasTheNote(t *testing.T) {
 // no run.
 func TestAMemberWithTestsIsStillOwedItsRun(t *testing.T) {
 	t.Parallel()
-	dir := temp(t)
+	dir := lddtest.Temp(t)
 	app, lib := filepath.Join(dir, "app"), filepath.Join(dir, "lib")
 	env := support.Env("XDG_STATE_HOME=" + filepath.Join(dir, "state"))
-	support.Write(t, app, map[string]string{"ldd/config.yaml": "workspace:\n  lib: ../lib\n", "ldd/changes/c/tasks.md": wsTasks, "docs/index.md": "# Docs\n"})
+	support.Write(t, app, map[string]string{"ldd/config.yaml": "workspace:\n  lib: ../lib\n", "ldd/changes/c/tasks.md": lddtest.WsTasks, "docs/index.md": "# Docs\n"})
 	support.Write(t, lib, map[string]string{"a/go.mod": "module example.com/a\n", "a/a.go": "package a\n",
 		"ldd/config.yaml": "test_command_override:\n  a: \"true\"\n"})
 	for _, p := range []string{app, lib} {
 		support.GitRepo(t, p)
-		commit(t, p, "base")
+		lddtest.Commit(t, p, "base")
 	}
-	equal(t, support.Jhon(t, lib, env, "workspace", "join", app).Code, 0)
+	lddtest.Equal(t, support.Jhon(t, lib, env, "workspace", "join", app).Code, 0)
 	support.Git(t, app, "checkout", "-q", "-b", "feat")
 	support.Write(t, app, map[string]string{"docs/more.md": "# More\n"})
-	commit(t, app, "the change")
+	lddtest.Commit(t, app, "the change")
 	r := support.Jhon(t, app, env, "executions", "run", "c", "--json")
-	equal(t, r.Code, 0, r.Out())
-	rec := object(t, support.Read(t, filepath.Join(app, "ldd", "changes", "c", "execution-record.json")))
-	equal(t, rec["no_testable_project"] != nil, true, rec)
-	commit(t, app, "record")
+	lddtest.Equal(t, r.Code, 0, r.Out())
+	rec := lddtest.Object(t, support.Read(t, filepath.Join(app, "ldd", "changes", "c", "execution-record.json")))
+	lddtest.Equal(t, rec["no_testable_project"] != nil, true, rec)
+	lddtest.Commit(t, app, "record")
 	c := support.Jhon(t, app, env, "deliver", "check", "c", "--json", "--action", "merge")
-	equal(t, c.Code, 1, c.Out())
-	got := object(t, c.Stdout)
-	equal(t, anyMatch(got["reasons"], `^workspace member lib is not ready`), true, got["reasons"])
-	equal(t, anyMatch(got["reasons"], `the last test run`), false, got["reasons"])
+	lddtest.Equal(t, c.Code, 1, c.Out())
+	got := lddtest.Object(t, c.Stdout)
+	lddtest.Equal(t, lddtest.AnyMatch(got["reasons"], `^workspace member lib is not ready`), true, got["reasons"])
+	lddtest.Equal(t, lddtest.AnyMatch(got["reasons"], `the last test run`), false, got["reasons"])
 }
 
 // A1 of the second round (S11): the note's fix works when typed. In each
@@ -360,9 +361,9 @@ func TestTheNotesFixRunsTheTestsWhenTyped(t *testing.T) {
 			}
 			root := noTestsRepo(t, c.base, nil)
 			fullRun(t, root)
-			d := check(t, root)
-			equal(t, d.Code, 0, d.Out())
-			note, _ := d.json["notes"].([]any)[0].(string)
+			d := lddtest.Check(t, root)
+			lddtest.Equal(t, d.Code, 0, d.Out())
+			note, _ := d.JSON["notes"].([]any)[0].(string)
 			var lines []string
 			for _, m := range quoted.FindAllStringSubmatch(note, -1) {
 				if strings.Contains(m[1], placeholder) {
@@ -373,18 +374,18 @@ func TestTheNotesFixRunsTheTestsWhenTyped(t *testing.T) {
 				t.Fatalf("the note names no line to add: %s", note)
 			}
 			c.apply(t, root, lines)
-			commit(t, root, "the note's fix")
-			r := jhonGit(t, root, "executions", "run", deliverChange, "--json")
-			equal(t, r.Code, 0, r.Out())
-			rec := object(t, support.Read(t, filepath.Join(root, deliverDir, "execution-record.json")))
-			runs := executions(rec)
-			equal(t, len(runs) > 0, true, rec)
+			lddtest.Commit(t, root, "the note's fix")
+			r := lddtest.JhonGit(t, root, "executions", "run", lddtest.DeliverChange, "--json")
+			lddtest.Equal(t, r.Code, 0, r.Out())
+			rec := lddtest.Object(t, support.Read(t, filepath.Join(root, lddtest.DeliverDir, "execution-record.json")))
+			runs := lddtest.Executions(rec)
+			lddtest.Equal(t, len(runs) > 0, true, rec)
 			if len(runs) > 0 {
-				equal(t, runs[0]["project"], ".")
-				equal(t, runs[0]["command"], c.command)
-				equal(t, runs[0]["status"], "pass")
+				lddtest.Equal(t, runs[0]["project"], ".")
+				lddtest.Equal(t, runs[0]["command"], c.command)
+				lddtest.Equal(t, runs[0]["status"], "pass")
 			}
-			equal(t, rec["no_testable_project"], nil)
+			lddtest.Equal(t, rec["no_testable_project"], nil)
 		})
 	}
 }
@@ -410,8 +411,8 @@ func TestALinkInTheBaseHasTwoWaysOut(t *testing.T) {
 				if _, err := exec.LookPath("npm"); err != nil && way == "declare the tests" {
 					t.Skip("npm is not installed: the fix runs it")
 				}
-				root := support.GitRepo(t, temp(t))
-				files := map[string]string{deliverDir + "/tasks.md": "- [x] done\n", "openspec/config.yaml": "schema: spec-driven\n"}
+				root := support.GitRepo(t, lddtest.Temp(t))
+				files := map[string]string{lddtest.DeliverDir + "/tasks.md": "- [x] done\n", "openspec/config.yaml": "schema: spec-driven\n"}
 				maps.Copy(files, c.files)
 				support.Write(t, root, files)
 				if err := os.MkdirAll(filepath.Dir(filepath.Join(root, c.at)), 0o755); err != nil {
@@ -420,24 +421,24 @@ func TestALinkInTheBaseHasTwoWaysOut(t *testing.T) {
 				if err := os.Symlink(c.link, filepath.Join(root, c.at)); err != nil {
 					t.Fatal(err)
 				}
-				commit(t, root, "base")
+				lddtest.Commit(t, root, "base")
 				support.Git(t, root, "checkout", "-q", "-b", "feat")
 				support.Write(t, root, map[string]string{"docs/more.md": "# More\n"})
-				commit(t, root, "the change")
+				lddtest.Commit(t, root, "the change")
 				_, rec := fullRun(t, root)
 				nt, _ := rec["no_testable_project"].(map[string]any)
-				equal(t, nt["base_link"], c.at, rec)
-				d := check(t, root, "--action", "merge")
-				equal(t, d.Code, 1, d.Out())
+				lddtest.Equal(t, nt["base_link"], c.at, rec)
+				d := lddtest.Check(t, root, "--action", "merge")
+				lddtest.Equal(t, d.Code, 1, d.Out())
 				var reason string
-				for _, r := range d.json["reasons"].([]any) {
+				for _, r := range d.JSON["reasons"].([]any) {
 					if s := r.(string); strings.HasPrefix(s, "the last test run") {
 						reason = s
 					}
 				}
-				match(t, reason, `holds the link `+regexp.QuoteMeta(c.at)+`, which Jhon never follows`)
-				match(t, reason, `; or replace the link in the default branch with the file or folder it names`)
-				noMatch(t, reason, `run .* again|not read again`)
+				lddtest.Match(t, reason, `holds the link `+regexp.QuoteMeta(c.at)+`, which Jhon never follows`)
+				lddtest.Match(t, reason, `; or replace the link in the default branch with the file or folder it names`)
+				lddtest.NoMatch(t, reason, `run .* again|not read again`)
 
 				if way == "declare the tests" {
 					line := regexp.MustCompile("`(\\{[^`]+)`").FindStringSubmatch(reason)
@@ -445,24 +446,24 @@ func TestALinkInTheBaseHasTwoWaysOut(t *testing.T) {
 						t.Fatalf("no line to add: %s", reason)
 					}
 					support.Write(t, root, map[string]string{"package.json": strings.ReplaceAll(line[1], "<the command that runs them>", "true") + "\n"})
-					commit(t, root, "the tests declared")
+					lddtest.Commit(t, root, "the tests declared")
 					_, rec = fullRun(t, root)
-					runs := executions(rec)
-					equal(t, len(runs) > 0 && runs[0]["command"] == "npm test" && runs[0]["status"] == "pass", true, rec)
+					runs := lddtest.Executions(rec)
+					lddtest.Equal(t, len(runs) > 0 && runs[0]["command"] == "npm test" && runs[0]["status"] == "pass", true, rec)
 				} else {
 					support.Git(t, root, "checkout", "-q", "main")
 					support.Git(t, root, "rm", "-q", c.at)
 					support.Write(t, root, c.replacement)
-					commit(t, root, "the link replaced")
+					lddtest.Commit(t, root, "the link replaced")
 					support.Git(t, root, "checkout", "-q", "feat")
 					support.Git(t, root, "merge", "-q", "--no-edit", "main")
 					_, rec = fullRun(t, root)
 					nt, _ = rec["no_testable_project"].(map[string]any)
-					equal(t, nt["base"], strings.TrimSpace(support.Git(t, root, "merge-base", "HEAD", "main")), rec)
+					lddtest.Equal(t, nt["base"], strings.TrimSpace(support.Git(t, root, "merge-base", "HEAD", "main")), rec)
 					taken(t, root, noTestsNote)
 				}
-				d = check(t, root, "--action", "merge")
-				equal(t, anyMatch(d.json["reasons"], `^the last test run`), false, d.json["reasons"])
+				d = lddtest.Check(t, root, "--action", "merge")
+				lddtest.Equal(t, lddtest.AnyMatch(d.JSON["reasons"], `^the last test run`), false, d.JSON["reasons"])
 			})
 		}
 	}

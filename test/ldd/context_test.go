@@ -18,6 +18,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
@@ -27,59 +28,59 @@ var contextKeys = []string{"context_id", "resolved_at", "head", "project_root", 
 
 func TestContextJSON(t *testing.T) {
 	t.Parallel()
-	root := support.GitRepo(t, temp(t))
-	r := jhonGit(t, root, "context", "c", "--phase", "explore", "--json")
-	equal(t, r.Code, 0, r.Stderr)
-	equal(t, keys(t, []byte(r.Stdout)), append(slices.Clone(contextKeys), "projects", "strict_tdd"))
-	c := object(t, r.Stdout)
-	equal(t, c["project_root"], root)
-	equal(t, c["change"], "c")
-	equal(t, c["phase"], "explore")
+	root := support.GitRepo(t, lddtest.Temp(t))
+	r := lddtest.JhonGit(t, root, "context", "c", "--phase", "explore", "--json")
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, lddtest.Keys(t, []byte(r.Stdout)), append(slices.Clone(contextKeys), "projects", "strict_tdd"))
+	c := lddtest.Object(t, r.Stdout)
+	lddtest.Equal(t, c["project_root"], root)
+	lddtest.Equal(t, c["change"], "c")
+	lddtest.Equal(t, c["phase"], "explore")
 }
 
 func TestContextCompactJSON(t *testing.T) {
 	t.Parallel()
-	root := support.GitRepo(t, temp(t))
-	r := jhonGit(t, root, "context", "c", "--phase", "explore", "--json")
-	equal(t, r.Code, 0, r.Stderr)
+	root := support.GitRepo(t, lddtest.Temp(t))
+	r := lddtest.JhonGit(t, root, "context", "c", "--phase", "explore", "--json")
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
 	out := strings.TrimRight(r.Stdout, " \t\r\n")
-	equal(t, len(strings.Split(out, "\n")), 1, r.Stdout)
+	lddtest.Equal(t, len(strings.Split(out, "\n")), 1, r.Stdout)
 	var compact bytes.Buffer
 	if err := json.Compact(&compact, []byte(out)); err != nil {
 		t.Fatal(err)
 	}
-	equal(t, out, compact.String())
+	lddtest.Equal(t, out, compact.String())
 }
 
 func TestContextProjectRootFromSubdirectory(t *testing.T) {
 	t.Parallel()
-	root := support.GitRepo(t, temp(t))
+	root := support.GitRepo(t, lddtest.Temp(t))
 	sub := filepath.Join(root, "a", "b")
 	if err := os.MkdirAll(sub, 0o777); err != nil {
 		t.Fatal(err)
 	}
-	r := jhonGit(t, sub, "context", "--phase", "none")
-	equal(t, r.Code, 0, r.Stderr)
-	equal(t, object(t, r.Stdout)["project_root"], root)
+	r := lddtest.JhonGit(t, sub, "context", "--phase", "none")
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, lddtest.Object(t, r.Stdout)["project_root"], root)
 }
 
 func TestContextOutsideGit(t *testing.T) {
 	t.Parallel()
-	plain := temp(t)
-	r := jhonGit(t, plain, "context", "--phase", "none", "--json")
-	equal(t, r.Code, 0, r.Stderr)
-	c := object(t, r.Stdout)
-	equal(t, c["project_root"], plain)
-	equal(t, c["vcs"].(map[string]any)["state"], "none")
-	equal(t, c["head"], nil)
+	plain := lddtest.Temp(t)
+	r := lddtest.JhonGit(t, plain, "context", "--phase", "none", "--json")
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	c := lddtest.Object(t, r.Stdout)
+	lddtest.Equal(t, c["project_root"], plain)
+	lddtest.Equal(t, c["vcs"].(map[string]any)["state"], "none")
+	lddtest.Equal(t, c["head"], nil)
 }
 
 func TestContextRoot(t *testing.T) {
 	t.Parallel()
-	root := support.GitRepo(t, temp(t))
-	r := jhonGit(t, temp(t), "context", "--phase", "none", "--root", root)
-	equal(t, r.Code, 0, r.Stderr)
-	equal(t, object(t, r.Stdout)["project_root"], root)
+	root := support.GitRepo(t, lddtest.Temp(t))
+	r := lddtest.JhonGit(t, lddtest.Temp(t), "context", "--phase", "none", "--root", root)
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, lddtest.Object(t, r.Stdout)["project_root"], root)
 }
 
 func TestContextRefusals(t *testing.T) {
@@ -96,17 +97,17 @@ func TestContextRefusals(t *testing.T) {
 	} {
 		t.Run("jhon context refuses "+c.name+" with exit 2 and prints nothing on stdout", func(t *testing.T) {
 			t.Parallel()
-			r := jhonGit(t, temp(t), append([]string{"context"}, c.args...)...)
-			equal(t, r.Code, 2, r.Out())
-			equal(t, r.Stdout, "")
-			match(t, r.Stderr, `usage: jhon context`)
+			r := lddtest.JhonGit(t, lddtest.Temp(t), append([]string{"context"}, c.args...)...)
+			lddtest.Equal(t, r.Code, 2, r.Out())
+			lddtest.Equal(t, r.Stdout, "")
+			lddtest.Match(t, r.Stderr, `usage: jhon context`)
 		})
 	}
 }
 
 func TestContextHelp(t *testing.T) {
 	t.Parallel()
-	match(t, jhonGit(t, support.Path("test", "ldd"), "help").Stdout, `jhon context \[<change>\] --phase`)
+	lddtest.Match(t, lddtest.JhonGit(t, support.Path("test", "ldd"), "help").Stdout, `jhon context \[<change>\] --phase`)
 }
 
 // ── the handoff packet (plan item 7) ────────────────────────────────────────
@@ -139,32 +140,32 @@ func handoff(t *testing.T, dir, engram string, args ...string) support.Result {
 
 func TestContextHandoff(t *testing.T) {
 	t.Parallel()
-	root := support.GitRepo(t, temp(t))
+	root := support.GitRepo(t, lddtest.Temp(t))
 	support.Write(t, root, map[string]string{"services/notifications/mailer.ts": "export const send = () => 1;\n"})
-	bin, argsFile := fakeEngram(t, temp(t))
+	bin, argsFile := fakeEngram(t, lddtest.Temp(t))
 	r := handoff(t, root, bin, "hu-12-items")
-	equal(t, r.Code, 0, r.Stderr)
-	equal(t, keys(t, []byte(r.Stdout)), append(slices.Clone(contextKeys), "risk", "decisions"))
-	c := object(t, r.Stdout)
-	equal(t, c["risk"].(map[string]any)["tier"], "high", "code with no test touched")
-	equal(t, c["decisions"], []any{
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, lddtest.Keys(t, []byte(r.Stdout)), append(slices.Clone(contextKeys), "risk", "decisions"))
+	c := lddtest.Object(t, r.Stdout)
+	lddtest.Equal(t, c["risk"].(map[string]any)["tier"], "high", "code with no test touched")
+	lddtest.Equal(t, c["decisions"], []any{
 		map[string]any{"id": 101.0, "type": "decision", "title": "Tenant isolation by search_path"},
 		map[string]any{"id": 102.0, "type": "decision", "title": "Notification service owns email"},
 		map[string]any{"id": 103.0, "type": "architecture", "title": "Event bus per service"},
 	})
 	asked := support.Read(t, argsFile)
-	match(t, asked, `(?m)^search hu-12-items notifications .*--type decision`)
-	match(t, asked, `--type architecture`)
+	lddtest.Match(t, asked, `(?m)^search hu-12-items notifications .*--type decision`)
+	lddtest.Match(t, asked, `--type architecture`)
 }
 
 func TestContextHandoffWithoutEngram(t *testing.T) {
 	t.Parallel()
-	root := support.GitRepo(t, temp(t))
+	root := support.GitRepo(t, lddtest.Temp(t))
 	r := handoff(t, root, filepath.Join(root, "no-such-engram"), "c1")
-	equal(t, r.Code, 0, r.Stderr)
-	c := object(t, r.Stdout)
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	c := lddtest.Object(t, r.Stdout)
 	v, ok := c["decisions"]
-	equal(t, ok && v == nil, true, "decisions is null")
-	match(t, c["decisions_note"].(string), `engram unavailable`)
-	equal(t, c["risk"].(map[string]any)["tier"], "passive")
+	lddtest.Equal(t, ok && v == nil, true, "decisions is null")
+	lddtest.Match(t, c["decisions_note"].(string), `engram unavailable`)
+	lddtest.Equal(t, c["risk"].(map[string]any)["tier"], "passive")
 }

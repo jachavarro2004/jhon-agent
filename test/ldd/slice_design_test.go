@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
@@ -17,7 +18,7 @@ func TestASliceCommitNamesTheProposalAndDesignTheRouteNowAsks(t *testing.T) {
 	lines := func(n int) string { return "package a\n" + strings.Repeat("var _ = 1\n", n) }
 	py := func(n int) string { return strings.Repeat("x = 1\n", n) }
 	setup := func(t *testing.T, add int, record map[string]string) string {
-		root := tree(t, map[string]string{
+		root := lddtest.Tree(t, map[string]string{
 			"a/go.mod":                     "module example.com/a\n",
 			"b/pyproject.toml":             "[project]\nname = \"b\"\n",
 			"openspec/config.yaml":         "route_verified_tier: passive\nroute_design_lines: 5\n",
@@ -62,31 +63,31 @@ func TestASliceCommitNamesTheProposalAndDesignTheRouteNowAsks(t *testing.T) {
 		t.Parallel()
 		root := setup(t, 6, nil)
 		r := commit(t, root)
-		equal(t, r.Code, 0, "a note, not a refusal")
-		equal(t, r.Stderr, "", "stderr")
-		equal(t, note(t, r.Stdout), want, "the note")
+		lddtest.Equal(t, r.Code, 0, "a note, not a refusal")
+		lddtest.Equal(t, r.Stderr, "", "stderr")
+		lddtest.Equal(t, note(t, r.Stdout), want, "the note")
 	})
 	t.Run("only the design missing", func(t *testing.T) {
 		t.Parallel()
 		root := setup(t, 6, map[string]string{"openspec/changes/c1/proposal.md": "# c1\n\n## Why\n\nBecause.\n\n## What Changes\n\nThings.\n",
 			"openspec/changes/c1/design.md": "# Design\n"})
 		r := commit(t, root)
-		equal(t, r.Code, 0, "exit")
-		equal(t, note(t, r.Stdout), verify+"; the route asks for a proposal and a design now (a, b): write openspec/changes/c1/design.md (incomplete) before the next slice; `jhon status c1` lists what each needs", "the note")
+		lddtest.Equal(t, r.Code, 0, "exit")
+		lddtest.Equal(t, note(t, r.Stdout), verify+"; the route asks for a proposal and a design now (a, b): write openspec/changes/c1/design.md (incomplete) before the next slice; `jhon status c1` lists what each needs", "the note")
 	})
 	t.Run("under the threshold", func(t *testing.T) {
 		t.Parallel()
 		root := setup(t, 2, nil)
 		r := commit(t, root)
-		equal(t, r.Code, 0, "exit")
-		equal(t, note(t, r.Stdout), verify, "no design note")
+		lddtest.Equal(t, r.Code, 0, "exit")
+		lddtest.Equal(t, note(t, r.Stdout), verify, "no design note")
 	})
 	t.Run("record already written", func(t *testing.T) {
 		t.Parallel()
 		root := setup(t, 6, map[string]string{"openspec/changes/c1/proposal.md": "# c1\n\n## Why\n\nBecause.\n\n## What Changes\n\nThings.\n",
 			"openspec/changes/c1/design.md": "# Design\n\nThe a and b parts talk over a file.\n"})
 		r := commit(t, root)
-		equal(t, r.Code, 0, "exit")
-		equal(t, note(t, r.Stdout), verify, "no design note")
+		lddtest.Equal(t, r.Code, 0, "exit")
+		lddtest.Equal(t, note(t, r.Stdout), verify, "no design note")
 	})
 }

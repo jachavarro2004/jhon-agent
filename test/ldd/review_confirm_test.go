@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
@@ -72,16 +73,16 @@ func failingResults(t *testing.T, subject string) string {
 func startAt(t *testing.T, root string, env []string, base string) map[string]any {
 	t.Helper()
 	r := reviewRun(t, root, env, "", "start", "--json", "--base", base)
-	equal(t, r.Code, 0, r.Stderr)
-	equal(t, r.Stderr, "", "a confirmation's start says nothing on stderr")
-	return object(t, r.Stdout)
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, r.Stderr, "", "a confirmation's start says nothing on stderr")
+	return lddtest.Object(t, r.Stdout)
 }
 
 // prismMerge is the merge check's reasons that name the Prism review.
 func prismMerge(t *testing.T, root string) []string {
 	t.Helper()
-	r := jhonGit(t, root, "deliver", "check", "c1", "--json", "--action", "merge")
-	reasons, _ := object(t, r.Stdout)["reasons"].([]any)
+	r := lddtest.JhonGit(t, root, "deliver", "check", "c1", "--json", "--action", "merge")
+	reasons, _ := lddtest.Object(t, r.Stdout)["reasons"].([]any)
 	var out []string
 	for _, x := range reasons {
 		if strings.HasPrefix(x.(string), "Prism review") {
@@ -111,43 +112,43 @@ func TestReviewFixAfterAPassedReviewIsDueThenConfirmed(t *testing.T) {
 	s := head[:12]
 	full := startReview(t, root, env)
 	r := reviewRun(t, root, env, resultsFor(t, full, nil), "record", "--subject", full["subject"].(string))
-	equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
 	src := support.Read(t, root+"/"+recordRel)
-	equal(t, src, "# Prism review: c1\n\nfacets: safety, behavior\nverdict: pass\nsubject: "+full["subject"].(string)+"\nbase: "+full["base"].(string)+"\nreviewed: "+head+"\n", "the full record names the commit it reviewed")
-	equal(t, reviews(t, root)["prism"]["done"], true)
+	lddtest.Equal(t, src, "# Prism review: c1\n\nfacets: safety, behavior\nverdict: pass\nsubject: "+full["subject"].(string)+"\nbase: "+full["base"].(string)+"\nreviewed: "+head+"\n", "the full record names the commit it reviewed")
+	lddtest.Equal(t, reviews(t, root)["prism"]["done"], true)
 
 	fix(t, root, "sum(xs) or 0")
 	p := reviews(t, root)["prism"]
-	equal(t, []any{p["done"], p["pending"]}, []any{false, fixPending(s)}, "a fix is due a confirmation")
+	lddtest.Equal(t, []any{p["done"], p["pending"]}, []any{false, fixPending(s)}, "a fix is due a confirmation")
 	mergeSays(t, root, fixPending(s))
-	if out := jhonGit(t, root, "status").Stdout; !strings.Contains(out, "review      Prism review due (risk high): "+fixPending(s)+"\n") {
+	if out := lddtest.JhonGit(t, root, "status").Stdout; !strings.Contains(out, "review      Prism review due (risk high): "+fixPending(s)+"\n") {
 		t.Errorf("jhon status does not name the confirmation:\n%s", out)
 	}
 
 	c := startAt(t, root, env, head)
-	equal(t, c["base"], head, "the confirmation's base is the reviewed commit")
+	lddtest.Equal(t, c["base"], head, "the confirmation's base is the reviewed commit")
 	r = reviewRun(t, root, env, resultsFor(t, c, nil), "record", "--subject", c["subject"].(string), "--base", head)
-	equal(t, r.Code, 0, r.Stderr)
-	equal(t, object(t, r.Stdout)["verdict"], "pass")
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, lddtest.Object(t, r.Stdout)["verdict"], "pass")
 	got := support.Read(t, root+"/"+recordRel)
 	if !strings.HasPrefix(got, src+"\n## Confirmation\n\nconfirmed: pass\nconfirmed-base: "+head+"\nconfirmed-subject: "+c["subject"].(string)+"\nconfirmed-candidate: "+c["candidate"].(string)+"\nconfirmed-facets: ") {
 		t.Fatalf("the confirmation is added to the full record, which stays:\n%s", got)
 	}
 	p = reviews(t, root)["prism"]
-	equal(t, []any{p["done"], p["record"], p["pending"]}, []any{true, "review-prism.md (facets: safety, behavior; verdict: pass; fix since " + s + " confirmed)", nil})
-	equal(t, len(prismMerge(t, root)), 0, "the merge check holds no Prism review")
+	lddtest.Equal(t, []any{p["done"], p["record"], p["pending"]}, []any{true, "review-prism.md (facets: safety, behavior; verdict: pass; fix since " + s + " confirmed)", nil})
+	lddtest.Equal(t, len(prismMerge(t, root)), 0, "the merge check holds no Prism review")
 
 	// A further edit needs a new confirmation of the whole diff since the
 	// reviewed commit, which replaces the earlier one.
 	fix(t, root, "sum(xs) or -1")
-	equal(t, reviews(t, root)["prism"]["pending"], fixPending(s))
+	lddtest.Equal(t, reviews(t, root)["prism"]["pending"], fixPending(s))
 	c = startAt(t, root, env, head)
 	r = reviewRun(t, root, env, resultsFor(t, c, nil), "record", "--subject", c["subject"].(string), "--base", head)
-	equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
 	got = support.Read(t, root+"/"+recordRel)
-	equal(t, strings.Count(got, "## Confirmation"), 1, "one confirmation")
-	match(t, got, `confirmed-subject: `+c["subject"].(string))
-	equal(t, reviews(t, root)["prism"]["done"], true)
+	lddtest.Equal(t, strings.Count(got, "## Confirmation"), 1, "one confirmation")
+	lddtest.Match(t, got, `confirmed-subject: `+c["subject"].(string))
+	lddtest.Equal(t, reviews(t, root)["prism"]["done"], true)
 }
 
 func TestReviewFailedReviewWhoseCorrectionIsConfirmedPasses(t *testing.T) {
@@ -156,16 +157,16 @@ func TestReviewFailedReviewWhoseCorrectionIsConfirmedPasses(t *testing.T) {
 	s := head[:12]
 	full := startReview(t, root, env)
 	r := reviewRun(t, root, env, failingResults(t, full["subject"].(string)), "record", "--subject", full["subject"].(string))
-	equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
 	src := support.Read(t, root+"/"+recordRel)
-	match(t, src, `(?m)^verdict: fail\n(?s:.*)^reviewed: `+head+`$`, "a failed full review names its commit too")
-	equal(t, reviews(t, root)["prism"]["pending"], fixPendingAfterFail(s))
+	lddtest.Match(t, src, `(?m)^verdict: fail\n(?s:.*)^reviewed: `+head+`$`, "a failed full review names its commit too")
+	lddtest.Equal(t, reviews(t, root)["prism"]["pending"], fixPendingAfterFail(s))
 	mergeSays(t, root, fixPendingAfterFail(s))
 
 	// The fix: its prompts carry the correction set.
 	fix(t, root, "sum(xs) or 0")
 	c := startAt(t, root, env, head)
-	equal(t, c["corrections"], []any{"safety-1"})
+	lddtest.Equal(t, c["corrections"], []any{"safety-1"})
 	carried := "\n## Correction set of the full review of " + s + "\n\nThe diff above is the fix since that review. For each finding below, judge whether the fix resolves it.\n\n- [safety-1] CRITICAL src/app.py:2: sum of nothing (proof: src/app.py:2)\n"
 	for _, f := range c["facets"].([]any) {
 		if p := f.(map[string]any)["prompt"].(string); !strings.Contains(p, carried) {
@@ -178,15 +179,15 @@ func TestReviewFailedReviewWhoseCorrectionIsConfirmedPasses(t *testing.T) {
 		facets = append(facets, facetJSON(subject, f.(map[string]any)["facet"].(string)))
 	}
 	r = reviewRun(t, root, env, mustJSON(t, map[string]any{"facets": facets, "challenger": role(subject, "challenger")}), "validate", "--subject", subject, "--base", head)
-	equal(t, r.Code, 0, r.Stderr)
-	match(t, object(t, r.Stdout)["prompt"].(string), regexp.QuoteMeta(carried+"\nBeside `results`, answer `\"resolutions\": [{\"finding_id\": \"safety-1\", \"outcome\": \"resolved\", \"reason\": \"...\"}]`"), "the arbiter judges each finding of the set")
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	lddtest.Match(t, lddtest.Object(t, r.Stdout)["prompt"].(string), regexp.QuoteMeta(carried+"\nBeside `results`, answer `\"resolutions\": [{\"finding_id\": \"safety-1\", \"outcome\": \"resolved\", \"reason\": \"...\"}]`"), "the arbiter judges each finding of the set")
 
 	// An answer without the resolutions is refused, nothing written.
 	r = reviewRun(t, root, env, resultsFor(t, c, nil), "record", "--subject", subject, "--base", head)
-	equal(t, r.Code, 1)
-	equal(t, r.Stderr, "jhon review record: the full review's correction set (safety-1) needs the arbiter's `resolutions`, one per finding, resolved or unresolved: give the arbiter the prompt `jhon review validate --subject "+subject+" --base "+s+"` prints and record its answer; nothing written\n")
-	equal(t, r.Stdout, "")
-	equal(t, support.Read(t, root+"/"+recordRel), src, "the record is unchanged")
+	lddtest.Equal(t, r.Code, 1)
+	lddtest.Equal(t, r.Stderr, "jhon review record: the full review's correction set (safety-1) needs the arbiter's `resolutions`, one per finding, resolved or unresolved: give the arbiter the prompt `jhon review validate --subject "+subject+" --base "+s+"` prints and record its answer; nothing written\n")
+	lddtest.Equal(t, r.Stdout, "")
+	lddtest.Equal(t, support.Read(t, root+"/"+recordRel), src, "the record is unchanged")
 
 	// Unresolved: the confirmation fails, what it leaves disputed goes to
 	// the owner (delivery 2), and the merge still waits.
@@ -196,27 +197,27 @@ func TestReviewFailedReviewWhoseCorrectionIsConfirmedPasses(t *testing.T) {
 		return a
 	}
 	r = reviewRun(t, root, env, resultsFor(t, c, arb("unresolved")), "record", "--subject", subject, "--base", head)
-	equal(t, r.Code, 0, r.Stderr)
-	equal(t, object(t, r.Stdout)["verdict"], "fail")
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, lddtest.Object(t, r.Stdout)["verdict"], "fail")
 	got := support.Read(t, root+"/"+recordRel)
-	match(t, got, `(?m)^confirmed: fail\n(?s:.*)^unresolved: safety-1$`)
+	lddtest.Match(t, got, `(?m)^confirmed: fail\n(?s:.*)^unresolved: safety-1$`)
 	pending, _ := reviews(t, root)["prism"]["pending"].(string)
-	match(t, pending, `^the confirmation of the fix since `+s+` failed and leaves 1 finding\(s\) disputed`)
+	lddtest.Match(t, pending, `^the confirmation of the fix since `+s+` failed and leaves 1 finding\(s\) disputed`)
 	mergeSays(t, root, pending)
 
 	// The owner allows one more confirmation; resolved, the review passes.
-	equal(t, support.Jhon(t, root, env, "accept", "round", "--reason", "retry").Code, 0)
+	lddtest.Equal(t, support.Jhon(t, root, env, "accept", "round", "--reason", "retry").Code, 0)
 	r = reviewRun(t, root, env, resultsFor(t, c, arb("resolved")), "record", "--subject", subject, "--base", head)
-	equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
 	got = support.Read(t, root+"/"+recordRel)
-	match(t, got, `(?m)^confirmed: pass\n(?s:.*)^resolved: safety-1$`)
-	equal(t, prismOf(t, root, env)["record"], "review-prism.md (facets: safety, behavior; verdict: fail; fix since "+s+" confirmed)")
+	lddtest.Match(t, got, `(?m)^confirmed: pass\n(?s:.*)^resolved: safety-1$`)
+	lddtest.Equal(t, prismOf(t, root, env)["record"], "review-prism.md (facets: safety, behavior; verdict: fail; fix since "+s+" confirmed)")
 	prism, _ := mergeIn(t, root, env)
-	equal(t, len(prism), 0)
+	lddtest.Equal(t, len(prism), 0)
 
 	// A hand-edited pass with no resolution of the correction set: no pass.
 	support.Write(t, root, map[string]string{recordRel: strings.Replace(got, "resolved: safety-1\n", "", 1)})
-	equal(t, prismOf(t, root, env)["done"], false)
+	lddtest.Equal(t, prismOf(t, root, env)["done"], false)
 }
 
 func TestReviewConfirmationWithNoFullReviewIsRefused(t *testing.T) {
@@ -230,15 +231,15 @@ func TestReviewConfirmationWithNoFullReviewIsRefused(t *testing.T) {
 	s, _ := freezeOf(t, root, env, "--base", first)
 	in := cleanResults(t, s)
 	r := reviewRun(t, root, env, in, "record", "--subject", s, "--base", first)
-	equal(t, []any{r.Code, r.Stdout, r.Stderr}, []any{1, "", refused}, "no record")
-	if exists(file) {
+	lddtest.Equal(t, []any{r.Code, r.Stdout, r.Stderr}, []any{1, "", refused}, "no record")
+	if lddtest.Exists(file) {
 		t.Fatal("a refused confirmation writes nothing")
 	}
 	// A record of the old shape is no full review of that commit either.
 	support.Write(t, root, map[string]string{recordRel: "facets: safety\nverdict: pass\n"})
 	r = reviewRun(t, root, env, in, "record", "--subject", s, "--base", first)
-	equal(t, []any{r.Code, r.Stderr}, []any{1, refused}, "a record of the old shape")
-	equal(t, support.Read(t, file), "facets: safety\nverdict: pass\n")
+	lddtest.Equal(t, []any{r.Code, r.Stderr}, []any{1, refused}, "a record of the old shape")
+	lddtest.Equal(t, support.Read(t, file), "facets: safety\nverdict: pass\n")
 
 	// A full review with an unavailable facet names no commit: nothing to confirm (A).
 	root, env, head := committedRepo(t)
@@ -247,15 +248,15 @@ func TestReviewConfirmationWithNoFullReviewIsRefused(t *testing.T) {
 	gone := facetJSON(sub, "safety")
 	gone["inspection"] = map[string]any{"status": "unavailable", "paths": []string{}, "reason": "timed out"}
 	r = reviewRun(t, root, env, mustJSON(t, map[string]any{"facets": []any{gone, facetJSON(sub, "behavior")}, "challenger": role(sub, "challenger"), "arbiter": role(sub, "arbiter")}), "record", "--subject", sub)
-	equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
 	src := support.Read(t, root+"/"+recordRel)
-	noMatch(t, src, `(?m)^reviewed:`, "an unavailable facet: no full review")
+	lddtest.NoMatch(t, src, `(?m)^reviewed:`, "an unavailable facet: no full review")
 	fix(t, root, "sum(xs) or 0")
 	s, _ = freezeOf(t, root, env, "--base", head)
 	r = reviewRun(t, root, env, cleanResults(t, s), "record", "--subject", s, "--base", head)
 	base = strings.TrimSpace(support.Git(t, root, "merge-base", "HEAD", "main"))
-	equal(t, []any{r.Code, r.Stderr}, []any{1, "jhon review record: the base " + head[:12] + " is not the change's base (" + base[:12] + "), and no full review of that commit is on record: a confirmation counts only after a full review: " + fullCmds + "; nothing written\n"})
-	equal(t, support.Read(t, root+"/"+recordRel), src)
+	lddtest.Equal(t, []any{r.Code, r.Stderr}, []any{1, "jhon review record: the base " + head[:12] + " is not the change's base (" + base[:12] + "), and no full review of that commit is on record: a confirmation counts only after a full review: " + fullCmds + "; nothing written\n"})
+	lddtest.Equal(t, support.Read(t, root+"/"+recordRel), src)
 }
 
 func TestReviewHandWrittenConfirmationOfAnotherCommitOrTreeDoesNotPass(t *testing.T) {
@@ -263,7 +264,7 @@ func TestReviewHandWrittenConfirmationOfAnotherCommitOrTreeDoesNotPass(t *testin
 	root, env, head := committedRepo(t)
 	full := startReview(t, root, env)
 	r := reviewRun(t, root, env, resultsFor(t, full, nil), "record", "--subject", full["subject"].(string))
-	equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
 	src := support.Read(t, root+"/"+recordRel)
 	fix(t, root, "sum(xs) or 0")
 	s, _ := freezeOf(t, root, env, "--base", head)
@@ -272,7 +273,7 @@ func TestReviewHandWrittenConfirmationOfAnotherCommitOrTreeDoesNotPass(t *testin
 	}
 	// The block as record writes it passes: the cases below differ by one thing.
 	support.Write(t, root, map[string]string{recordRel: src + block(head, s)})
-	equal(t, reviews(t, root)["prism"]["done"], true, "the well-formed block")
+	lddtest.Equal(t, reviews(t, root)["prism"]["done"], true, "the well-formed block")
 
 	other := strings.TrimSpace(support.Git(t, root, "commit-tree", head+"^{tree}", "-m", "elsewhere"))
 	for name, text := range map[string]string{
@@ -283,9 +284,9 @@ func TestReviewHandWrittenConfirmationOfAnotherCommitOrTreeDoesNotPass(t *testin
 	} {
 		support.Write(t, root, map[string]string{recordRel: text})
 		p := reviews(t, root)["prism"]
-		equal(t, p["done"], false, name)
+		lddtest.Equal(t, p["done"], false, name)
 		if name == "a record of the old shape" {
-			equal(t, p["pending"], nil, name+": read as today")
+			lddtest.Equal(t, p["pending"], nil, name+": read as today")
 		}
 	}
 }
@@ -296,28 +297,28 @@ func TestReviewFixOverTheCapMakesAFullReviewDue(t *testing.T) {
 	s := head[:12]
 	full := startReview(t, root, env)
 	r := reviewRun(t, root, env, resultsFor(t, full, nil), "record", "--subject", full["subject"].(string))
-	equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
 	src := support.Read(t, root+"/"+recordRel)
 	support.Write(t, root, map[string]string{"src/big.py": strings.Repeat("x = 'a long enough line of code to fill the prompt'\n", 9000)})
 	large := `the fix since the full review of ` + s + ` is ~\d+ tokens, over the 100000-token cap of one native review: a full review is due: ` + regexp.QuoteMeta(fullCmds)
 	p := reviews(t, root)["prism"]
-	equal(t, p["done"], false)
+	lddtest.Equal(t, p["done"], false)
 	pending, _ := p["pending"].(string)
-	match(t, pending, `^`+large+`$`)
+	lddtest.Match(t, pending, `^`+large+`$`)
 	got := prismMerge(t, root)
 	if len(got) != 1 {
 		t.Fatalf("the merge check: %q", got)
 	}
-	match(t, got[0], large+`\.$`)
+	lddtest.Match(t, got[0], large+`\.$`)
 
 	r = reviewRun(t, root, env, "", "start", "--json", "--base", head)
-	equal(t, []any{r.Code, r.Stdout}, []any{1, ""}, "start refuses the confirmation")
-	match(t, r.Stderr, `^jhon review start: `+large+`\n$`)
+	lddtest.Equal(t, []any{r.Code, r.Stdout}, []any{1, ""}, "start refuses the confirmation")
+	lddtest.Match(t, r.Stderr, `^jhon review start: `+large+`\n$`)
 	sub, _ := freezeOf(t, root, env, "--base", head)
 	r = reviewRun(t, root, env, cleanResults(t, sub), "record", "--subject", sub, "--base", head)
-	equal(t, r.Code, 1)
-	match(t, r.Stderr, `^jhon review record: `+large+`; nothing written\n$`)
-	equal(t, support.Read(t, root+"/"+recordRel), src, "nothing written")
+	lddtest.Equal(t, r.Code, 1)
+	lddtest.Match(t, r.Stderr, `^jhon review record: `+large+`; nothing written\n$`)
+	lddtest.Equal(t, support.Read(t, root+"/"+recordRel), src, "nothing written")
 }
 
 func TestReviewRebaseAfterTheReviewMakesAFullReviewDue(t *testing.T) {
@@ -325,18 +326,18 @@ func TestReviewRebaseAfterTheReviewMakesAFullReviewDue(t *testing.T) {
 	root, env, head := committedRepo(t)
 	full := startReview(t, root, env)
 	r := reviewRun(t, root, env, resultsFor(t, full, nil), "record", "--subject", full["subject"].(string))
-	equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
 	src := support.Read(t, root+"/"+recordRel)
 	support.Git(t, root, "commit", "-q", "--amend", "-m", "amended")
-	equal(t, reviews(t, root)["prism"]["done"], true, "the same bytes stay reviewed")
+	lddtest.Equal(t, reviews(t, root)["prism"]["done"], true, "the same bytes stay reviewed")
 	fix(t, root, "sum(xs) or 0")
 	p := reviews(t, root)["prism"]
-	equal(t, []any{p["done"], p["pending"]}, []any{false, rebasedPending(head[:12])})
+	lddtest.Equal(t, []any{p["done"], p["pending"]}, []any{false, rebasedPending(head[:12])})
 	mergeSays(t, root, rebasedPending(head[:12]))
 	s, _ := freezeOf(t, root, env, "--base", head)
 	r = reviewRun(t, root, env, cleanResults(t, s), "record", "--subject", s, "--base", head)
-	equal(t, []any{r.Code, r.Stdout, r.Stderr}, []any{1, "", "jhon review record: " + rebasedPending(head[:12]) + "; nothing written\n"})
-	equal(t, support.Read(t, root+"/"+recordRel), src)
+	lddtest.Equal(t, []any{r.Code, r.Stdout, r.Stderr}, []any{1, "", "jhon review record: " + rebasedPending(head[:12]) + "; nothing written\n"})
+	lddtest.Equal(t, support.Read(t, root+"/"+recordRel), src)
 }
 
 func TestReviewRecordOfTheOldShapeReadsAsBefore(t *testing.T) {
@@ -345,18 +346,18 @@ func TestReviewRecordOfTheOldShapeReadsAsBefore(t *testing.T) {
 	env := nativeEnv(t, "")
 	note := "jhon review start: note: the tree is not committed, so this review could not be confirmed later and every fix would need a full review: commit first, then `jhon review start`\n"
 	r := reviewRun(t, root, env, "", "start", "--json")
-	equal(t, []any{r.Code, r.Stderr}, []any{0, note}, "an uncommitted tree is said before the review is spent (E)")
-	full := object(t, r.Stdout)
-	equal(t, keys(t, []byte(r.Stdout)), []string{"base", "candidate", "facets", "subject"})
+	lddtest.Equal(t, []any{r.Code, r.Stderr}, []any{0, note}, "an uncommitted tree is said before the review is spent (E)")
+	full := lddtest.Object(t, r.Stdout)
+	lddtest.Equal(t, lddtest.Keys(t, []byte(r.Stdout)), []string{"base", "candidate", "facets", "subject"})
 	r = reviewRun(t, root, env, resultsFor(t, full, nil), "record", "--subject", full["subject"].(string))
-	equal(t, r.Code, 0, r.Stderr)
-	noMatch(t, support.Read(t, root+"/"+recordRel), `(?m)^reviewed:`, "an uncommitted tree: the old shape")
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	lddtest.NoMatch(t, support.Read(t, root+"/"+recordRel), `(?m)^reviewed:`, "an uncommitted tree: the old shape")
 	support.Git(t, root, "add", "-A")
 	support.Git(t, root, "commit", "-q", "-m", "c1")
-	equal(t, reviews(t, root)["prism"]["done"], true)
+	lddtest.Equal(t, reviews(t, root)["prism"]["done"], true)
 	fix(t, root, "0")
 	p := reviews(t, root)["prism"]
-	equal(t, []any{p["done"], p["pending"]}, []any{false, nil}, "a code edit stales it, as before")
+	lddtest.Equal(t, []any{p["done"], p["pending"]}, []any{false, nil}, "a code edit stales it, as before")
 	got := prismMerge(t, root)
 	if len(got) != 1 || !strings.Contains(got[0], "run the pertinent facets") {
 		t.Errorf("the merge check's words of today: %q", got)
@@ -364,7 +365,7 @@ func TestReviewRecordOfTheOldShapeReadsAsBefore(t *testing.T) {
 	// A committed tree: start as on main.
 	support.Git(t, root, "commit", "-q", "-am", "edit")
 	r = reviewRun(t, root, env, "", "start", "--json")
-	equal(t, []any{r.Code, r.Stderr}, []any{0, ""})
+	lddtest.Equal(t, []any{r.Code, r.Stderr}, []any{0, ""})
 }
 
 func TestReviewConfirmationLeavesOutWhatAMergedDefaultBranchBrought(t *testing.T) {
@@ -372,29 +373,29 @@ func TestReviewConfirmationLeavesOutWhatAMergedDefaultBranchBrought(t *testing.T
 	root, env, head := committedRepo(t)
 	full := startReview(t, root, env)
 	r := reviewRun(t, root, env, resultsFor(t, full, nil), "record", "--subject", full["subject"].(string))
-	equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
 	support.Git(t, root, "checkout", "-q", "main")
 	support.Write(t, root, map[string]string{"src/base.py": "X = 2\n"})
 	support.Git(t, root, "commit", "-q", "-am", "main moves")
 	support.Git(t, root, "checkout", "-q", "feat")
 	support.Git(t, root, "merge", "-q", "--no-edit", "main")
-	equal(t, reviews(t, root)["prism"]["done"], true, "a merge that brings only files the change never touched needs no confirmation")
+	lddtest.Equal(t, reviews(t, root)["prism"]["done"], true, "a merge that brings only files the change never touched needs no confirmation")
 	fix(t, root, "sum(xs) or 0")
 	c := startAt(t, root, env, head)
 	for _, f := range c["facets"].([]any) {
 		p := f.(map[string]any)["prompt"].(string)
-		noMatch(t, p, `src/base\.py`, "what the default branch brought")
-		match(t, p, `(?m)^\+    return sum\(xs\) or 0$`, "the fix")
+		lddtest.NoMatch(t, p, `src/base\.py`, "what the default branch brought")
+		lddtest.Match(t, p, `(?m)^\+    return sum\(xs\) or 0$`, "the fix")
 	}
 	// A file both changed (the default branch, then the change) stays in.
 	support.Write(t, root, map[string]string{"src/base.py": "X = 3\n"})
 	for _, f := range startAt(t, root, env, head)["facets"].([]any) {
-		match(t, f.(map[string]any)["prompt"].(string), `(?m)^----- FILE src/base\.py -----$`, "a file both changed")
+		lddtest.Match(t, f.(map[string]any)["prompt"].(string), `(?m)^----- FILE src/base\.py -----$`, "a file both changed")
 	}
 	support.Write(t, root, map[string]string{"src/base.py": "X = 2\n"})
 	r = reviewRun(t, root, env, resultsFor(t, c, nil), "record", "--subject", c["subject"].(string), "--base", head)
-	equal(t, r.Code, 0, r.Stderr)
-	equal(t, reviews(t, root)["prism"]["done"], true)
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, reviews(t, root)["prism"]["done"], true)
 }
 
 // reviewedThenMainChangesTheFile is a full pass review at the change's
@@ -405,7 +406,7 @@ func reviewedThenMainChangesTheFile(t *testing.T) (root string, env []string, he
 	root, env, head = committedRepo(t)
 	full := startReview(t, root, env)
 	r := reviewRun(t, root, env, resultsFor(t, full, nil), "record", "--subject", full["subject"].(string))
-	equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
 	support.Git(t, root, "add", "-A")
 	support.Git(t, root, "commit", "-q", "-m", "record")
 	support.Git(t, root, "checkout", "-q", "main")
@@ -421,14 +422,14 @@ func reviewedThenMainChangesTheFile(t *testing.T) (root string, env []string, he
 func dueThenConfirmed(t *testing.T, root string, env []string, head string) {
 	t.Helper()
 	p := reviews(t, root)["prism"]
-	equal(t, []any{p["done"], p["pending"]}, []any{false, fixPending(head[:12])}, "the reviewed file the change had changed is the change's own")
+	lddtest.Equal(t, []any{p["done"], p["pending"]}, []any{false, fixPending(head[:12])}, "the reviewed file the change had changed is the change's own")
 	c := startAt(t, root, env, head)
 	for _, f := range c["facets"].([]any) {
-		match(t, f.(map[string]any)["prompt"].(string), `(?m)^----- FILE src/app\.py -----$`, "the confirmation's diff holds the file")
+		lddtest.Match(t, f.(map[string]any)["prompt"].(string), `(?m)^----- FILE src/app\.py -----$`, "the confirmation's diff holds the file")
 	}
 	r := reviewRun(t, root, env, resultsFor(t, c, nil), "record", "--subject", c["subject"].(string), "--base", head)
-	equal(t, r.Code, 0, r.Stderr)
-	equal(t, reviews(t, root)["prism"]["done"], true)
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, reviews(t, root)["prism"]["done"], true)
 }
 
 func TestReviewMergeTakingTheDefaultBranchsVersionOfAReviewedFileIsConfirmed(t *testing.T) {
@@ -442,7 +443,7 @@ func TestReviewSettingAReviewedFileBackToTheDefaultBranchsIsConfirmed(t *testing
 	t.Parallel()
 	root, env, head := reviewedThenMainChangesTheFile(t)
 	support.Git(t, root, "merge", "-q", "--no-edit", "-X", "ours", "main")
-	equal(t, reviews(t, root)["prism"]["done"], true, "the merge kept the reviewed file")
+	lddtest.Equal(t, reviews(t, root)["prism"]["done"], true, "the merge kept the reviewed file")
 	support.Write(t, root, map[string]string{"src/app.py": "def total(xs):\n    return sum(xs or [])\n"})
 	support.Git(t, root, "commit", "-q", "-am", "back to main's")
 	dueThenConfirmed(t, root, env, head)
@@ -456,7 +457,7 @@ func TestReviewStatusAndStartAgreeAtTheCap(t *testing.T) {
 	root, env, head := committedRepo(t)
 	full := startReview(t, root, env)
 	r := reviewRun(t, root, env, resultsFor(t, full, nil), "record", "--subject", full["subject"].(string))
-	equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
 	seen := map[bool]bool{}
 	for n := 3270; n <= 3360; n += 5 {
 		support.Write(t, root, map[string]string{"src/big.py": strings.Repeat("x = 'a long enough line of code to fill the prompt'\n", n)})
@@ -468,5 +469,5 @@ func TestReviewStatusAndStartAgreeAtTheCap(t *testing.T) {
 			t.Errorf("%d lines: status %q, but start --base exits %d: %s", n, pending, start.Code, start.Stderr)
 		}
 	}
-	equal(t, seen, map[bool]bool{false: true, true: true}, "the sizes straddle the cap")
+	lddtest.Equal(t, seen, map[bool]bool{false: true, true: true}, "the sizes straddle the cap")
 }

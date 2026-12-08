@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
@@ -28,7 +29,7 @@ var studioOutput = map[string]string{
 // own with the studio setting on.
 func studioProject(t *testing.T) (repo string, env []string) {
 	t.Helper()
-	base := temp(t)
+	base := lddtest.Temp(t)
 	repo, home := filepath.Join(base, "proj"), filepath.Join(base, "home")
 	support.Write(t, repo, map[string]string{"src/app.py": "X = 1\n", "openspec/config.yaml": "delivery: change\n", "openspec/specs/.keep": "", "openspec/changes/archive/.keep": ""})
 	support.Write(t, home, map[string]string{".config/jhon/settings.toml": "schema = 1\n\n[integrations]\nstudio = true\n"})

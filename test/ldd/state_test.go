@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
@@ -56,8 +57,8 @@ type stateFixture struct {
 // and the fakes on PATH.
 func stateProject(t *testing.T, mode string) stateFixture {
 	t.Helper()
-	root := support.GitRepo(t, temp(t))
-	bin := temp(t)
+	root := support.GitRepo(t, lddtest.Temp(t))
+	bin := lddtest.Temp(t)
 	calls := filepath.Join(bin, "calls")
 	if err := os.MkdirAll(calls, 0o755); err != nil {
 		t.Fatal(err)
@@ -128,51 +129,51 @@ func oneSave(t *testing.T, save []string) string {
 	t.Helper()
 	// save <title> <content> --type ldd-state --topic ldd-state/c1
 	tail := strings.Join(save[len(save)-4:], " ")
-	equal(t, save[1], "ldd state: c1", "the record's title")
-	equal(t, tail, "--type ldd-state --topic ldd-state/c1", "upserted by the change's topic key")
+	lddtest.Equal(t, save[1], "ldd state: c1", "the record's title")
+	lddtest.Equal(t, tail, "--type ldd-state --topic ldd-state/c1", "upserted by the change's topic key")
 	content := strings.Join(save[2:len(save)-4], "\n")
-	match(t, content, `(?m)^decisions:\n- #101 \(decision\) Send mail through the queue$`, content)
-	match(t, content, `(?m)^Refs:\nfile mailer\.go @ a/mailer\.go\nfunction Send @ a/mailer\.go$`, content)
-	noMatch(t, content, `@ \S+:\d|startLine|\b7\b`, "refs carry no line numbers")
+	lddtest.Match(t, content, `(?m)^decisions:\n- #101 \(decision\) Send mail through the queue$`, content)
+	lddtest.Match(t, content, `(?m)^Refs:\nfile mailer\.go @ a/mailer\.go\nfunction Send @ a/mailer\.go$`, content)
+	lddtest.NoMatch(t, content, `@ \S+:\d|startLine|\b7\b`, "refs carry no line numbers")
 	return content
 }
 
 func TestArchiveWritesTheChangeState(t *testing.T) {
 	t.Parallel()
 	f := stateProject(t, "")
-	recordRedGreen(t, filepath.Join(f.root, "openspec/changes/c1"), true)
+	lddtest.RecordRedGreen(t, filepath.Join(f.root, "openspec/changes/c1"), true)
 	r := f.jhon(t, "archive", "c1", "2026-11-16")
-	equal(t, r.Code, 0, r.Stderr)
-	equal(t, r.Stderr, "", "a written state adds no note")
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, r.Stderr, "", "a written state adds no note")
 	saves := f.saves(t)
-	equal(t, len(saves), 1, "one record")
+	lddtest.Equal(t, len(saves), 1, "one record")
 	if len(saves) != 1 {
 		t.FailNow()
 	}
 	content := oneSave(t, saves[0])
-	match(t, content, `(?m)^phase: archive\nslices: 1 of 2 done\nlast test run: passed 2026-09-20T10:01:00\.000Z\ndelivery: archived to openspec/changes/archive/2026-11-16-c1$`, content)
+	lddtest.Match(t, content, `(?m)^phase: archive\nslices: 1 of 2 done\nlast test run: passed 2026-09-20T10:01:00\.000Z\ndelivery: archived to openspec/changes/archive/2026-11-16-c1$`, content)
 }
 
 func TestVerifyWritesAndUpdatesTheChangeState(t *testing.T) {
 	t.Parallel()
 	f := stateProject(t, "")
-	equal(t, f.jhon(t, "executions", "run", "c1").Code, 0, "the change's tests run")
+	lddtest.Equal(t, f.jhon(t, "executions", "run", "c1").Code, 0, "the change's tests run")
 	r := f.jhon(t, "executions", "verify", "c1", "--verdict", "fail", "--note", "first")
-	equal(t, r.Code, 0, r.Stderr)
-	equal(t, r.Stderr, "", "a written state adds no note")
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, r.Stderr, "", "a written state adds no note")
 	r = f.jhon(t, "executions", "verify", "c1", "--verdict", "fail", "--note", "second")
-	equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
 	saves := f.saves(t)
-	equal(t, len(saves), 2, "one save per verify")
+	lddtest.Equal(t, len(saves), 2, "one save per verify")
 	if len(saves) != 2 {
 		t.FailNow()
 	}
 	for _, s := range saves {
 		content := oneSave(t, s)
-		match(t, content, `(?m)^phase: verify\nslices: 1 of 2 done\nlast test run: passed \S+, light verify fail\ndelivery: light verify fail of tree [0-9a-f]+$`, content)
+		lddtest.Match(t, content, `(?m)^phase: verify\nslices: 1 of 2 done\nlast test run: passed \S+, light verify fail\ndelivery: light verify fail of tree [0-9a-f]+$`, content)
 	}
-	equal(t, saves[0][1], saves[1][1], "the second verify updates the same record, by title")
-	equal(t, saves[0][len(saves[0])-1], saves[1][len(saves[1])-1], "and by topic key, which engram save --topic upserts")
+	lddtest.Equal(t, saves[0][1], saves[1][1], "the second verify updates the same record, by title")
+	lddtest.Equal(t, saves[0][len(saves[0])-1], saves[1][len(saves[1])-1], "and by topic key, which engram save --topic upserts")
 }
 
 func TestASliceCommitWritesTheChangeStateOnceItLands(t *testing.T) {
@@ -184,10 +185,10 @@ func TestASliceCommitWritesTheChangeStateOnceItLands(t *testing.T) {
 	})
 	r := support.Hook(t, f.env, "route-guard", map[string]any{"tool_name": "Bash", "tool_input": map[string]any{"command": "git add -A && git commit -m 'slice 2'"},
 		"cwd": f.root, "permission_mode": "default"})
-	equal(t, r.Code, 0, r.Stderr)
-	equal(t, r.Stderr, "", "nothing on stderr")
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, r.Stderr, "", "nothing on stderr")
 	time.Sleep(500 * time.Millisecond)
-	equal(t, len(f.saves(t)), 0, "nothing is written before the commit lands")
+	lddtest.Equal(t, len(f.saves(t)), 0, "nothing is written before the commit lands")
 	support.Git(t, f.root, "add", "-A")
 	support.Git(t, f.root, "commit", "-q", "-m", "slice 2")
 	head := strings.TrimSpace(support.Git(t, f.root, "rev-parse", "HEAD"))
@@ -195,19 +196,19 @@ func TestASliceCommitWritesTheChangeStateOnceItLands(t *testing.T) {
 	for end := time.Now().Add(15 * time.Second); len(saves) == 0 && time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
 		saves = f.saves(t)
 	}
-	equal(t, len(saves), 1, "one record once the commit lands")
+	lddtest.Equal(t, len(saves), 1, "one record once the commit lands")
 	if len(saves) != 1 {
 		t.FailNow()
 	}
 	content := oneSave(t, saves[0])
-	match(t, content, `(?m)^phase: apply\nslices: 2 of 2 done\nlast test run: none on record\ndelivery: Slice 2: b committed at `+head[:12]+`$`, content)
+	lddtest.Match(t, content, `(?m)^phase: apply\nslices: 2 of 2 done\nlast test run: none on record\ndelivery: Slice 2: b committed at `+head[:12]+`$`, content)
 }
 
 func TestAFailingSlowOrAbsentEngramLeavesTheTransitionAlone(t *testing.T) {
 	t.Parallel()
 	archive := func(mode, engram string) (support.Result, time.Duration) {
 		f := stateProject(t, mode)
-		recordRedGreen(t, filepath.Join(f.root, "openspec/changes/c1"), true)
+		lddtest.RecordRedGreen(t, filepath.Join(f.root, "openspec/changes/c1"), true)
 		if engram != "" {
 			f.env = append(f.env, "JHON_ENGRAM="+engram)
 		}
@@ -215,16 +216,16 @@ func TestAFailingSlowOrAbsentEngramLeavesTheTransitionAlone(t *testing.T) {
 		return f.jhon(t, "archive", "c1", "2026-11-16"), time.Since(start)
 	}
 	want, _ := archive("", support.NoEngram)
-	equal(t, want.Code, 0, want.Stderr)
-	equal(t, want.Stderr, "", "absent: no note")
+	lddtest.Equal(t, want.Code, 0, want.Stderr)
+	lddtest.Equal(t, want.Stderr, "", "absent: no note")
 	for _, c := range []struct{ mode, note string }{
 		{"fail", "jhon: the state of c1 was not saved to Engram (engram: database is locked); the archive stands\n"},
 		{"slow", "jhon: the state of c1 was not saved to Engram (no answer within 3s); the archive stands\n"},
 	} {
 		r, took := archive(c.mode, "")
-		equal(t, r.Code, want.Code, c.mode)
-		equal(t, r.Stdout, want.Stdout, c.mode+": the same output")
-		equal(t, r.Stderr, c.note, c.mode+": one note")
+		lddtest.Equal(t, r.Code, want.Code, c.mode)
+		lddtest.Equal(t, r.Stdout, want.Stdout, c.mode+": the same output")
+		lddtest.Equal(t, r.Stderr, c.note, c.mode+": one note")
 		if took > 6*time.Second {
 			t.Errorf("%s: the archive took %s", c.mode, took)
 		}
@@ -235,14 +236,14 @@ func TestTheHandoffSearchCarriesTheDiffsNames(t *testing.T) {
 	t.Parallel()
 	f := stateProject(t, "")
 	r := f.jhon(t, "context", "c1", "--phase", "none", "--handoff")
-	equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
 	var searches []string
 	for _, c := range f.engramCalls(t) {
 		if c[0] == "search" {
 			searches = append(searches, c[1])
 		}
 	}
-	equal(t, len(searches), 2, "the two types")
+	lddtest.Equal(t, len(searches), 2, "the two types")
 	if len(searches) != 2 {
 		t.FailNow()
 	}
