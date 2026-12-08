@@ -1,5 +1,5 @@
 /**
- * shell/lib/writer-guard.ts — T117c (L720): in writer mode the main session
+ * shell/lib/guards/writer-guard.ts — T117c (L720): in writer mode the main session
  * edits inline only a change cheaper than starting a builder, at most
  * WRITER_INLINE_LINES changed lines per owner request (T117e: summed over
  * its calls since the owner's last message); a larger edit or write is
@@ -15,7 +15,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
-import { LDD_LAYOUT_DIRS } from "./conversation/lean-context.ts";
+import { LDD_LAYOUT_DIRS } from "../conversation/lean-context.ts";
 
 /** The most lines one inline edit or write may change in writer mode. */
 export const WRITER_INLINE_LINES = 20;

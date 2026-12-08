@@ -6,7 +6,7 @@
  * runs (LINES_END_WITH_AGENT_ENV), which then let a wait loop run. A
  * top-level session gets neither.
  */
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -14,10 +14,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
-import { LINES_END_WITH_AGENT_ENV, wireSandbox } from "../lib/sandbox.ts";
-import { waitFor } from "./support/bounded-wait.ts";
+import { LINES_END_WITH_AGENT_ENV, wireSandbox } from "../../lib/guards/sandbox.ts";
+import { waitFor } from "../support/bounded-wait.ts";
 
-const LIB = join(dirname(fileURLToPath(import.meta.url)), "..", "lib", "sandbox.ts");
+const LIB = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "lib", "guards", "sandbox.ts");
 
 function scratch(t: TestContext, prefix: string): string {
 	const d = realpathSync(mkdtempSync(join(tmpdir(), prefix)));

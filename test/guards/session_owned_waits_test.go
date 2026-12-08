@@ -1,7 +1,7 @@
 // T273: a sub-agent's processes end with it, so its wait loop runs. The
 // unbounded-wait refusal (a sub-agent that ends or is stopped leaves the
 // loop sleeping) holds only where nothing ends the loop with the agent: a
-// pi child says its commands end with it (shell/lib/sandbox.ts,
+// pi child says its commands end with it (shell/lib/guards/sandbox.ts,
 // endWithAgent) through JHON_LINES_END_WITH_AGENT in the environment the
 // guard inherits, never through a command's.
 

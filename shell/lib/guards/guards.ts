@@ -1,5 +1,5 @@
 /**
- * pi/guards.ts — how Jhon's guards judge a pi tool call.
+ * shell/lib/guards/guards.ts — how Jhon's guards judge a pi tool call.
  *
  * Each call is reshaped as the Claude Code hook payload the guards read and
  * run past `jhon hook <name>`: a shell command (`bash`, and any tool whose
@@ -39,7 +39,7 @@ export type JhonPiConfig = {
 export const CONFIG_FILE = "jhon.json";
 
 /** The surface of the binary this shell consumes (CONTRACT.md), as its package.json names it. */
-export const SHELL_CONTRACT: string = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).jhon.contract;
+export const SHELL_CONTRACT: string = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).jhon.contract;
 
 /**
  * How long a guard may take before its call is refused, and `jhon contract`
@@ -175,7 +175,7 @@ const callKey = (toolName: string, input: Record<string, unknown>, cwd: string) 
  * T273b: the folders the engine opens for one Bash call's line (pre-tool's
  * `jhonAlsoWrite`, the folders the owner's mode or grant covers), by call,
  * until the bash tool runs that line with `jhon sandbox run --also-write`
- * (lib/sandbox.ts). They come from the hook's answer only, never from the
+ * (lib/guards/sandbox.ts). They come from the hook's answer only, never from the
  * command.
  */
 const alsoWrites = new Map<string, string[]>();
@@ -327,7 +327,7 @@ export function inspectArgv(command: string): string[] {
 /**
  * Run a line the inspect guard admits (read-only by construction, T271)
  * through bash, as inspectArgv gives it; a long one never freezes the TUI.
- * `start` says how that argv starts in this session (lib/sandbox.ts: in the
+ * `start` says how that argv starts in this session (lib/guards/sandbox.ts: in the
  * sandbox with `sandbox.mode` on, or refused where it cannot run); without
  * it, the program itself.
  */

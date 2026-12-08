@@ -50,7 +50,7 @@ As it stands today:
 - `shell/extensions/`: the five entry points pi loads (`jhon.ts`, `ui.ts`,
   `pretty.ts`, `todo.ts`, `quiet.ts`). They register the shell with pi.
 - `shell/lib/`: the code behind them. Most modules sit directly in this
-  folder: sub-agents, the guards' bridge to the binary (`lib/guards.ts`),
+  folder: sub-agents, the guards' bridge to the binary (`lib/guards/guards.ts`),
   the sandbox, settings, telemetry.
 - `shell/lib/conversation/`: the main session's startup, context, prompts,
   compaction, profiles and stop announcement.
@@ -73,7 +73,7 @@ into a question for the binary and shows the answer.
    (`runtimes/claude-code/plugin/hooks/hooks.json`), which runs
    `jhon hook agent-hooks <agent>`; that runs the hooks the agent's rendered
    definition names, among them `jhon hook pre-tool`. pi runs the shell's
-   `shell/lib/guards.ts`, which runs `jhon hook pre-tool` itself. Either way
+   `shell/lib/guards/guards.ts`, which runs `jhon hook pre-tool` itself. Either way
    the call goes to the binary as JSON on stdin.
 3. `engine/internal/entry/hook` reads that JSON. `pre-tool` runs each of
    the agent's guards (`safety-guard`, `vcs-guard`, `scope-guard`, and the

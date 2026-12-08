@@ -20,7 +20,7 @@
 //     and what the mode passes passes for them too.
 //
 // pi's path, the shell's judge(), runs the same table in
-// shell/test/mode-matrix.test.ts.
+// shell/test/guards/mode-matrix.test.ts.
 
 package guards
 

@@ -55,7 +55,7 @@ func inspectionPagingPreTool(t *testing.T, cwd, command string) support.Result {
 }
 
 // t300Pi runs the line as pi's inspect tool hands it to the guard
-// (shell/lib/guards.ts inspect): inspect-guard alone, with the readers.
+// (shell/lib/guards/guards.ts inspect): inspect-guard alone, with the readers.
 func inspectionPagingPi(t *testing.T, cwd, command string) support.Result {
 	t.Helper()
 	return hook(t, nil, "inspect-guard", readOnlyForms, map[string]any{"tool_name": "Bash", "cwd": cwd, "tool_input": cmd(command)})

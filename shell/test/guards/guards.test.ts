@@ -7,7 +7,7 @@
  *   jhon test
  */
 
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, chmodSync } from "node:fs";
@@ -15,9 +15,9 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { formatEdited, judge, type CallContext, type JhonPiConfig } from "../lib/guards.ts";
+import { formatEdited, judge, type CallContext, type JhonPiConfig } from "../../lib/guards/guards.ts";
 
-const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const HOOK_BIN = process.env.JHON_TEST_BIN || join(REPO, "build", "jhon");
 const SCRATCH = realpathSync(mkdtempSync(join(tmpdir(), "jhon-guards-")));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
@@ -184,7 +184,7 @@ test("an edit or a write of a file no formatter takes starts one hook process; a
   assert.match(note ?? "", /jhon: gofmt reformatted a\.go; read it again before the next edit/);
 });
 
-// Append to shell/test/guards.test.ts (uses its repo, SCRATCH, HOOK_BIN, configOf, judge, formatEdited, CallContext).
+// Append to shell/test/guards/guards.test.ts (uses its repo, SCRATCH, HOOK_BIN, configOf, judge, formatEdited, CallContext).
 // T276 verify E2: pi's default parallel mode preflights every sibling tool call of one
 // assistant message (tool_call) before any of them runs (pi docs/extensions.md:979). A Go
 // file written in the same message as its go.mod is judged while go.mod does not exist yet;

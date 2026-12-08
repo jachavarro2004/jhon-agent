@@ -197,7 +197,7 @@ func adviceOf(t *testing.T, out string) string {
 // agent to set LDD up, naming the init steps (T89, L646; an advisory since
 // T153, L957: nothing destructive is refused), for every tool that writes a
 // file and a Bash command the safety guard reads as writing one; pi's edit
-// and write reach the hook as Edit and Write (shell/lib/guards.ts
+// and write reach the hook as Edit and Write (shell/lib/guards/guards.ts
 // claudeCall). Writes that set LDD up, read-only work, and every edit once
 // the config exists pass with no note.
 func TestNoLayoutFirstCodeEditIsAnAdvisory(t *testing.T) {

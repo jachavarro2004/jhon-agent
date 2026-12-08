@@ -36,7 +36,7 @@ func alwaysCoversWrite(cwd, abs string) string {
 }
 
 // RuntimeKey is the payload field pi's shell sets on every call it has the
-// guards judge (shell/lib/guards.ts, shell/CONTRACT.md), RuntimePi its
+// guards judge (shell/lib/guards/guards.ts, shell/CONTRACT.md), RuntimePi its
 // value: Claude Code's payloads carry no such field.
 const (
 	RuntimeKey = "jhon_runtime"

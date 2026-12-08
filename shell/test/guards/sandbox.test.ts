@@ -1,10 +1,10 @@
 /**
  * T128b (L894): the OS sandbox around the commands the model chooses in pi
- * (lib/sandbox.ts). A fake jhon answers `sandbox status --json`, logs every
+ * (lib/guards/sandbox.ts). A fake jhon answers `sandbox status --json`, logs every
  * call with its argv and folder, and runs what `sandbox run` is given; one
  * test runs the tree's own binary under real bubblewrap.
  */
-import "./isolated-env.ts";
+import "../isolated-env.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -13,17 +13,17 @@ import { dirname, join } from "node:path";
 import test, { after, beforeEach, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createBashToolDefinition } from "@earendil-works/pi-coding-agent";
-import jhon, { CONFIG_FILE } from "../extensions/jhon.ts";
-import { childEnv } from "../lib/agents/agents.ts";
-import { registerBackgroundTasks } from "../lib/agents/background-tasks-tools.ts";
-import { createTaskRegistry } from "../lib/agents/background-tasks.ts";
-import { HOOK_TIMEOUT_MS, SHELL_CONTRACT } from "../lib/guards.ts";
-import { readSandboxStatus, SANDBOX_READ_REUSE_MS, sandboxOperations, sandboxShown, sandboxVerdict, wireSandbox } from "../lib/sandbox.ts";
-import { SANDBOX_EVENT } from "../lib/events.ts";
-import { waitFor } from "./support/bounded-wait.ts";
-import { useMemorySettings } from "./fake-jhon-settings.ts";
+import jhon, { CONFIG_FILE } from "../../extensions/jhon.ts";
+import { childEnv } from "../../lib/agents/agents.ts";
+import { registerBackgroundTasks } from "../../lib/agents/background-tasks-tools.ts";
+import { createTaskRegistry } from "../../lib/agents/background-tasks.ts";
+import { HOOK_TIMEOUT_MS, SHELL_CONTRACT } from "../../lib/guards/guards.ts";
+import { readSandboxStatus, SANDBOX_READ_REUSE_MS, sandboxOperations, sandboxShown, sandboxVerdict, wireSandbox } from "../../lib/guards/sandbox.ts";
+import { SANDBOX_EVENT } from "../../lib/events.ts";
+import { waitFor } from "../support/bounded-wait.ts";
+import { useMemorySettings } from "../fake-jhon-settings.ts";
 
-const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 
 type Status = { mode: "on" | "off"; can_run: boolean; reason: string; fix: string; project?: string; timed_out?: boolean };
 const ON: Status = { mode: "on", can_run: true, reason: "", fix: "", project: "@cwd" };
@@ -619,7 +619,7 @@ function suite(): void {
 		return file;
 	}
 
-	/** The bash argv an inspect line runs as (shell/lib/guards.ts inspectArgv, T271). */
+	/** The bash argv an inspect line runs as (shell/lib/guards/guards.ts inspectArgv, T271). */
 	const viaBash = (line: string) => ["env", "-u", "BASH_ENV", "-u", "ENV", "bash", "--noprofile", "--norc", "-c", line];
 	/** The commands the fake's guards were given, as they read them. */
 	const judged = (fake: Fake) => readFileSync(join(dirname(fake.bin), "hooks.log"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l).tool_input.command);
@@ -863,7 +863,7 @@ async function proveInRealPi(): Promise<void> {
 			const services = await createAgentSessionServices({ cwd, agentDir, modelRuntime,
 				settingsManager: SettingsManager.inMemory({ retry: { enabled: false }, compaction: { enabled: false } }),
 				resourceLoaderOptions: { noExtensions: true, noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true,
-					additionalExtensionPaths: sandboxed ? [fileURLToPath(new URL("./fixtures/sandbox-extension.ts", import.meta.url))] : [] },
+					additionalExtensionPaths: sandboxed ? [fileURLToPath(new URL("../fixtures/sandbox-extension.ts", import.meta.url))] : [] },
 			});
 			assert.deepEqual(services.resourceLoader.getExtensions().errors, []);
 			return { ...(await createAgentSessionFromServices({ services, sessionManager, sessionStartEvent })), services, diagnostics: services.diagnostics };

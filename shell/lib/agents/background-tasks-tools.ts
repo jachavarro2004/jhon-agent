@@ -255,7 +255,7 @@ export interface BackgroundTasksDeps {
 	/** The shell jobs run in; pi's configured Bash by default. */
 	shell?: (cwd: string, byOwner?: boolean) => { operations: JobExecOperations; commandPrefix?: string };
 	/**
-	 * The sandbox's operations for a command the agent starts (lib/sandbox.ts):
+	 * The sandbox's operations for a command the agent starts (lib/guards/sandbox.ts):
 	 * undefined runs it unwrapped; a refusal is thrown before any job starts.
 	 */
 	sandbox?: (shellPath: string | undefined) => JobExecOperations | undefined;

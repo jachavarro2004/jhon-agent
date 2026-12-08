@@ -31,7 +31,7 @@ import (
 var guardedTools = []string{"Read", "Grep", "Glob", "Edit", "MultiEdit", "Write", "NotebookEdit", "Bash", "Agent", "SendMessage", "Task"}
 
 // replayEntry is the hook entry the bench conditions run, pi's and Claude
-// Code's alike (shell/lib/guards.ts, the render's `hook pre-tool`), without
+// Code's alike (shell/lib/guards/guards.ts, the render's `hook pre-tool`), without
 // framework-guard, whose protected paths are the bench HOME's.
 var replayEntry = []string{"hook", "pre-tool", "--agent", "*", "safety-guard", "vcs-guard", ".git", "secrets-guard", "route-guard"}
 

@@ -163,14 +163,14 @@ func PreTool(args []string, io IO) int {
 		}
 	}
 	// pi builds the run's argv itself: the folders the sandbox opens for
-	// this line go with the answer (T273b, shell/lib/guards.ts).
+	// this line go with the answer (T273b, shell/lib/guards/guards.ts).
 	var opened []string
 	if name == "*" && tool == "Bash" {
 		if p, ok := read(bytes.NewReader(payload)); ok {
 			opened = openedFor(p)
 		}
 		// A session that pinned a project runs the line in the sandbox
-		// (shell/lib/sandbox.ts): its run takes this judgement (T286 S2).
+		// (shell/lib/guards/sandbox.ts): its run takes this judgement (T286 S2).
 		if _, pinned := sandbox.ProjectFolder(os.Getenv(sandbox.ProjectEnv)); pinned {
 			recordJudgedLine(payload, ask != nil)
 		}
@@ -191,7 +191,7 @@ func PreTool(args []string, io IO) int {
 }
 
 // formatterKey is the field of pre-tool's answer that tells pi's shell no
-// formatter could take an edited or written file (shell/lib/guards.ts):
+// formatter could take an edited or written file (shell/lib/guards/guards.ts):
 // its value is "none", and pi then runs no format-edit for the call (T276).
 // formatterQuery is the payload field pi asks with; nothing else asks,
 // and a payload without it gets the answer as before.

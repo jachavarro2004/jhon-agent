@@ -45,7 +45,7 @@ export interface BarModel {
 	dirty?: number;
 	/** What other extensions report on pi's status line (ctx.ui.setStatus), in their keys' order. */
 	statuses?: string[];
-	/** What the session's pin means for the commands (lib/sandbox.ts sandboxShown); unknown until the pin is read. */
+	/** What the session's pin means for the commands (lib/guards/sandbox.ts sandboxShown); unknown until the pin is read. */
 	sandbox?: "on" | "off" | "not running";
 	/** Why the sandbox is not running, in a few words. */
 	sandboxWhy?: string;

@@ -250,7 +250,7 @@ func (r *run) output(ctx context.Context, i int, cwd string, args []string, stdi
 var noEngram = "JHON_" + strings.ToUpper(integrations.Engram) + "=/dev/null/" + integrations.Engram
 
 // guardArgs are the guards pi's shell names and their arguments
-// (shell/lib/guards.ts), from the installed pi config when it has them.
+// (shell/lib/guards/guards.ts), from the installed pi config when it has them.
 func guardArgs(home string) []string {
 	var cfg struct{ VcsDirs, Protected []string }
 	if b, err := os.ReadFile(filepath.Join(home, ".pi", "jhon", "jhon.json")); err != nil || json.Unmarshal(b, &cfg) != nil || len(cfg.VcsDirs) == 0 {

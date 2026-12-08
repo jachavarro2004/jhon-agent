@@ -444,7 +444,7 @@ test("a regular (not fullscreen) terminal's footer is the status bar alone: bran
 	assert.match(factory(fakeTui, plainTheme, footerData).render(160)[0]!, /^ ⎇ main +claude/, "unread: no segment");
 });
 
-// L1489 (T174-S4): the bar says what lib/sandbox.ts's pin says, never `on` for a sandbox that cannot run.
+// L1489 (T174-S4): the bar says what lib/guards/sandbox.ts's pin says, never `on` for a sandbox that cannot run.
 test("the status bar's sandbox is the pin's real state: on, off, or not running and why", async (t) => {
 	const home = mkdtempSync(join(tmpdir(), "jhon-sandbox-state-"));
 	t.after(() => rmSync(home, { recursive: true, force: true }));
