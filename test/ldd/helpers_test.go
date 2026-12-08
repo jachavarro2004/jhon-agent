@@ -1,7 +1,8 @@
-// Package ldd holds the conformance tests of the LDD commands: status,
-// context, deliver, executions, risk, mutate, init's discovery, projects,
-// compose, and the archive move script. They run the jhon binary and judge
-// its output and its effects on disk.
+// Package ldd holds the conformance tests of the small LDD commands:
+// mutate, init's discovery, projects, compose, the VCS state and their
+// output. The larger subjects have a folder each beside it (status,
+// executions, review, risk, deliver, workspace), sharing lddtest. They run
+// the jhon binary and judge its output and its effects on disk.
 package ldd
 
 import (

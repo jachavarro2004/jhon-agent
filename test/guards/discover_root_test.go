@@ -1,7 +1,7 @@
 // Project discovery stops at the git toplevel (L477, owner L786/L853): an
 // openspec/ or ldd/ in a folder above a repository is not that
 // repository's. route-guard and scope-guard judge the repository by its own
-// layout; status sees no project there (test/ldd/native_layout_test.go).
+// layout; status sees no project there (test/ldd/status/native_layout_test.go).
 
 package guards
 
