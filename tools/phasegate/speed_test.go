@@ -109,9 +109,9 @@ func TestMeasureRunsOneAtATimeAndFailsAProjectWhoseObjectsGrew(t *testing.T) {
 		t.Errorf("two calls ran at once:\n%s", logText)
 	}
 	calls := regexp.MustCompile(`(?m)^CALL nice=(\d+) `).FindAllStringSubmatch(string(logText), -1)
-	// version, then per project 5 status, 1 risk (unknown), 3x5 hooks, 1 sandbox status, 5 sandbox runs.
-	if len(calls) != 1+2*(5+1+15+1+5) {
-		t.Errorf("%d calls, want %d:\n%s", len(calls), 1+2*27, logText)
+	// version, then per project 5 status, 1 risk (unknown), 4x5 hooks, 1 sandbox status, 5 sandbox runs.
+	if len(calls) != 1+2*(5+1+20+1+5) {
+		t.Errorf("%d calls, want %d:\n%s", len(calls), 1+2*32, logText)
 	}
 	for _, c := range calls {
 		if n, _ := strconv.Atoi(c[1]); n < 10 {
@@ -119,7 +119,7 @@ func TestMeasureRunsOneAtATimeAndFailsAProjectWhoseObjectsGrew(t *testing.T) {
 		}
 	}
 
-	// The hook calls: the main agent's guards, three payloads.
+	// The hook calls: the main agent's guards, their payloads.
 	for _, want := range []string{
 		// Pinned to the project, as `jhon start` pins a session's sandbox.
 		" sp=" + projects[0] + " hook pre-tool --agent jhon-orchestrator safety-guard vcs-guard .git .hg framework-guard ",
@@ -283,7 +283,7 @@ func TestMeasureAgainstTimesTwoBinariesBackToBack(t *testing.T) {
 	}
 	pairs := strings.TrimSuffix(strings.Repeat("old new ", 5), " ")
 	want := map[string]string{"status --json": pairs, "risk": "old new new new new new",
-		"hook pre-tool": strings.TrimSuffix(strings.Repeat("old new ", 15), " "), "sandbox run": pairs}
+		"hook pre-tool": strings.TrimSuffix(strings.Repeat("old new ", 20), " "), "sandbox run": pairs}
 	var wantOrder []string
 	for _, p := range []string{"acme-api", "acme-web"} {
 		for _, c := range []string{"status --json", "risk", "hook pre-tool", "sandbox run"} {
@@ -368,5 +368,78 @@ func TestTimedKillsACallAtItsTimeout(t *testing.T) {
 	r = timed(t.TempDir(), os.Environ(), []byte("in"), 5*time.Second, "sh", "-c", "cat >/dev/null; echo no >&2; exit 3")
 	if r.timedOut || r.code != 3 || r.stderr != "no\n" || r.elapsed <= 0 {
 		t.Errorf("result %+v", r)
+	}
+}
+
+// The merge hook is timed with the Bash call the owner's merge makes, its
+// head pinned to the project's HEAD; a project with no HEAD to read skips
+// the row with its reason. The project's objects stay as they were.
+func TestMeasureTimesTheMergeHookAtTheProjectsHeadAndSkipsItWithoutOne(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", filepath.Join(dir, "home"))
+	log := filepath.Join(dir, "fake.log")
+	t.Setenv("PHASEGATE_FAKE_LOG", log)
+	fake := filepath.Join(dir, "bin", "jhon")
+	writeFile(t, fake, fakeScript, 0o755)
+	root := filepath.Join(dir, "root")
+	writeFile(t, filepath.Join(root, "prose", "contracts", "vocabulary.yaml"), "vcs_dirs: [.git]\n", 0o644)
+	committed, unborn := filepath.Join(dir, "committed"), filepath.Join(dir, "unborn")
+	for _, p := range []string{committed, unborn} {
+		writeFile(t, filepath.Join(p, "app.txt"), "hi\n", 0o644)
+		gitIn(t, p, "init", "-q", "-b", "main")
+	}
+	gitIn(t, committed, "add", "-A")
+	gitIn(t, committed, "commit", "-q", "-m", "base")
+	head, err := exec.Command("git", "-C", committed, "rev-parse", "HEAD").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sha := strings.TrimSpace(string(head))
+	pf := filepath.Join(dir, "projects.txt")
+	writeFile(t, pf, committed+"\n"+unborn+"\n", 0o644)
+	out, empty := filepath.Join(dir, "out"), filepath.Join(dir, "empty")
+	if err := os.MkdirAll(empty, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"measure", "--label", "m", "--jhon", fake, "--projects-file", pf, "--out", out, "--repo", empty,
+		"--jhon-root", root, "--pi-sessions", empty, "--claude-projects", empty}, &stdout, &stderr); code != 0 {
+		t.Fatalf("exit %d, want 0; stderr %s\nstdout %s", code, stderr.String(), stdout.String())
+	}
+	raw, err := os.ReadFile(filepath.Join(out, "m.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := readRecord(filepath.Join(out, "m.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Speed == nil || len(r.Speed.Projects) != 2 {
+		t.Fatalf("speed %+v", r.Speed)
+	}
+	p1, p2 := r.Speed.Projects[0], r.Speed.Projects[1]
+	if tm, ok := p1.Commands["hook-gh-pr-merge"]; !ok || tm.Runs != 5 || tm.ExitCodes["0"] != 5 || tm.MedianMS <= 0 {
+		t.Errorf("p1 hook-gh-pr-merge = %+v, %v", tm, ok)
+	}
+	if p1.ObjectsGrew || p1.Before != p1.After || p1.Before.Project == 0 {
+		t.Errorf("p1 objects: grew %v, before %+v, after %+v", p1.ObjectsGrew, p1.Before, p1.After)
+	}
+	if _, timed := p2.Commands["hook-gh-pr-merge"]; timed || p2.Skipped["hook-gh-pr-merge"] != "the project has no readable HEAD" {
+		t.Errorf("p2 hook-gh-pr-merge: timed %v, skipped %q", timed, p2.Skipped["hook-gh-pr-merge"])
+	}
+
+	logText, _ := os.ReadFile(log)
+	payload := `"tool_input":{"command":"gh pr merge 1 --rebase --match-head-commit ` + sha + `"}`
+	if n := strings.Count(string(logText), payload); n != 5 {
+		t.Errorf("the merge payload was sent %d times, want 5:\n%s", n, logText)
+	}
+	if n := strings.Count(string(logText), `"command":"gh pr merge `); n != 5 {
+		t.Errorf("%d merge payloads in all, want 5 (none in the project with no HEAD):\n%s", n, logText)
+	}
+	for _, bad := range []string{sha, "gh pr merge"} {
+		if strings.Contains(string(raw), bad) {
+			t.Errorf("the record holds %q:\n%s", bad, raw)
+		}
 	}
 }

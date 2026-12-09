@@ -76,6 +76,10 @@ func project(s *Speed, index int) *ProjectSpeed {
 
 func ceiling(command string) int {
 	switch {
+	case command == "hook-gh-pr-merge":
+		// A merge is judged once per pull request, not on every tool call:
+		// only its growth against the base counts.
+		return 0
 	case strings.HasPrefix(command, "hook-"):
 		return hookCeilingMS
 	case command == "status":

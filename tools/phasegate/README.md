@@ -32,8 +32,9 @@ cannot be read, 0 otherwise. Run it from the owner's terminal, outside Jhon's sa
 
 - **Speed.** For each project in `--projects-file` (one absolute path per line, `#` comments; the owner's file,
   never tracked), each command runs 5 times and its median and maximum are recorded in milliseconds:
-  `jhon status --json`; `jhon risk`; `jhon hook pre-tool` with three Claude Code payloads (a `git status` Bash
-  call, an Edit of the first tracked file, a `gh pr create --fill` Bash call); and `jhon sandbox run -- true` when
+  `jhon status --json`; `jhon risk`; `jhon hook pre-tool` with four Claude Code payloads (a `git status` Bash
+  call, an Edit of the first tracked file, a `gh pr create --fill` Bash call, a
+  `gh pr merge 1 --rebase --match-head-commit <the project's HEAD>` Bash call, skipped when HEAD cannot be read); and `jhon sandbox run -- true` when
   `jhon sandbox status --json` says it can run. The hook call is the main session's as the Claude Code render
   writes it: `--agent jhon-orchestrator` with safety-guard, vcs-guard (the vocabulary's VCS directories),
   framework-guard (the install's paths), secrets-guard and route-guard (the bounded writers), read from the
@@ -85,7 +86,7 @@ The record holds counts only: no command text, no path, no project name (a proje
 projects file, so keep the file's order between phases).
 
 **Tolerances** (`compare.go`): a median time is worse when it grows by more than 25% and by more than 100 ms; a
-hook median over 1000 ms or a status median over 3000 ms is worse even with no base; stops per 100 tool results
+hook median over 1000 ms (the merge hook's aside: a merge is judged once per pull request, so only its growth counts) or a status median over 3000 ms is worse even with no base; stops per 100 tool results
 is worse when it grows by more than 10% (per class, per runtime and the delivery notes are shown, not gated); a budget is worse when its headroom is
 below 0; hygiene is worse when the leftovers grow; a result is worse when it goes from pass to fail, or fails
 with no base result (a fail in both is shown as `still fails`). A project whose objects grew is worse. Friction
