@@ -95,7 +95,7 @@ func closeDataSlice(t *testing.T, root, command string) string {
 }
 
 const (
-	testmonRun       = "uv run --with pytest-testmon pytest --testmon"
+	testmonRun       = "uv run --with 'pytest-testmon<2.4.2' pytest --testmon"
 	dataReachRefusal = "this commit closes Slice 1: a of c1, and it changes app/repo/query.py under a declared data-access path (executions_data_access), and no test declared as real-database (executions_database_tests) reached it in the recorded run on this tree, by pytest-testmon's record: a test declared as real-database must reach it in the recorded run. Write or select one that runs it against the database, run `jhon executions run c1 --affected <base>` on the slice as it will be committed, then commit."
 )
 
@@ -191,7 +191,7 @@ func TestNoTestmonRecordLeavesTheReachUncheckedAndSaysSo(t *testing.T) {
 // modules ran only those; one that names none ran whatever its record
 // selected; a whole or own run as before.
 func TestRanModuleReadsATestmonCommandThatNamesModules(t *testing.T) {
-	testmon := "mkdir -p '/c' && TESTMON_DATAFILE='/c/x.db' uv run --with pytest-testmon pytest --testmon --rootdir='/r'"
+	testmon := "mkdir -p '/c' && TESTMON_DATAFILE='/c/x.db' uv run --with 'pytest-testmon<2.4.2' pytest --testmon --rootdir='/r'"
 	for _, c := range []struct {
 		command string
 		want    bool
@@ -217,7 +217,7 @@ func TestRanModuleReadsATestmonCommandThatNamesModules(t *testing.T) {
 // rest may not have run, so only the first counts; a pytest-testmon part
 // that names no module ran whatever its record selected, wherever it is.
 func TestRanModuleCountsAPartOnlyWhenItRan(t *testing.T) {
-	testmon := "mkdir -p '/c' && TESTMON_DATAFILE='/c/x.db' uv run --with pytest-testmon pytest --testmon --rootdir='/r'"
+	testmon := "mkdir -p '/c' && TESTMON_DATAFILE='/c/x.db' uv run --with 'pytest-testmon<2.4.2' pytest --testmon --rootdir='/r'"
 	q, u := "'tests/db/test_q.py'", "'tests/test_u.py'"
 	for _, c := range []struct {
 		command string

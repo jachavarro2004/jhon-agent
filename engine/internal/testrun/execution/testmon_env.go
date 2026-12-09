@@ -72,7 +72,7 @@ const envNameOf = `def name_of(packages, python):
 // options) and the uv.lock and .python-version nearest the project at
 // projectPath under root, up to top. Checkouts with one stamp have had one
 // environment (Remember), until a new release of a package the lock does not
-// pin (the `--with pytest-testmon` overlay) gives a new one.
+// pin (what the `--with 'pytest-testmon<2.4.2'` overlay brings) gives a new one.
 func EnvStamp(root, top, projectPath, command string) string {
 	h := sha256.New()
 	h.Write([]byte(command))

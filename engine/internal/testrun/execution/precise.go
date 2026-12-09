@@ -52,11 +52,13 @@ func Precise(command, top, projectPath string, cov bool) (string, bool) {
 }
 
 // underTestmon is a `uv run ... pytest` command run under pytest-testmon
-// with flag, its record at data.
+// with flag, its record at data. It asks for pytest-testmon below 2.4.2,
+// which changed its record's format, the one Jhon reads; the older release
+// rebuilds on its next run a record 2.4.2 wrote.
 func underTestmon(command, top, data, flag string, cov bool) string {
 	rest := uvRun.ReplaceAllString(command, "")
 	// testmon does not create its record's directory.
-	out := "mkdir -p " + shq(filepath.Dir(data)) + " && TESTMON_DATAFILE=" + shq(data) + " uv run --with pytest-testmon " + rest + " " + flag + " --rootdir=" + shq(top) + EnvOption
+	out := "mkdir -p " + shq(filepath.Dir(data)) + " && TESTMON_DATAFILE=" + shq(data) + " uv run --with 'pytest-testmon<2.4.2' " + rest + " " + flag + " --rootdir=" + shq(top) + EnvOption
 	if cov {
 		out += " --no-cov"
 	}

@@ -23,12 +23,12 @@ func TestEveryTestmonCommandNamesItsEnvironment(t *testing.T) {
 	first, _ := Collect("uv run --extra dev pytest", "/repo", "svc", false)
 	prefix := "mkdir -p '/cache/jhon/testmon' && TESTMON_DATAFILE='"
 	for _, c := range []struct{ name, got, before string }{
-		{"narrowed run", narrowed, prefix + data + "' uv run --with pytest-testmon --extra dev pytest --testmon --rootdir='/repo'"},
-		{"with pytest-cov", cov, prefix + data + "' uv run --with pytest-testmon --extra dev pytest --testmon --rootdir='/repo' --no-cov"},
-		{"first run", first, prefix + BuildFile(data) + "' uv run --with pytest-testmon --extra dev pytest --testmon-noselect --rootdir='/repo'"},
-		{"run narrowed to modules (a unit's, a wide run's)", TestmonModulesCommand(narrowed, []string{"tests/test_a.py"}), prefix + data + "' uv run --with pytest-testmon --extra dev pytest --testmon --rootdir='/repo' 'tests/test_a.py'"},
-		{"both parts", BothCommand("uv run --extra dev pytest 'tests/test_b.py'", narrowed), BothCommand("uv run --extra dev pytest 'tests/test_b.py'", prefix+data+"' uv run --with pytest-testmon --extra dev pytest --testmon --rootdir='/repo'")},
-		{"private copy", (&Private{data: data, file: data + ".1-2.run"}).Command(narrowed), prefix + data + ".1-2.run' uv run --with pytest-testmon --extra dev pytest --testmon --rootdir='/repo'"},
+		{"narrowed run", narrowed, prefix + data + "' uv run --with 'pytest-testmon<2.4.2' --extra dev pytest --testmon --rootdir='/repo'"},
+		{"with pytest-cov", cov, prefix + data + "' uv run --with 'pytest-testmon<2.4.2' --extra dev pytest --testmon --rootdir='/repo' --no-cov"},
+		{"first run", first, prefix + BuildFile(data) + "' uv run --with 'pytest-testmon<2.4.2' --extra dev pytest --testmon-noselect --rootdir='/repo'"},
+		{"run narrowed to modules (a unit's, a wide run's)", TestmonModulesCommand(narrowed, []string{"tests/test_a.py"}), prefix + data + "' uv run --with 'pytest-testmon<2.4.2' --extra dev pytest --testmon --rootdir='/repo' 'tests/test_a.py'"},
+		{"both parts", BothCommand("uv run --extra dev pytest 'tests/test_b.py'", narrowed), BothCommand("uv run --extra dev pytest 'tests/test_b.py'", prefix+data+"' uv run --with 'pytest-testmon<2.4.2' --extra dev pytest --testmon --rootdir='/repo'")},
+		{"private copy", (&Private{data: data, file: data + ".1-2.run"}).Command(narrowed), prefix + data + ".1-2.run' uv run --with 'pytest-testmon<2.4.2' --extra dev pytest --testmon --rootdir='/repo'"},
 	} {
 		if n := strings.Count(c.got, environmentOption); n != 1 {
 			t.Errorf("%s: %q names its environment %d times, want once", c.name, c.got, n)

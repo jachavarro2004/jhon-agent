@@ -76,7 +76,7 @@ func TestExecutionsRunsWideARecordThatHoldsFewOfTheModules(t *testing.T) {
 	r := p.Jhon(t, nil, "executions", "run", "c1", "--affected", "base", "--json")
 	lddtest.Equal(t, r.Code, 0, r.Out())
 	lddtest.Match(t, strings.Join(lddtest.NotesOf(t, r.Stdout), "\n"), `(?m)^lib: `+regexp.QuoteMeta(partialWhy)+`;`)
-	lddtest.Equal(t, p.Calls(t), []string{p.Data + ".run|run --with pytest-testmon --extra dev pytest --testmon --rootdir=" + p.Root + envArgs}, "pytest-testmon ran once")
+	lddtest.Equal(t, p.Calls(t), []string{p.Data + ".run|run --with pytest-testmon<2.4.2 --extra dev pytest --testmon --rootdir=" + p.Root + envArgs}, "pytest-testmon ran once")
 	partialRecord(t, p.Data, false)
 
 	// A run that names its deadline runs it under pytest-testmon, said.
