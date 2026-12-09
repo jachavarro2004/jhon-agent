@@ -7,6 +7,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path"
 	"path/filepath"
@@ -178,6 +179,22 @@ var (
 	onEntry    func(i int)
 )
 
+// subtreeRead is the object `git rev-parse --verify --quiet <spec>` names
+// in top, and how git answered: 0 found, 1 git's plain answer that there is
+// none (it said nothing on stderr), -1 anything else (git did not run, or
+// said why it failed). A variable so a test gives git's answers.
+var subtreeRead = func(top, spec string) (string, int) {
+	out, err := project.ReadGitCmd(top, "rev-parse", "--verify", "--quiet", spec).Output()
+	var exit *exec.ExitError
+	switch {
+	case err == nil:
+		return strings.TrimSpace(string(out)), 0
+	case errors.As(err, &exit) && exit.ExitCode() == 1 && len(exit.Stderr) == 0:
+		return "", 1
+	}
+	return "", -1
+}
+
 // ProjectsAtCommit is ProjectsFor of root as commit holds it (T316): the
 // files of root's folder in that commit are read from the real repository
 // with the git reads every Jhon read uses (ls-tree, cat-file: no attribute,
@@ -205,9 +222,11 @@ var (
 // ignored from its start, which is left ignored);
 // one a killed run left is removed by the next read, after staleAfter, when
 // it is this user's. No
-// project when root's folder is not in the commit. The error says why the
-// tree was not read: a commit, a listing or an object git cannot give, a
-// path no checkout writes, a link as above, a tree over the limit.
+// project when git answers that root's folder is not in the commit
+// (subtreeRead's code 1); a folder git could not read is a tree not read.
+// The error says why the tree was not read: a commit, a folder, a listing
+// or an object git cannot give, a path no checkout writes, a link as above,
+// a tree over the limit.
 func ProjectsAtCommit(root, commit string) (ResolvedProjects, error) {
 	top := vcs.GitTopLevel(root)
 	if top == "" {
@@ -221,11 +240,15 @@ func ProjectsAtCommit(root, commit string) (ResolvedProjects, error) {
 		return ResolvedProjects{}, errors.New("git cannot say where the project's folder is in the repository")
 	}
 	prefix := strings.TrimSuffix(string(out), "\n")
-	tree, ok := project.ReadGit(top, "rev-parse", "--verify", "--quiet", commit+":"+prefix)
-	if !ok {
-		return ResolvedProjects{Projects: []ResolvedProject{}, Notes: []string{}}, nil
-	}
 	short := commit[:min(12, len(commit))]
+	tree, code := subtreeRead(top, commit+":"+prefix)
+	switch code {
+	case 0:
+	case 1:
+		return ResolvedProjects{Projects: []ResolvedProject{}, Notes: []string{}}, nil
+	default:
+		return ResolvedProjects{}, fmt.Errorf("the tree of %s: git could not read the folder %q in it", short, prefix)
+	}
 	entries, err := listTree(top, tree)
 	if err != nil {
 		return ResolvedProjects{}, fmt.Errorf("the tree of %s: %w", short, err)

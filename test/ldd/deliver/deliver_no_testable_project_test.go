@@ -468,3 +468,76 @@ func TestALinkInTheBaseHasTwoWaysOut(t *testing.T) {
 		}
 	}
 }
+
+// A sparse checkout hides committed files, so what it shows
+// is no evidence that the commit has no project with tests. The full run
+// decides from HEAD's committed inventory there: the same commit gives the
+// same answer in a sparse checkout and a full one, and a committed tree it
+// cannot read is never taken as one with no tests.
+func TestASparseCheckoutDecidesFromTheCommittedInventory(t *testing.T) {
+	t.Parallel()
+	withTests := map[string]string{"a/go.mod": "module example.com/a\n", "a/a.go": "package a\n",
+		"openspec/config.yaml": "schema: spec-driven\ntest_command_override:\n  a: \"true\"\nlint_command_override:\n  a: \"true\"\nformat_command_override:\n  a: \"true\"\n"}
+	clone := func(t *testing.T, src string, sparse bool) string {
+		t.Helper()
+		dir := filepath.Join(lddtest.Temp(t), "clone")
+		args := []string{"clone", "-q", "-b", "feat"}
+		if sparse {
+			args = append(args, "--sparse")
+		}
+		support.Git(t, filepath.Dir(dir), append(args, src, dir)...)
+		support.Git(t, dir, "remote", "set-head", "origin", "main")
+		if sparse {
+			support.Git(t, dir, "sparse-checkout", "add", "docs", "openspec")
+		}
+		return dir
+	}
+	t.Run("no project with tests", func(t *testing.T) {
+		t.Parallel()
+		src := noTestsRepo(t, nil, nil)
+		for _, sparse := range []bool{false, true} {
+			root := clone(t, src, sparse)
+			_, rec := fullRun(t, root)
+			lddtest.Equal(t, rec["no_testable_project"] != nil, true, sparse, rec)
+			c := lddtest.Check(t, root)
+			lddtest.Equal(t, c.Code, 0, sparse, c.Out())
+			lddtest.Equal(t, c.JSON["notes"], []any{noTestsNote}, sparse)
+		}
+	})
+	t.Run("a project with tests the sparse checkout hides", func(t *testing.T) {
+		t.Parallel()
+		src := noTestsRepo(t, nil, withTests)
+		full := clone(t, src, false)
+		_, rec := fullRun(t, full)
+		lddtest.Equal(t, rec["no_testable_project"], nil)
+		lddtest.Equal(t, len(rec["executions"].([]any)) > 0, true, rec["executions"])
+		// The full checkout ran a: delivery's other reasons (its risk) stay, but
+		// never the run of nothing nor its note.
+		c := lddtest.Check(t, full, "--action", "merge")
+		lddtest.Equal(t, slices.Contains(c.JSON["reasons"].([]any), any(fullRunRefusal)), false, c.JSON["reasons"])
+		lddtest.Equal(t, lddtest.AnyMatch(c.JSON["notes"], "found no project with tests"), false, c.JSON["notes"])
+
+		sparse := clone(t, src, true)
+		lddtest.Equal(t, lddtest.Exists(filepath.Join(sparse, "a", "go.mod")), false, "the sparse checkout hides a/")
+		r, rec := fullRun(t, sparse)
+		lddtest.Equal(t, rec["no_testable_project"], nil, rec)
+		lddtest.Equal(t, slices.ContainsFunc(lddtest.NotesOf(t, r.Stdout), regexp.MustCompile(`^this checkout is sparse, and HEAD's committed tree has a with tests, a code check, or tests with no certain command, which the checkout hides`).MatchString), true, r.Stdout)
+		refusedNoTests(t, sparse, fullRunRefusal)
+	})
+	t.Run("a committed tree it cannot read", func(t *testing.T) {
+		t.Parallel()
+		src := noTestsRepo(t, nil, nil)
+		if err := os.MkdirAll(filepath.Join(src, "pkg"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink("../docs/index.md", filepath.Join(src, "pkg", "package.json")); err != nil {
+			t.Fatal(err)
+		}
+		lddtest.Commit(t, src, "a link discovery reads")
+		sparse := clone(t, src, true)
+		r, rec := fullRun(t, sparse)
+		lddtest.Equal(t, rec["no_testable_project"], nil, rec)
+		lddtest.Equal(t, slices.ContainsFunc(lddtest.NotesOf(t, r.Stdout), regexp.MustCompile(`^this checkout is sparse, and HEAD's committed tree was not read \(`).MatchString), true, r.Stdout)
+		refusedNoTests(t, sparse, fullRunRefusal)
+	})
+}

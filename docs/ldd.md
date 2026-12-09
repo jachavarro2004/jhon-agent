@@ -422,6 +422,13 @@ handler waits up to 5 s for the entry being written, then removes the
 copy until it is gone, up to 5 s more; one the run ignored from its start
 stays ignored), and a killed run's is removed by the next read when it is
 the same user's.
+In a sparse checkout (`core.sparseCheckout`), what the checkout shows is
+no evidence that the commit has no tests: the full run reads HEAD's
+committed tree the same way, and records `no_testable_project` only when
+that tree has no project to run either. When it has one the checkout
+hides, or cannot be read, the run says so, records no such field, and
+delivery does not take it as the tested tree: run the full run in a
+checkout that holds every file.
 When the base had no such project either, and is still the change's base,
 that run is the tested tree: the check, the commit that closes a slice and
 the merge take it with a note that says so and what to add for Jhon to run
