@@ -163,9 +163,104 @@ func vLiteral(t *testing.T, what string, values []string, locales [][]string) {
 
 var vLocales = [][]string{nil, {"LC_ALL=C.UTF-8"}, {"LC_ALL=en_US.UTF-8"}}
 
+// vBoundaryRanges are the ranges the two rune sweeps reach across: the
+// sweep itself, UTF-8's two-byte runes, the surrogates utf8.ValidRune
+// skips, the private use block (fish encodes raw bytes at U+F600-U+F6FF),
+// fish's noncharacters U+FDD0-U+FDEF, the variation selectors, and each
+// plane (its last two are noncharacters; the last two planes private use).
+var vBoundaryRanges = func() [][2]rune {
+	out := [][2]rune{{0x80, utf8.MaxRune}, {0x80, 0x7ff}, {0xd800, 0xdfff}, {0xe000, 0xf8ff}, {0xf600, 0xf6ff}, {0xfdd0, 0xfdef}, {0xfe00, 0xfe0f}, {0xe0100, 0xe01ef}}
+	for p := rune(0); p <= 0x10; p++ {
+		out = append(out, [2]rune{p << 16, p<<16 | 0xfffd}, [2]rune{p<<16 | 0xfffe, p<<16 | 0xffff})
+	}
+	return out
+}()
+
+// vBoundaries are the runes at each end of every vBoundaryRanges range and
+// just outside it.
+func vBoundaries() map[rune]bool {
+	b := map[rune]bool{}
+	for _, r := range vBoundaryRanges {
+		b[r[0]-1], b[r[0]], b[r[1]], b[r[1]+1] = true, true, true, true
+	}
+	return b
+}
+
+// vStride is the sample's step through the runes between the boundaries:
+// a prime, so it lands at every offset of a 256-rune block in turn.
+const vStride = 251
+
+// vSample is what a rune sweep types: under -short (the sync preflight,
+// bounded at 300 s) the values that are a boundary rune or every vStride-th
+// rune from U+0080, never random; otherwise every value. The values are the
+// sweep's own, so the sample passed the same predicates.
+func vSample(values []string, short bool) []string {
+	if !short {
+		return values
+	}
+	bounds := vBoundaries()
+	var out []string
+	for _, v := range values {
+		if r, _ := utf8.DecodeRuneInString(v); bounds[r] || (r-0x80)%vStride == 0 {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// TestTheShortSweepIsAFixedSampleWithEveryBoundary: under -short each rune
+// sweep types a strict subset of its runes holding every boundary rune it
+// has, the same on every run; otherwise every rune, as before.
+func TestTheShortSweepIsAFixedSampleWithEveryBoundary(t *testing.T) {
+	bounds := vBoundaries()
+	for _, c := range []struct {
+		name string
+		full []string
+	}{{"typable", typableRunes(t)}, {"bare", bareRunes(t)}} {
+		if got := vSample(c.full, false); !slices.Equal(got, c.full) {
+			t.Errorf("%s: the full sweep types %d runes, want all %d", c.name, len(got), len(c.full))
+		}
+		sample := vSample(c.full, true)
+		if again := vSample(c.full, true); !slices.Equal(sample, again) {
+			t.Errorf("%s: two samples differ", c.name)
+		}
+		in := map[string]bool{}
+		for _, v := range c.full {
+			in[v] = true
+		}
+		for _, v := range sample {
+			if !in[v] {
+				t.Errorf("%s: the sample holds %q, which the sweep does not", c.name, v)
+			}
+		}
+		if len(c.full) > 0 && len(sample) >= len(c.full) {
+			t.Errorf("%s: the sample holds %d of %d runes, want fewer", c.name, len(sample), len(c.full))
+		}
+		got := map[string]bool{}
+		for _, v := range sample {
+			got[v] = true
+		}
+		for r := range bounds {
+			if s := string(r); in[s] && !got[s] {
+				t.Errorf("%s: the sample lacks the boundary %U", c.name, r)
+			}
+		}
+		t.Logf("%s: %d of %d runes under -short", c.name, len(sample), len(c.full))
+	}
+}
+
 // Every non-ASCII rune Word leaves bare, alone (so first and last in its
-// word), reaches the program as itself in each shell and locale.
+// word), reaches the program as itself in each shell and locale. Under
+// -short (the sync preflight) it types vSample's fixed sample.
 func TestEveryBareNonASCIIRuneIsLiteral(t *testing.T) {
+	values := bareRunes(t)
+	t.Logf("%d bare non-ASCII runes", len(values))
+	vLiteral(t, "bare rune", vSample(values, testing.Short()), vLocales)
+}
+
+// bareRunes is every non-ASCII rune Word leaves bare.
+func bareRunes(t *testing.T) []string {
+	t.Helper()
 	var values []string
 	for r := rune(0x80); r <= utf8.MaxRune; r++ {
 		if !utf8.ValidRune(r) {
@@ -179,8 +274,7 @@ func TestEveryBareNonASCIIRuneIsLiteral(t *testing.T) {
 			values = append(values, s)
 		}
 	}
-	t.Logf("%d bare non-ASCII runes", len(values))
-	vLiteral(t, "bare rune", values, vLocales)
+	return values
 }
 
 // Every word of 1 to 3 characters over the bare ASCII punctuation (with a

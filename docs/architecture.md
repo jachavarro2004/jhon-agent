@@ -96,7 +96,10 @@ into a question for the binary and shows the answer.
 1. It refuses a working tree with uncommitted changes.
 2. It copies the committed HEAD into `~/.local/share/jhon/releases/<commit>/`
    and builds that release's binary, `build/jhon`.
-3. It preflights the release: its Go tests, then the renderer's checks. A
+3. It preflights the release: its Go tests in short mode (foundation/typed's
+   two whole-Unicode sweeps check a fixed sample, and four costly sandbox and
+   discover tests are skipped; `jhon test` and CI run them all and check
+   every rune), then the renderer's checks. A
    release that fails is removed, and `current` stays where it was.
 4. It compares the installed release's guards with the new one's over your
    recent calls (`safety/guardreplay`) and lists every verdict that changed.

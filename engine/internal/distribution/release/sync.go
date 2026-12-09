@@ -548,7 +548,7 @@ func SourceChecks(release, source, commit string) (string, bool) {
 	return Substituted(out), err == nil
 }
 
-// goTest is the engine tests of the checkout at dir: `go test ./engine/...`,
+// goTest is the engine tests of the checkout at dir: `go test -short ./engine/...`,
 // the unit tests (the conformance suite under test/ is `jhon test`'s, and
 // runs syncs of its own). They read test/testdata, which a release does not
 // ship, so they run in the clean source at the release's commit.
@@ -580,7 +580,9 @@ func goTest(source, commit string) (string, bool) {
 	}
 	// Bounded: a test that hangs fails the preflight with its stack instead
 	// of holding the sync (and `jhon test`) for go's default ten minutes.
-	return goCmd(tree, "test", "-trimpath", "-timeout", "300s", "./engine/...")
+	// Short (P23): foundation/typed's two whole-Unicode sweeps check a
+	// fixed sample here; `jhon test` and CI sweep every rune.
+	return goCmd(tree, "test", "-trimpath", "-short", "-timeout", "300s", "./engine/...")
 }
 
 // goTestTree is the tree of commit in source, checked out by git from the
