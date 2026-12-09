@@ -283,10 +283,24 @@ another one. Without an explicit choice, verified writes inside a single
 change's directory supply the evidence, or else the newest registered
 worktree that is still one of this repository and selects a change; an
 older registration, or one whose worktree is gone or selects nothing, no
-longer hides it. Sharing a repository, branch, or working directory is not
-enough, nor is a sub-agent's worktree; writes to more than one change, or
-writes and a registration of another worktree, show nothing. The separate LDD detail (`alt+j` or `/jhon:status`) retains its
-usual status selection and shows the other worktrees' changes.
+longer hides it.
+
+Three limits explain why the CHANGE card can be blank or show a different
+change than you expected:
+
+- **Restart:** Pi keeps your explicit choice in memory. After a restart, the
+  card can still use recorded writes or a registered worktree, but it does
+  not restore your choice. Use `/jhon-ldd continue <name>` to select it again.
+- **Conflicting evidence:** If a verified write points to one change and the
+  session registered another worktree, the card stays blank rather than
+  guessing. Writes to more than one change also leave it blank. Select the
+  intended change explicitly to resolve the conflict.
+- **Sub-agents:** Launching a sub-agent in a worktree does not select that
+  worktree's change for the main session. Sharing a repository, branch, or
+  working directory is not enough either.
+
+The separate LDD detail (`alt+j` or `/jhon:status`) retains its usual status
+selection and shows the other worktrees' changes.
 
 FILES (named CHANGES before T303; `lib/ui/conversation/changes-data.ts`) counts the
 uncommitted files in the session's worktrees (`N uncommitted` on its header) (its own folder's and those it worked
