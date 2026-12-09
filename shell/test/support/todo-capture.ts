@@ -8,12 +8,12 @@
  *
  * Nothing here reads the clock, the terminal or a path: every input is fixed.
  */
-import "../isolated-env.ts";
+import "./isolated-env.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import jhonTodo from "../../extensions/todo.ts";
 import { setContextLevel } from "../../lib/conversation/lean-context.ts";
 import { applyTodo, emptyTodo, replayTodo, staleTurns, todoPromptBlock, todoStartBlock, todoSummary, type TodoParams, type TodoState } from "../../lib/workflow/todo.ts";
-import { appendSessionOnce, appendSystemPromptOnce } from "../../lib/ui/append-system-prompt.ts";
+import { appendSessionOnce, appendSystemPromptOnce } from "../../lib/ui/interaction/append-system-prompt.ts";
 
 type Handler = (event: unknown, ctx: ExtensionContext) => unknown;
 interface Tool {

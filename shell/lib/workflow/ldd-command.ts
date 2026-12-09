@@ -10,7 +10,7 @@
  */
 import { fileURLToPath } from "node:url";
 import { parseFrontmatter } from "@earendil-works/pi-coding-agent";
-import { completeWord, type Completion } from "../ui/jhon-commands.ts";
+import { completeWord, type Completion } from "../ui/interaction/jhon-commands.ts";
 
 /** The skill in this release; the shell sits beside it (shell/ and runtimes/ in one tree). */
 export const LDD_SKILL = fileURLToPath(new URL("../../../runtimes/claude-code/plugin/skills/jhon-ldd/SKILL.md", import.meta.url));

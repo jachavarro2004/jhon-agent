@@ -3,7 +3,7 @@
  * every path: a ctx.waitForIdle that throws or rejects at agent_start ends it
  * as a settle does, never leaving `pi -p` held open by a promise nobody settles.
  */
-import "../isolated-env.ts";
+import "../support/isolated-env.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { commandPrompts } from "../../lib/workflow/command-prompt.ts";

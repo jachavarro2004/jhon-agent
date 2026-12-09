@@ -7,7 +7,7 @@
  *
  *   jhon test
  */
-import "./isolated-env.ts";
+import "./support/isolated-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -18,8 +18,8 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import type { Component } from "@earendil-works/pi-tui";
 import jhonShellUi from "../extensions/ui.ts";
 import jhonTodo from "../extensions/todo.ts";
-import { paneSlot, paneState } from "../lib/ui/pane.ts";
-import { stripAnsi } from "../lib/ui/terminal-theme.ts";
+import { paneSlot, paneState } from "../lib/ui/panels/pane.ts";
+import { stripAnsi } from "../lib/ui/components/terminal-theme.ts";
 import { jhonSettingsBackend, SETTINGS_DEFAULTS, ShellSettings } from "../lib/platform/settings.ts";
 
 type Handler = (event: unknown, ctx: ExtensionContext) => unknown;

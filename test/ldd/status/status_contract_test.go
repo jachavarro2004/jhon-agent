@@ -9,7 +9,7 @@ import (
 )
 
 // `jhon status --json` is a contract (docs/status-json.md): jhon-shell
-// (lib/ui/ldd-status.ts, jhon-panel-change.ts) and the dashboard read these
+// (lib/ui/conversation/ldd-status.ts, lib/ui/panels/jhon-panel-change.ts) and the dashboard read these
 // fields, so each keeps its name and type;
 // null stands where the document allows it (S29).
 func TestStatusJSONContract(t *testing.T) {

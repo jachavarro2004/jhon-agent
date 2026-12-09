@@ -1,13 +1,13 @@
-import "../isolated-env.ts";
+import "../support/isolated-env.ts";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { lddForSidebar, lddOfSession, permissionMode, readLddStatus, type LddStatus } from "../../lib/ui/ldd-status.ts";
+import { lddForSidebar, lddOfSession, permissionMode, readLddStatus, type LddStatus } from "../../lib/ui/conversation/ldd-status.ts";
 import { recentSessionRoots, SESSION_CHANGE_ENTRY } from "../../lib/ui/session-changes.ts";
 import { clearSessionChangeChoice, rememberSessionChangeChoice } from "../../lib/ui/session-change-choice.ts";
 import { SESSION_WORKTREE_ENTRY, SUBAGENT_WORKTREE_EVIDENCE, SessionWorktreeRegistry, type WorktreeResolver } from "../../lib/ui/session-worktree-registry.ts";
-import { ISOLATED_ROOT } from "../isolated-env.ts";
+import { ISOLATED_ROOT } from "../support/isolated-env.ts";
 
 const cwd = join(ISOLATED_ROOT, "repo");
 const linked = join(ISOLATED_ROOT, "fix-sidebar");

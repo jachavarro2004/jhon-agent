@@ -95,7 +95,7 @@ runtime_primitives:
     skills: { capability: true, verification: documented, version: "1.4.0", source: "pi skills: settings skills paths and package skills" }
     mcp: { capability: true, verification: documented, version: "1.4.0", source: "builtin:mcp with <agent-dir>/mcp.json, which the render writes (Engram, codegraph, jhon, context7)" }
     plan-mode: { capability: false, verification: documented, version: "1.4.0", source: "pi has no plan mode; Jhon's own (/plan, plan-guard) was removed as unused under the owner's methodology (L436, T50d)" }
-    ask-user: { capability: true, verification: documented, version: "1.4.0", source: "Jhon's ask_user tool (shell/lib/ask.ts), through pi's extension UI" }
+    ask-user: { capability: true, verification: documented, version: "1.4.0", source: "Jhon's ask_user tool (shell/lib/ui/interaction/ask.ts), through pi's extension UI" }
     readable-transcripts: { capability: true, verification: verified, version: "1.4.0", source: "pi session JSONL, each child's under subagents/, read by internal/record/audit (pi.go); test/testdata/audit/pi-main-refusal and pi-worker-refusal are real sessions" }
 
 # How each runtime takes the always-on contracts. A runtime without imports

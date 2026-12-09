@@ -4,7 +4,7 @@
  * token budget (three quarters of shell.behaviour.compact_tokens, 150000 by
  * default; 0 turns it off). T155 (L1394) merged the keys.
  */
-import "../isolated-env.ts";
+import "../support/isolated-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { installShellSettings, SETTINGS_DEFAULTS, shellSettings } from "../../lib/platform/settings.ts";

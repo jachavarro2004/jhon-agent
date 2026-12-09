@@ -33,7 +33,7 @@ export type SettingSource = "default" | "file" | "env";
 /**
  * Every key's default, the engine's schema (engine/internal/distribution/settings), in its
  * order: the shell's copy for when jhon cannot answer (and SettingsKey's
- * source). test/customize-registry.test.ts holds it equal, key by key, to the
+ * source). test/ui/customize-registry.test.ts holds it equal, key by key, to the
  * `default` `jhon settings list --json` gives; a key the engine lists that is
  * not here is declared in ENGINE_ONLY_SETTINGS below, or that test fails.
  */

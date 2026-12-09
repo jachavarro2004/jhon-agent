@@ -6,7 +6,7 @@
  * no profile (a network line has no project to run outside for) and pins no
  * project for its children. A session in a repository runs as before.
  */
-import "../isolated-env.ts";
+import "../support/isolated-env.ts";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

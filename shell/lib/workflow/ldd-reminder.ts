@@ -6,7 +6,7 @@
  * never again once a change exists; a child never gets one (extensions/jhon.ts).
  */
 import { dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
-import { findUp } from "../ui/ldd-status.ts";
+import { findUp } from "../ui/conversation/ldd-status.ts";
 
 export const LDD_REMINDER = "jhon (LDD): this project uses LDD and this session has no change selected. Start with `jhon status`, then write the RED test first and run it through `jhon executions run` while it fails, before the behaviour change. A reminder, not a refusal.";
 

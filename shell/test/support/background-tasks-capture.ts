@@ -6,7 +6,7 @@
  * compares it with the snapshot taken before the T174-S11/S12 rewrite, so
  * the rewrite changes no word the model reads.
  */
-import "../isolated-env.ts";
+import "./isolated-env.ts";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { registerBackgroundTasks, type BackgroundTasksDeps } from "../../lib/agents/background-tasks-tools.ts";

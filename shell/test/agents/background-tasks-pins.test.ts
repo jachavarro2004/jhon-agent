@@ -6,7 +6,7 @@
  * tasks event, notices of another session, the headless wait setting,
  * session end, the registry's small rules and the output's location.
  */
-import "../isolated-env.ts";
+import "../support/isolated-env.ts";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

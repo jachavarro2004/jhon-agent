@@ -10,7 +10,7 @@
  * package's bin), an agent dir whose settings.json names this shell package,
  * and pi's offline faux model (test/fixtures/faux-provider.ts).
  */
-import "./isolated-env.ts";
+import "./support/isolated-env.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";

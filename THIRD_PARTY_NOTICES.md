@@ -50,7 +50,7 @@ gentle-engram 0.6.0's `memory-tool-chrome.js`
 Programming; the package ships no license file, so its `package.json`
 declaration is the license of record. Adapted from it:
 
-- `shell/lib/ui/tool-icons.ts`: the memory line from `memory-tool-chrome.js` (gentle-engram 0.6.0)
+- `shell/lib/ui/components/tool-icons.ts`: the memory line from `memory-tool-chrome.js` (gentle-engram 0.6.0)
 
 The MIT license text above applies to it, with Gentleman Programming as the
 copyright holder.

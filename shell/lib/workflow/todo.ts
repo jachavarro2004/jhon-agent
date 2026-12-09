@@ -1,4 +1,4 @@
-import { sanitizeTerminalText } from "../ui/terminal-theme.ts";
+import { sanitizeTerminalText } from "../ui/components/terminal-theme.ts";
 
 // The agent's own todo list (extensions/todo.ts): the steps the model keeps
 // for the request it works on. Nothing here has state of its own: the list

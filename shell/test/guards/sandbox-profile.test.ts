@@ -8,7 +8,7 @@
  * own binary or answers what a test gives, and runs nothing for `sandbox
  * run`: no command here opens a connection.
  */
-import "../isolated-env.ts";
+import "../support/isolated-env.ts";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

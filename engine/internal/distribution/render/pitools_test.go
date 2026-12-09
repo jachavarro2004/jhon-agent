@@ -30,7 +30,7 @@ var (
 func shellTools(t *testing.T) []string {
 	t.Helper()
 	var src strings.Builder
-	for _, dir := range []string{"shell/extensions", "shell/lib", "shell/lib/ui", "shell/lib/workflow", "shell/lib/conversation", "shell/lib/agents", "shell/lib/guards", "shell/lib/platform"} {
+	for _, dir := range []string{"shell/extensions", "shell/lib/ui", "shell/lib/workflow", "shell/lib/conversation", "shell/lib/agents", "shell/lib/guards", "shell/lib/platform", "shell/lib/ui/components", "shell/lib/ui/conversation", "shell/lib/ui/interaction", "shell/lib/ui/panels"} {
 		files, _ := filepath.Glob(filepath.Join(repo, dir, "*.ts"))
 		if len(files) == 0 {
 			t.Fatalf("%s holds no .ts file: the shell's folders moved; update this list", dir)

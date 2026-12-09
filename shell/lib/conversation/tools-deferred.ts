@@ -19,7 +19,7 @@
 
 import { CODEGRAPH_TOOL } from "../platform/codegraph.ts";
 import { leanDeferred } from "./lean-context.ts";
-import { CLAUDE_BRIDGE } from "../ui/usage.ts";
+import { CLAUDE_BRIDGE } from "../ui/conversation/usage.ts";
 
 /** The Engram tools the orchestrator keeps declared (L707: the ones it calls; mem_session_summary for its handoff). */
 export const KEPT_ENGRAM = new Set(["mem_search", "mem_save", "mem_get_observation", "mem_context", "mem_judge", "mem_judge_many", "mem_session_summary"].map((t) => `mcp__engram__${t}`));

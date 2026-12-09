@@ -1,12 +1,12 @@
 /**
- * Unit tests for lib/agents/agents.ts and lib/ask.ts: Jhon's named sub-agents run as
+ * Unit tests for lib/agents/agents.ts and lib/ui/interaction/ask.ts: Jhon's named sub-agents run as
  * child pi processes (a fake pi here, set through JHON_PI_BIN, records what
  * it was given), and `ask_user` asks only where someone can answer.
  *
  *   node --experimental-strip-types --test shell/test/*.test.ts
  */
 
-import "../isolated-env.ts";
+import "../support/isolated-env.ts";
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import jhon, { isChild } from "../../extensions/jhon.ts";
 import { childArgs, childEnv, childSession, continuation, knownAgents, parseAgent, parseFrontmatter, refuseTask, resolveAgent, runAgent } from "../../lib/agents/agents.ts";
-import { askUser, parseQuestions } from "../../lib/ask.ts";
+import { askUser, parseQuestions } from "../../lib/ui/interaction/ask.ts";
 
 const temps: string[] = [];
 after(() => { for (const d of temps) rmSync(d, { recursive: true, force: true }); });

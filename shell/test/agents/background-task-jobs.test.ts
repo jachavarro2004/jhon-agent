@@ -5,7 +5,7 @@
  * a stop reports nothing. Commands and sub-agents share ids, the 25-task
  * limit and the per-session list.
  */
-import "../isolated-env.ts";
+import "../support/isolated-env.ts";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

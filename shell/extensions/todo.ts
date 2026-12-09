@@ -1,11 +1,11 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text, type Component, type TUI } from "@earendil-works/pi-tui";
-import { invalidatePane, paneSlot, paneState, setPaneHover } from "../lib/ui/pane.ts";
-import type { PanelTheme } from "../lib/ui/shell-panel.ts";
+import { invalidatePane, paneSlot, paneState, setPaneHover } from "../lib/ui/panels/pane.ts";
+import type { PanelTheme } from "../lib/ui/panels/shell-panel.ts";
 import { asciiText } from "../lib/ui/primitives/glyphs.ts";
-import { plainTodoRows, renderTodoBlock, renderTodoPane, todoHeight, TODO_SCROLL_KEYS, TODO_SCROLL_ROWS, type TodoView } from "../lib/ui/todo-section.ts";
-import { selectedChange } from "../lib/ui/ldd-status.ts";
-import { sectionFold, type SectionFold } from "../lib/ui/fold-store.ts";
+import { plainTodoRows, renderTodoBlock, renderTodoPane, todoHeight, TODO_SCROLL_KEYS, TODO_SCROLL_ROWS, type TodoView } from "../lib/ui/components/todo-section.ts";
+import { selectedChange } from "../lib/ui/conversation/ldd-status.ts";
+import { sectionFold, type SectionFold } from "../lib/ui/components/fold-store.ts";
 import { contextLevel } from "../lib/conversation/lean-context.ts";
 import {
 	applyTodo,
@@ -30,11 +30,11 @@ import { NOT_THE_OWNER, fromTheShell, withoutTheMark } from "../lib/conversation
  *
  * On screen it is the right pane's TODOS section, or, where the pane is not
  * beside the conversation (a regular terminal, the narrow form), a block
- * above the prompt (lib/ui/todo-section.ts). The rail shows the list only
+ * above the prompt (lib/ui/components/todo-section.ts). The rail shows the list only
  * when there are tasks and no CHANGE card (T348). The prompt block still
  * shows while the list has tasks, folded by default during an LDD change. alt+t
  * (shell.keys.todos) or a click on its title folds and unfolds it, a fold
- * kept across sessions (lib/ui/fold-store.ts); alt+PgUp/PgDn scroll it
+ * kept across sessions (lib/ui/components/fold-store.ts); alt+PgUp/PgDn scroll it
  * (T174-S5b, L1495).
  *
  * For the model, what a tool description alone cannot do: `write` replaces
@@ -140,7 +140,7 @@ const isChild = (env: NodeJS.ProcessEnv): boolean => env.JHON_PI_CHILD === "1";
 export const todoEnabled = (env: NodeJS.ProcessEnv = process.env): boolean =>
 	!isChild(env) || (env.JHON_PI_TOOLS ?? "").split(",").includes(TODO_TOOL_NAME);
 
-/** The right pane's TODOS section unfolded, with no key and every task (lib/ui/todo-section.ts); nothing without tasks. */
+/** The right pane's TODOS section unfolded, with no key and every task (lib/ui/components/todo-section.ts); nothing without tasks. */
 export function renderTodoRail(state: TodoState, theme: PanelTheme, width: number, ascii = false): string[] {
 	return plainTodoRows(state, theme, width, ascii);
 }

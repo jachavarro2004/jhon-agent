@@ -1,7 +1,7 @@
 /**
  * shell/lib/agents/background-tasks.ts — what the main session runs in the
  * background, kept in one place: shell commands (`bash_background`), monitors
- * (`monitor`, lib/ui/task-monitor.ts) and sub-agents (`subagent`). The tools
+ * (`monitor`, lib/ui/conversation/task-monitor.ts) and sub-agents (`subagent`). The tools
  * that start, list, read and stop them live in lib/agents/background-tasks-tools.ts.
  *
  * Every task gets an id (`job-N` or `agent-N`), names the session that
@@ -318,7 +318,7 @@ export function activityLine(event: ChildEvent): string | undefined {
 
 /**
  * The characters a sub-agent's label keeps of what it does: the rail's 42
- * text columns (lib/ui/pane.ts) less its state glyph. The rail cuts it
+ * text columns (lib/ui/panels/pane.ts) less its state glyph. The rail cuts it
  * further beside a long agent name and its time.
  */
 export const AGENT_LABEL_CHARS = 40;

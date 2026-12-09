@@ -21,7 +21,7 @@
  * only reads) the read budget counts with moved from lib/exploration-budget.ts
  * to lib/agents/child-budget.ts, and its tests here.
  */
-import "../isolated-env.ts";
+import "../support/isolated-env.ts";
 import { test, after, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

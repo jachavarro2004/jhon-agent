@@ -1,17 +1,17 @@
 /**
  * /jhon:changes (T288 T5, S7): registered only in a git repository, named in
  * pi's command list, opening the changes view; and the owner's editor opened
- * at a line (lib/ui/jhon-panel-editor.ts), which the view's enter uses.
+ * at a line (lib/ui/panels/jhon-panel-editor.ts), which the view's enter uses.
  *
  *   cd shell && node --experimental-strip-types --test test/workflow/changes-command.test.ts
  */
-import "../isolated-env.ts";
+import "../support/isolated-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
-import { openInExternalEditor } from "../../lib/ui/jhon-panel-editor.ts";
+import { openInExternalEditor } from "../../lib/ui/panels/jhon-panel-editor.ts";
 import { stripAnsi } from "../../lib/ui/primitives/index.ts";
-import { prompt, session, shell } from "../shell-harness.ts";
+import { prompt, session, shell } from "../support/shell-harness.ts";
 
 const ESC = "\x1b";
 

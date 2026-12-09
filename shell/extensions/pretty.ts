@@ -18,8 +18,8 @@ import {
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { shellEnabled } from "../lib/ui/panel.ts";
-import { installThinkingLabel } from "../lib/ui/thinking-label.ts";
+import { shellEnabled } from "../lib/ui/panels/panel.ts";
+import { installThinkingLabel } from "../lib/ui/components/thinking-label.ts";
 
 /** pi-pretty's default export, as far as the shell calls it: an extension factory taking pi and its optional dependencies. */
 type PiPrettyExtension = (...args: [pi: unknown, deps?: unknown]) => unknown;
@@ -105,7 +105,7 @@ export default async function jhonPretty(
 ): Promise<unknown> {
 	// A sub-agent has no transcript to dress, and pi-pretty would index files in every child.
 	if (env.JHON_PI_CHILD === "1") return undefined;
-	// The thinking row's label is the shell's, with pi-pretty or without (lib/ui/thinking-label.ts).
+	// The thinking row's label is the shell's, with pi-pretty or without (lib/ui/components/thinking-label.ts).
 	installThinkingLabel(pi as ExtensionAPI, env);
 	const extension = upstream ?? (env.PI_CODING_AGENT_DIR ? await loadPiPretty(env.PI_CODING_AGENT_DIR) : undefined);
 	if (!extension) return undefined;
@@ -114,7 +114,7 @@ export default async function jhonPretty(
 	if (!shellEnabled(env)) return extension(pi, prettyDeps);
 	const api = pi as ExtensionAPI;
 	// pi-pretty's animated thinking indicator is global and would move every
-	// old Thinking row; the shell's label stays still (lib/ui/thinking-label.ts).
+	// old Thinking row; the shell's label stays still (lib/ui/components/thinking-label.ts).
 	const result = await withEnv("PRETTY_THINKING_INDICATOR", "off", () => extension(apiForPretty(api), prettyDeps));
 	// The prompt frame shows the working state, so pi's own loader row would say it twice.
 	api.on("session_start", (_event, ctx) => {

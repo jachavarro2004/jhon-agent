@@ -3,45 +3,45 @@ import { truncateToWidth, type EditorTheme, type TUI } from "@earendil-works/pi-
 import { execFile, spawnSync } from "node:child_process";
 import { existsSync, realpathSync, statSync, watch } from "node:fs";
 import { dirname, join } from "node:path";
-import { JOBS_FINISHED_TTL_MS, renderAgentsSection, renderJobsSection, renderLddPanel, renderRunningBlock, shellEnabled, shellJobsCount, type RunningJobDisplay } from "../lib/ui/panel.ts";
-import { barModel, renderStatusBar, renderTopRow, sessionSpend, type BarModel } from "../lib/ui/bars.ts";
-import { SettingsView } from "../lib/ui/settings-view.ts";
+import { JOBS_FINISHED_TTL_MS, renderAgentsSection, renderJobsSection, renderLddPanel, renderRunningBlock, shellEnabled, shellJobsCount, type RunningJobDisplay } from "../lib/ui/panels/panel.ts";
+import { barModel, renderStatusBar, renderTopRow, sessionSpend, type BarModel } from "../lib/ui/components/bars.ts";
+import { SettingsView } from "../lib/ui/panels/settings-view.ts";
 import { ROSE_INK } from "../lib/ui/customize/themes.ts";
-import { PALETTE_PATH } from "../lib/desktop-palette.ts";
+import { PALETTE_PATH } from "../lib/ui/components/desktop-palette.ts";
 import { switchToRoseInk } from "../lib/platform/rose-ink.ts";
 import { CUSTOMIZE_WORDS, customizeCompletions, customizeDescription, customizeRows, unknownCategoryNotice } from "../lib/ui/customize/registry.ts";
-import { completeWord } from "../lib/ui/jhon-commands.ts";
+import { completeWord } from "../lib/ui/interaction/jhon-commands.ts";
 import { backgroundTasksKey } from "../lib/agents/background-tasks-tools.ts";
-import { changeMode, type ModeData } from "../lib/ui/jhon-panel-grants.ts";
-import { idleAt, laneReads, lddForSidebar, lddLanes, lddOfSession, lddWatchTargets, permissionMode, readLddStatus, selectChange, shareSelection, type LddStatus } from "../lib/ui/ldd-status.ts";
+import { changeMode, type ModeData } from "../lib/ui/panels/jhon-panel-grants.ts";
+import { idleAt, laneReads, lddForSidebar, lddLanes, lddOfSession, lddWatchTargets, permissionMode, readLddStatus, selectChange, shareSelection, type LddStatus } from "../lib/ui/conversation/ldd-status.ts";
 import { SessionWorktreeRegistry, resolveSessionWorktree, type WorktreeResolver } from "../lib/ui/session-worktree-registry.ts";
 import { glyph, setCardStyle } from "../lib/ui/primitives/index.ts";
 import { resolveAnimationPolicy, resolveVisualSettings, type AnimationPolicy } from "../lib/ui/appearance-policy.ts";
-import { CARD_OVERLAY, closeWithRepaint } from "../lib/ui/overlay.ts";
-import { createWorkingActivity, DOUBLE_ESC_CANCEL_HINT, framePrompt, IDLE_ESC_CLEAR_HINT, PROMPT_HINT, PROMPT_INDENT, PROMPT_STATE, renderWorkingLine, SHELL_PULSE_MS, withPlaceholder } from "../lib/ui/shell-prompt.ts";
-import { createApiWait } from "../lib/ui/api-wait.ts";
-import { createStallRecovery, stallContinueText, stallNotice, stallSeconds, stallThreshold, type Schedule } from "../lib/ui/stall-recovery.ts";
+import { CARD_OVERLAY, closeWithRepaint } from "../lib/ui/interaction/overlay.ts";
+import { createWorkingActivity, DOUBLE_ESC_CANCEL_HINT, framePrompt, IDLE_ESC_CLEAR_HINT, PROMPT_HINT, PROMPT_INDENT, PROMPT_STATE, renderWorkingLine, SHELL_PULSE_MS, withPlaceholder } from "../lib/ui/interaction/shell-prompt.ts";
+import { createApiWait } from "../lib/ui/interaction/api-wait.ts";
+import { createStallRecovery, stallContinueText, stallNotice, stallSeconds, stallThreshold, type Schedule } from "../lib/ui/interaction/stall-recovery.ts";
 import { activeProfileName } from "../lib/conversation/profiles.ts";
 import { SESSION_PROFILE_CHANGED, sessionMark, sessionProfileOnBranch } from "../lib/conversation/session-profile.ts";
 import { OPEN_TASKS_EVENT, SANDBOX_EVENT, TASKS_EVENT, VISUAL_SETTINGS_CHANGED } from "../lib/platform/events.ts";
 import { retiredNotice, shellSettings } from "../lib/platform/settings.ts";
 import { createEscGate, extractQueuedText, loadDoubleEscCancelPolicy, type DoubleEscCancelPolicy } from "../lib/ui/double-esc-cancel-policy.ts";
-import { foldablePart, installPane, invalidatePane, paneSlot, paneState, renderStrip, setPaneHover, stripModel } from "../lib/ui/pane.ts";
-import { setChromeSurface } from "../lib/ui/shell-panel.ts";
+import { foldablePart, installPane, invalidatePane, paneSlot, paneState, renderStrip, setPaneHover, stripModel } from "../lib/ui/panels/pane.ts";
+import { setChromeSurface } from "../lib/ui/panels/shell-panel.ts";
 import { recentSessionRoots, SessionChanges } from "../lib/ui/session-changes.ts";
 import type { ProfilesJson } from "../lib/conversation/session-profile.ts";
 import { installSessionChangeCapture } from "../lib/ui/session-change-capture.ts";
-import { PromptSelection } from "../lib/ui/prompt-selection.ts";
-import { drawnInputRows } from "../lib/ui/editor-access.ts";
+import { PromptSelection } from "../lib/ui/interaction/prompt-selection.ts";
+import { drawnInputRows } from "../lib/ui/interaction/editor-access.ts";
 import { HOST_EVENT, hostShowsPath } from "../lib/platform/host.ts";
 import { counted } from "../lib/platform/ui-use.ts";
-import { installUsage } from "../lib/ui/usage-shell.ts";
+import { installUsage } from "../lib/ui/conversation/usage-shell.ts";
 import { createSessionStats } from "../lib/ui/session-stats.ts";
-import { sectionFold } from "../lib/ui/fold-store.ts";
-import { createChangesFeed, type ChangesFeed, type ChangesFeedOptions } from "../lib/ui/changes-data.ts";
-import { CHANGES_COMMAND, renderChangesSection, renderSessionSection, type SpendKind } from "../lib/ui/rail-sections.ts";
-import { ChangesView, loadChanges, loadDiff } from "../lib/ui/changes-view.ts";
-import { openInExternalEditor } from "../lib/ui/jhon-panel-editor.ts";
+import { sectionFold } from "../lib/ui/components/fold-store.ts";
+import { createChangesFeed, type ChangesFeed, type ChangesFeedOptions } from "../lib/ui/conversation/changes-data.ts";
+import { CHANGES_COMMAND, renderChangesSection, renderSessionSection, type SpendKind } from "../lib/ui/components/rail-sections.ts";
+import { ChangesView, loadChanges, loadDiff } from "../lib/ui/panels/changes-view.ts";
+import { openInExternalEditor } from "../lib/ui/panels/jhon-panel-editor.ts";
 
 // jhon-shell's UI: the visual layer Jhon puts on top of pi. It installs the
 // status bar, the right pane, the prompt and customization.
@@ -60,7 +60,7 @@ export type ShellDeps = {
 	now: () => number; resolveWorktree: WorktreeResolver;
 	/** A session root the LDD section may read: removed worktrees and leftover directories are skipped. */
 	rootExists: (root: string) => boolean;
-	/** The LDD change the session works on, through `jhon status` (lib/ui/ldd-status.ts). */
+	/** The LDD change the session works on, through `jhon status` (lib/ui/conversation/ldd-status.ts). */
 	lddStatus(cwd: string): Promise<LddStatus | undefined>;
 	/** Optional named reader for the sidebar's verified change evidence. */
 	lddNamedStatus?: Parameters<typeof lddForSidebar>[5];
@@ -68,13 +68,13 @@ export type ShellDeps = {
 	permissionMode?(cwd: string): string | undefined;
 	/** What the last lddStatus read of cwd said when it selected no change (T288): the CHANGE section's empty state. */
 	lddIdle?(cwd: string): { next?: string; active: string[]; umbrellas: string[]; git?: boolean } | undefined;
-	/** How CHANGES reads git and at what pace (lib/ui/changes-data.ts); tests count and time the reads. */
+	/** How CHANGES reads git and at what pace (lib/ui/conversation/changes-data.ts); tests count and time the reads. */
 	changes?: Partial<Pick<ChangesFeedOptions, "read" | "debounceMs" | "pollMs" | "setTimeout" | "clearTimeout">>;
 	/** How STATUS watches a directory: node's fs.watch. */
 	watch?: typeof watch;
-	/** The stall recovery's one-shot timer (lib/ui/stall-recovery.ts); returns its cancel. */
+	/** The stall recovery's one-shot timer (lib/ui/interaction/stall-recovery.ts); returns its cancel. */
 	schedule?: Schedule;
-	/** What a registered usage source fetches with (lib/ui/usage.ts); the global fetch by default. */
+	/** What a registered usage source fetches with (lib/ui/conversation/usage.ts); the global fetch by default. */
 	fetch?: typeof fetch;
 	/** `jhon profile json`, for the usage scope of a session on its own profile; JHON_BIN's by default. */
 	profilesJson?(cwd: string): Promise<ProfilesJson>;
@@ -175,7 +175,7 @@ type PromptSession = {
 	doubleEscCancelEnabled: () => boolean;
 	/** The messages pi put back in the editor when esc stopped the turn: sent as the next turn instead. */
 	dispatchQueuedText: (text: string) => void;
-	/** The wait on the Claude API, shown in place of what the agent does (lib/ui/api-wait.ts); read on every frame. */
+	/** The wait on the Claude API, shown in place of what the agent does (lib/ui/interaction/api-wait.ts); read on every frame. */
 	workingLabel?(): string | undefined;
 	/** What the agent does now (thinking, writing, a tool's name), read on every frame. */
 	activity?: () => string | undefined;
@@ -205,9 +205,9 @@ export { extractQueuedText };
 
 /**
  * The prompt (design/shell-tui 01, T174-S8): the working line, a rule, the
- * input behind `❯`, a rule (lib/ui/shell-prompt.ts draws them around pi's
+ * input behind `❯`, a rule (lib/ui/interaction/shell-prompt.ts draws them around pi's
  * editor). It adds to pi's editor the esc gate (lib/ui/double-esc-cancel-policy.ts),
- * the selection (lib/ui/prompt-selection.ts) and the rows above the line.
+ * the selection (lib/ui/interaction/prompt-selection.ts) and the rows above the line.
  */
 export class JhonPromptEditor extends CustomEditor {
 	private readonly deps: Readonly<PromptEditorDeps>;
@@ -442,7 +442,7 @@ function claimPrompt(ctx: ExtensionContext, created: (prompt: JhonPromptEditor) 
 	return true;
 }
 
-/** The widget above the editor that carries the top row and the strip where the pane host does not (lib/ui/pane.ts). */
+/** The widget above the editor that carries the top row and the strip where the pane host does not (lib/ui/panels/pane.ts). */
 const CHROME_WIDGET = "jhon-chrome";
 
 /** Settings is Customize (L174): /jhon:customize opens it; /jhon:settings is gone (L195). */
@@ -535,7 +535,7 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 	// events and the tasks event, read by the frames from memory (S5).
 	const stats = createSessionStats({ now: () => deps.now() });
 	const syncStats = (ctx: ExtensionContext) => { try { stats.sync(ctx.sessionManager); } catch { /* The rates never break a turn. */ } };
-	// Stall recovery (lib/ui/stall-recovery.ts): past the threshold the turn is
+	// Stall recovery (lib/ui/interaction/stall-recovery.ts): past the threshold the turn is
 	// aborted as Esc does, and the continue rides the queued-text path above,
 	// sent once the aborted run settles.
 	const queueAfterSettle = (text: string) => afterStop.add(text);
@@ -635,7 +635,7 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 		try { roots.push(...recentSessionRoots(ctx.sessionManager.getSessionId(), ctx.sessionManager.getEntries())); } catch { /* No entries. */ }
 		return [...new Set(roots)].filter((root) => deps.rootExists(root));
 	};
-	// Each section's fold, kept across sessions (lib/ui/fold-store.ts); SESSION
+	// Each section's fold, kept across sessions (lib/ui/components/fold-store.ts); SESSION
 	// folds itself while a change, an agent or a job is live, TODOS beside a change.
 	const live = () => ldd !== undefined || (shownJobs ?? []).some((job) => job.endedAt === undefined);
 	const folds = { ldd: sectionFold("ldd"), changes: sectionFold("changes"), agents: sectionFold("agents"), jobs: sectionFold("jobs"), session: sectionFold("session", live) };
@@ -858,13 +858,13 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 			// Design 01 and 04 (T174-S3, S4): the top row above everything and the
 			// status bar at the bottom, one row each; the status bar takes its
 			// narrow form under 140 columns. Where the pane host lays the terminal
-			// out (lib/ui/pane.ts), both are its rows and the footer steps aside;
+			// out (lib/ui/panels/pane.ts), both are its rows and the footer steps aside;
 			// elsewhere (a regular terminal, a pi-tui without the layout hook) the
 			// footer is the status bar and the chrome widget the top row and strip.
 			// The pane's LDD section (01, 02): the change, its slices, the last run;
 			// its digest moves each minute for the run's age.
 			// A click on a section's title folds it; the pointer over its title (and
-			// over Agents' and Jobs' rows) paints it (lib/ui/pane.ts foldablePart).
+			// over Agents' and Jobs' rows) paints it (lib/ui/panels/pane.ts foldablePart).
 			const hasTodos = () => paneState(tui).parts.get("todo")?.hasContent?.() === true;
 			const hasChange = () => sidebar !== undefined;
 			const disposeLdd = paneSlot(tui, "ldd", foldablePart(tui, {
@@ -1153,7 +1153,7 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 	});
 	// The changes view (T288 T5, S7), the command CHANGES names: in a git
 	// repository only, where the session has worktrees to show. git runs when
-	// it opens, on r and when the editor returns (lib/ui/changes-view.ts).
+	// it opens, on r and when the editor returns (lib/ui/panels/changes-view.ts).
 	const openChanges = async (ctx: ExtensionContext) => {
 		if (!ctx.hasUI) return;
 		if (ctx.mode !== "tui") { ctx.ui.notify("The changes view needs TUI mode.", "warning"); return; }

@@ -3,7 +3,7 @@
  * registered in main and child sessions, results and refusals, the start
  * rule and compaction refresh, nudges, and the pure list and prompt helpers.
  */
-import "../isolated-env.ts";
+import "../support/isolated-env.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";

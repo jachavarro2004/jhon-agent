@@ -7,7 +7,7 @@
  *
  *   cd shell && JHON_TEST_BIN=<jhon> node --experimental-strip-types --test test/guards/format-edit-sandbox.test.ts
  */
-import "../isolated-env.ts";
+import "../support/isolated-env.ts";
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";

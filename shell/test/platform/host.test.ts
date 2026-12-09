@@ -1,4 +1,4 @@
-import "../isolated-env.ts";
+import "../support/isolated-env.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as host from "../../lib/platform/host.ts";
