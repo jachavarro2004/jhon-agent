@@ -74,7 +74,7 @@ func measureSpeed(c speedConfig) ([]*Speed, error) {
 }
 
 // speedCommands are the measured commands, in the order they run.
-var speedCommands = []string{"status", "risk", "hook-git-status", "hook-edit", "hook-gh-pr-create", "sandbox-run"}
+var speedCommands = []string{"status", "risk", "hook-git-status", "hook-edit", "hook-gh-pr-create", "hook-gh-pr-merge", "sandbox-run"}
 
 // measureProject times the commands in p for each binary of c (hooks are
 // each one's hook words). Its objects are counted before the first call and
@@ -104,6 +104,7 @@ func measureProject(c speedConfig, index int, p string, hooks [][]string) []Proj
 	before := countObjects(p, common)
 	bash := func(command string) []byte { return payload(p, "Bash", map[string]any{"command": command}) }
 	file := firstTrackedFile(p, env)
+	head := headCommit(p, env)
 	// Each binary's calls by name; one it does not make is skipped.
 	calls := make([]map[string]call, len(c.bins))
 	for b, bin := range c.bins {
@@ -118,6 +119,11 @@ func measureProject(c speedConfig, index int, p string, hooks [][]string) []Proj
 			calls[b]["hook-edit"] = call{hook, payload(p, "Edit", map[string]any{"file_path": filepath.Join(p, file), "old_string": "phasegate-old", "new_string": "phasegate-new"})}
 		} else {
 			pss[b].Skipped["hook-edit"] = "the project has no tracked file"
+		}
+		if head != "" {
+			calls[b]["hook-gh-pr-merge"] = call{hook, bash("gh pr merge 1 --rebase --match-head-commit " + head)}
+		} else {
+			pss[b].Skipped["hook-gh-pr-merge"] = "the project has no readable HEAD"
 		}
 		if why := sandboxCannotRun(bin, p, env); why != "" {
 			pss[b].Skipped["sandbox-run"] = why
@@ -289,6 +295,15 @@ func gitDirs(p string, env []string) (top, common string) {
 		return "", ""
 	}
 	return lines[0], lines[1]
+}
+
+// headCommit is p's HEAD commit, "" when it cannot be read.
+func headCommit(p string, env []string) string {
+	r := timed(p, slices.Concat(env, []string{"GIT_OPTIONAL_LOCKS=0"}), nil, callTimeout, "nice", "-n", callNice, "git", "-C", p, "rev-parse", "--verify", "HEAD")
+	if r.code != 0 || r.timedOut {
+		return ""
+	}
+	return strings.TrimSpace(r.stdout)
 }
 
 // countObjects counts the files under p's .git/objects and under the

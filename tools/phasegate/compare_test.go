@@ -242,3 +242,23 @@ func TestCompareShowsTheDeliveryNotes(t *testing.T) {
 		t.Errorf("a note made a measure worse:\n%s", out.String())
 	}
 }
+
+// The merge hook's row is new against a record taken before it: it reads
+// "no base", and nothing is worse for it.
+func TestCompareReadsNoBaseForAMergeHookRowTheBaseLacks(t *testing.T) {
+	withMerge := strings.Replace(baseJSON, `"label": "base"`, `"label": "merge"`, 1)
+	withMerge = strings.Replace(withMerge, `"sandbox-run": {"runs": 5, "median_ms": 50, "max_ms": 60}}`,
+		`"sandbox-run": {"runs": 5, "median_ms": 50, "max_ms": 60},
+       "hook-gh-pr-merge": {"runs": 5, "median_ms": 2500, "max_ms": 2600}}`, 1)
+	dir := writeRecords(t, map[string]string{"base": baseJSON, "merge": withMerge})
+	var out, errs bytes.Buffer
+	if code := run([]string{"compare", "--base", "base", "--new", "merge", "--out", dir}, &out, &errs); code != 0 {
+		t.Fatalf("exit %d, want 0; stderr %s\n%s", code, errs.String(), out.String())
+	}
+	if got := tableRow(t, out.String(), "p1 hook-gh-pr-merge median ms"); strings.Join(got, "|") != "p1 hook-gh-pr-merge median ms|2500 (max 2600)|no base" {
+		t.Errorf("merge hook row %q, want its time and no base: no ceiling holds a merge", got)
+	}
+	if !strings.Contains(out.String(), "phasegate: 0 worse") {
+		t.Errorf("no count of worse measures:\n%s", out.String())
+	}
+}
