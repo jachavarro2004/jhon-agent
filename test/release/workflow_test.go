@@ -79,6 +79,8 @@ func TestReleaseWorkflow(t *testing.T) {
 
 	// Resolved with `gh api repos/<repo>/commits/<tag>` (T7b, L38).
 	tags := map[string]string{
+		"actions/cache@5a3ec84eff668545956fd18022155c47e93e2684":             "v4.2.3",
+		"actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065":      "v5.6.0",
 		"actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1":          "v7.0.1",
 		"actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5":          "v7.1.0",
 		"sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532": "v4.1.3",
