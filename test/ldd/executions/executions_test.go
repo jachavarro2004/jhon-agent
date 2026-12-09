@@ -20,6 +20,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -41,6 +42,83 @@ func testRuns(rec map[string]any) []map[string]any {
 		}
 	}
 	return out
+}
+
+// The fake runner observes the scheduler and environment inside each project.
+func TestExecutionsLowersSuitePriorityOnceWithoutChangingJSON(t *testing.T) {
+	const runner = `printf 'observed=%s:%d:%s\n' "$0" "$(ps -o ni= -p $$)" "$PYTEST_XDIST_AUTO_NUM_WORKERS"`
+	parent, err := exec.Command("ps", "-o", "ni=", "-p", strconv.Itoa(os.Getpid())).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ni, err := strconv.Atoi(strings.TrimSpace(string(parent)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	limit := max(1, runtime.NumCPU()/2)
+	for _, tc := range []struct {
+		env     string
+		workers int
+	}{{"999999", limit}, {"1", 1}, {"invalid", limit}, {"0", limit}, {"-2", limit}, {"+3", min(3, limit)}} {
+		t.Run(tc.env, func(t *testing.T) {
+			t.Setenv("PYTEST_XDIST_AUTO_NUM_WORKERS", tc.env)
+			root := lddtest.Workspace(t, "a", runner, "b", runner, "c", runner)
+			r := lddtest.JhonGit(t, root, "executions", "run", "c1", "--jobs", "2", "--json")
+			lddtest.Equal(t, r.Code, 0, r.Stderr)
+			lddtest.Equal(t, lddtest.Object(t, r.Stdout)["record"], lddtest.Record)
+			observed := fmt.Sprintf("observed=sh:%d:%d", min(19, ni+10), tc.workers)
+			notice := fmt.Sprintf("suite priority lowered; xdist auto <= %d", tc.workers)
+			counts := map[string]int{}
+			for _, line := range strings.Split(r.Stderr, "\n") {
+				counts[line]++
+			}
+			lddtest.Equal(t, counts[observed], 3, r.Stderr)
+			lddtest.Equal(t, counts[notice], 1, r.Stderr)
+			for _, step := range testRuns(lddtest.ReadRecord(t, root)) {
+				lddtest.Equal(t, step["command"], runner)
+			}
+		})
+	}
+}
+
+func TestExecutionsNoPriorityNoticeWhenNoSuiteStarts(t *testing.T) {
+	root := lddtest.Workspace(t, "a", "true", "b", "true", "c", "true")
+	support.GitRepo(t, root)
+	run := func(args ...string) support.Result {
+		t.Helper()
+		r := lddtest.JhonGit(t, root, append([]string{"executions", "run", "c1", "--json"}, args...)...)
+		lddtest.Equal(t, r.Code, 0, r.Stderr)
+		lddtest.Object(t, r.Stdout)
+		return r
+	}
+	const notice = "suite priority lowered; xdist auto <= "
+	dry := run("--dry-run")
+	lddtest.Equal(t, strings.Contains(dry.Stderr, notice), false, dry.Stderr)
+	first := run()
+	lddtest.Equal(t, strings.Count(first.Stderr, notice), 1, first.Stderr)
+	again := run()
+	lddtest.Equal(t, strings.Contains(again.Stderr, notice), false, again.Stderr)
+	steps := lddtest.Executions(lddtest.ReadRecord(t, root))
+	lddtest.Equal(t, len(steps), 7)
+	for _, step := range steps {
+		lddtest.Equal(t, step["reused"], true, step)
+	}
+}
+
+// Some projects supply a shell wrapper (e.g. the cut-run fixtures); the
+// priority change must not add an argument or change what $0 reports.
+func TestExecutionsKeepsTheWrappedShellArguments(t *testing.T) {
+	dir := t.TempDir()
+	support.Write(t, dir, map[string]string{"sh": "#!/bin/sh\nexec /bin/bash \"$@\"\n"})
+	if err := os.Chmod(filepath.Join(dir, "sh"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	const command = `printf 'shell=%s args=%s\n' "$0" "$#"`
+	root := lddtest.Workspace(t, "a", command, "b", command, "c", command)
+	r := lddtest.JhonGit(t, root, "executions", "run", "c1", "--json")
+	lddtest.Equal(t, r.Code, 0, r.Stderr)
+	lddtest.Equal(t, len(regexp.MustCompile(`(?m)^shell=/bin/bash args=0$`).FindAllString(r.Stderr, -1)), 3, r.Stderr)
 }
 
 func TestExecutionsRunsEachProject(t *testing.T) {

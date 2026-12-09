@@ -14,6 +14,7 @@ internal/distribution/release -> internal/distribution/render
 internal/distribution/release -> internal/distribution/session
 internal/distribution/release -> internal/distribution/version
 internal/distribution/release -> internal/foundation/project
+internal/distribution/release -> internal/foundation/suitepriority
 internal/distribution/release -> internal/foundation/typed
 internal/distribution/release -> internal/safety/grant
 internal/distribution/render -> internal/distribution/integrations
@@ -58,6 +59,7 @@ internal/entry/cli -> internal/foundation/isodate
 internal/entry/cli -> internal/foundation/jscompat
 internal/entry/cli -> internal/foundation/lazyregexp
 internal/entry/cli -> internal/foundation/project
+internal/entry/cli -> internal/foundation/suitepriority
 internal/entry/cli -> internal/foundation/typed
 internal/entry/cli -> internal/foundation/vcs
 internal/entry/cli -> internal/record/audit
@@ -180,6 +182,7 @@ internal/testrun/execution -> internal/foundation/contract
 internal/testrun/execution -> internal/foundation/jscompat
 internal/testrun/execution -> internal/foundation/lazyregexp
 internal/testrun/execution -> internal/foundation/project
+internal/testrun/execution -> internal/foundation/suitepriority
 internal/testrun/execution -> internal/foundation/toml
 internal/testrun/execution -> internal/foundation/typed
 internal/testrun/execution -> internal/foundation/vcs

@@ -3,6 +3,7 @@ package cli
 import (
 	"cmp"
 	"fmt"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/suitepriority"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/workflow/ldd/layout"
 	"io"
 	"os"
@@ -900,6 +901,7 @@ func runExecutions(argv []string) (int, error) {
 		}
 	}
 
+	priority := new(suitepriority.Policy)
 	stdout := os.Stdout
 	if json {
 		stdout = os.Stderr
@@ -1041,7 +1043,7 @@ func runExecutions(argv []string) (int, error) {
 			}
 			progress := execution.NewProgress()
 			stopProgress := startProgress(progress, progressWriter(&mu, label(p, s), progress, held == nil))
-			r := execution.RunOne(command, filepath.Join(root, p), execution.Run{Stdout: out, Stderr: errOut, Deadline: execution.Deadline(stepMinutes), Signals: sig, Capture: io.MultiWriter(tail, watch), Progress: progress, Hold: hold, Siblings: s.siblings})
+			r := execution.RunOne(command, filepath.Join(root, p), execution.Run{Priority: priority, Stdout: out, Stderr: errOut, Deadline: execution.Deadline(stepMinutes), Signals: sig, Capture: io.MultiWriter(tail, watch), Progress: progress, Hold: hold, Siblings: s.siblings})
 			stopProgress()
 			close(finished)
 			// The environment the run used, as Jhon's plugin said it: what is

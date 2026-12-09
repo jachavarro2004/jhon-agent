@@ -11,6 +11,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/suitepriority"
 )
 
 // alive is whether pid is a process that has not ended (a zombie has).
@@ -114,7 +116,7 @@ func TestTheWatchdogLeavesAGroupThatIsNotItsSiblings(t *testing.T) {
 	}
 }
 
-// testJhon is a jhon (`<test binary> t-jhon <dir> <mode>`) holding
+// testJhon is a jhon (`<test binary> t-jhon <dir> <mode> <normal|lowered>`) holding
 // dir/lock, as a run file's lock, while it runs its command:
 //   - late: its watchdog reads its lines only once it is gone (lateWatch);
 //     the command says it ran (dir/ran) and starts a child holding the
@@ -124,7 +126,7 @@ func TestTheWatchdogLeavesAGroupThatIsNotItsSiblings(t *testing.T) {
 //   - acked: its watchdog keeps every group and never signals one
 //     (answeringWatch); the command says it ran and, on SIGTERM, that it
 //     got it (dir/got-term).
-func testJhon(dir, mode string) int {
+func testJhon(dir, mode string, lowered bool) int {
 	lock, err := os.OpenFile(filepath.Join(dir, "lock"), os.O_CREATE|os.O_RDWR, 0o644)
 	if err != nil || syscall.Flock(int(lock.Fd()), syscall.LOCK_EX) != nil {
 		return 1
@@ -155,7 +157,11 @@ func testJhon(dir, mode string) int {
 	default:
 		StartWatchdog(os.Args[0], "t-late-watch", filepath.Join(dir, "lines"))
 	}
-	RunOne(command, dir, Run{Deadline: time.Hour, Hold: []*os.File{lock}})
+	var priority *suitepriority.Policy
+	if lowered {
+		priority = new(suitepriority.Policy)
+	}
+	RunOne(command, dir, Run{Priority: priority, Deadline: time.Hour, Hold: []*os.File{lock}})
 	return 0
 }
 
@@ -205,9 +211,9 @@ func answeringWatch(answer string) int {
 
 // startJhon starts testJhon in mode in a new folder, ended with whatever
 // its command started at the test's end.
-func startJhon(t *testing.T, mode string) (dir string, jhon *exec.Cmd) {
+func startJhon(t *testing.T, mode, priority string) (dir string, jhon *exec.Cmd) {
 	dir = tempDir(t)
-	jhon = exec.Command(os.Args[0], "t-jhon", dir, mode)
+	jhon = exec.Command(os.Args[0], "t-jhon", dir, mode, priority)
 	if err := jhon.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -236,8 +242,8 @@ func waitFor(t *testing.T, what string, ok func() bool) {
 // startLateJhon starts testJhon's late mode, and returns once it told its
 // watchdog the command's group; then it waits up to a second for the
 // command to say it ran.
-func startLateJhon(t *testing.T) (dir string, jhon *exec.Cmd) {
-	dir, jhon = startJhon(t, "late")
+func startLateJhon(t *testing.T, priority string) (dir string, jhon *exec.Cmd) {
+	dir, jhon = startJhon(t, "late", priority)
 	waitFor(t, "group told the watchdog", func() bool {
 		b, _ := os.ReadFile(filepath.Join(dir, "lines"))
 		return strings.HasPrefix(string(b), "+ ")
@@ -277,7 +283,7 @@ func killedLeavesNoLock(t *testing.T, dir string, jhon *exec.Cmd) {
 // group: while the watchdog has not read jhon's line, the command has not
 // run.
 func TestACommandDoesNotRunBeforeTheWatchdogAcknowledgesItsGroup(t *testing.T) {
-	dir, _ := startLateJhon(t)
+	dir, _ := startLateJhon(t, "normal")
 	if _, err := os.Stat(filepath.Join(dir, "ran")); err == nil {
 		t.Error("the command ran before the watchdog acknowledged its group")
 	}
@@ -287,28 +293,36 @@ func TestACommandDoesNotRunBeforeTheWatchdogAcknowledgesItsGroup(t *testing.T) {
 // before the watchdog read that line, leaves nothing running: the command
 // never ran, and the lock it would have held is free within the grace.
 func TestAJhonKilledBeforeTheWatchdogReadsItsGroupLeavesNoLockHeld(t *testing.T) {
-	dir, jhon := startLateJhon(t)
-	killedLeavesNoLock(t, dir, jhon)
+	for _, priority := range []string{"normal", "lowered"} {
+		t.Run(priority, func(t *testing.T) {
+			dir, jhon := startLateJhon(t, priority)
+			killedLeavesNoLock(t, dir, jhon)
+		})
+	}
 }
 
 // A jhon killed once the command's gate started, before it wrote the
 // group's line to its watchdog, leaves nothing running either.
 func TestAJhonKilledBeforeItTellsTheWatchdogItsGroupLeavesNoLockHeld(t *testing.T) {
-	dir, jhon := startJhon(t, "unwritten")
-	waitFor(t, "gate", func() bool {
-		ents, _ := os.ReadDir("/proc")
-		for _, e := range ents {
-			pid, err := strconv.Atoi(e.Name())
-			b, _ := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid))
-			if ppid, _, ok := procStat(pid); err == nil && ok && ppid == jhon.Process.Pid && strings.Contains(string(b), "executions\x00gate") {
-				return true
+	for _, priority := range []string{"normal", "lowered"} {
+		t.Run(priority, func(t *testing.T) {
+			dir, jhon := startJhon(t, "unwritten", priority)
+			waitFor(t, "gate", func() bool {
+				ents, _ := os.ReadDir("/proc")
+				for _, e := range ents {
+					pid, err := strconv.Atoi(e.Name())
+					b, _ := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid))
+					if ppid, _, ok := procStat(pid); err == nil && ok && ppid == jhon.Process.Pid && strings.Contains(string(b), "executions\x00gate") {
+						return true
+					}
+				}
+				return false
+			})
+			killedLeavesNoLock(t, dir, jhon)
+			if b, _ := os.ReadFile(filepath.Join(dir, "lines")); len(b) != 0 {
+				t.Errorf("jhon told its watchdog %q", b)
 			}
-		}
-		return false
-	})
-	killedLeavesNoLock(t, dir, jhon)
-	if b, _ := os.ReadFile(filepath.Join(dir, "lines")); len(b) != 0 {
-		t.Errorf("jhon told its watchdog %q", b)
+		})
 	}
 }
 
@@ -316,17 +330,21 @@ func TestAJhonKilledBeforeItTellsTheWatchdogItsGroupLeavesNoLockHeld(t *testing.
 // while it runs gives it SIGTERM, here under a watchdog that signals no
 // group.
 func TestTheCommandKeepsItsParentDeathSignalPastTheGate(t *testing.T) {
-	dir, jhon := startJhon(t, "acked")
-	waitFor(t, "run", func() bool { _, err := os.Stat(filepath.Join(dir, "ran")); return err == nil })
-	jhon.Process.Kill()
-	jhon.Wait()
-	got := false
-	for end := time.Now().Add(grace); !got && time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
-		_, err := os.Stat(filepath.Join(dir, "got-term"))
-		got = err == nil
-	}
-	if !got {
-		t.Error("the command got no SIGTERM when jhon died")
+	for _, priority := range []string{"normal", "lowered"} {
+		t.Run(priority, func(t *testing.T) {
+			dir, jhon := startJhon(t, "acked", priority)
+			waitFor(t, "run", func() bool { _, err := os.Stat(filepath.Join(dir, "ran")); return err == nil })
+			jhon.Process.Kill()
+			jhon.Wait()
+			got := false
+			for end := time.Now().Add(grace); !got && time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+				_, err := os.Stat(filepath.Join(dir, "got-term"))
+				got = err == nil
+			}
+			if !got {
+				t.Error("the command got no SIGTERM when jhon died")
+			}
+		})
 	}
 }
 

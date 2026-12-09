@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/lazyregexp"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/suitepriority"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/workflow/ldd/layout"
 	"io"
 	"os"
@@ -689,6 +690,7 @@ func Deadline(minutes float64) time.Duration {
 // A Run is how one command runs: where its stdout and stderr go (stderr
 // inherited when nil), its deadline, and the signals that interrupt it.
 type Run struct {
+	Priority       *suitepriority.Policy // Only executions run, shared across its projects.
 	Stdout, Stderr *os.File
 	Deadline       time.Duration
 	Signals        <-chan os.Signal
@@ -793,7 +795,9 @@ func RunOne(command, cwd string, r Run) Outcome {
 	// on it while the command runs.
 	runWithParentDeath(cmd)
 	defer runtime.UnlockOSThread()
-	if err := cmd.Start(); err != nil {
+	threadDone := make(chan struct{})
+	defer close(threadDone)
+	if err := r.Priority.Start(cmd, threadDone); err != nil {
 		return Outcome{StartError: jscompat.SpawnError("spawn", "sh", err)}
 	}
 	if plugin != nil {

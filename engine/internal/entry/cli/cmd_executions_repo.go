@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/jscompat"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/suitepriority"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/typed"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/vcs"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/testrun/discover"
@@ -94,6 +95,7 @@ func runRepoExecutions(root, change, name string, minutes float64, json bool) (i
 			fmt.Fprintln(wordsOut, typed.Shown(line))
 		}
 	}
+	priority := new(suitepriority.Policy)
 	stdout := os.Stdout
 	if json {
 		stdout = os.Stderr
@@ -120,7 +122,7 @@ func runRepoExecutions(root, change, name string, minutes float64, json bool) (i
 		// Progress lines go to stderr while it runs, as a run's (T299).
 		progress := execution.NewProgress()
 		stopProgress := startProgress(progress, progressWriter(&progressMu, label(s), progress, true))
-		r := execution.RunOne(s.command, filepath.Join(lib, s.project), execution.Run{Stdout: stdout, Deadline: execution.Deadline(minutes), Signals: sigs, Capture: tail, Progress: progress})
+		r := execution.RunOne(s.command, filepath.Join(lib, s.project), execution.Run{Priority: priority, Stdout: stdout, Deadline: execution.Deadline(minutes), Signals: sigs, Capture: tail, Progress: progress})
 		stopProgress()
 		if r.Interrupted != nil {
 			sig := r.Interrupted.(syscall.Signal)
