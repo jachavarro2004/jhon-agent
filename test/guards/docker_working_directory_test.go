@@ -193,3 +193,22 @@ func TestUnknownRootRefusalNamesWhatWorks(t *testing.T) {
 	code(t, r, 2, "a known and a lost push")
 	matches(t, r.Stderr, `^safety-guard: git push: push needs the owner's authorization\. Ask the owner; they grant it by running .* git push: push needs the owner's authorization, and no grant or mode can give it here: `, "a known and a lost push")
 }
+
+func TestDockerContextOutsideProjectNamesAUsableGrant(t *testing.T) {
+	s := newSG(t)
+	cmd := engineAsks[0].line
+	outside := sgOpts{cwd: s.scratch}
+	const hint = "safety-guard: docker on the context rootless: deploy needs the owner's authorization. This session is outside a Git project. Start the session in the intended repository. To grant deploy there, the owner runs `jhon grant deploy --for 30m` in that repository from their own terminal.\n"
+	wantRefused(t, s.preTool(t, cmd, outside), hint, "outside any repository")
+	wantRefused(t, s.preTool(t, lostCd+cmd, outside), hint, "a temporary working directory still uses the session's project")
+	const previous = "safety-guard: docker on the context rootless: deploy needs the owner's authorization. Ask the owner; they grant it by running `! jhon grant deploy [--for 30m]` in this project, or in pi, which has no `!`, from /jhon:grants in the shell.\n"
+	wantRefused(t, s.preTool(t, cmd, sgOpts{}), previous, "in a repository")
+	wantRefused(t, s.preTool(t, cmd, sgOpts{cwd: filepath.Join(s.scratch, "missing")}), previous, "unconfirmed working directory")
+	wantRefused(t, s.preTool(t, "cd "+s.p+" && "+cmd, outside), previous, "known target repository")
+	r := support.Jhon(t, s.p, s.env, "grant", "deploy", "--for", "30m")
+	code(t, r, 0, "the advised command in the intended repository")
+	r = s.preTool(t, cmd, sgOpts{})
+	code(t, r, 0, "the grant covers the intended repository")
+	noDecision(t, r.Stdout, cmd)
+	wantRefused(t, s.preTool(t, cmd, outside), hint, "the grant does not cover the original session")
+}
