@@ -11,6 +11,7 @@ package risk
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -68,6 +69,40 @@ func why(r riskReport) string {
 		lines = append(lines, x.Level+" "+x.File+": "+x.Why)
 	}
 	return strings.Join(lines, "\n")
+}
+
+// The same committed feature is read first with only its shallow branch,
+// then with its default's symbolic name, and finally with complete history.
+func TestRiskReportsTheDefaultRefAvailableToTheCheckout(t *testing.T) {
+	src := riskRepo(t)
+	put(t, src, "notes.txt", "feature note\n")
+	support.Git(t, src, "add", "notes.txt")
+	support.Git(t, src, "commit", "-qm", "feature note")
+	support.Git(t, src, "switch", "main")
+	tmp := lddtest.Temp(t)
+	ci := filepath.Join(tmp, "ci")
+	support.Git(t, tmp, "clone", "-q", "--depth=1", "-b", "feature", "file://"+src, ci)
+	t.Run("unknown default", func(t *testing.T) {
+		r := risk(t, ci)
+		lddtest.Equal(t, r.Tier, "high")
+		lddtest.Match(t, why(r), `refs/heads/<default branch>:refs/remotes/origin/<default branch>`)
+		lddtest.Match(t, why(r), `git remote set-head origin <default branch>`)
+	})
+	support.Git(t, ci, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+	t.Run("known default", func(t *testing.T) {
+		r := risk(t, ci)
+		lddtest.Equal(t, r.Tier, "high")
+		lddtest.Match(t, why(r), "`git fetch --unshallow origin refs/heads/main:refs/remotes/origin/main`")
+	})
+	t.Run("freeze names its missing base", func(t *testing.T) {
+		r := lddtest.JhonGit(t, ci, "review", "freeze", "--json")
+		lddtest.Equal(t, r.Code, 2, r.Stderr)
+		lddtest.Equal(t, r.Stdout, "")
+		lddtest.Equal(t, r.Stderr, "jhon review freeze: the default base commit for this review could not be identified\n")
+	})
+	support.Git(t, ci, "fetch", "--unshallow", "origin", "refs/heads/main:refs/remotes/origin/main")
+	support.Git(t, ci, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/absent")
+	t.Run("complete with dangling symbolic default", func(t *testing.T) { lddtest.Equal(t, risk(t, ci).Base, "origin/main") })
 }
 
 func TestRiskPassive(t *testing.T) {

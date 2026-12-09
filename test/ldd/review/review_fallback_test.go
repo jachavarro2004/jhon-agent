@@ -40,6 +40,20 @@ func freezeOf(t *testing.T, root string, env []string, args ...string) (subject,
 	return o["subject"].(string), o["base"].(string)
 }
 
+func TestReviewFreezesOrphanWorkingEditAgainstCommit(t *testing.T) {
+	root := nativeRepo(t)
+	support.Git(t, root, "switch", "--orphan", "pages")
+	support.Write(t, root, map[string]string{"note.txt": "original\n"})
+	support.Git(t, root, "add", "note.txt")
+	support.Git(t, root, "commit", "-qm", "independent root")
+	support.Write(t, root, map[string]string{"note.txt": "edited\n"})
+	env := nativeEnv(t, "")
+	subject, base := freezeOf(t, root, env)
+	want, head := freezeOf(t, root, env, "--base", "HEAD")
+	lddtest.Equal(t, base, head)
+	lddtest.Equal(t, subject, want)
+}
+
 // cleanResults is a passing review of nativeRepo's two facets on subject, as record's stdin reads it.
 func cleanResults(t *testing.T, subject string) string {
 	return mustJSON(t, map[string]any{"facets": []any{facetJSON(subject, "safety"), facetJSON(subject, "behavior")},

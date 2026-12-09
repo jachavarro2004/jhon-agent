@@ -586,10 +586,21 @@ command and suggests verify (never apply or archive), `jhon executions run
 only that, the run that selected nothing is not the tested tree, and the
 readers that diffed from HEAD (the folderless change, the main specs
 changed, the branch's changes, the slices, the lane, the data reach) read
-no base; once fetched, every reader names the base again. In a repository
-that is not shallow, a default ref that shares no commit with HEAD (an
-orphan branch such as gh-pages, an unrelated old master beside main) is
-skipped as it always was, and the answer is the one it always was. A line
+no base; once fetched, every reader names the base again. If a single-branch shallow clone never fetched the remote default ref,
+unshallowing alone may not bring it in. Jhon names the fetch refspec when
+`origin/HEAD` identifies the default branch locally; otherwise it gives a
+template. Replace `<default branch>` on both sides with the actual name,
+then use `git remote set-head origin <default branch>` to point the local
+symbolic default at the fetched branch. Neither step guesses `main`.
+
+Only the **risk diff** of a branch proven unrelated to the default history
+in a complete repository uses the empty tree: its committed files count as
+changes. This applies to checked-out and named branches. Commit-valued
+bases for delivery, affected projects, and slices do not become trees.
+A missing ref or Git read error is not evidence of an orphan history.
+Known limit: if the only remote is not named `origin` and none of the
+recognized default refs is present, the fallback to HEAD can still report
+“no change” for already committed files. A line
 that changes the default branch's upstream, which the
 gate trusts (`git branch --set-upstream-to|-u|--unset-upstream`, `git
 config branch.<default>.remote|merge`, `-c branch.<default>.…`, `--track`
@@ -635,9 +646,7 @@ git-side gate behind it, and the sandbox keeps `.git` writable; an origin
 that is itself a local path the agent can write (it moves the branch
 there, then fetches); the Write tool writing `~/.gitconfig` (an
 `insteadOf`), which safety-guard allows, then a fetch; a DNS name that
-resolves to this machine; a CI checkout at depth 1 with no default ref
-fetched, and an orphan branch, read as "no change" (as before T318); the
-commit that closes a slice says nothing of a shallow repository's
+resolves to this machine; the commit that closes a slice says nothing of a shallow repository's
 unreadable base.
 
 Under `delivery: change` each slice-closing commit of the branch needs a
