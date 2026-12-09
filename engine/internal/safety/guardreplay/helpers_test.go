@@ -2,13 +2,15 @@ package guardreplay
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -178,11 +180,68 @@ func (m machine) untouched(t *testing.T, before map[string]string) {
 	}
 }
 
-// liveStat returns the same observation for the liveness check and its failure message.
-func liveStat(pid string) (string, bool) {
-	b, err := os.ReadFile("/proc/" + strings.TrimSpace(pid) + "/stat")
-	stat := string(b)
-	return stat, err == nil && !strings.Contains(stat, ") Z ")
+type childStat struct {
+	pid, pgid   int
+	comm, state string
+	startTicks  uint64
 }
 
-var _ = exec.Command
+func parseChildStat(stat string) (childStat, error) {
+	pidText, rest, _ := strings.Cut(stat, " (")
+	pid, err := strconv.Atoi(pidText)
+	// comm can contain spaces and closing parentheses; state follows its last ')'.
+	end := strings.LastIndex(rest, ") ")
+	if err == nil && pid > 0 && end >= 0 {
+		f := strings.Fields(rest[end+2:]) // starts at field 3 (state)
+		if len(f) >= 20 && len(f[0]) == 1 {
+			pgid, pgErr := strconv.Atoi(f[2])
+			ticks, tickErr := strconv.ParseUint(f[19], 10, 64)
+			if pgErr == nil && pgid >= 0 && tickErr == nil {
+				return childStat{pid: pid, pgid: pgid, comm: rest[:end], state: f[0], startTicks: ticks}, nil
+			}
+		}
+	}
+	return childStat{}, fmt.Errorf("malformed /proc stat: %q", stat)
+}
+
+func observeChildren(records string, start, deadline time.Time) error {
+	var pending []childStat
+	for _, record := range strings.Split(records, "\n") {
+		child, err := parseChildStat(record)
+		if err != nil {
+			return err
+		}
+		pending = append(pending, child)
+	}
+	for {
+		final := !time.Now().Before(deadline)
+		live := pending[:0]
+		var failures []error
+		for _, child := range pending {
+			b, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", child.pid))
+			// A child can disappear after procfs opened stat but before the read.
+			if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ESRCH) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			s, err := parseChildStat(string(b))
+			if err != nil {
+				return fmt.Errorf("child %d: %w", child.pid, err)
+			}
+			if s.startTicks != child.startTicks || s.state == "Z" {
+				continue
+			}
+			if final {
+				failures = append(failures, fmt.Errorf("child observed live: process=%d (%s) state=%s pgid=%d start_ticks=%d elapsed=%s", s.pid, s.comm, s.state, s.pgid, s.startTicks, time.Since(start)))
+			}
+			live = append(live, child)
+		}
+		if final || len(live) == 0 {
+			return errors.Join(failures...)
+		}
+		pending = live
+		time.Sleep(min(10*time.Millisecond, time.Until(deadline)))
+	}
+}

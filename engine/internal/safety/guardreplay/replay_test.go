@@ -237,31 +237,31 @@ func TestNoticeNotComparedWhenTheInstalledGuardsHang(t *testing.T) {
 	m := newMachine(t)
 	m.piSession(t, "1", []string{"tighten"})
 	pids := filepath.Join(t.TempDir(), "pids")
-	old := fake(t, m.release(oldCommit), `sleep 30 & echo $! >> "`+pids+`"; wait`)
+	hang := `sleep 30 & echo $! >> "` + pids + `"; wait`
+	if runtime.GOOS == "linux" {
+		// The child records its own identity before exec, so the launch read
+		// cannot race against a different process disappearing under /proc.
+		hang = `{ IFS= read -r stat < /proc/self/stat && printf '%s\n' "$stat" >> "` + pids + `"; exec sleep 30; } & wait`
+	}
+	old := fake(t, m.release(oldCommit), hang)
 	c := m.config(old, fake(t, m.release(newCommit), refuseTighten))
 	c.Budget = time.Second
 	before := snapshot(t, m.proj, m.state)
 	start := time.Now()
+	const outerBound = 5 * time.Second
+	deadline := start.Add(outerBound)
 	lines(t, Notice(c), []string{"guards: not compared (the installed Jhon's guards did not answer within 1s); the install goes on"})
-	if d := time.Since(start); d > 5*time.Second {
+	if d := time.Since(start); d > outerBound {
 		t.Errorf("the budget of 1s ended after %v", d)
 	}
 	m.untouched(t, before)
-	b, _ := os.ReadFile(pids)
-	for _, pid := range strings.Fields(string(b)) {
-		if stat, alive := liveStat(pid); alive {
-			// comm is parenthesized and can contain spaces or a closing parenthesis.
-			end := strings.LastIndexByte(stat, ')') + 1
-			fields := strings.Fields(stat[end:]) // starts at field 3 (state)
-			if end > 0 && len(fields) >= 20 {
-				t.Errorf("the hook's child %s outlived the budget: process=%s state=%s pgid=%s start_ticks=%s", pid, stat[:end], fields[0], fields[2], fields[19])
-			} else {
-				t.Errorf("the hook's child %s outlived the budget: malformed /proc stat %q", pid, stat)
-			}
+	b, err := os.ReadFile(pids)
+	if err != nil || len(strings.TrimSpace(string(b))) == 0 {
+		t.Errorf("the hanging hook never ran: records=%q err=%v", b, err)
+	} else if runtime.GOOS == "linux" {
+		if err := observeChildren(strings.TrimSpace(string(b)), start, deadline); err != nil {
+			t.Error(err)
 		}
-	}
-	if len(b) == 0 {
-		t.Error("the hanging hook never ran")
 	}
 }
 
