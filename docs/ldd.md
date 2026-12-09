@@ -657,15 +657,23 @@ slice whose commit holds, but for the change's folder, the default branch's
 tree at the change's base (a slice another PR delivered, its box checked
 here) owes no run and gets no note. A slice whose commit changes, since the
 slice before and but for the change's folder, only documentation (`.md`,
-`.mdx`, `.rst`, `.adoc`) that no test module of the repository names owes no
-run either: an affected run would test nothing for it, so neither its commit
-nor the merge check asks for one. The tests that read documentation
-are found as an affected run finds them, in pytest and JavaScript or
-TypeScript test modules; a Go test that reads a document is not seen (the
-limit), nor is a document read outside a test module (pytest's
-`--doctest-glob` in its configuration, a `conftest.py` that opens it), as an
-affected run does not see them either; a slice of such a document owes no
-run.
+`.mdx`, `.rst`, `.adoc`) that nothing else in the repository reads owes no
+run either: a run would test nothing for it, so neither its commit nor the
+merge check asks for one. A document counts as read, in any language, when
+another tracked file that is not documentation names it by its file name or
+names one of its folders (a test that opens it, code that embeds it such as
+Rust's `include_str!` or reads its folder such as Go's `//go:embed docs`, a
+configuration that lists it) or holds a glob over documentation (pytest's
+`--doctest-glob=*.md`, an embed pattern); a symbolic link pointing at it or
+at its folder reads it too. A folder a tool reads by an implicit default
+(mkdocs' `docs/` with no `nav`) is not seen. On doubt it counts as read and
+the run is owed: git or a file cannot be read, a tracked file is over 8 MiB,
+or the repository holds more than 20,000 files or 64 MiB of them. The same rule holds where the check compares HEAD's tree with the tree
+the last test run tested: when every path that differs, but for the change's
+folder, is such documentation (a last slice of it, committed after a passing
+run), HEAD's tree counts as tested and the merge asks for no other run; any other differing path is refused as before, naming every
+path that differs. A deploy or release still needs HEAD's tree to be the tested
+one exactly: it ships HEAD itself, and application code may read its documents.
 A slice that changes a declared
 data-access path is judged by the real-database reach its run recorded
 (`data_reach` in the execution record, written by `jhon executions run`); a

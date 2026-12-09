@@ -228,9 +228,11 @@ whole change:
    `openspec/`); one that is not runs with a note, and the merge waits for
    a passing run of that commit's tree, made then or later in a worktree of it.
    A slice that changes, outside the change's folder, only documentation
-   (`.md`, `.mdx`, `.rst`, `.adoc`) no test names owes no run; tests that
-   read documentation are found in pytest and JS/TS test modules, not Go's,
-   nor doctest globs or conftest reads. The change is delivered once, after its last slice: one PR,
+   (`.md`, `.mdx`, `.rst`, `.adoc`) nothing else reads owes no run: no other
+   tracked file, in any language, names it or its folder or holds a glob
+   over documentation; on doubt the run is owed. The same holds at the merge (not a
+   deploy or release): HEAD differing from the tested tree only by such
+   documentation counts as tested. The change is delivered once, after its last slice: one PR,
    one CI run, merged with `gh pr merge <n> --rebase --delete-branch --match-head-commit <sha>` so
    each slice stays its own commit; `jhon deliver check --action merge` is
    not ready while a task is unchecked. `jhon status` suggests `tasks`

@@ -2,6 +2,7 @@ package ldd
 
 import (
 	"fmt"
+	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/contract"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/lazyregexp"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/project"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/typed"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/vcs"
@@ -195,16 +197,84 @@ func (g gitReads) recordedRuns(root, change, base string) []recordedRun {
 }
 
 // unreadProse is whether paths, relative to the git top level top, are
-// some and all documentation (execution.Prose: .md .mdx .rst .adoc) that
-// no test module of the repository names (execution.ProseReaders, which
-// reads pytest and JavaScript or TypeScript tests, not Go's): what an
-// affected run would test nothing for, so a slice that changes only them
-// owes no run (P24, odd/tasks/plan-after-phase2.md L44, L157).
+// some and all documentation (execution.Prose: .md .mdx .rst .adoc) that no
+// other tracked file of the repository reads, in any language
+// (docsNamed): what a run would test nothing for, so a slice that changes
+// only them owes no run.
 func unreadProse(top string, paths []string) bool {
 	if len(paths) == 0 || slices.ContainsFunc(paths, func(p string) bool { return !execution.Prose(p) }) {
 		return false
 	}
-	return len(execution.ProseReaders(top, ".", paths, nil, nil)) == 0
+	return !docsNamed(top, paths)
+}
+
+// Bounds of docsNamed: past them a document counts as read.
+const (
+	maxNamingFiles     = 20000
+	maxNamingFileBytes = 8 << 20
+	maxNamingBytes     = 64 << 20
+)
+
+// docGlob is a glob over documentation (`*.md`, `**/*.rst`, `*.{md,txt}`):
+// a doctest glob, an embed or a packaging pattern reads every document.
+var docGlob = lazyregexp.New(`(?i)\*\.(?:md|mdx|rst|adoc)\b|\*\.\{[^}]*\b(?:md|mdx|rst|adoc)\b`)
+
+// docsNamed is whether a tracked file of the repository at top that is not
+// documentation names one of docs by its file name or one of its folders
+// (a test, code that embeds or opens it or reads its folder, a
+// configuration that lists it) or holds a glob over documentation,
+// whatever its language. On doubt it is true: git or a file
+// cannot be read, or the repository is past the bounds read here.
+func docsNamed(top string, docs []string) bool {
+	out, ok := project.ReadGit(top, "ls-files", "-z")
+	if !ok {
+		return true
+	}
+	files := strings.Split(strings.Trim(out, "\x00"), "\x00")
+	if len(files) > maxNamingFiles {
+		return true
+	}
+	names := make([]string, 0, len(docs))
+	for _, d := range docs {
+		names = append(names, path.Base(d))
+		for dir := path.Dir(d); dir != "." && dir != "/"; dir = path.Dir(dir) {
+			names = append(names, dir)
+		}
+	}
+	named := func(s string) bool {
+		return docGlob.MatchString(s) || slices.ContainsFunc(names, func(n string) bool { return strings.Contains(s, n) })
+	}
+	total := int64(0)
+	for _, f := range files {
+		if f == "" || execution.Prose(f) {
+			continue
+		}
+		p := filepath.Join(top, filepath.FromSlash(f))
+		info, err := os.Lstat(p)
+		switch {
+		case os.IsNotExist(err):
+			continue
+		case err != nil:
+			return true
+		case info.Mode()&os.ModeSymlink != 0:
+			if t, err := os.Readlink(p); err != nil || named(t) {
+				return true
+			}
+			continue
+		case !info.Mode().IsRegular():
+			continue
+		case info.Size() > maxNamingFileBytes:
+			return true
+		}
+		if total += info.Size(); total > maxNamingBytes {
+			return true
+		}
+		b, err := os.ReadFile(p)
+		if err != nil || named(string(b)) {
+			return true
+		}
+	}
+	return false
 }
 
 func boolRank(b bool) int {

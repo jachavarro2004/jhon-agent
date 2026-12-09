@@ -358,7 +358,11 @@ func checkDelivery(t deliverTarget, action string, artifact *string) (DeliverChe
 			outside, ok := outsideRecordBy(diff, root, change, run.Tree, now.Tree)
 			if !ok {
 				reasons = append(reasons, fmt.Sprintf("the tested tree %s does not resolve in this repository", run.Tree))
-			} else if len(outside) > 0 {
+			} else if len(outside) > 0 && !(action == Merge() && unreadProse(vcs.GitTopLevel(root), outside)) {
+				// Documentation no test names is what a run would test
+				// nothing for: a merge of a tree that differs only in it is
+				// of a tested tree. A deploy or release ships HEAD itself,
+				// which application code may read, so it stays exact.
 				reasons = append(reasons, fmt.Sprintf("HEAD's tree is not the tested tree: %d path(s) differ (%s); test this revision", len(outside), listed(outside))+order())
 			}
 		} else if !isSha(run.Tree) {
