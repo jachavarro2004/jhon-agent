@@ -7,6 +7,7 @@ package guards
 // judged unreadable, never more permissively than its content.
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -118,8 +119,12 @@ func TestAPlantedLddFileHoldsNoHook(t *testing.T) {
 			boundedGuardReadsPlant(t, target, kind, limit, "delivery: change\n")
 			env := boundedEnv(t, home, "JHON_ROOT="+support.Root())
 			for _, line := range []string{"git commit -am x", "gh pr create --title t --body x"} {
-				r, took, hung := gatingDeadlineRunWithin(t, 40*time.Second, env, bashPayload(t, proj, line, nil), "pre-tool", "--agent", "*", "safety-guard", "secrets-guard", "route-guard")
-				answered(t, file+" "+kind+": "+line, r, took, hung)
+				r, start, end, hung := gatingDeadlineRunTimes(t, 40*time.Second, env, bashPayload(t, proj, line, nil), "pre-tool", "--agent", "*", "safety-guard", "secrets-guard", "route-guard")
+				what := file + " " + kind + ": " + line
+				if kind == "big" && strings.HasSuffix(file, "/tasks.md") && strings.HasPrefix(line, "gh pr create ") {
+					what += fmt.Sprintf(" (test clock: hook cmd.Run start=%v, end=%v; Git sub-step not observed by the test; watchdog remaining budget unknown to the test)", start, end)
+				}
+				answered(t, what, r, end.Sub(start), hung)
 				if r.Code != 0 && r.Code != 2 {
 					t.Errorf("%s %s: %s: exit %d, stderr %q", file, kind, line, r.Code, r.Stderr)
 				}

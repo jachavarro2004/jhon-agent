@@ -249,8 +249,15 @@ func TestNoticeNotComparedWhenTheInstalledGuardsHang(t *testing.T) {
 	m.untouched(t, before)
 	b, _ := os.ReadFile(pids)
 	for _, pid := range strings.Fields(string(b)) {
-		if alive(pid) {
-			t.Errorf("the hook's child %s outlived the budget", pid)
+		if stat, alive := liveStat(pid); alive {
+			// comm is parenthesized and can contain spaces or a closing parenthesis.
+			end := strings.LastIndexByte(stat, ')') + 1
+			fields := strings.Fields(stat[end:]) // starts at field 3 (state)
+			if end > 0 && len(fields) >= 20 {
+				t.Errorf("the hook's child %s outlived the budget: process=%s state=%s pgid=%s start_ticks=%s", pid, stat[:end], fields[0], fields[2], fields[19])
+			} else {
+				t.Errorf("the hook's child %s outlived the budget: malformed /proc stat %q", pid, stat)
+			}
 		}
 	}
 	if len(b) == 0 {
