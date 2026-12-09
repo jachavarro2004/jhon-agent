@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
 	"strconv"
 	"strings"
 	"sync"
@@ -27,16 +28,36 @@ import (
 // still running SIGTERM, then SIGKILL past its grace, as a deadline does.
 // It runs no command: it only signals groups whose leader is its sibling,
 // jhon's child, checked as it reads each.
+//
+// A jhon killed before the watchdog read a group's line would leave that
+// group to its shell's parent-death signal alone (L153), so a command does
+// nothing until the watchdog acknowledged its group (L157): its group's
+// leader is a gate (GateMain, `jhon executions gate`), which waits for
+// jhon's go; jhon gives it once the watchdog answered, on its stdout, that
+// it keeps the group (`+ <pgid> <start>`; `! <pgid> <start>` when it
+// refuses it), the leader's start time telling a group from a later one
+// whose leader has the same pid.
 
-// watchdog is the run's watchdog: the pipe to it, nil with none.
+// watchdog is the run's watchdog: the pipe to it, nil with none; its gate
+// program; the groups told, each awaiting the watchdog's answer.
 var watchdog struct {
-	mu sync.Mutex
-	w  *os.File
+	mu   sync.Mutex
+	w    *os.File
+	gate string
+	acks map[int]awaited
+}
+
+// awaited is a group awaiting the watchdog's answer: its leader's start
+// time, and where its answer goes.
+type awaited struct {
+	start string
+	ack   chan bool
 }
 
 // StartWatchdog starts the run's watchdog, program and its first arguments
-// running WatchMain (`jhon executions watch`); with none started, a command
-// has only its shell's parent-death signal.
+// running WatchMain (`jhon executions watch`), program[0] being each
+// command's gate too (`<program[0]> executions gate`); with none started, a
+// command has only its shell's parent-death signal.
 func StartWatchdog(program ...string) {
 	watchdog.mu.Lock()
 	defer watchdog.mu.Unlock()
@@ -47,30 +68,90 @@ func StartWatchdog(program ...string) {
 	if err != nil {
 		return
 	}
-	cmd := exec.Command(program[0], program[1:]...)
-	cmd.Stdin = r
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	if err := cmd.Start(); err != nil {
+	ar, aw, err := os.Pipe()
+	if err != nil {
 		r.Close()
 		w.Close()
 		return
 	}
+	cmd := exec.Command(program[0], program[1:]...)
+	cmd.Stdin, cmd.Stdout = r, aw
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	err = cmd.Start()
 	r.Close()
+	aw.Close()
+	if err != nil {
+		w.Close()
+		ar.Close()
+		return
+	}
 	go cmd.Wait()
-	watchdog.w = w
+	acks := map[int]awaited{}
+	go readAcks(ar, acks)
+	watchdog.w, watchdog.gate, watchdog.acks = w, program[0], acks
+}
+
+// readAcks hands each of the watchdog's answers to the command awaiting it;
+// once the watchdog is gone, each still awaiting one has a refusal.
+func readAcks(r *os.File, acks map[int]awaited) {
+	defer r.Close()
+	for in := bufio.NewScanner(r); in.Scan(); {
+		if f := strings.Fields(in.Text()); len(f) == 3 {
+			pgid, _ := strconv.Atoi(f[1])
+			watchdog.mu.Lock()
+			if a, ok := acks[pgid]; ok && a.start == f[2] {
+				a.ack <- f[0] == "+"
+				delete(acks, pgid)
+			}
+			watchdog.mu.Unlock()
+		}
+	}
+	watchdog.mu.Lock()
+	defer watchdog.mu.Unlock()
+	for pgid, a := range acks {
+		a.ack <- false
+		delete(acks, pgid)
+	}
+}
+
+// watchdogGate is the run's gate program, "" with no watchdog.
+func watchdogGate() string {
+	watchdog.mu.Lock()
+	defer watchdog.mu.Unlock()
+	if watchdog.w == nil {
+		return ""
+	}
+	return watchdog.gate
 }
 
 // watch tells the watchdog the group pgid, whose leader just started, runs
-// with grace; the returned func tells it the group ended.
-func watch(pgid int, grace time.Duration) (ended func()) {
+// with grace; acked has its answer (false at once with none to ask),
+// abandon stops awaiting it (before its leader is reaped, so no later
+// group with its pid is awaited yet), and ended tells the watchdog the
+// group ended.
+func watch(pgid int, grace time.Duration) (acked <-chan bool, abandon, ended func()) {
 	watchdog.mu.Lock()
 	defer watchdog.mu.Unlock()
+	ack := make(chan bool, 1)
 	_, start, ok := procStat(pgid)
 	if watchdog.w == nil || !ok {
-		return func() {}
+		ack <- false
+		return ack, func() {}, func() {}
 	}
-	fmt.Fprintf(watchdog.w, "+ %d %s %d\n", pgid, start, grace.Milliseconds())
-	return func() {
+	acks := watchdog.acks
+	acks[pgid] = awaited{start, ack}
+	abandon = func() {
+		watchdog.mu.Lock()
+		defer watchdog.mu.Unlock()
+		if acks[pgid].ack == ack {
+			delete(acks, pgid)
+		}
+	}
+	if _, err := fmt.Fprintf(watchdog.w, "+ %d %s %d\n", pgid, start, grace.Milliseconds()); err != nil {
+		delete(acks, pgid)
+		ack <- false
+	}
+	return ack, abandon, func() {
 		watchdog.mu.Lock()
 		defer watchdog.mu.Unlock()
 		fmt.Fprintf(watchdog.w, "- %d\n", pgid)
@@ -101,12 +182,15 @@ func procStat(pid int) (ppid int, start string, ok bool) {
 // it reads its stdin, keeping each group a `+` line names whose leader is
 // its sibling started when the line says, and dropping it on its `-` line;
 // at the pipe's end (jhon is gone) it gives every group it keeps SIGTERM,
-// then SIGKILL past the longest grace, and leaves. Exit 0, 2 with
+// then SIGKILL past the longest grace, and leaves. It answers each `+`
+// line on its stdout: `+ <pgid>` kept, `! <pgid>` refused. Exit 0, 2 with
 // arguments.
 func WatchMain(args []string) int {
 	if len(args) != 0 {
 		return 2
 	}
+	// An answer a dead jhon no longer reads never ends the watchdog.
+	signal.Ignore(syscall.SIGPIPE)
 	type group struct {
 		start string
 		grace time.Duration
@@ -120,8 +204,13 @@ func WatchMain(args []string) int {
 		case len(f) == 4 && f[0] == "+":
 			pgid, err1 := strconv.Atoi(f[1])
 			ms, err2 := strconv.ParseInt(f[3], 10, 64)
+			answer := "!"
 			if ppid, start, ok := procStat(pgid); err1 == nil && err2 == nil && pgid > 1 && ok && ppid == parent && start == f[2] {
 				groups[pgid] = group{f[2], time.Duration(ms) * time.Millisecond}
+				answer = "+"
+			}
+			if err1 == nil {
+				fmt.Printf("%s %d %s\n", answer, pgid, f[2])
 			}
 		case len(f) == 2 && f[0] == "-":
 			if pgid, err := strconv.Atoi(f[1]); err == nil {
@@ -148,6 +237,32 @@ func WatchMain(args []string) int {
 		awaitGroup(pgid, end, nil)
 	}
 	return 0
+}
+
+// GateMain is `jhon executions gate <fd> <path> <argv>...`, a command's
+// group leader under the run's watchdog (RunOne): it waits for jhon's go on
+// fd, then becomes the command (path run with argv) in place, the same
+// process in the same group, its parent-death signal kept. With no go
+// (jhon refused it, or died, its parent-death signal ending it too) the
+// command never runs. Exit 1 with no go, 2 with too few arguments, 127
+// when the command cannot run.
+func GateMain(args []string) int {
+	if len(args) < 3 {
+		return 2
+	}
+	fd, err := strconv.Atoi(args[0])
+	if err != nil || fd < 3 {
+		return 2
+	}
+	go1 := os.NewFile(uintptr(fd), "go")
+	n, _ := go1.Read(make([]byte, 1))
+	go1.Close()
+	if n != 1 {
+		return 1
+	}
+	err = syscall.Exec(args[1], args[2:], os.Environ())
+	fmt.Fprintln(os.Stderr, "jhon executions gate:", err)
+	return 127
 }
 
 func later(a, b time.Time) time.Time {

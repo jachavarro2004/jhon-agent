@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -766,6 +767,19 @@ func RunOne(command, cwd string, r Run) Outcome {
 		}
 	}
 	cmd.ExtraFiles = append(cmd.ExtraFiles, r.Hold...)
+	// Under the run's watchdog the group's leader is a gate that runs the
+	// command only on jhon's go, once the watchdog keeps the group (L157).
+	var goW *os.File
+	if gate := watchdogGate(); gate != "" && cmd.Err == nil {
+		goR, w, err := os.Pipe()
+		if err != nil {
+			return Outcome{StartError: jscompat.SpawnError("spawn", "sh", err)}
+		}
+		defer goR.Close()
+		defer w.Close()
+		cmd.Args = append([]string{gate, "executions", "gate", strconv.Itoa(3 + len(cmd.ExtraFiles)), cmd.Path}, cmd.Args...)
+		cmd.Path, cmd.ExtraFiles, goW = gate, append(cmd.ExtraFiles, goR), w
+	}
 	if capture != nil {
 		var stdout io.Writer = io.Discard
 		if r.Stdout != nil {
@@ -812,7 +826,8 @@ func RunOne(command, cwd string, r Run) Outcome {
 	if plugin != nil {
 		watchGrace = pluginGrace
 	}
-	defer watch(pgid, watchGrace)()
+	acked, abandon, ended := watch(pgid, watchGrace)
+	defer ended()
 	done := make(chan *os.ProcessState, 1)
 	go func() {
 		cmd.Wait()
@@ -820,6 +835,32 @@ func RunOne(command, cwd string, r Run) Outcome {
 	}()
 	deadline := time.NewTimer(r.Deadline)
 	defer deadline.Stop()
+	if goW != nil {
+		// The go, once the watchdog keeps the group, within the deadline;
+		// else the gate ends at the pipe's end, the command never run.
+		why := ""
+		select {
+		case ok := <-acked:
+			if !ok {
+				why = "the run's watchdog did not keep its process group"
+			}
+		case <-deadline.C:
+			why = "the run's watchdog did not answer within its deadline"
+		case sig := <-r.Signals:
+			abandon()
+			goW.Close()
+			<-done
+			return Outcome{Interrupted: sig}
+		}
+		abandon()
+		if why != "" {
+			goW.Close()
+			<-done
+			return Outcome{StartError: why}
+		}
+		goW.Write([]byte{'\n'})
+		goW.Close()
+	}
 	var killer <-chan time.Time
 	var killAt time.Time
 	timedOut := false
