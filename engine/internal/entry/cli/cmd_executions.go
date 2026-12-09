@@ -866,8 +866,12 @@ func runExecutions(argv []string) (int, error) {
 		if len(unknown) > 0 {
 			record.UnknownProjects = unknown
 		} else if len(discover.Runnable(resolved)) == 0 {
-			record.NoTestableProject = ldd.NoTestableAt(root, discover.Exempts(resolved))
-			notes = append(notes, ldd.NoTestableSaid(root, record.NoTestableProject))
+			if hidden := ldd.SparseHides(root); hidden != "" {
+				notes = append(notes, hidden)
+			} else {
+				record.NoTestableProject = ldd.NoTestableAt(root, discover.Exempts(resolved))
+				notes = append(notes, ldd.NoTestableSaid(root, record.NoTestableProject))
+			}
 		}
 	}
 	abs := execution.RecordFile(root, change)

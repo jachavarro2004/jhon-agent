@@ -45,7 +45,7 @@ func NoTestableAt(root string, exempt []string) *execution.NoTestable {
 	case label == "HEAD":
 		n.BaseUnread = baseIsHead
 	default:
-		if r, err := discover.ProjectsAtCommit(root, base); err != nil {
+		if r, err := projectsAtCommit(root, base); err != nil {
 			n.BaseUnread = err.Error()
 			var link *discover.LinkError
 			if errors.As(err, &link) {
@@ -57,6 +57,38 @@ func NoTestableAt(root string, exempt []string) *execution.NoTestable {
 	}
 	return n
 }
+
+// SparseHides is why a full run in a sparse checkout that finds no project
+// with tests in what the checkout shows records no such finding: what a
+// sparse checkout shows is no evidence of what its commit holds, so HEAD's
+// committed tree, read as the base is (discover.ProjectsAtCommit), has to
+// have nothing to run either. A git read that fails is incomplete evidence:
+// only git's plain negative answer (gitReads.result's code 1) reads as an
+// ordinary checkout. "" when the checkout is not sparse, or HEAD has nothing
+// to run.
+func SparseHides(root string) string { return gitReads{}.sparseHides(root) }
+
+func (g gitReads) sparseHides(root string) string {
+	const after = ": `jhon deliver check` does not take this run as the tested tree; run the full run in a checkout that holds every file"
+	switch c := g.result(root, "config", "--bool", "core.sparseCheckout"); {
+	case c.code == 1, c.code == 0 && strings.TrimSpace(c.out) == "false":
+		return ""
+	case c.code != 0 || strings.TrimSpace(c.out) != "true":
+		return "git could not say whether this checkout is sparse (core.sparseCheckout), so what it shows is no evidence that HEAD has no tests" + after
+	}
+	r, err := projectsAtCommit(root, "HEAD")
+	if err != nil {
+		return "this checkout is sparse, and HEAD's committed tree was not read (" + shown(err.Error()) + "), so the files the checkout hides could hold tests" + after
+	}
+	if at := discover.Runnable(r); len(at) > 0 {
+		return "this checkout is sparse, and HEAD's committed tree has " + shownList(at) + " with tests, a code check, or tests with no certain command, which the checkout hides" + after
+	}
+	return ""
+}
+
+// projectsAtCommit is discover.ProjectsAtCommit, a variable so a test gives
+// its answers.
+var projectsAtCommit = discover.ProjectsAtCommit
 
 // lddConfigShown is root's LDD config as a message names it: relative to
 // root, through typed.Word.
