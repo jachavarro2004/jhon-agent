@@ -372,11 +372,11 @@ const (
 // Collecting is lib's whole test command under pytest-testmon with selection
 // off, writing beside the record; narrowed is its command once it has one.
 func (p *PytestProject) Collecting() string {
-	return "mkdir -p '" + filepath.Dir(p.Data) + "' && TESTMON_DATAFILE='" + p.Data + ".building' uv run --with pytest-testmon --extra dev pytest --testmon-noselect --rootdir='" + p.Root + "'" + EnvOption
+	return "mkdir -p '" + filepath.Dir(p.Data) + "' && TESTMON_DATAFILE='" + p.Data + ".building' uv run --with 'pytest-testmon<2.4.2' --extra dev pytest --testmon-noselect --rootdir='" + p.Root + "'" + EnvOption
 }
 
 func (p *PytestProject) Narrowed() string {
-	return "mkdir -p '" + filepath.Dir(p.Data) + "' && TESTMON_DATAFILE='" + p.Data + "' uv run --with pytest-testmon --extra dev pytest --testmon --rootdir='" + p.Root + "'" + EnvOption
+	return "mkdir -p '" + filepath.Dir(p.Data) + "' && TESTMON_DATAFILE='" + p.Data + "' uv run --with 'pytest-testmon<2.4.2' --extra dev pytest --testmon --rootdir='" + p.Root + "'" + EnvOption
 }
 
 func NotesOf(t *testing.T, stdout string) []string {

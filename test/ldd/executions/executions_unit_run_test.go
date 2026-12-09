@@ -59,7 +59,7 @@ func TestExecutionsFirstRunBuildsTheTestmonRecord(t *testing.T) {
 
 			r := p.Jhon(t, []string{"FAKE_UV_EXIT=" + c.exit}, "executions", "run", "c1", "--affected", "base", "--json")
 			lddtest.Equal(t, r.Code, c.code, r.Stderr)
-			lddtest.Equal(t, p.Calls(t), []string{p.Data + ".building|run --with pytest-testmon --extra dev pytest --testmon-noselect --rootdir=" + p.Root + envArgs},
+			lddtest.Equal(t, p.Calls(t), []string{p.Data + ".building|run --with pytest-testmon<2.4.2 --extra dev pytest --testmon-noselect --rootdir=" + p.Root + envArgs},
 				"uv ran once, whole, told to write beside the record")
 			lddtest.Match(t, strings.Join(lddtest.NotesOf(t, r.Stdout), "\n"), regexp.QuoteMeta(firstRunNote))
 			lddtest.Equal(t, lddtest.Exists(p.Data), c.kept, "the record")
@@ -113,7 +113,7 @@ func TestExecutionsPrimeBuildsTheMissingRecords(t *testing.T) {
 	p := lddtest.NewPytestProject(t)
 	r := p.Jhon(t, nil, "executions", "prime", "--timeout", "5")
 	lddtest.Equal(t, r.Code, 0, r.Out())
-	lddtest.Equal(t, p.Calls(t), []string{p.Data + ".building|run --with pytest-testmon --extra dev pytest --testmon-noselect --rootdir=" + p.Root + envArgs})
+	lddtest.Equal(t, p.Calls(t), []string{p.Data + ".building|run --with pytest-testmon<2.4.2 --extra dev pytest --testmon-noselect --rootdir=" + p.Root + envArgs})
 	lddtest.Equal(t, lddtest.Private(r.Stdout), "jhon executions prime: each first run's deadline is 5 min (--timeout sets another)\n==> lib: "+p.Collecting()+"\n<== lib: exit 0; its pytest-testmon record is kept\njhon executions prime: 1 of 1 record(s) built\n")
 	lddtest.Equal(t, lddtest.Exists(p.Data), true, "the record")
 	lddtest.Equal(t, lddtest.Exists(filepath.Join(p.Root, lddtest.Record)), false, "prime writes no execution record")
@@ -331,7 +331,7 @@ func TestExecutionsWideRunWithNoTestModuleRunsUnderTestmon(t *testing.T) {
 	before := len(p.Calls(t))
 	r := p.Jhon(t, nil, "executions", "run", "c1", "--affected", "slice", "--json")
 	lddtest.Equal(t, r.Code, 0, r.Stderr)
-	lddtest.Equal(t, p.Calls(t)[before:], []string{p.Data + ".run|run --with pytest-testmon --extra dev pytest --testmon --rootdir=" + p.Root + envArgs}, "uv ran once, under pytest-testmon, on a private copy of the record")
+	lddtest.Equal(t, p.Calls(t)[before:], []string{p.Data + ".run|run --with pytest-testmon<2.4.2 --extra dev pytest --testmon --rootdir=" + p.Root + envArgs}, "uv ran once, under pytest-testmon, on a private copy of the record")
 	var status any
 	for _, e := range testRuns(lddtest.ReadRecord(t, p.Root)) {
 		if e["project"] == "lib" {
@@ -558,7 +558,7 @@ c.commit()`
 	lddtest.Equal(t, r.Code, 0, r.Out())
 	lddtest.Equal(t, p.Calls(t), []string{
 		"|run --extra dev pytest tests/test_new.py",
-		p.Data + ".run|run --with pytest-testmon --extra dev pytest --testmon --rootdir=" + p.Root + envArgs + " tests/test_util.py",
+		p.Data + ".run|run --with pytest-testmon<2.4.2 --extra dev pytest --testmon --rootdir=" + p.Root + envArgs + " tests/test_util.py",
 	}, "uv ran the new module whole, then the touched one under pytest-testmon")
 
 	// A file pytest-testmon does not track: the touched modules run whole.
@@ -597,7 +597,7 @@ func TestExecutionsWideRunRunsBothPartsWhenTheWholePartFails(t *testing.T) {
 			lddtest.Equal(t, r.Code, 1, r.Out())
 			lddtest.Equal(t, p.Calls(t), []string{
 				"|run --extra dev pytest tests/test_new.py",
-				p.Data + ".run|run --with pytest-testmon --extra dev pytest --testmon --rootdir=" + p.Root + envArgs + " tests/test_util.py",
+				p.Data + ".run|run --with pytest-testmon<2.4.2 --extra dev pytest --testmon --rootdir=" + p.Root + envArgs + " tests/test_util.py",
 			}, "both parts ran")
 			var lib map[string]any
 			for _, e := range lddtest.Executions(lddtest.ReadRecord(t, p.Root)) {

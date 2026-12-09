@@ -201,8 +201,12 @@ environment went says its record was dropped and why (`<record>.pruned`
 keeps the names for 14 days). A record from before T336 (its
 environment `default`) is kept as the environment of the packages it
 recorded: the first run after the upgrade narrows from it when the
-checkout's packages are those, and says so. Limits: a new upstream release
-of a package the `uv run --with pytest-testmon` overlay brings (uv resolves
+checkout's packages are those, and says so. Every pytest-testmon run Jhon
+builds asks for pytest-testmon below 2.4.2 (`uv run --with
+'pytest-testmon<2.4.2'`): 2.4.2 changed the format of its record, which Jhon
+reads; a record 2.4.2 wrote is rebuilt by the older release on its next run.
+Limits: a new upstream release of a package the `uv run --with
+'pytest-testmon<2.4.2'` overlay brings (uv resolves
 it on every run: coverage, pytest-testmon's own dependencies) is a new
 environment, so one whole run per project; a project whose pytest
 configuration sets `testmon_ignore_dependencies` gets a new environment when

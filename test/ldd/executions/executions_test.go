@@ -575,7 +575,7 @@ func TestExecutionsAffectedRunsPytestUnderTestmon(t *testing.T) {
 	lddtest.Equal(t, lib(), "whole 0")
 
 	// No record: every test runs once, collecting it (executions_unit_run_test.go).
-	lddtest.Match(t, command("--affected", "base"), `^mkdir -p '[^']+/jhon/testmon' && TESTMON_DATAFILE='[^']+\.db\.[0-9]+-[0-9]+\.building' uv run --with pytest-testmon --extra dev pytest --testmon-noselect --rootdir='[^']+'`+regexp.QuoteMeta(lddtest.EnvOption)+`$`)
+	lddtest.Match(t, command("--affected", "base"), `^mkdir -p '[^']+/jhon/testmon' && TESTMON_DATAFILE='[^']+\.db\.[0-9]+-[0-9]+\.building' uv run --with 'pytest-testmon<2\.4\.2' --extra dev pytest --testmon-noselect --rootdir='[^']+'`+regexp.QuoteMeta(lddtest.EnvOption)+`$`)
 	lddtest.Equal(t, lib("--affected", "base"), "whole 0")
 	support.Write(t, root, map[string]string{"lib/tests/test_util.py": "def test_x(): pass\n"})
 	notes := strings.Join(run("--affected", "base").Notes, "\n")
@@ -602,7 +602,7 @@ c.commit()`
 	record(1, 10)
 	lddtest.Match(t, strings.Join(run("--affected", "base").Notes, "\n"), `lib: pytest-testmon would run about 1 of its 4 tests, 10 s of 40 s by the last recorded durations`)
 	lddtest.Equal(t, lib("--affected", "base"), "testmon 0 1/4 10/40")
-	lddtest.Match(t, command("--affected", "base"), `^mkdir -p '[^']+/jhon/testmon' && TESTMON_DATAFILE='[^']+/jhon/testmon/[0-9a-f]+\.db' uv run --with pytest-testmon --extra dev pytest --testmon --rootdir=`+regexp.QuoteMeta("'"+root+"'"+lddtest.EnvOption)+`$`)
+	lddtest.Match(t, command("--affected", "base"), `^mkdir -p '[^']+/jhon/testmon' && TESTMON_DATAFILE='[^']+/jhon/testmon/[0-9a-f]+\.db' uv run --with 'pytest-testmon<2\.4\.2' --extra dev pytest --testmon --rootdir=`+regexp.QuoteMeta("'"+root+"'"+lddtest.EnvOption)+`$`)
 	record(3, 10)
 	lddtest.Equal(t, command("--affected", "base"), "uv run --extra dev pytest 'tests/test_util.py'", "the change reaches 3 of 4 tests' time")
 	lddtest.Match(t, strings.Join(run("--affected", "base").Notes, "\n"), `lib: the change reaches about 3 of its 4 tests, 30 s of 40 s`)

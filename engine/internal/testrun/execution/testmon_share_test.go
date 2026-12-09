@@ -86,7 +86,7 @@ func TestAPrivateCopyReplacesTheSharedRecordOnlyWhenPytestRanToItsEnd(t *testing
 	dir := tempDir(t)
 	data := filepath.Join(dir, "x.db")
 	write(t, data, "shared")
-	command := "mkdir -p " + shq(dir) + " && TESTMON_DATAFILE=" + shq(data) + " uv run --with pytest-testmon pytest --testmon --rootdir='/r'"
+	command := "mkdir -p " + shq(dir) + " && TESTMON_DATAFILE=" + shq(data) + " uv run --with 'pytest-testmon<2.4.2' pytest --testmon --rootdir='/r'"
 	for _, c := range []struct {
 		name string
 		code *int

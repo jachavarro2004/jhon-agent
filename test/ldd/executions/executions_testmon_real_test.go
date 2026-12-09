@@ -367,7 +367,7 @@ print(c.execute("select system_packages from environment").fetchall())`, data).C
 	lddtest.NoMatch(t, string(out), `jhon`, "the record's packages are the project's")
 	// pytest-testmon alone, with no plugin, narrows from that record: in
 	// the environment the run named (T336), the plugin no package of it.
-	bare := exec.Command("uv", "run", "--no-project", "--with", "pytest", "--with", "pytest-testmon", "pytest", "--testmon", "--rootdir="+root, "-o", "environment_expression="+lddtest.EnvExpression)
+	bare := exec.Command("uv", "run", "--no-project", "--with", "pytest", "--with", "pytest-testmon<2.4.2", "pytest", "--testmon", "--rootdir="+root, "-o", "environment_expression="+lddtest.EnvExpression)
 	bare.Dir, bare.Env = filepath.Join(root, "lib"), append(append([]string{}, env...), "TESTMON_DATAFILE="+data)
 	b, err := bare.CombinedOutput()
 	if err != nil && bare.ProcessState.ExitCode() != 5 {
