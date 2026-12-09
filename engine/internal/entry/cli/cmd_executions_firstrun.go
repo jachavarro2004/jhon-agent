@@ -45,7 +45,7 @@ func firstRunEnd(data string, r execution.Outcome, minutes float64, w *execution
 	}
 	if r.Interrupted != nil || r.Code == nil {
 		end.kept, end.cut, end.refused = execution.CutBuild(data, w)
-		if r.Interrupted == nil && !end.cut {
+		if r.Interrupted == nil && !end.cut && end.refused == "" {
 			end.why = "hit its " + jscompat.NumberString(minutes) + " min deadline"
 			execution.MarkFirstRunCut(data, end.why)
 		}

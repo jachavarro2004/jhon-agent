@@ -85,7 +85,7 @@ func init() {
 // says so in a note.
 func init() { register("executions", runExecutions) }
 
-const executionsUsage = "usage: jhon executions run [<change>] [--affected [<base-ref>]] [--timeout <minutes>] [--jobs <n>] [--force] [--dry-run] [--json] [--root <project>] [--repo <name>]"
+const executionsUsage = "usage: jhon executions run [<change>] [--affected [<base-ref>]] [--red-case <node-id>] [--timeout <minutes>] [--jobs <n>] [--force] [--dry-run] [--json] [--root <project>] [--repo <name>]"
 
 func runExecutions(argv []string) (int, error) {
 	if err := execution.Vocabulary(); err != nil {
@@ -109,6 +109,7 @@ func runExecutions(argv []string) (int, error) {
 	// unit is `--affected` with no base: the last argument, or before an option.
 	json, dry, force, unit := false, false, false, false
 	var rootArg, base, timeoutArg, jobsArg, repoArg *string
+	var redCases []string
 	var rest []string
 	for i := 0; i < len(argv); i++ {
 		a := argv[i]
@@ -119,7 +120,7 @@ func runExecutions(argv []string) (int, error) {
 			dry = true
 		case "--force":
 			force = true
-		case "--root", "--affected", "--timeout", "--jobs", "--repo":
+		case "--root", "--affected", "--timeout", "--jobs", "--repo", "--red-case":
 			if a == "--affected" && (i+1 >= len(argv) || strings.HasPrefix(argv[i+1], "-")) {
 				unit = true
 				continue
@@ -139,6 +140,8 @@ func runExecutions(argv []string) (int, error) {
 				jobsArg = &v
 			case "--repo":
 				repoArg = &v
+			case "--red-case":
+				redCases = append(redCases, v)
 			default:
 				timeoutArg = &v
 			}
@@ -151,6 +154,10 @@ func runExecutions(argv []string) (int, error) {
 	named := len(rest) == 2
 	if len(rest) < 1 || len(rest) > 2 || rest[0] != "run" || named && strings.HasPrefix(rest[1], "-") {
 		fmt.Fprintln(wordsErr, executionsUsage)
+		return 2, nil
+	}
+	if len(redCases) > 0 && (base == nil || repoArg != nil) {
+		fmt.Fprintln(wordsErr, "jhon executions: --red-case needs --affected <slice-base> and does not take --repo")
 		return 2, nil
 	}
 	// A named base wins over a bare `--affected` beside it.
@@ -355,6 +362,9 @@ func runExecutions(argv []string) (int, error) {
 			scopeReasons = append(scopeReasons, n)
 		}
 	}
+	if len(redCases) > 0 {
+		return runFocusedRed(root, change, affectedFrom, workingTree, configSrc, resolved, selection, all, changed, redCases, minutes, dry, json)
+	}
 	var plan, precise []string
 	// testmon tracks Python files only; any other changed file (data, a
 	// lockfile, configuration) would keep every selected project's tests whole.
@@ -513,6 +523,10 @@ func runExecutions(argv []string) (int, error) {
 				continue
 			}
 			data, read := execution.TestmonPath(top, p), execution.TestmonReadable(top, p)
+			c, versionNote, versionErr := execution.MatchTestmon(c, read)
+			if versionErr != nil {
+				return 1, versionErr
+			}
 			if !dry {
 				data = execution.TestmonData(top, p)
 				read = data
@@ -526,6 +540,11 @@ func runExecutions(argv []string) (int, error) {
 				if names := execution.Planted(data); len(names) > 0 {
 					scopeReasons = append(scopeReasons, plantedNote(p, names))
 				}
+			}
+			if versionNote != "" {
+				n := p + ": " + versionNote
+				scopeReasons = append(scopeReasons, n)
+				steps[p][i].notes = append(steps[p][i].notes, n)
 			}
 			reads[p] = read
 			states[p] = execution.TestmonRecord(read)
@@ -584,7 +603,11 @@ func runExecutions(argv []string) (int, error) {
 			// Narrowing starts with a record: with none, or one that holds no
 			// fingerprints, the whole command runs once, collecting it.
 			if _, cut := execution.FirstRunCut(data); needsFirstRun(states[p]) && !cut {
-				steps[p][i].command, _ = execution.Collect(s.command, top, p, cov)
+				collect, _ := execution.Collect(s.command, top, p, cov)
+				steps[p][i].command, _, versionErr = execution.MatchTestmon(collect, read)
+				if versionErr != nil {
+					return 1, versionErr
+				}
 				steps[p][i].build, steps[p][i].data = data, ""
 				steps[p][i].long = !explicit
 				firstRuns[p], firstNotes[p] = firstRunOf(root, p, states[p], !explicit)
@@ -710,6 +733,16 @@ func runExecutions(argv []string) (int, error) {
 	passes := map[string]execution.Execution{}
 	if !force {
 		passes = execution.PassesOn(root, change, workingTree)
+	}
+	pending := execution.PendingFocusedRed(root, change, affectedFrom)
+	for _, red := range pending {
+		for _, test := range red.Tests {
+			for _, s := range steps[test.Project] {
+				if s.kind == "" {
+					delete(passes, execution.Key(test.Project, s.kind, s.command))
+				}
+			}
+		}
 	}
 	reusable := func(p string, s step) bool {
 		_, ok := passes[execution.Key(p, s.kind, s.command)]
@@ -1040,10 +1073,16 @@ func runExecutions(argv []string) (int, error) {
 			command := s.command
 			var private *execution.Private
 			if s.data != "" && strings.Contains(command, "TESTMON_DATAFILE=") {
-				if c, err := execution.CheckOutIn(s.data, top); err == nil {
-					private, command = c, c.Command(command)
-					hold = append(hold, c.Lock())
+				c, err := execution.CheckOutIn(s.data, top, command)
+				if err != nil {
+					close(finished)
+					mu.Lock()
+					startErr = fmt.Sprintf("%s: could not create private pytest-testmon copy: %v", p, err)
+					mu.Unlock()
+					return
 				}
+				private, command = c, c.Command(command)
+				hold = append(hold, c.Lock())
 			}
 			progress := execution.NewProgress()
 			stopProgress := startProgress(progress, progressWriter(&mu, label(p, s), progress, held == nil))
@@ -1055,7 +1094,7 @@ func runExecutions(argv []string) (int, error) {
 			// checkout like this one reads its tests (T336).
 			env := progress.Environment()
 			if private != nil {
-				private.Used(env)
+				private.Observed(progress)
 			}
 			// A run that narrowed from another environment's tests is not new.
 			narrowedFrom := progress.NarrowedFrom()
@@ -1108,7 +1147,7 @@ func runExecutions(argv []string) (int, error) {
 			}
 			// Remembered once what the run kept is: its pruning judged this
 			// checkout's last use by the memory before it.
-			if s.stamp != "" {
+			if s.stamp != "" && refused == "" {
 				execution.Remember(cmp.Or(s.data, s.build), s.stamp, top, env)
 			}
 			if newEnv && !s.newEnv && !lost {
@@ -1130,7 +1169,10 @@ func runExecutions(argv []string) (int, error) {
 				mu.Unlock()
 			}
 			if refused != "" {
-				n := refusedNote(p, refused)
+				n := p + ": " + refused
+				if refused == watch.Refusal() {
+					n = refusedNote(p, refused)
+				}
 				show("... " + n)
 				mu.Lock()
 				runNotes = append(runNotes, n)
@@ -1263,6 +1305,7 @@ func runExecutions(argv []string) (int, error) {
 		after.WorkingTreeClean != record.WorkingTreeClean || record.AfterWorkingTree != record.WorkingTree
 	record.Complete = true
 	record.Timestamp = now()
+	execution.IncludeFocusedRed(record, pending)
 	// A test turned green by editing only its test is marked, never refused
 	// (T137): verify and the Prism facets are launched with it to judge.
 	for _, m := range execution.MarkTurnedGreen(root, record, all, inert) {

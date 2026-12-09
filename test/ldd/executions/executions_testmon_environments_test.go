@@ -78,6 +78,7 @@ for e in json.loads(sys.argv[2]):
         else:
             f = c.execute("insert or ignore into file_fp (filename, method_checksums, mtime, fsha) values (?, x'02', null, null)", (name.split("::")[0],)).lastrowid
         c.execute("insert into test_execution_file_fp values (?, ?)", (tid, f))
+c.executescript("pragma user_version=15;")
 c.commit()`
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
@@ -219,9 +220,8 @@ func TestExecutionsReadsTheCheckoutsEnvironmentOnly(t *testing.T) {
 	lddtest.Match(t, notes, `(?m)^lib: pytest-testmon would run about 1 of its 4 tests`, "environment A's tests only")
 }
 
-// E5: a checkout whose uv.lock is new to a record whose runs named their
-// environments runs every test once under pytest-testmon, under the first-run
-// deadline, and says why; the note blames no module.
+// A new lock changes the checkout stamp, not necessarily the installed
+// environment. Keep the first-run budget but don't predict a full run.
 func TestExecutionsANewEnvironmentRunsEveryTestOnceAndSaysSo(t *testing.T) {
 	t.Parallel()
 	p := lddtest.NewPytestProject(t)
@@ -244,7 +244,7 @@ func TestExecutionsANewEnvironmentRunsEveryTestOnceAndSaysSo(t *testing.T) {
 		}
 	}
 	notes := strings.Join(plan.Notes, "\n")
-	lddtest.Match(t, notes, `(?m)^lib: first run for this checkout's environment: its packages differ from the ones the record knew \(its uv\.lock, \.python-version or test command are new to the record\), so all its tests run once \(1 test function in 1 module\) and are recorded beside the other environments', under the first-run deadline of 180 min; later runs are narrowed$`)
+	lddtest.Match(t, notes, `(?m)^lib: no matching checkout stamp; shared history contains `+envA+`\. At startup pytest-testmon narrows if the installed environment matches; otherwise it runs all collected tests\.$`)
 	lddtest.NoMatch(t, notes, `new to it, or never run to the end`)
 }
 

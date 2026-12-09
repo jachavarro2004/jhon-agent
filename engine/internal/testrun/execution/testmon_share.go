@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,7 +11,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/project"
 )
 
@@ -159,19 +157,13 @@ func adopt(old, data string) {
 	}
 	defer let(lock, tmp)
 	defer drop(tmp)
-	merge(tmp)
-	shareable(tmp)
-	if os.Link(tmp, data) == nil {
-		if st, err := os.Stat(tmp + "-wal"); err == nil && st.Size() > 0 {
-			_ = os.Rename(tmp+"-wal", data+"-wal")
-		}
-	}
+	publish(tmp, data, nil, "", "", nil)
 }
 
 // privateCopy is a new file beside data, `<data>.<pid>-<n>.<kind>` (n a
 // random number, so two runs with one pid, each pid 2 in its own sandbox,
-// never share it), holding a copy of the record src and of the write-ahead
-// log beside it, and the lock this process holds on it until let goes of it
+// never share it), holding one committed SQLite snapshot of src, and the
+// lock this process holds on it until let goes of it
 // (hold), which tells a later run's sweep it is a live run's. With no record
 // at src the file is not there: the run makes it.
 func privateCopy(src, data, kind string) (name string, lock *os.File, err error) {
@@ -196,27 +188,34 @@ func privateCopy(src, data, kind string) (name string, lock *os.File, err error)
 	// link, a FIFO or a file over the limit planted there is no record, the
 	// run starts from none, and nothing it leads to is copied where the
 	// sandbox reads (T312).
-	in, ok := openRecord(src, boundedfile.TestmonRecordLimit)
-	if !ok {
-		f.Close()
-		os.Remove(name)
-		return name, lock, nil
+	in, ok := openSQLiteRecord(src)
+	if ok {
+		err = snapshotRecord(in, f)
+		in.Close()
 	}
-	defer in.Close()
-	n, err := io.Copy(f, io.LimitReader(in, boundedfile.TestmonRecordLimit+1))
+	// Never hand off a replacement or apply a separately planted sidecar
+	// to the snapshot. On failure only our own output needs removing.
+	created, statErr := f.Stat()
+	live, liveErr := os.Lstat(name)
+	ours := statErr == nil && liveErr == nil && os.SameFile(created, live)
+	if !ours {
+		err = errors.New("private pytest-testmon snapshot replaced during checkout")
+	}
+	for _, suffix := range sqliteOpens {
+		if _, e := os.Lstat(name + suffix); !os.IsNotExist(e) {
+			err = errors.New("unexpected private pytest-testmon snapshot sidecar")
+			break
+		}
+	}
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
-	if err == nil && n > boundedfile.TestmonRecordLimit {
-		// It grew past the limit once judged: no record either.
-		drop(name)
-		return name, lock, nil
-	}
-	if err == nil {
-		err = copyWAL(in.Real, name)
+	if ours && (!ok || err != nil) {
+		if e := os.Remove(name); err == nil {
+			err = e
+		}
 	}
 	if err != nil {
-		drop(name)
 		let(lock, name)
 		return "", nil, err
 	}

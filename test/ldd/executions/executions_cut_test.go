@@ -108,8 +108,9 @@ func TestExecutionsACutFirstRunKeepsWhatItRan(t *testing.T) {
 	calls := len(p.Calls(t))
 	r = p.Jhon(t, []string{"FAKE_UV_RECORD=" + p.PartialRecord(t, 5), "FAKE_UV_SLEEP=30"}, "executions", "prime", "--timeout", cutMinutes)
 	lddtest.Equal(t, r.Code, 1, r.Out())
-	lddtest.Equal(t, p.Calls(t)[calls:], []string{p.Data + ".run|run --with pytest-testmon<2.4.2 --extra dev pytest --testmon --rootdir=" + p.Root + envArgs})
+	lddtest.Equal(t, p.Calls(t)[calls:], []string{p.Data + ".run|run --with pytest-testmon==2.4.1 --extra dev pytest --testmon --rootdir=" + p.Root + envArgs})
 	lddtest.Equal(t, lddtest.Private(r.Stdout), "jhon executions prime: each first run's deadline is "+cutMinutes+" min (--timeout sets another)\n"+
+		"... lib: existing history uses pytest-testmon 2.4.1\n"+
 		"... lib: its pytest-testmon record is partial: a cut run kept the record of 2 of 8 tests; this run goes on from there: pytest-testmon runs the 6 it never ran, and any test a change since reaches\n"+
 		"==> lib: "+p.Narrowed()+"\n"+
 		"<== lib: timeout after "+cutMinutes+" min; its process group was killed; "+kept(5)+"\n"+
@@ -129,6 +130,24 @@ func TestExecutionsACutFirstRunKeepsWhatItRan(t *testing.T) {
 	command, _, notes := p.Plan(t, "--affected", "base")
 	lddtest.Equal(t, command, p.Narrowed(), "a whole record narrows as before")
 	lddtest.NoMatch(t, notes, `partial`)
+}
+
+func TestRefusedDeadlineCutDoesNotMarkConcurrentHistory(t *testing.T) {
+	p := lddtest.NewPytestProject(t)
+	scratch := lddtest.Temp(t)
+	ready := filepath.Join(scratch, "ready")
+	endAtCleanup(t, ready)
+	env := append(append([]string{}, p.Env...), "FAKE_UV_RECORD="+p.PartialRecord(t, 2), "FAKE_UV_READY="+ready, "FAKE_UV_SLEEP=30")
+	run := startJhon(t, p.Root, support.Env(env...), "executions", "run", "c1", "--affected", "base", "--json", "--timeout", cutMinutes)
+	waitFile(t, ready, run)
+	// A different run publishes after checkout but before this deadline.
+	lddtest.FakeRecord(t, p.Data, 1, 7)
+	before := p.Shared(t)
+	lddtest.Equal(t, run.wait(t), 1, run.Stderr())
+	lddtest.Match(t, run.Stderr(), `shared pytest-testmon history could not be safely replaced; original kept`)
+	lddtest.Equal(t, p.Shared(t), before, "winner's record")
+	lddtest.Equal(t, besideRecord(t, p), []string(nil), "no cut marker for the refused publication")
+	lddtest.NoMatch(t, run.Stderr(), `later runs run only the test modules`)
 }
 
 // A record a cut run kept whose untested part is small: the next affected

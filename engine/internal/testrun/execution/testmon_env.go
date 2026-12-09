@@ -55,6 +55,28 @@ var envName = lazyregexp.New(`^[0-9a-f]{12}$`)
 // test_execution rows of the environment env as a table to select from, or
 // every row when env is "" or the record names no environment.
 const testmonEnvRows = `def rows(c, env):
+    if c.execute("pragma user_version").fetchone()[0] == 17:
+        import struct
+        # Project the native record into the relations the planner reads. Only
+        # connection-local tables change; the main database is open read-only.
+        c.execute("begin")
+        envs = dict(c.execute("select id, environment_name from main.environment"))
+        paths = {(e, i): p for e, i, p in c.execute("select environment_id, id, path from main.file")}
+        c.execute("create temp view file_fp as select p.id, f.environment_id, f.path filename from main.fp p join main.file f on f.id = p.file_id")
+        fps = set(c.execute("select environment_id, id from file_fp"))
+        c.execute("create temp table test_execution(id integer primary key, test_name, duration, failed)")
+        c.execute("create temp table test_execution_file_fp(test_execution_id, fingerprint_id)")
+        for e, f, name, duration, failed, deps in c.execute("select environment_id, file_id, name, duration, failed, deps from main.test"):
+            if envs[e] != env and env:
+                continue
+            path = paths[e, f]
+            node = path + ("::" if name and not name.startswith("::") else "") + name
+            tid = c.execute("insert into test_execution(test_name, duration, failed) values(?, ?, ?)", (node, duration, failed)).lastrowid
+            for (fp,) in struct.iter_unpack("=I", b"" if deps is None and duration is None else deps):
+                if (e, fp) not in fps:
+                    raise ValueError("unresolved testmon fingerprint")
+                c.execute("insert into test_execution_file_fp values(?, ?)", (tid, fp))
+        return "test_execution"
     if env:
         try:
             ids = [r[0] for r in c.execute("select id from environment where environment_name = ?", (env,))]
@@ -152,6 +174,15 @@ func Remember(data, stamp, top, env string) {
 	if !envName.MatchString(env) || len(stamp) != 16 || os.MkdirAll(filepath.Dir(data), 0o777) != nil {
 		return
 	}
+	// Serialize stamp writes with the publisher that removes expired stamps.
+	dir, err := os.Open(filepath.Dir(data))
+	if err != nil {
+		return
+	}
+	defer dir.Close()
+	if syscall.Flock(int(dir.Fd()), syscall.LOCK_EX) != nil {
+		return
+	}
 	// Written whole each time, which makes its time the last use.
 	_ = boundedfile.WriteFile(data+memoryPrefix+stamp+"-"+checkoutKey(top), []byte(env+"\n"), 0o644)
 }
@@ -169,6 +200,7 @@ type Env struct {
 	Name    string
 	New     bool
 	Dropped string
+	Known   []string // recorded names, not authorized sibling-copy sources
 	From    []string
 	Sibling bool
 }
@@ -219,7 +251,7 @@ func CurrentEnv(data, stamp, top string) Env {
 	if len(ofStamp) > 0 {
 		return Env{New: true, Dropped: pruned[ofStamp[0].env]}
 	}
-	return Env{New: true}
+	return Env{New: true, Known: slices.DeleteFunc(names, func(n string) bool { return !envName.MatchString(n) })}
 }
 
 // prunedFile beside a record names the environments runs pruned from it in
@@ -295,9 +327,7 @@ func notePruned(data string, mem map[string]memory, dropped []string) {
 }
 
 // testmonEnvironments prints the names of a record's environments.
-const testmonEnvironments = `import sqlite3, sys
-c = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)
-for r in c.execute("select environment_name from environment"):
+const testmonEnvironments = testmonReadDB + `for r in c.execute("select environment_name from environment"):
     print(r[0])`
 
 // TestmonEnvironments are the names of the environments the record at data
@@ -375,16 +405,20 @@ func adoptDefault(file string) (envs []string, adopted bool) {
 // each environment it dropped and why (age, count), or 0 when either file
 // names no environment (a record from before environments).
 var testmonMerge = `import hashlib, json, os, re, sqlite3, sys
+from pathlib import Path
 ` + envNameOf + `
 shared, copy, root, current, policy = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], json.loads(sys.argv[5])
-c = sqlite3.connect("file:" + copy, uri=True)
+c = sqlite3.connect(Path(copy).as_uri() + "?mode=rw", uri=True)
 c.execute("pragma foreign_keys = on")
-c.execute("attach database ? as s", ("file:" + shared + "?mode=ro",))
+c.execute("attach database ? as s", (Path(shared).as_uri() + "?mode=ro",))
 try:
     theirs = c.execute("select id, environment_name, system_packages, python_version from s.environment").fetchall()
     ours = {r[1]: r for r in c.execute("select id, environment_name, system_packages, python_version from main.environment")}
 except sqlite3.OperationalError:
     print(0)
+    sys.exit(0)
+if not theirs and not ours:
+    print('unnamed')
     sys.exit(0)
 ` + testmonExists + `
 c.execute("create temp table lost (sid integer primary key, env integer)")
@@ -450,7 +484,8 @@ const (
 // used, and how many to keep. None is dropped when the run's environment is
 // not known, nor while another run holds a copy of the record (othersHold);
 // otherwise the memories older than EnvAge go too.
-func prunePolicy(data, own, current string) string {
+func prunePolicy(data, own, current string, mem map[string]memory) (string, []string) {
+	var expired []string
 	now := time.Now()
 	p := struct {
 		Now   float64            `json:"now"`
@@ -461,14 +496,14 @@ func prunePolicy(data, own, current string) string {
 	if current == "" || othersHold(data, own) {
 		p.Count = 0
 	}
-	for stamp, m := range memories(data) {
+	for stamp, m := range mem {
 		p.Used[m.env] = max(p.Used[m.env], float64(m.used.Unix()))
 		if p.Count > 0 && now.Sub(m.used) > EnvAge {
-			os.Remove(data + memoryPrefix + stamp)
+			expired = append(expired, stamp)
 		}
 	}
 	b, _ := json.Marshal(p)
-	return string(b)
+	return string(b), expired
 }
 
 // othersHold is whether a run other than the one whose file is own holds a
@@ -501,24 +536,32 @@ func othersHold(data, own string) bool {
 // run used ("" when not known); false when either names no environment, or
 // python3 could not run it. What it did not read of the modules the record
 // names goes into u (testmonExists).
-func mergeEnvironments(shared, copy, root, env string, u *unread) bool {
+func mergeEnvironments(shared, copy, root, env string, u *unread) (afterPublish func(), ok bool) {
 	// Both are in the cache a sandboxed command can write (sqliteFile, T312).
 	s, ok1 := sqliteFile(shared)
 	c, ok2 := sqliteFile(copy)
 	if !ok1 || !ok2 {
-		return false
+		return nil, false
 	}
 	mem := memories(shared)
-	out, err := recordPython(testmonMerge, s, c, root, env, prunePolicy(shared, copy, env))
+	policy, expired := prunePolicy(shared, copy, env, mem)
+	out, err := recordPython(testmonMerge, s, c, root, env, policy)
 	if err != nil {
-		return false
+		return nil, false
 	}
 	lines := strings.Split(strings.TrimSpace(string(u.take(out))), "\n")
+	if lines[0] == "unnamed" {
+		return nil, keepNotRun(shared, copy, root, u)
+	}
 	if lines[0] != "1" {
-		return false
+		return nil, false
 	}
-	if len(lines) > 1 {
-		notePruned(shared, mem, lines[1:])
-	}
-	return true
+	return func() {
+		for _, stamp := range expired {
+			os.Remove(shared + memoryPrefix + stamp)
+		}
+		if len(lines) > 1 {
+			notePruned(shared, mem, lines[1:])
+		}
+	}, true
 }

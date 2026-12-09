@@ -36,6 +36,7 @@ if ran:
 for i in range(ran + pending):
     c.execute("insert into test_execution values (?, 1, ?, ?, 0, 0)", (i, "lib/tests/test_util.py::test_%d" % i, 10 if i < ran else None))
     c.execute("insert into test_execution_file_fp values (?, ?)", (i, 1 if i < ran else 2))
+c.executescript("pragma user_version=15; create table if not exists metadata(dataid text primary key, data text);")
 c.commit()`
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
@@ -165,6 +166,7 @@ c.execute("insert into file_fp values (1, 'lib/other.py', x'00', 0, 'b')")
 for i in range(10):
     c.execute("insert into test_execution values (?, 1, ?, 6, ?, 0)", (i, "lib/tests/test_other.py::t%d" % i, 1 if i < int(sys.argv[2]) else 0))
     c.execute("insert into test_execution_file_fp values (?, 1)", (i,))
+c.executescript("pragma user_version=15; create table if not exists metadata(dataid text primary key, data text); create table if not exists environment(id integer primary key, environment_name text, system_packages text, python_version text);")
 c.commit()`
 	if out, err := exec.Command("python3", "-I", "-c", script, db, strconv.Itoa(failed)).CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))
@@ -306,6 +308,7 @@ c.execute("insert into file_fp values (1, 'lib/util.py', x'00', 0, 'a'), (2, 'li
 for i in range(4):
     c.execute("insert into test_execution values (?, 1, ?, 10, 0, 0)", (i, "t%d" % i))
     c.execute("insert into test_execution_file_fp values (?, ?)", (i, 1 if i < 1 else 2))
+c.executescript("pragma user_version=15; create table if not exists metadata(dataid text primary key, data text); create table if not exists environment(id integer primary key, environment_name text, system_packages text, python_version text);")
 c.commit()`
 	if out, err := exec.Command("python3", "-I", "-c", script, made).CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))
@@ -372,11 +375,11 @@ const (
 // Collecting is lib's whole test command under pytest-testmon with selection
 // off, writing beside the record; narrowed is its command once it has one.
 func (p *PytestProject) Collecting() string {
-	return "mkdir -p '" + filepath.Dir(p.Data) + "' && TESTMON_DATAFILE='" + p.Data + ".building' uv run --with 'pytest-testmon<2.4.2' --extra dev pytest --testmon-noselect --rootdir='" + p.Root + "'" + EnvOption
+	return "mkdir -p '" + filepath.Dir(p.Data) + "' && TESTMON_DATAFILE='" + p.Data + ".building' uv run --with 'pytest-testmon==2.4.1' --extra dev pytest --testmon-noselect --rootdir='" + p.Root + "'" + EnvOption
 }
 
 func (p *PytestProject) Narrowed() string {
-	return "mkdir -p '" + filepath.Dir(p.Data) + "' && TESTMON_DATAFILE='" + p.Data + "' uv run --with 'pytest-testmon<2.4.2' --extra dev pytest --testmon --rootdir='" + p.Root + "'" + EnvOption
+	return "mkdir -p '" + filepath.Dir(p.Data) + "' && TESTMON_DATAFILE='" + p.Data + "' uv run --with 'pytest-testmon==2.4.1' --extra dev pytest --testmon --rootdir='" + p.Root + "'" + EnvOption
 }
 
 func NotesOf(t *testing.T, stdout string) []string {
@@ -439,6 +442,7 @@ c.executescript("create table test_execution (id integer primary key, environmen
 c.execute("insert into file_fp values (1, 'lib/util.py', x'00', 0, 'a'), (2, 'lib/other.py', x'00', 0, 'b')")
 c.execute("insert into test_execution values (1, 1, 'lib/tests/test_util.py::test_x', 720, 0, 0), (2, 1, 'lib/tests/test_util.py::test_untouched', 1, 0, 0), (3, 1, 'lib/tests/test_other.py::test_z', 1, 0, 0)")
 c.execute("insert into test_execution_file_fp values (1, 1), (2, 2), (3, 2)")
+c.executescript("pragma user_version=15; create table if not exists metadata(dataid text primary key, data text); create table if not exists environment(id integer primary key, environment_name text, system_packages text, python_version text);")
 c.commit()`
 	if out, err := exec.Command("python3", "-I", "-c", script, wide).CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))

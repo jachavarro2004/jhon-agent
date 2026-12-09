@@ -22,7 +22,12 @@ func testmonFake(t *testing.T, path string, ran, pending int) {
 	}
 	script := `import sqlite3, sys
 c = sqlite3.connect(sys.argv[1])
-c.executescript("create table environment (id integer primary key, environment_name text, system_packages text, python_version text); create table test_execution (id integer primary key, environment_id integer, test_name text, duration float, failed bit, forced bit); create table file_fp (id integer primary key, filename text, method_checksums blob, mtime float, fsha text); create table test_execution_file_fp (test_execution_id integer, fingerprint_id integer)")
+c.executescript('''pragma user_version=15;
+create table metadata(dataid text primary key, data text);
+create table environment (id integer primary key, environment_name text, system_packages text, python_version text, unique(environment_name, system_packages, python_version));
+create table test_execution (id integer primary key, environment_id integer references environment on delete cascade, test_name text, duration float, failed bit, forced bit);
+create table file_fp (id integer primary key, filename text, method_checksums blob, mtime float, fsha text, unique(filename, fsha, method_checksums));
+create table test_execution_file_fp (test_execution_id integer references test_execution on delete cascade, fingerprint_id integer references file_fp, primary key(test_execution_id, fingerprint_id)) without rowid;''')
 c.execute("insert into environment values (1, 'default', '', '3.12')")
 c.execute("insert into file_fp values (1, 'lib/tests/test_a.py', x'01', 1.0, 'abc'), (2, 'lib/tests/test_a.py', x'02', null, null)")
 ran, pending = int(sys.argv[2]), int(sys.argv[3])

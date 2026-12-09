@@ -44,6 +44,7 @@ for i, n in enumerate(sys.argv[3:]):
     c.execute("insert into file_fp values (?, ?, x'02', null, null)", (i + 2, n.partition("::")[0]))
     c.execute("insert into test_execution values (?, 1, ?, null, 0, 0)", (i + 2, n))
     c.execute("insert into test_execution_file_fp values (?, ?)", (i + 2, i + 2))
+c.executescript("pragma user_version=15; create table if not exists metadata(dataid text primary key, data text); create table if not exists environment(id integer primary key, environment_name text, system_packages text, python_version text);")
 c.commit()`
 	flag := "0"
 	if withEnv {

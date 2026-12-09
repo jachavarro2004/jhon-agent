@@ -78,6 +78,26 @@ retired switch had).
 
 ## Test runs: the inner loop
 
+For a focused RED without building or updating testmon history, name the exact
+case in a changed test module, relative to the workspace root:
+
+```
+jhon executions run c1 --affected <slice-base> --red-case 'lib/tests/test_price.py::test_tax[standard]'
+```
+
+Repeat `--red-case` for more cases. Jhon checks project ownership, then asks
+pytest to collect just those IDs before running any test. A missing ID, a
+class or an unspecified parameter that expands to multiple cases is not an
+exact target. A runner without direct case selection reports no target.
+A named case must report a failed assertion (including an expected exception
+that was not raised). An uncaught exception alone is not proof: it could be
+an unavailable service. Unrelated failures, usage and collection errors do
+not count. A focused pass is not GREEN.
+The focused run never replaces the last execution record or supplies database
+reach. Close with `jhon executions run c1 --affected <slice-base>` **without**
+`--red-case`: that run keeps the focused RED in history when it passes the
+relevant project's tests. All usual closing and delivery controls still apply.
+
 Every intermediate pass is a unit's run, `jhon executions run <change>
 --affected` with no base: it runs what changed since the change's last
 passing run, else since the commit the slice in progress started from
@@ -147,33 +167,26 @@ hex digits of the SHA-256 of pytest-testmon's own list of the installed
 packages (patch versions dropped, as it stores them) and the Python version.
 A worktree whose packages equal another's narrows from that one's tests at
 once. One whose environment is new to the record narrows from the
-environment a checkout of the same stamp (below) used last, when their
-Python is the same and their packages differ only by which are installed,
-none in version, a package's name compared as PEP 503 normalises it
-(`Pillow` is `pillow`, `zope.interface` is `zope-interface`) (a fresh worktree's `.venv` grows as `uv run` installs each
-project's members, and worktrees that ran different projects hold different
-sets): before pytest-testmon reads the run's copy of the record, Jhon's
+most recently used compatible environment of the same stamp (below). The
+Python version must match, and both package lists must show the same version
+for every shared package. An empty list means no packages; a missing or
+malformed list cannot establish compatibility. Names are compared as PEP 503 normalises them
+(`Pillow` is `pillow`, `zope.interface` is `zope-interface`). Before
+pytest-testmon reads the run's copy of the record, Jhon's
 pytest plugin computes in the run's own Python the name and packages
 pytest-testmon will use, with pytest-testmon's own functions, and copies
 that environment's tests and fingerprints under them, but for the tests
 that environment's runs skipped (for a package missing there, a skip marker
 or any other reason; the plugin keeps them in pytest-testmon's metadata
-table, an empty list when none), which run here once; an environment whose
-record keeps no such list (one a jhon from before recorded) is never copied
-from. The dry run says so
-for a checkout with no environment of its own in the record ("its run
-narrows from environment X, the one a checkout with the same uv.lock,
-.python-version and test command used last…"), and the run says what it
-did ("narrowed from pytest-testmon environment X (same uv.lock,
+table, an empty list when none), which run here once. If the skip list is
+missing or invalid, Jhon does not copy from that environment. The dry run
+names the last-used candidate and explains these conditions; it does not
+promise adoption. The run reports what it did ("narrowed from pytest-testmon environment X (same uv.lock,
 .python-version and test command): 1 package present only here, 0 only
-there, no version differs"). One whose stamp has no environment in the
-record runs every test once, under the first-run deadline, and says before
-it "first run for this checkout's environment: its packages differ from
-the ones the record knew". One whose packages differ in a version, which
-only the plugin finds once the run started, runs every test once under the
-run's own deadline (the first-run deadline is not given), and says after it
-"first run for this checkout's environment: its packages differ from the
-ones the record knew, so pytest-testmon ran all the tests it collected". Jhon knows a checkout's
+there, no version differs"). A checkout with no matching stamp may still
+select from an exact installed environment; the stamp alone never authorizes
+a copy. If the environment is new and no compatible sibling is confirmed,
+pytest-testmon runs all collected tests. Jhon knows a checkout's
 environment without starting a process in it: after each run it remembers,
 beside the record (`<record>.env-<stamp>-<checkout>`, whose time is the last
 use), the environment the run used, which Jhon's pytest plugin reports, by
@@ -201,13 +214,19 @@ environment went says its record was dropped and why (`<record>.pruned`
 keeps the names for 14 days). A record from before T336 (its
 environment `default`) is kept as the environment of the packages it
 recorded: the first run after the upgrade narrows from it when the
-checkout's packages are those, and says so. Every pytest-testmon run Jhon
-builds asks for pytest-testmon below 2.4.2 (`uv run --with
-'pytest-testmon<2.4.2'`): 2.4.2 changed the format of its record, which Jhon
-reads; a record 2.4.2 wrote is rebuilt by the older release on its next run.
-Limits: a new upstream release of a package the `uv run --with
-'pytest-testmon<2.4.2'` overlay brings (uv resolves
-it on every run: coverage, pytest-testmon's own dependencies) is a new
+checkout's packages are those, and says so.
+
+Jhon checks the SQLite history format before choosing the pytest-testmon
+version: existing format 15 uses 2.4.1, format 17 uses 2.4.2, and a new
+record starts with 2.4.1. Each version is pinned exactly. Jhon refuses an
+unrecognized history rather than giving it to a runner that may reset it.
+If Jhon cannot create or validate the private copy for a testmon run, it
+reports the checkout error and does not start pytest for that project. For a
+permission error, check the cache directory. If the format changed since
+planning, replan against the current record. Neither case requires deleting
+or rebuilding the shared history.
+Limits: a new upstream release of a dependency of the pinned overlay (for
+example, coverage) can still be a new
 environment, so one whole run per project; a project whose pytest
 configuration sets `testmon_ignore_dependencies` gets a new environment when
 an ignored package changes, and its `default` record is not adopted; one

@@ -97,6 +97,16 @@ except (ImportError, ValueError, OSError):
 // nothing there (no folder of the call's own, L362). With no python3 Jhon
 // may run (python) it fails as a missing python3 does.
 func recordPython(script string, args ...string) ([]byte, error) {
+	return recordPythonInput(nil, script, args...)
+}
+
+// recordPythonInput gives the same bounded child a reader (not command-line
+// arguments) for its caller's bounded payload.
+func recordPythonInput(input io.Reader, script string, args ...string) ([]byte, error) {
+	return recordPythonFiles(input, nil, script, args...)
+}
+
+func recordPythonFiles(input io.Reader, files []*os.File, script string, args ...string) ([]byte, error) {
 	python := python()
 	if python == "" {
 		return nil, &exec.Error{Name: "python3", Err: exec.ErrNotFound}
@@ -104,6 +114,7 @@ func recordPython(script string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), recordTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, python, append([]string{"-I", "-c", fileLimit + script}, args...)...)
+	cmd.Stdin, cmd.ExtraFiles = input, files
 	project.GroupKill(cmd)
 	out := &capped{limit: boundedfile.RecordOutputLimit, over: cancel}
 	cmd.Stdout = out
@@ -184,21 +195,31 @@ func reachedPlainly(path, real string) bool {
 // opens the name again: what a sandboxed command puts there between this
 // judgement and that open is bounded by recordTimeout only.
 func sqliteFile(data string) (string, bool) {
-	f, ok := openRecord(data, boundedfile.TestmonRecordLimit)
+	f, ok := openSQLiteRecord(data)
 	if !ok {
 		return "", false
 	}
 	f.Close()
+	return f.Real, true
+}
+
+// The backup keeps the checked source open to identify SQLite's descriptor.
+func openSQLiteRecord(data string) (*boundedfile.File, bool) {
+	f, ok := openRecord(data, boundedfile.TestmonRecordLimit)
+	if !ok {
+		return nil, false
+	}
 	for _, suffix := range sqliteOpens {
 		st, err := os.Lstat(f.Real + suffix)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
 		if err != nil || !st.Mode().IsRegular() || !mine(st) || st.Size() > boundedfile.TestmonRecordLimit {
-			return "", false
+			f.Close()
+			return nil, false
 		}
 	}
-	return f.Real, true
+	return f, true
 }
 
 // queryRecord runs script, a python3 reader of a record, on the record at
@@ -226,24 +247,4 @@ func regularRun(file string) bool {
 		}
 	}
 	return true
-}
-
-// copyWAL copies the write-ahead log beside src, when it holds any, beside dst.
-func copyWAL(src, dst string) error {
-	if !regular(src + "-wal") {
-		return nil
-	}
-	// One open judged by fstat, and a write that follows no link: the
-	// cache is writable from the sandbox (T301, L149 A1); within the
-	// record's limit (T312).
-	f, ok := openRecord(src+"-wal", boundedfile.TestmonRecordLimit)
-	if !ok {
-		return nil
-	}
-	b, err := io.ReadAll(io.LimitReader(f, boundedfile.TestmonRecordLimit+1))
-	f.Close()
-	if err != nil || len(b) == 0 || len(b) > boundedfile.TestmonRecordLimit {
-		return nil
-	}
-	return boundedfile.WriteFile(dst+"-wal", b, 0o666)
 }

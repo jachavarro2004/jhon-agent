@@ -14,6 +14,23 @@ import (
 	"time"
 )
 
+// recordLabel writes and reads a run's marker in a supported record.
+func recordLabel(t *testing.T, path string, value ...string) string {
+	t.Helper()
+	if len(value) != 0 && !exists(path) {
+		testmonFake(t, path, 1, 0)
+	}
+	out, err := exec.Command("python3", append([]string{"-I", "-c", `import sqlite3,sys
+with sqlite3.connect(sys.argv[1]) as c:
+    if len(sys.argv)>2:
+        c.execute("insert or replace into metadata values ('fixture',?)",(sys.argv[2],))
+    print(c.execute("select data from metadata where dataid='fixture'").fetchone()[0])`, path}, value...)...).CombinedOutput()
+	if err != nil {
+		t.Fatal(err, string(out))
+	}
+	return strings.TrimSpace(string(out))
+}
+
 // T255 (L1724): every worktree of a repository shares one pytest-testmon
 // record per project, keyed by the repository's git common dir and the
 // project's path, so a new worktree narrows from the record the others
@@ -58,18 +75,18 @@ func TestTestmonDataAdoptsTheWorktreesOwnRecordOnce(t *testing.T) {
 	top := tempDir(t)
 	gitT(t, top, "init", "-q")
 	old := legacyTestmonData(top, "svc")
-	write(t, old, "old record")
+	recordLabel(t, old, "old record")
 	data := TestmonData(top, "svc")
-	if b, err := os.ReadFile(data); err != nil || string(b) != "old record" {
-		t.Fatalf("the old record is not adopted: %q %v", b, err)
+	if b := recordLabel(t, data); b != "old record" {
+		t.Fatalf("the old record is not adopted: %q", b)
 	}
-	if b, _ := os.ReadFile(old); string(b) != "old record" {
+	if b := recordLabel(t, old); b != "old record" {
 		t.Error("the old record is not left where it was")
 	}
-	write(t, old, "newer per-worktree record")
-	write(t, data, "shared record")
+	recordLabel(t, old, "newer per-worktree record")
+	recordLabel(t, data, "shared record")
 	TestmonData(top, "svc")
-	if b, _ := os.ReadFile(data); string(b) != "shared record" {
+	if b := recordLabel(t, data); b != "shared record" {
 		t.Errorf("an existing shared record was replaced: %q", b)
 	}
 	if left := beside(t, data, old); len(left) != 0 {
@@ -85,7 +102,7 @@ func TestTestmonDataAdoptsTheWorktreesOwnRecordOnce(t *testing.T) {
 func TestAPrivateCopyReplacesTheSharedRecordOnlyWhenPytestRanToItsEnd(t *testing.T) {
 	dir := tempDir(t)
 	data := filepath.Join(dir, "x.db")
-	write(t, data, "shared")
+	recordLabel(t, data, "shared")
 	command := "mkdir -p " + shq(dir) + " && TESTMON_DATAFILE=" + shq(data) + " uv run --with 'pytest-testmon<2.4.2' pytest --testmon --rootdir='/r'"
 	for _, c := range []struct {
 		name string
@@ -100,7 +117,7 @@ func TestAPrivateCopyReplacesTheSharedRecordOnlyWhenPytestRanToItsEnd(t *testing
 		{"tests fail", ptr(1), true},
 		{"tests pass", ptr(0), true},
 	} {
-		write(t, data, "shared")
+		recordLabel(t, data, "shared")
 		p, err := CheckOut(data)
 		if err != nil {
 			t.Fatal(err)
@@ -109,10 +126,10 @@ func TestAPrivateCopyReplacesTheSharedRecordOnlyWhenPytestRanToItsEnd(t *testing
 		if strings.Contains(run, shq(data)) || !strings.Contains(run, "TESTMON_DATAFILE="+shq(p.File())+" uv run") || filepath.Dir(p.File()) != dir {
 			t.Fatalf("%s: the run does not write a private copy beside the record: %s", c.name, run)
 		}
-		if b, _ := os.ReadFile(p.File()); string(b) != "shared" {
+		if b := recordLabel(t, p.File()); b != "shared" {
 			t.Errorf("%s: the copy starts as %q", c.name, b)
 		}
-		write(t, p.File(), "run "+c.name)
+		recordLabel(t, p.File(), "run "+c.name)
 		published, refused := p.Finish(c.code, NewWatch())
 		if refused != "" {
 			t.Errorf("%s: refused: %s", c.name, refused)
@@ -121,7 +138,7 @@ func TestAPrivateCopyReplacesTheSharedRecordOnlyWhenPytestRanToItsEnd(t *testing
 		if c.kept {
 			want = "run " + c.name
 		}
-		if b, _ := os.ReadFile(data); string(b) != want || published != c.kept {
+		if b := recordLabel(t, data); b != want || published != c.kept {
 			t.Errorf("%s: the shared record is %q (published %v), want %q", c.name, b, published, want)
 		}
 		if left := beside(t, data); len(left) != 0 {
@@ -134,11 +151,11 @@ func TestAPrivateCopyReplacesTheSharedRecordOnlyWhenPytestRanToItsEnd(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	write(t, data, "finished meanwhile")
+	recordLabel(t, data, "finished meanwhile")
 	if published, _ := p.Finish(ptr(0), nil); published {
 		t.Error("an unchanged copy was published")
 	}
-	if b, _ := os.ReadFile(data); string(b) != "finished meanwhile" {
+	if b := recordLabel(t, data); b != "finished meanwhile" {
 		t.Errorf("an unchanged copy replaced the record: %q", b)
 	}
 	// With no shared record yet, the run starts from none and its record becomes it.
@@ -150,11 +167,11 @@ func TestAPrivateCopyReplacesTheSharedRecordOnlyWhenPytestRanToItsEnd(t *testing
 	if _, err := os.Stat(p.File()); err == nil {
 		t.Error("a copy of no record exists before the run")
 	}
-	write(t, p.File(), "first")
+	recordLabel(t, p.File(), "first")
 	if published, _ := p.Finish(ptr(0), nil); !published {
 		t.Error("the first record was not published")
 	}
-	if b, _ := os.ReadFile(none); string(b) != "first" {
+	if b := recordLabel(t, none); b != "first" {
 		t.Errorf("the first record: %q", b)
 	}
 	// A command that does not name the record is left as written.
@@ -168,7 +185,7 @@ func TestAPrivateCopyReplacesTheSharedRecordOnlyWhenPytestRanToItsEnd(t *testing
 func TestConcurrentRunsNeverCorruptTheSharedRecord(t *testing.T) {
 	dir := tempDir(t)
 	data := filepath.Join(dir, "x.db")
-	write(t, data, "shared")
+	recordLabel(t, data, "shared")
 	const n = 8
 	copies := make([]*Private, n)
 	for i := range copies {
@@ -188,15 +205,13 @@ func TestConcurrentRunsNeverCorruptTheSharedRecord(t *testing.T) {
 	var wg sync.WaitGroup
 	for i, p := range copies {
 		wg.Go(func() {
-			if err := os.WriteFile(p.File(), []byte(strings.Repeat(strconv.Itoa(i), 1<<16)), 0o644); err != nil {
-				t.Error(err)
-			}
+			recordLabel(t, p.File(), strings.Repeat(strconv.Itoa(i), 1<<16))
 			p.Finish(ptr(0), nil)
 		})
 	}
 	wg.Wait()
-	b, _ := os.ReadFile(data)
-	if len(b) != 1<<16 || strings.Trim(string(b), string(b[:1])) != "" {
+	b := recordLabel(t, data)
+	if len(b) != 1<<16 || strings.Trim(b, b[:1]) != "" {
 		t.Errorf("the shared record is not one run's whole record: %d bytes", len(b))
 	}
 	if left := beside(t, data); len(left) != 0 {
@@ -285,17 +300,17 @@ func TestARunWhoseFailuresAreTheEnvironmentsKeepsNoRecord(t *testing.T) {
 
 	dir := tempDir(t)
 	data := filepath.Join(dir, "x.db")
-	write(t, data, "shared")
+	recordLabel(t, data, "shared")
 	p, err := CheckOut(data)
 	if err != nil {
 		t.Fatal(err)
 	}
-	write(t, p.File(), "every test failed")
+	recordLabel(t, p.File(), "every test failed")
 	published, refused := p.Finish(ptr(1), watch("==== 577 failed in 5100.12s ===="))
 	if published || refused != "every one of its 577 tests failed" {
 		t.Errorf("published %v, refused %q", published, refused)
 	}
-	if b, _ := os.ReadFile(data); string(b) != "shared" {
+	if b := recordLabel(t, data); b != "shared" {
 		t.Errorf("the shared record was replaced: %q", b)
 	}
 	if left := beside(t, data); len(left) != 0 {
@@ -486,9 +501,8 @@ func TestStaleFilesOfAKilledRunAreSwept(t *testing.T) {
 	dir := tempDir(t)
 	data := filepath.Join(dir, "0123456789abcdef.db")
 	other := filepath.Join(dir, "fedcba9876543210.db")
-	write(t, data, "shared")
+	walRecord(t, data, 1, 0)
 	write(t, other, "another record")
-	write(t, data+"-wal", "the record's log")
 	killed := []string{data + ".2-11.building", data + ".2-12.run", data + ".7-13.adopt", other + ".2-14.run"}
 	gone := []string{data + ".2-11.building-wal", data + ".2-12.run-shm", data + ".7-13.adopt-wal"}
 	for _, f := range killed {
@@ -556,7 +570,7 @@ func TestStaleFilesOfAKilledRunAreSwept(t *testing.T) {
 func TestARunHoldsTheLockOfItsOwnFiles(t *testing.T) {
 	dir := tempDir(t)
 	data := filepath.Join(dir, "0123456789abcdef.db")
-	write(t, data, "shared")
+	recordLabel(t, data, "shared")
 	p, err := CheckOut(data)
 	if err != nil {
 		t.Fatal(err)
@@ -574,7 +588,7 @@ func TestARunHoldsTheLockOfItsOwnFiles(t *testing.T) {
 			t.Errorf("a live run's %s was swept", filepath.Base(f))
 		}
 	}
-	write(t, p.File(), "run")
+	recordLabel(t, p.File(), "run")
 	if published, _ := p.Finish(ptr(0), nil); !published {
 		t.Error("not published")
 	}
@@ -591,12 +605,12 @@ func TestARunHoldsTheLockOfItsOwnFiles(t *testing.T) {
 func TestThePublishedRecordIs0644(t *testing.T) {
 	dir := tempDir(t)
 	data := filepath.Join(dir, "x.db")
-	write(t, data, "shared")
+	recordLabel(t, data, "shared")
 	p, err := CheckOut(data)
 	if err != nil {
 		t.Fatal(err)
 	}
-	write(t, p.File(), "run")
+	recordLabel(t, p.File(), "run")
 	if published, _ := p.Finish(ptr(0), nil); !published {
 		t.Fatal("not published")
 	}
@@ -611,7 +625,9 @@ func TestThePublishedRecordIs0644(t *testing.T) {
 		t.Errorf("a private copy published as %o", m)
 	}
 	first := filepath.Join(dir, "first.db")
-	if err := os.WriteFile(BuildFile(first), []byte("built"), 0o600); err != nil {
+	StartBuild(first)
+	recordLabel(t, BuildFile(first), "built")
+	if err := os.Chmod(BuildFile(first), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	FinishBuild(first, ptr(0), nil)
@@ -623,7 +639,7 @@ func TestThePublishedRecordIs0644(t *testing.T) {
 	top := tempDir(t)
 	gitT(t, top, "init", "-q")
 	old := legacyTestmonData(top, "svc")
-	write(t, old, "old record")
+	recordLabel(t, old, "old record")
 	if err := os.Chmod(old, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -646,7 +662,7 @@ func TestTestmonPathAndReadableWriteNothing(t *testing.T) {
 	if got := TestmonReadable(top, "svc"); got != data {
 		t.Errorf("with no record, the readable one is %s, want the shared path %s", got, data)
 	}
-	write(t, old, "old record")
+	recordLabel(t, old, "old record")
 	if got := TestmonReadable(top, "svc"); got != old {
 		t.Errorf("readable %s, want the worktree's own %s", got, old)
 	}
@@ -706,6 +722,7 @@ print(c.execute("select count(*) from t").fetchone()[0])`, db).CombinedOutput()
 	// without the checkpoint a close makes.
 	inWAL := func(db string, n int) {
 		t.Helper()
+		testmonFake(t, db, 1, 0)
 		script := `import sqlite3, sys, os
 c = sqlite3.connect(sys.argv[1])
 c.execute("pragma journal_mode=wal")
@@ -751,6 +768,7 @@ os._exit(0)`
 	}
 
 	first := filepath.Join(dir, "first.db")
+	StartBuild(first)
 	inWAL(BuildFile(first), 5)
 	FinishBuild(first, ptr(0), nil)
 	if got := alone(first); got != "5" {

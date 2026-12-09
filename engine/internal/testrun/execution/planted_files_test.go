@@ -3,8 +3,8 @@
 package execution
 
 import (
+	"bytes"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -279,29 +279,30 @@ func TestOrdinaryRecordsReadAsBefore(t *testing.T) {
 	if why, cut := FirstRunCut(plain); !cut || why != "hit its 20 min deadline" {
 		t.Errorf("FirstRunCut = %q, %v", why, cut)
 	}
-	// A record whose environment is named is copied byte for byte (one
-	// named `default`, from before T336, is adopted in the copy: adoptDefault).
+	// No environment rename is needed: only SQLite's backup schema cookie
+	// (database header bytes 40..43) can differ from the source image.
 	if out, err := exec.Command("python3", "-I", "-c", `import sqlite3, sys
 c = sqlite3.connect(sys.argv[1])
 c.execute("update environment set environment_name = '0123456789ab'")
 c.commit()`, plain).CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))
 	}
+	a, err := os.ReadFile(plain)
+	if err != nil {
+		t.Fatal(err)
+	}
 	p, err := CheckOut(plain)
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, _ := os.ReadFile(plain)
-	f, err := os.Open(p.File())
-	if err != nil {
-		t.Fatal(err)
+	defer p.Finish(nil, nil)
+	if original, err := os.ReadFile(plain); err != nil || !bytes.Equal(original, a) {
+		t.Fatal("checkout changed the original record", err)
 	}
-	b, _ := io.ReadAll(f)
-	f.Close()
-	if string(a) != string(b) {
-		t.Error("the run's copy is not the record")
+	b, err := os.ReadFile(p.File())
+	if err != nil || len(b) < 44 || len(a) != len(b) || !bytes.Equal(a[:40], b[:40]) || !bytes.Equal(a[44:], b[44:]) {
+		t.Error("the run's snapshot is not the record", err)
 	}
-	p.Finish(nil, nil)
 }
 
 // T312 (verifier): sqlite opens a rollback-mode record's `-journal` by name
@@ -377,7 +378,7 @@ func TestExecutionsNeverWritesThroughAPlantedLink(t *testing.T) {
 }
 
 // L149 A1, on T299's files in the cache (writable from the sandbox): a link
-// planted at the first run's cut marker or at a WAL copy's name leaves the
+// planted at the first run's cut marker or at a snapshot's name leaves the
 // owner's file as it was; a plugin folder planted at the plugin's name with
 // another entry point is never taken for Jhon's; a FIFO test module is
 // counted as none, without waiting.
@@ -392,13 +393,31 @@ func TestTheTestmonFilesNeverWriteThroughALinkNorWaitOnAFIFO(t *testing.T) {
 	}
 	MarkFirstRunCut(data, "hit its deadline")
 	src, dst := filepath.Join(t.TempDir(), "a.db"), filepath.Join(t.TempDir(), "b.db")
-	if err := os.WriteFile(src+"-wal", []byte("wal"), 0o644); err != nil {
+	walRecord(t, src, 3, 2)
+	in, ok := openSQLiteRecord(src)
+	if !ok {
+		t.Fatal("missing source")
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(owner, dst+"-wal"); err != nil {
+	defer out.Close()
+	if err := os.Rename(dst, dst+".original"); err != nil {
 		t.Fatal(err)
 	}
-	_ = copyWAL(src, dst)
+	for _, name := range []string{dst, dst + "-wal"} {
+		if err := os.Symlink(owner, name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := snapshotRecord(in, out); err != nil {
+		t.Fatal(err)
+	}
+	if c, ok := TestmonCounts(dst + ".original"); !ok || c != (Counts{3, 2}) {
+		t.Fatalf("snapshot was not written to the exclusively opened file: %v, %v", c, ok)
+	}
 	if b, _ := os.ReadFile(owner); string(b) != "# owner\n" {
 		t.Errorf("the owner's file became %q", b)
 	}

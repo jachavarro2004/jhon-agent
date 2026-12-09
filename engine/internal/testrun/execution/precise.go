@@ -52,13 +52,12 @@ func Precise(command, top, projectPath string, cov bool) (string, bool) {
 }
 
 // underTestmon is a `uv run ... pytest` command run under pytest-testmon
-// with flag, its record at data. It asks for pytest-testmon below 2.4.2,
-// which changed its record's format, the one Jhon reads; the older release
-// rebuilds on its next run a record 2.4.2 wrote.
+// with flag, its record at data. New records use 2.4.1; MatchTestmon
+// selects the exact native version for an existing record.
 func underTestmon(command, top, data, flag string, cov bool) string {
 	rest := uvRun.ReplaceAllString(command, "")
 	// testmon does not create its record's directory.
-	out := "mkdir -p " + shq(filepath.Dir(data)) + " && TESTMON_DATAFILE=" + shq(data) + " uv run --with 'pytest-testmon<2.4.2' " + rest + " " + flag + " --rootdir=" + shq(top) + EnvOption
+	out := "mkdir -p " + shq(filepath.Dir(data)) + " && TESTMON_DATAFILE=" + shq(data) + " uv run --with 'pytest-testmon==2.4.1' " + rest + " " + flag + " --rootdir=" + shq(top) + EnvOption
 	if cov {
 		out += " --no-cov"
 	}
@@ -116,7 +115,8 @@ func StartBuild(data string) {
 	_ = os.MkdirAll(filepath.Dir(data), 0o755)
 	sweep(filepath.Dir(data))
 	if lock, err := hold(BuildFile(data)); err == nil {
-		builds.Store(BuildFile(data), lock)
+		original, _ := os.Lstat(data)
+		builds.Store(BuildFile(data), Private{lock: lock, original: original})
 	}
 }
 
@@ -125,7 +125,7 @@ func endBuild(data string) {
 	file := BuildFile(data)
 	drop(file)
 	if lock, ok := builds.LoadAndDelete(file); ok {
-		let(lock.(*os.File), file)
+		let(lock.(Private).lock, file)
 	}
 }
 
@@ -146,11 +146,13 @@ func FinishBuild(data string, code *int, w *Watch) (kept bool, refused string) {
 	if refused = w.Refusal(); refused != "" {
 		return false, refused
 	}
-	if !publish(tmp, data) {
+	if TestmonRecord(tmp) != RecordUsable {
 		return false, ""
 	}
-	if s := TestmonRecord(data); s == RecordNone || s == RecordUnusable {
-		return false, ""
+	state, _ := builds.Load(tmp)
+	b, _ := state.(Private)
+	if b.lock == nil || b.original != nil && TestmonRecord(data) != RecordUnusable || !publish(tmp, data, b.original, "", "", nil) {
+		return false, unsafePublish
 	}
 	os.Remove(cutFile(data))
 	return true, ""
@@ -163,7 +165,9 @@ func FinishBuild(data string, code *int, w *Watch) (kept bool, refused string) {
 // the record holds then; a kept record clears FirstRunCut.
 func CutBuild(data string, w *Watch) (kept Counts, ok bool, refused string) {
 	defer endBuild(data)
-	return keepCut(BuildFile(data), data, "", w, "", nil)
+	state, _ := builds.Load(BuildFile(data))
+	b, _ := state.(Private)
+	return keepCut(BuildFile(data), data, "", w, "", nil, b.original, nil)
 }
 
 // BuildLock is the lock this process holds on data's first-run file
@@ -171,7 +175,7 @@ func CutBuild(data string, w *Watch) (kept Counts, ok bool, refused string) {
 // when it holds none.
 func BuildLock(data string) *os.File {
 	if lock, ok := builds.Load(BuildFile(data)); ok {
-		return lock.(*os.File)
+		return lock.(Private).lock
 	}
 	return nil
 }
@@ -221,9 +225,8 @@ const (
 // testmonProbe prints how many of a testmon record's files carry a
 // fingerprint: a run that crashed (testmon refusing branch coverage, exit 3)
 // leaves every file without one, and then every test is selected.
-const testmonProbe = `import sqlite3, sys
-c = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)
-print(c.execute("select count(fsha) from file_fp").fetchone()[0])`
+const testmonProbe = testmonReadDB + `q = "select count(*) from fp" if c.execute("pragma user_version").fetchone()[0] == 17 else "select count(fsha) from file_fp"
+print(c.execute(q).fetchone()[0])`
 
 // TestmonRecord is whether the record at data can narrow a run: RecordNone
 // when there is none (the run is every test, once, and becomes the record),
@@ -254,9 +257,7 @@ func TestmonRecord(data string) string {
 // pytest-testmon selects: those that ran the files, those marked failed and
 // those it holds as not run yet (a cut run's, T299), and how many of the
 // last there are.
-const testmonReach = `import sqlite3, sys
-c = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)
-` + testmonEnvRows + `
+const testmonReach = testmonReadDB + testmonEnvRows + `
 te = rows(c, sys.argv[2])
 files = sys.argv[3:]
 last = "select t.id, t.duration, t.failed from " + te + " t join (select max(id) id from " + te + " group by test_name) l on l.id = t.id"

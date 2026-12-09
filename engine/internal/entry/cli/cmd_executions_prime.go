@@ -86,8 +86,15 @@ func runExecutionsPrime(argv []string) (int, error) {
 		if !ok {
 			continue
 		}
+		c, versionNote, err := execution.MatchTestmon(c, execution.TestmonReadable(top, p.Path))
+		if err != nil {
+			return 1, err
+		}
 		data := execution.TestmonData(top, p.Path)
 		var notes []string
+		if versionNote != "" {
+			notes = append(notes, p.Path+": "+versionNote)
+		}
 		if kept, ok := execution.Adopt(data); ok {
 			notes = append(notes, adoptedNote(p.Path, kept))
 		}
@@ -100,6 +107,10 @@ func runExecutionsPrime(argv []string) (int, error) {
 			continue
 		}
 		precise, _ := execution.Precise(*p.Command, top, p.Path, cov)
+		precise, _, err = execution.MatchTestmon(precise, data)
+		if err != nil {
+			return 1, err
+		}
 		// An environment new to the record builds its part of it (T336).
 		env := execution.CurrentEnv(data, stamp, top)
 		if env.New {
@@ -144,7 +155,7 @@ func runExecutionsPrime(argv []string) (int, error) {
 		var private *execution.Private
 		var hold []*os.File
 		if b.partial != nil {
-			c, err := execution.CheckOutIn(b.data, top)
+			c, err := execution.CheckOutIn(b.data, top, command)
 			if err != nil {
 				release()
 				return 1, err
@@ -167,7 +178,7 @@ func runExecutionsPrime(argv []string) (int, error) {
 		cutShort := r.StartError == "" && (r.Interrupted != nil || r.Code == nil)
 		var end firstEnd
 		if private != nil {
-			private.Used(env)
+			private.Observed(progress)
 			switch {
 			case cutShort:
 				end.kept, end.cut, end.refused = private.Cut(watch)
@@ -185,7 +196,9 @@ func runExecutionsPrime(argv []string) (int, error) {
 		} else {
 			end = firstRunEnd(b.data, r, minutes, watch)
 		}
-		execution.Remember(b.data, b.stamp, top, env)
+		if end.refused == "" {
+			execution.Remember(b.data, b.stamp, top, env)
+		}
 		release()
 		if n := unreadNote(b.project, private); n != "" {
 			fmt.Fprint(wordsOut, "... "+n+"\n")
@@ -213,6 +226,8 @@ func runExecutionsPrime(argv []string) (int, error) {
 				break
 			}
 			fmt.Fprint(wordsOut, shownf("<== %s: timeout after %s min; its process group was killed and no record was kept%s\n", b.project, jscompat.NumberString(minutes), got))
+		case end.refused != "" && end.refused != watch.Refusal():
+			fmt.Fprint(wordsOut, shownf("<== %s: exit %d; %s\n", b.project, *r.Code, end.refused))
 		case end.refused != "":
 			fmt.Fprint(wordsOut, shownf("<== %s: exit %d; no record was kept: %s, which points at the test environment, not the change: are the test services (a database, a cache) up?\n", b.project, *r.Code, end.refused))
 		case end.why == "" && (*r.Code == 0 || *r.Code == 1):

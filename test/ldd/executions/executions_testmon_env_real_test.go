@@ -168,7 +168,7 @@ func TestExecutionsAdoptsARealRecordFromBeforeEnvironments(t *testing.T) {
 		t.Fatal(err)
 	}
 	// What a run before T336 left: no environment named.
-	before := exec.Command("uv", "run", "--with", "pytest-testmon<2.4.2", "--no-project", "--with", "pytest", "pytest", "--testmon", "--rootdir="+root)
+	before := exec.Command("uv", "run", "--with", "pytest-testmon==2.4.1", "--no-project", "--with", "pytest", "pytest", "--testmon", "--rootdir="+root)
 	before.Dir, before.Env = filepath.Join(root, "lib"), append(env, "TESTMON_DATAFILE="+data)
 	if b, err := before.CombinedOutput(); err != nil {
 		t.Fatal(err, string(b))
