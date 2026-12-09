@@ -47,7 +47,16 @@ func TestTypableRefusesEveryDrawingCharacter(t *testing.T) {
 // itself in fish, bash, zsh and sh in three locales: noncharacters (fish
 // reserves U+FDD0-U+FDEF), private use (fish encodes raw bytes at
 // U+F600-U+F6FF), unassigned code points, variation selectors, marks.
+// Under -short (the sync preflight) it types vSample's fixed sample.
 func TestEveryTypableRuneQuotedIsLiteral(t *testing.T) {
+	values := typableRunes(t)
+	t.Logf("%d typable non-ASCII runes", len(values))
+	vLiteral(t, "typable rune", vSample(values, testing.Short()), vLocales)
+}
+
+// typableRunes is every Typable non-ASCII rune, each as Word quotes it.
+func typableRunes(t *testing.T) []string {
+	t.Helper()
 	var values []string
 	for r := rune(0x80); r <= utf8.MaxRune; r++ {
 		s := string(r)
@@ -59,8 +68,7 @@ func TestEveryTypableRuneQuotedIsLiteral(t *testing.T) {
 		}
 		values = append(values, s)
 	}
-	t.Logf("%d typable non-ASCII runes", len(values))
-	vLiteral(t, "typable rune", values, vLocales)
+	return values
 }
 
 // Untypable's words are printable ASCII only, so nothing in them draws over

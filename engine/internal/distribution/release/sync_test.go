@@ -2,6 +2,7 @@ package release
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -40,6 +41,39 @@ func TestGoCmdEndsWhenGoExitsAndItsChildHoldsTheOutput(t *testing.T) {
 		if ok != (code == "0") || out != "built" || took > 10*time.Second {
 			t.Errorf("go exiting %s with a child holding its output: ok %v, out %q, after %v", code, ok, out, took)
 		}
+	}
+}
+
+// The preflight runs the engine's tests in short mode under its 300 s
+// bound (P23): the two whole-Unicode sweeps of foundation/typed check a
+// fixed sample there, and `jhon test` and CI still sweep every rune.
+func TestPreflightRunsTheEngineTestsShortUnderItsBound(t *testing.T) {
+	t.Setenv("JHON_GO_CACHE", t.TempDir())
+	t.Cleanup(func() { os.RemoveAll(goWorkPath(goState())) })
+	t.Setenv("JHON_SYNC_GO_TEST", "")
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "go"), []byte("#!/bin/sh\nprintf '%s\\n' \"$@\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	src := t.TempDir()
+	if err := os.WriteFile(filepath.Join(src, "go.mod"), []byte("module x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git := func(args ...string) string {
+		t.Helper()
+		out, err := exec.Command("git", append([]string{"-C", src, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"}, args...)...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	git("init", "-q")
+	git("add", "-A")
+	git("commit", "-q", "-m", "one")
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	out, ok := goTest(src, git("rev-parse", "HEAD"))
+	if want := "test\n-trimpath\n-short\n-timeout\n300s\n./engine/..."; !ok || out != want {
+		t.Errorf("the preflight's go: ok %v, args %q; want %q", ok, out, want)
 	}
 }
 
