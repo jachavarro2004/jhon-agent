@@ -37,8 +37,8 @@
  * pi 1.5.2's and 1.7.0's messages both carry usage, timestamp and (an
  * optional) durationMs; each is read as optional all the same.
  */
-import { formatCost } from "./bars.ts";
-import { elapsed } from "./panel.ts";
+import { formatCost } from "./components/bars.ts";
+import { elapsed } from "./panels/panel.ts";
 
 /** What some model work spent: its requests, the tokens in, out, read from and written to the cache, and its cost. */
 export interface UsageTotals {

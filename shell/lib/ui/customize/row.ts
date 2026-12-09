@@ -9,7 +9,7 @@
 import type { SettingsKey, SettingValue, ShellSettings } from "../../platform/settings.ts";
 import type { AnimationPolicy } from "../appearance-policy.ts";
 import type { DoubleEscCancelPolicy } from "../double-esc-cancel-policy.ts";
-import type { SettingRow } from "../settings-view.ts";
+import type { SettingRow } from "../panels/settings-view.ts";
 
 /** What the shell gives the rows: the settings and the hooks that apply a change live. */
 export interface CustomizeHooks {

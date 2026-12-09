@@ -5,7 +5,7 @@
 // callers of the wrappers that prepend part of the argv. A call is named by
 // its leading literal words; a row by the words before its first
 // placeholder (`<…>`, `[…]`).
-import "./isolated-env.ts";
+import "./support/isolated-env.ts";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
@@ -108,6 +108,6 @@ test("jhon profile json's row and the shell's ProfilesData carry each profile's 
   const row = /^\| `jhon profile json` \|(.*)$/m.exec(contract);
   assert.ok(row, "CONTRACT.md has the profile json row");
   assert.match(row[1], /"delegation": "inline" or "writer"/);
-  const type = readFileSync(join(SHELL, "lib", "ui", "jhon-panel-profiles.ts"), "utf8");
+  const type = readFileSync(join(SHELL, "lib", "ui", "panels", "jhon-panel-profiles.ts"), "utf8");
   assert.match(type, /profiles: Array<\{ name: string; provider\?: string; delegation: "inline" \| "writer"; agents: ProfileRow\[\] \}>/);
 });

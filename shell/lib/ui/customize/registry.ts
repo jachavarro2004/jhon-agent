@@ -7,13 +7,13 @@
  * schema line in engine/internal/distribution/settings (shell/README.md, "Adding to
  * Customize"). To add a category: one file here and one entry below.
  */
-import type { SettingRow } from "../settings-view.ts";
+import type { SettingRow } from "../panels/settings-view.ts";
 import { APPEARANCE } from "./appearance.ts";
 import { BEHAVIOUR } from "./behaviour.ts";
 import { KEYS } from "./keys.ts";
 import { PERMISSIONS } from "./permissions.ts";
 import { toSettingRow, type CustomizeCategory, type CustomizeHooks } from "./row.ts";
-import type { Completion } from "../jhon-commands.ts";
+import type { Completion } from "../interaction/jhon-commands.ts";
 
 export type { CustomizeCategory, CustomizeHooks, CustomizeRow } from "./row.ts";
 

@@ -8,16 +8,16 @@
  *
  *   cd shell && node --experimental-strip-types --test test/platform/git-read-neutral.test.ts
  */
-import "../isolated-env.ts";
+import "../support/isolated-env.ts";
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readFileDiff, readTreeChanges } from "../../lib/ui/changes-data.ts";
-import { loadChanges, loadDiff } from "../../lib/ui/changes-view.ts";
-import { folderlessRecordDir, lddInWorktrees, lddLanes, lddWatchTargets } from "../../lib/ui/ldd-status.ts";
+import { readFileDiff, readTreeChanges } from "../../lib/ui/conversation/changes-data.ts";
+import { loadChanges, loadDiff } from "../../lib/ui/panels/changes-view.ts";
+import { folderlessRecordDir, lddInWorktrees, lddLanes, lddWatchTargets } from "../../lib/ui/conversation/ldd-status.ts";
 import { projectRoot } from "../../lib/platform/memory.ts";
 import { codegraphIndexRoot, codegraphRoot } from "../../lib/platform/codegraph.ts";
 import { resolveSessionWorktreeWithGit, resolveWorktreeHeadWithGit } from "../../lib/ui/session-worktree-registry.ts";

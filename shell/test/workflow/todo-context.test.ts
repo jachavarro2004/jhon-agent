@@ -1,11 +1,11 @@
-import "../isolated-env.ts";
+import "../support/isolated-env.ts";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { convertToLlm, createAgentSessionFromServices, createAgentSessionRuntime, createAgentSessionServices, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
-import { ISOLATED_ROOT } from "../isolated-env.ts";
+import { ISOLATED_ROOT } from "../support/isolated-env.ts";
 
 // Run the pinned Pi lifecycle; supply its summary in the before-compact event
 // so it does not call a provider. The real session applies the cutoff and

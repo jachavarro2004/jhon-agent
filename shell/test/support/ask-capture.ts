@@ -9,12 +9,12 @@
  * Nothing here reads the environment or the clock: the extension loads with
  * an empty agents directory of its own, made and removed by the capture.
  */
-import "../isolated-env.ts";
+import "./isolated-env.ts";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import jhon from "../../extensions/jhon.ts";
-import { askUser, parseQuestions } from "../../lib/ask.ts";
+import { askUser, parseQuestions } from "../../lib/ui/interaction/ask.ts";
 
 const plain = { fg: (_role: string, text: string) => text, bg: (_role: string, text: string) => text, bold: (text: string) => text };
 const KEY = { up: "\x1b[A", down: "\x1b[B", enter: "\r", space: " ", esc: "\x1b" } as const;

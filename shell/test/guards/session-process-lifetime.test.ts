@@ -6,7 +6,7 @@
  * runs (LINES_END_WITH_AGENT_ENV), which then let a wait loop run. A
  * top-level session gets neither.
  */
-import "../isolated-env.ts";
+import "../support/isolated-env.ts";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";

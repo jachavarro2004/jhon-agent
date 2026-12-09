@@ -1,5 +1,5 @@
 /**
- * T174-S13 (L1493): the ask view and lib/ask.ts were rewritten in Jhon's own
+ * T174-S13 (L1493): the ask view and lib/ui/interaction/ask.ts were rewritten in Jhon's own
  * code with no word changed that the model reads. The snapshot in
  * ../fixtures/ask-model-text.json was taken from the code before the rewrite
  * (0ce5178): the ask_user tool as registered (name, label, description,
@@ -7,7 +7,7 @@
  * own results, and the answer of every scripted round through the question
  * view and through pi's dialogs, `<text> (typed)` included (../support/ask-capture.ts).
  */
-import "../isolated-env.ts";
+import "../support/isolated-env.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";

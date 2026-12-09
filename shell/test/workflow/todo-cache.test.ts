@@ -3,7 +3,7 @@
  * Pi gets a persisted snapshot at compaction, and the existing nudges remain
  * persisted steer messages rather than request-local injections.
  */
-import "../isolated-env.ts";
+import "../support/isolated-env.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { convertToLlm, SessionManager, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";

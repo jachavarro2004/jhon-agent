@@ -6,14 +6,14 @@
  *   jhon test
  */
 
-import "../isolated-env.ts";
+import "../support/isolated-env.ts";
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { folderlessRecordDir, lddInWorktrees, lddLanes, lddWatchTargets } from "../../lib/ui/ldd-status.ts";
+import { folderlessRecordDir, lddInWorktrees, lddLanes, lddWatchTargets } from "../../lib/ui/conversation/ldd-status.ts";
 import { projectRoot } from "../../lib/platform/memory.ts";
 
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), "jhon-git-locks-")));

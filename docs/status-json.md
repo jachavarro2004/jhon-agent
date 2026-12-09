@@ -6,7 +6,7 @@ same commit. `test/ldd/status/status_contract_test.go` holds the fields to this 
 
 | Reader | File |
 |---|---|
-| jhon-shell rail LDD section and change detail (alt+j) | `shell/lib/ui/ldd-status.ts`, `shell/lib/ui/jhon-panel-change.ts` |
+| jhon-shell rail LDD section and change detail (alt+j) | `shell/lib/ui/conversation/ldd-status.ts`, `shell/lib/ui/panels/jhon-panel-change.ts` |
 | the dashboard's change state | `engine/internal/entry/dashboard/ldd.go` |
 
 The change detail also reads `jhon risk --json` (`tier`, `reasons[{level, file, why}]`) for its risk row.

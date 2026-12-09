@@ -8,7 +8,7 @@
  *   jhon test
  */
 
-import "./isolated-env.ts";
+import "./support/isolated-env.ts";
 import { test, after, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -24,10 +24,10 @@ import { memoryDir } from "../lib/platform/memory.ts";
 import { continuedScope } from "../lib/agents/agents.ts";
 import { ModelChoice } from "../lib/conversation/model-choice.ts";
 import { lddPrompt } from "../lib/workflow/ldd-command.ts";
-import { lddForSidebar, type LddStatus } from "../lib/ui/ldd-status.ts";
+import { lddForSidebar, type LddStatus } from "../lib/ui/conversation/ldd-status.ts";
 import { OWNER_SETTINGS, useMemorySettings } from "./support/fake-jhon-settings.ts";
 import { SHELL_CONTRACT, contractMismatch, formatEdited, inspectArgv } from "../lib/guards/guards.ts";
-import { SESSION_SECTION } from "../lib/ui/append-system-prompt.ts";
+import { SESSION_SECTION } from "../lib/ui/interaction/append-system-prompt.ts";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 // T194 (L1608): the mark the shell's own messages open with; pi hands each to the model as user text.

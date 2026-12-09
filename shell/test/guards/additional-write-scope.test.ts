@@ -4,7 +4,7 @@
  * that call opened (pre-tool's `jhonAlsoWrite`), before `--`, and only once;
  * a line the engine opened nothing for runs with the argv it had before.
  */
-import "../isolated-env.ts";
+import "../support/isolated-env.ts";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

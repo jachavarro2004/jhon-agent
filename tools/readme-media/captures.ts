@@ -13,12 +13,12 @@ import { pathToFileURL } from "node:url";
 import { SHELL } from "./paths.ts";
 
 import { ShellSettings, installShellSettings } from "../../shell/lib/platform/settings.ts";
-import { renderAgentsSection, renderJobsSection, renderLddPanel, type RunningJobDisplay } from "../../shell/lib/ui/panel.ts";
-import { PANE_TEXT } from "../../shell/lib/ui/pane.ts";
+import { renderAgentsSection, renderJobsSection, renderLddPanel, type RunningJobDisplay } from "../../shell/lib/ui/panels/panel.ts";
+import { PANE_TEXT } from "../../shell/lib/ui/panels/pane.ts";
 import type { ThemeLike } from "../../shell/lib/ui/primitives/index.ts";
-import { renderStatusBar, renderTopRow, type BarModel } from "../../shell/lib/ui/bars.ts";
-import { lddFromStatus } from "../../shell/lib/ui/ldd-status.ts";
-import { AskView } from "../../shell/lib/ui/ask-view.ts";
+import { renderStatusBar, renderTopRow, type BarModel } from "../../shell/lib/ui/components/bars.ts";
+import { lddFromStatus } from "../../shell/lib/ui/conversation/ldd-status.ts";
+import { AskView } from "../../shell/lib/ui/panels/ask-view.ts";
 
 /** A fixed clock: 2026-11-16 10:00 UTC. */
 export const NOW = Date.parse("2026-11-16T10:00:00Z");
@@ -113,7 +113,7 @@ const MODE_GRANT: Array<[string, string[]]> = [
 
 /*
  * The Prism review of slice 2, as jhon_review's result carries it to the card
- * (shell/lib/workflow/review-tool.ts's details, the shape shell/test/ui-agent-cards-rows.test.ts
+ * (shell/lib/workflow/review-tool.ts's details, the shape shell/test/ui/ui-agent-cards-rows.test.ts
  * draws): the four facets, one finding the challenger kept and the arbiter
  * confirmed, one it refuted, the verdict and the record. The findings are
  * invented, for the invented project.
@@ -192,7 +192,7 @@ async function refusedCard(theme: MediaTheme, tool: "edit" | "bash", args: Recor
 }
 
 /**
- * The Prism review card (shell/lib/ui/review-card.ts, jhon_review's renderers):
+ * The Prism review card (shell/lib/ui/components/review-card.ts, jhon_review's renderers):
  * the change, the verdict at the right, the facets, the challenger and the
  * arbiter, each kept finding and the record, collapsed as pi first draws it.
  */
@@ -203,7 +203,7 @@ async function prismCard(theme: MediaTheme, width: number): Promise<string[]> {
   const themes = (await import(pathToFileURL(join(pi, "pi-coding-agent/dist/modes/interactive/theme/theme.js")).href)) as { setThemeInstance(t: unknown): void };
   tui.setKeybindings(new keys.KeybindingsManager());
   themes.setThemeInstance(theme);
-  const { reviewRenderers } = await import("../../shell/lib/ui/review-card.ts");
+  const { reviewRenderers } = await import("../../shell/lib/ui/components/review-card.ts");
   const r = reviewRenderers() as unknown as {
     renderCall(args: unknown, theme: unknown, ctx: unknown): { render(w: number): string[] };
     renderResult(result: unknown, options: unknown, theme: unknown, ctx: unknown): { render(w: number): string[] };
@@ -228,7 +228,7 @@ export async function captures(theme: MediaTheme): Promise<Capture[]> {
     lines: [renderTopRow(BARS, theme, wide, { home: HOME }), "", renderStatusBar(BARS, theme, wide)],
   });
 
-  // The right pane's sections at its width (shell/lib/ui/panel.ts): the LDD
+  // The right pane's sections at its width (shell/lib/ui/panels/panel.ts): the LDD
   // section, then Agents and Jobs a blank row apart, as the pane stacks them.
   const pane = PANE_TEXT;
   out.push({

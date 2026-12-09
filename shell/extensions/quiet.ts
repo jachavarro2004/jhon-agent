@@ -4,9 +4,9 @@
  * read, grep, find, ls, edit and write run as pi's own tools under Jhon's
  * cards; bash keeps pi's tool and gets the same card through a renderer
  * resolver; every other tool's call gets its family icon there too
- * (lib/ui/tool-icons.ts), and memory calls their one line.
+ * (lib/ui/components/tool-icons.ts), and memory calls their one line.
  *
- * A card (lib/ui/tool-card.ts): the icon and the title, the state at the
+ * A card (lib/ui/components/tool-card.ts): the icon and the title, the state at the
  * right of the header (`◐ running`, `✓ 2.3s`, `+3 −1`, `↳ 61 lines`,
  * `✗ failed`), then the body: bash's `$ command` and its output tail, the
  * numbered diff of an edit, a preview of what a read or a search found. A
@@ -28,13 +28,13 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { visibleWidth, type Component } from "@earendil-works/pi-tui";
 import { homedir } from "node:os";
-import { commandFailure, failureHeadline, runningLine } from "../lib/ui/command-failure.ts";
+import { commandFailure, failureHeadline, runningLine } from "../lib/ui/interaction/command-failure.ts";
 import { loadDoubleEscCancelPolicy } from "../lib/ui/double-esc-cancel-policy.ts";
 import { CARD_STYLE, asciiText, cardStyle, stateGlyph, stripAnsi } from "../lib/ui/primitives/index.ts";
-import { bodyCells, bodyRows, diffCounts, diffRows, guardRefusal, headRows, paintDiff, titleCells, wrapRows, type CardHead, type CardLook, type GuardRefusal } from "../lib/ui/tool-card.ts";
-import { sanitizeTerminalText } from "../lib/ui/terminal-theme.ts";
+import { bodyCells, bodyRows, diffCounts, diffRows, guardRefusal, headRows, paintDiff, titleCells, wrapRows, type CardHead, type CardLook, type GuardRefusal } from "../lib/ui/components/tool-card.ts";
+import { sanitizeTerminalText } from "../lib/ui/components/terminal-theme.ts";
 import { shellSettings } from "../lib/platform/settings.ts";
-import { isMemoryTool, memoryToolRenderers, ownsIcon, toolIcon, withToolIcon } from "../lib/ui/tool-icons.ts";
+import { isMemoryTool, memoryToolRenderers, ownsIcon, toolIcon, withToolIcon } from "../lib/ui/components/tool-icons.ts";
 
 type CardTool = "read" | "bash" | "grep" | "find" | "ls" | "edit" | "write";
 type PiTool = Exclude<CardTool, "bash">;

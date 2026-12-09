@@ -4,7 +4,7 @@
  * puts JHON_SETTINGS on a scratch file that sets only sandbox.mode off (T128f)
  * and Jhon's state and caches on scratch directories, whatever the parent environment names.
  */
-import "./isolated-env.ts";
+import "./support/isolated-env.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -12,13 +12,12 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ISOLATED_ROOT, ISOLATED_SETTINGS, SETTING_OVERRIDES } from "./isolated-env.ts";
+import { ISOLATED_ROOT, ISOLATED_SETTINGS, SETTING_OVERRIDES } from "./support/isolated-env.ts";
 
 const TEST_DIR = dirname(fileURLToPath(import.meta.url));
 const SHELL = join(TEST_DIR, "..");
 const BIN = process.env.JHON_TEST_BIN || join(SHELL, "..", "build", "jhon");
-function missingIsolation(testDir: string): string[] {
-	const helper = join(testDir, "isolated-env.ts");
+function missingIsolation(testDir: string, helper = join(testDir, "isolated-env.ts")): string[] {
 	const missing: string[] = [];
 	let count = 0;
 	function walk(dir: string) {
@@ -45,7 +44,7 @@ function missingIsolation(testDir: string): string[] {
 }
 
 test("every test file imports isolated-env.ts before any other module", (t) => {
-	const missing = missingIsolation(TEST_DIR);
+	const missing = missingIsolation(TEST_DIR, join(TEST_DIR, "support", "isolated-env.ts"));
 	assert.deepEqual(missing, [], `first import must load isolated-env.ts in: ${missing.join(", ")}`);
 
 	// Check the same scanner on inert files, without loading their contents as modules.

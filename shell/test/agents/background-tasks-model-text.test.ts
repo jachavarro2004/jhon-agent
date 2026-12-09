@@ -6,7 +6,7 @@
  * schemas), the commands and keys, and every tool result, error, notice and
  * notice card of one scripted session (../support/background-tasks-capture.ts).
  */
-import "../isolated-env.ts";
+import "../support/isolated-env.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";

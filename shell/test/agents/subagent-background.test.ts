@@ -6,7 +6,7 @@
  * task_result reads a run, task_stop cancels one; a sub-agent, which has no
  * background tasks, runs the ones it starts in the foreground.
  */
-import "../isolated-env.ts";
+import "../support/isolated-env.ts";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,7 +15,7 @@ import test, { after } from "node:test";
 import jhon from "../../extensions/jhon.ts";
 import { TASK_NOTICE_TYPE } from "../../lib/agents/background-tasks-tools.ts";
 import { TASKS_EVENT } from "../../lib/platform/events.ts";
-import { renderAgentsSection } from "../../lib/ui/panel.ts";
+import { renderAgentsSection } from "../../lib/ui/panels/panel.ts";
 
 const temps: string[] = [];
 after(() => { for (const d of temps) rmSync(d, { recursive: true, force: true }); });

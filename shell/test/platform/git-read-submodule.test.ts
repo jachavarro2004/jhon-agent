@@ -7,14 +7,14 @@
  *
  *   cd shell && node --experimental-strip-types --test test/platform/git-read-submodule.test.ts
  */
-import "../isolated-env.ts";
+import "../support/isolated-env.ts";
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readFileDiff, readTreeChanges } from "../../lib/ui/changes-data.ts";
+import { readFileDiff, readTreeChanges } from "../../lib/ui/conversation/changes-data.ts";
 
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), "jhon-git-submodule-")));
 after(() => rmSync(scratch, { recursive: true, force: true }));

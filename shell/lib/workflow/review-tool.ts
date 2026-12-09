@@ -60,7 +60,7 @@ export interface ReviewFacetState { facet: string; status: string; reason?: stri
 export interface ReviewFindingRow { id: string; facet: string; severity: string; location: string; claim: string; set: string }
 
 /**
- * What the review card (lib/ui/review-card.ts) draws, never sent to the
+ * What the review card (lib/ui/components/review-card.ts) draws, never sent to the
  * model: the change, each facet's state, every finding and its set, the
  * challenger's and the arbiter's counts, when a review was recorded.
  */

@@ -7,7 +7,7 @@
  * a parallel batch already applied.
  */
 
-import "../isolated-env.ts";
+import "../support/isolated-env.ts";
 import { test, after, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

@@ -6,7 +6,7 @@
  * wait (a standalone sleep while a task runs, a long sleep, a known long
  * wait) runs, and its result carries an advisory note (T155, L1394).
  */
-import "../isolated-env.ts";
+import "../support/isolated-env.ts";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

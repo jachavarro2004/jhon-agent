@@ -7,7 +7,7 @@
  *   jhon test
  */
 
-import "../isolated-env.ts";
+import "../support/isolated-env.ts";
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -335,7 +335,7 @@ test("the registry completer sums its completions' usage, and the outcome carrie
 	assert.deepEqual(r.details.reviewers, { calls: 2, input: 200, output: 40, cacheRead: 10, cacheWrite: 14, cost: 0.5 });
 });
 
-// T174-S7: the review card (lib/ui/review-card.ts) reads what the review found from the result's details.
+// T174-S7: the review card (lib/ui/components/review-card.ts) reads what the review found from the result's details.
 test("the details carry what the card draws: the change, each facet's state, every finding and its set, the challenger and the arbiter", async () => {
 	const { bin, dir } = fakeJhon({ start: { out: START }, refute: { out: REFUTE }, validate: { out: VALIDATE }, record: { out: RECORD } });
 	const r = await runReview({ base: "main", change: "c" }, { bin, cwd: dir, completer: fakeCompleter(happyAnswers()) });

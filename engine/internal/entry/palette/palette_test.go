@@ -455,7 +455,7 @@ func TestStatesAreOneFamily(t *testing.T) {
 	}
 }
 
-// shellFallback is the line shell/lib/desktop-palette.ts embeds: Fallback, in
+// shellFallback is the line shell/lib/ui/components/desktop-palette.ts embeds: Fallback, in
 // Roles order, for the shell to fall back to when it reads the desktop palette itself.
 func shellFallback() string {
 	var b strings.Builder
@@ -472,13 +472,13 @@ func shellFallback() string {
 // package's Fallback, generated here; the test fails when the two drift and
 // prints the line to embed.
 func TestShellFallbackIsTheEngines(t *testing.T) {
-	src, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "shell", "lib", "desktop-palette.ts"))
+	src, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "shell", "lib", "ui", "components", "desktop-palette.ts"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := shellFallback()
 	if n := strings.Count(string(src), "export const FALLBACK"); n != 1 || !strings.Contains(string(src), "\n"+want+"\n") {
-		t.Errorf("shell/lib/desktop-palette.ts drifted from palette.Fallback (%d declarations); embed exactly:\n%s", n, want)
+		t.Errorf("shell/lib/ui/components/desktop-palette.ts drifted from palette.Fallback (%d declarations); embed exactly:\n%s", n, want)
 	}
 }
 

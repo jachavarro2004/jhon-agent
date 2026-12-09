@@ -53,7 +53,7 @@
  * integrations.theme.palette = "desktop" ("ryoku", its older name) does `jhon palette` rewrite
  * <agent dir>/themes/rose-ink.json from it whenever the wallpaper changes
  * (lib/platform/rose-ink.ts; pi hot-reloads it), and, where one stands
- * (lib/desktop-palette.ts), the header is the rashin poster Neovim draws,
+ * (lib/ui/components/desktop-palette.ts), the header is the rashin poster Neovim draws,
  * painted in those colors. Off, pi keeps its own header and nothing reads
  * the desktop's files.
  *
@@ -69,16 +69,16 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { PALETTE_PATH, NVIM_SPEC_PATH, poster, readPalette, readWordmark } from "../lib/desktop-palette.ts";
+import { PALETTE_PATH, NVIM_SPEC_PATH, poster, readPalette, readWordmark } from "../lib/ui/components/desktop-palette.ts";
 import { ownerShellNote } from "../lib/platform/owner-shell.ts";
-import { appendSessionOnce } from "../lib/ui/append-system-prompt.ts";
+import { appendSessionOnce } from "../lib/ui/interaction/append-system-prompt.ts";
 import { followPalette } from "../lib/platform/rose-ink.ts";
 import { askHosts, listenForHosts } from "../lib/platform/host.ts";
 import { CONFIG_FILE, claudeCall, contractMismatch, formatEdited, inspect, judge, loadConfig, type OwnerAsk } from "../lib/guards/guards.ts";
 import { wireSandbox } from "../lib/guards/sandbox.ts";
 import { childSession, continuation, continuedScope, knownAgents, refuseTask, resolveAgent, runAgent, type AgentDef, type ChildEvent, type ChildResult, type ChildSession, type RunOptions } from "../lib/agents/agents.ts";
 import { activityLine } from "../lib/agents/background-tasks.ts";
-import { askUser, parseQuestions, MAX_HEADER, MAX_OPTIONS, MAX_QUESTIONS, MIN_OPTIONS } from "../lib/ask.ts";
+import { askUser, parseQuestions, MAX_HEADER, MAX_OPTIONS, MAX_QUESTIONS, MIN_OPTIONS } from "../lib/ui/interaction/ask.ts";
 import { activeProfileName, profileDelegation } from "../lib/conversation/profiles.ts";
 import { INLINE_AGAIN, delegationPrompt, followMode, leanDelegationPrompt, profileModeActions, writerFile, type Delegation } from "../lib/agents/delegation-mode.ts";
 import { ORCHESTRATOR, SESSION_PROFILE_CHANGED, SESSION_PROFILE_ENTRY, SESSION_PROFILE_ENV, SessionProfile, lostProfileNotice, orchestratorSwitchNotice, piRows, sessionMark, sessionProfileOnBranch, unavailableRefusal, type PiRow } from "../lib/conversation/session-profile.ts";
@@ -88,31 +88,31 @@ import { waitingForOwner } from "../lib/agents/attention.ts";
 import { formatTaskDuration, registerBackgroundTasks } from "../lib/agents/background-tasks-tools.ts";
 import { counted } from "../lib/platform/ui-use.ts";
 import { shellSettings } from "../lib/platform/settings.ts";
-import { FULLSCREEN_OVERLAY } from "../lib/ui/fullscreen-view.ts";
+import { FULLSCREEN_OVERLAY } from "../lib/ui/panels/fullscreen-view.ts";
 import { memoryDir, projectRoot } from "../lib/platform/memory.ts";
 import { gitReadEnv } from "../lib/platform/git-read.ts";
 import { nativeReviewDisabled, registryCompleter, runReview } from "../lib/workflow/review-tool.ts";
 import { m365Read } from "../lib/platform/m365.ts";
-import { delegationRenderers, type DelegationProfile, type DelegationStatus } from "../lib/ui/delegation-card.ts";
-import { reviewRenderers } from "../lib/ui/review-card.ts";
+import { delegationRenderers, type DelegationProfile, type DelegationStatus } from "../lib/ui/components/delegation-card.ts";
+import { reviewRenderers } from "../lib/ui/components/review-card.ts";
 import { createWorktree, sameRepoWorktree, worktreeNote } from "../lib/workflow/worktree.ts";
-import { completeWord, lddChanges, PROFILE_ACTIONS } from "../lib/ui/jhon-commands.ts";
+import { completeWord, lddChanges, PROFILE_ACTIONS } from "../lib/ui/interaction/jhon-commands.ts";
 import { LDD_SKILL, lddCompletions, lddPrompt } from "../lib/workflow/ldd-command.ts";
 import { commandPrompts } from "../lib/workflow/command-prompt.ts";
 import { STUDIO_SETTING, VIDEO_DESCRIPTION, offForSession, studioSkill, videoPrompt } from "../lib/platform/studio-command.ts";
 import { ModelChoice, settingsDefaults, UNCHOSEN_ENDED, UNCHOSEN_HINT, UNCHOSEN_NO, UNCHOSEN_YES, unchosenQuestion } from "../lib/conversation/model-choice.ts";
-import { JhonPanel, jhonPanelKey, modelsOffered, registryModels, type ProfilesData, type View } from "../lib/ui/jhon-panel.ts";
-import { compactAt } from "../lib/ui/bars.ts";
+import { JhonPanel, jhonPanelKey, modelsOffered, registryModels, type ProfilesData, type View } from "../lib/ui/panels/jhon-panel.ts";
+import { compactAt } from "../lib/ui/components/bars.ts";
 import { FRESH_SESSION_ENTRY, FreshSessionLatch } from "../lib/conversation/fresh-session.ts";
 import { MainCompaction } from "../lib/conversation/compaction.ts";
 import { BACKSTOP_ENTRY, ContextBackstop } from "../lib/conversation/context-backstop.ts";
-import { lddFromStatus, lddLanes, lddOfSession, readLddStatus, refreshSelection, selectedChange, type Lane } from "../lib/ui/ldd-status.ts";
+import { lddFromStatus, lddLanes, lddOfSession, readLddStatus, refreshSelection, selectedChange, type Lane } from "../lib/ui/conversation/ldd-status.ts";
 import { launchContext } from "../lib/conversation/launch-context.ts";
 import { recentSessionRoots } from "../lib/ui/session-changes.ts";
 import { clearSessionChangeChoice, lddCommandChoice, rememberSessionChangeChoice } from "../lib/ui/session-change-choice.ts";
 import { registerSubagentWorktree } from "../lib/ui/session-worktree-registry.ts";
-import { closeWithRepaint, GRANTS_OVERLAY } from "../lib/ui/overlay.ts";
-import { openInExternalEditor } from "../lib/ui/jhon-panel-editor.ts";
+import { closeWithRepaint, GRANTS_OVERLAY } from "../lib/ui/interaction/overlay.ts";
+import { openInExternalEditor } from "../lib/ui/panels/jhon-panel-editor.ts";
 import { execFile } from "node:child_process";
 import { recordEvent } from "../lib/platform/telemetry.ts";
 import { lddReminder, reminderAnswer } from "../lib/workflow/ldd-reminder.ts";
@@ -661,7 +661,7 @@ export default function jhon(pi: any): void {
     return undefined;
   });
 
-  // Jhon's views (lib/ui/jhon-panel.ts): the change's detail, the grants, the profiles.
+  // Jhon's views (lib/ui/panels/jhon-panel.ts): the change's detail, the grants, the profiles.
   // named: the change /jhon:status <change> asks for, read where pi is.
   const openPanel = (ctx: any, view: View, named?: string) => ctx.ui.custom((tui: any, theme: any, _keys: unknown, done: (r: null) => void) => {
     const cwd = ctx?.cwd ?? process.cwd();
@@ -1085,7 +1085,7 @@ export default function jhon(pi: any): void {
   if (!child) pi.registerTool({
     name: "jhon_review",
     label: "Prism review",
-    // T174-S7: the Prism review card, drawn from the result's details (lib/ui/review-card.ts).
+    // T174-S7: the Prism review card, drawn from the result's details (lib/ui/components/review-card.ts).
     ...reviewRenderers(),
     description: "Prism review in one call: facets, challenger, arbiter, record. Takes a few minutes. Returns the verdict, or which review agents to launch.",
     parameters: { type: "object", additionalProperties: false, properties: { base: { type: "string" }, change: { type: "string" } } },

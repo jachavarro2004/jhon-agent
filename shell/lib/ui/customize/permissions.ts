@@ -6,7 +6,7 @@
  * applies it (L184). Hidden when the shell cannot run `jhon mode`; the
  * grants are in /jhon:grants.
  */
-import { MODES } from "../jhon-panel-grants.ts";
+import { MODES } from "../panels/jhon-panel-grants.ts";
 import type { CustomizeCategory } from "./row.ts";
 
 const label = (value: string) => MODES.find((m) => m.mode === value)?.label ?? value;

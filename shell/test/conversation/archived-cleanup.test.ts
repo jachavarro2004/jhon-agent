@@ -4,7 +4,7 @@
  * change the default branch holds archived is never the session's open one,
  * and the panel says it is archived instead of its next step.
  */
-import "../isolated-env.ts";
+import "../support/isolated-env.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -13,9 +13,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { cleansAtStart, parseCleanup, runArchivedCleanup } from "../../lib/conversation/archived-cleanup.ts";
-import { lddFromStatus, lddOfSession } from "../../lib/ui/ldd-status.ts";
-import { renderLddPanel } from "../../lib/ui/panel.ts";
-import { changeCardLines } from "../../lib/ui/jhon-panel-change.ts";
+import { lddFromStatus, lddOfSession } from "../../lib/ui/conversation/ldd-status.ts";
+import { renderLddPanel } from "../../lib/ui/panels/panel.ts";
+import { changeCardLines } from "../../lib/ui/panels/jhon-panel-change.ts";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const BIN = process.env.JHON_TEST_BIN || join(REPO, "build", "jhon");
