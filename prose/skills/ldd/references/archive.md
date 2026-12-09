@@ -31,9 +31,10 @@ with the tools below, never by reading and rewriting files.
    `method:` and `readback:` lines, or its stderr, verbatim; a failure is
    final. Its last line suggests a fresh session for the next change: pass
    it to the owner once.
-5. Write the archive report in
-   `openspec/changes/archive/{YYYY-MM-DD}-{change-name}/`; save to Engram
-   only a non-obvious decision.
+5. Write the archive report in the pull request's description (or the
+   archive commit's message when there is none), never as a file: the
+   archive folder holds only what `jhon archive` moved. Save to Engram only
+   a non-obvious decision.
 
 Archive after the change's code is merged. The archive commit may ride
 with other work or go on its own; how it is delivered is the owner's call.
