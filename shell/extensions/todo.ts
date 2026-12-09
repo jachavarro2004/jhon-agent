@@ -241,6 +241,9 @@ export default function jhonTodo(pi: ExtensionAPI, env: NodeJS.ProcessEnv = proc
 		repaint(list);
 	};
 	const scrollBy = (list: ListSession, rows: number) => {
+		const pane = list.tui && paneState(list.tui);
+		const change = pane?.wide?.() && pane.parts.get("ldd");
+		if (change && change.hasContent?.()) { change.scrollRows?.(rows); return; }
 		if (list.folded) return;
 		list.top = Math.max(0, list.top + rows);
 		repaint(list);

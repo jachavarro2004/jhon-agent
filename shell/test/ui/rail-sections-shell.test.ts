@@ -40,10 +40,11 @@ async function column(deps: Partial<ShellDeps>, session: { entries?: unknown[]; 
 	const events = new Map<string, (data: unknown) => void>();
 	type Tool = { name: string; execute: (...args: unknown[]) => Promise<unknown> };
 	const tools = new Map<string, Tool>();
+	const shortcuts = new Map<string, {handler(ctx: ExtensionContext): unknown}>();
 	const pi = {
 		on(event: string, handler: never) { handlers.set(event, [...(handlers.get(event) ?? []), handler]); },
 		appendEntry(customType: string, data: unknown) { activeEntries.push({ type: "custom", customType, data }); }, registerTool(tool: Tool) { tools.set(tool.name, tool); },
-		registerMessageRenderer() {}, sendMessage() {}, registerCommand() {}, registerShortcut() {},
+		registerMessageRenderer() {}, sendMessage() {}, registerCommand() {}, registerShortcut(key: string, shortcut: never) { shortcuts.set(key, shortcut); },
 		events: { on(name: string, fn: (data: unknown) => void) { events.set(name, fn); return () => events.delete(name); }, emit(name: string, data: unknown) { events.get(name)?.(data); } },
 		getThinkingLevel: () => "high",
 	} as unknown as ExtensionAPI;
@@ -103,7 +104,7 @@ async function column(deps: Partial<ShellDeps>, session: { entries?: unknown[]; 
 	};
 	const tasks = (tasks: unknown[]) => pi.events.emit(TASKS_EVENT, { sessionId: ctx.sessionManager.getSessionId(), tasks, finished: [] });
 	const register = () => tools.get("session_worktree_register")!.execute("register-linked", { path: LINKED }, undefined, undefined, ctx);
-	return { fire, rows, part, tick, settle, frame, todos, tasks, register, switchSession, entries: () => activeEntries, reads: () => reads, dispose };
+	return { fire, rows, part, tick, settle, frame, terminal: tui.terminal, todos, tasks, register, press: (key: string) => shortcuts.get(key)!.handler(ctx), switchSession, entries: () => activeEntries, reads: () => reads, dispose };
 }
 
 test("CHANGES reads git at the session's start and after a tool ends, coalesced; fifty frames of every section read nothing (S5)", async (t) => {
@@ -293,4 +294,36 @@ test("T303 f: right after a compaction pi gives no context figure: the footer sa
 	const bar = stripAnsi(c.part("statusbar").render(180)[0]!);
 	assert.match(bar, /│ ctx — after compaction │/, bar);
 	assert.doesNotMatch(bar, /\?%/);
+});
+
+
+test("CHANGE windows long slice and task lists; wheel and TODO paging keys reach the end", async (t) => {
+	useMemorySettings(t, {});
+	const long: LddStatus = {
+		...CHANGE, slices: ["current", ...Array<"pending">(35).fill("pending")],
+		detail: Array.from({ length: 36 }, (_, i) => ({ name: `Slice ${i + 1}: Item ${i + 1}`, total: 1, completed: 0,
+			tasks: i === 0 ? [{ text: "task inside slice", done: false }] : [] })),
+	};
+	const c = await column({ lddStatus: async () => long });
+	t.after(c.dispose);
+	await c.register(); await refreshSelection("rail-session"); c.frame();
+	const drawn = () => c.rows("ldd").join("\n");
+	assert.match(drawn(), /1–11\/37/);
+	assert.match(drawn(), /task inside slice/);
+	assert.doesNotMatch(drawn(), /Item 36/);
+	const height = c.rows("ldd").length;
+	await c.press("alt+pageDown");
+	assert.match(drawn(), /4–14\/37/);
+	const wheel = (delta: number) => c.part("ldd").handleMouse({ type: "wheel", wheelDelta: delta, y: 7, x: 5 });
+	c.terminal.columns = 100; c.frame();
+	assert.equal(wheel(1), undefined, "the one-line strip must not scroll the hidden list");
+	c.terminal.columns = PANE_BREAKPOINT; c.frame();
+	assert.match(drawn(), /4–14\/37/, "resizing back preserves the last visible scroll position");
+	assert.ok(wheel(100));
+	assert.match(drawn(), /Item 36/);
+	assert.match(drawn(), /Last run/);
+	assert.equal(c.rows("ldd").length, height);
+	assert.equal(wheel(1), undefined);
+	assert.ok(wheel(-100));
+	assert.match(drawn(), /1–11\/37/);
 });

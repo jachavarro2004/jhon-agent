@@ -109,7 +109,7 @@ function titleFacts(state: TodoState, view: TodoView): { key?: string; stale?: s
 }
 
 /** The task rows a window of `room` rows shows from `top`, and the position row when they do not all fit. */
-function window(lines: string[], top: number, room: number, ascii: boolean): { shown: string[]; position?: string; top: number; maxTop: number } {
+export function listWindow(lines: string[], top: number, room: number, ascii: boolean): { shown: string[]; position?: string; top: number; maxTop: number } {
 	if (lines.length <= room) return { shown: lines, top: 0, maxTop: 0 };
 	const rows = Math.max(1, room - 1);
 	const maxTop = lines.length - rows;
@@ -134,7 +134,7 @@ export function renderTodoPane(state: TodoState, theme: PanelTheme, width: numbe
 	const shownRows = (rows: string[]) => (ascii ? rows.map(asciiText) : rows);
 	if (view.collapsed) return { rows: shownRows([header, renderPanelRow(width, currentText(state, theme))]), top: view.top, maxTop: 0 };
 	const lines = taskLines(state, theme, Math.max(1, width - 2)).map((line) => renderPanelRow(width, line));
-	const shown = window(lines, view.top, Math.max(1, view.height - 1), ascii);
+	const shown = listWindow(lines, view.top, Math.max(1, view.height - 1), ascii);
 	const position = shown.position ? [renderPanelRow(width, theme.fg("muted", shown.position))] : [];
 	return { rows: shownRows([header, ...shown.shown, ...position]), top: shown.top, maxTop: shown.maxTop };
 }
@@ -160,7 +160,7 @@ export function renderTodoBlock(state: TodoState, theme: ThemeLike & PanelTheme,
 	const blank = " ".repeat(total);
 	if (view.collapsed) return { rows: [rule, indent(currentText(state, theme)), blank], top: view.top };
 	const lines = taskLines(state, theme, inner);
-	const shown = window(lines, view.top, Math.max(1, view.height - 2), ascii);
+	const shown = listWindow(lines, view.top, Math.max(1, view.height - 2), ascii);
 	const position = shown.position ? [indent(theme.fg("muted", shown.position))] : [];
 	return { rows: [rule, ...shown.shown.map(indent), ...position, blank], top: shown.top, maxTop: shown.maxTop };
 }
