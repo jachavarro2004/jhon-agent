@@ -190,7 +190,17 @@ stop: the run's watchdog, a process of jhon's own per run in a session of
 its own, then gives every running command's whole process group SIGTERM,
 then SIGKILL past the grace, whatever the shell, as a deadline does; the
 shell's parent-death signal alone does not reach a command dash forks, nor
-a command's own children). pytest-testmon records every test
+a command's own children). A command does nothing until the watchdog
+acknowledged its group: the group's leader is jhon itself (`jhon executions
+gate`, not a command of yours), which becomes the command in place only on
+jhon's go, given once the watchdog keeps the group, so a jhon killed before
+that leaves nothing running and no lock held. A group the watchdog refuses
+is not run, and neither is any command of a run whose watchdog already
+died: each fails with "the run's watchdog did not keep its process group".
+A watchdog that hangs holds each command up to the command's deadline, then
+the command fails, not run, with "the run's watchdog did not answer within
+its deadline". Each command under a watchdog takes about 20-26 ms more
+(starting jhon as the gate; measured at a load of about 5). pytest-testmon records every test
 it collects at once, with no duration and a fingerprint that matches no
 code, so a later run selects it until it has run, and writes the finished
 tests in batches of 250 and on an interrupt raised in a test. Jhon's pytest

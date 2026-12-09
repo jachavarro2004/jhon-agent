@@ -80,6 +80,12 @@ func Run(args []string) (code int, err error) {
 	if len(args) > 1 && args[0] == "executions" && args[1] == "watch" {
 		return execution.WatchMain(args[2:]), nil
 	}
+	// `jhon executions gate` is a command's group leader under that
+	// watchdog (execution.GateMain, L157): it runs the command on the run's
+	// go, and does nothing else.
+	if len(args) > 1 && args[0] == "executions" && args[1] == "gate" {
+		return execution.GateMain(args[2:]), nil
+	}
 	// A git read stopped at its deadline is said, with where to look
 	// (T301, L149 B1), by every command but doctor, which says it in its
 	// project section, and the hooks, whose refusal says it

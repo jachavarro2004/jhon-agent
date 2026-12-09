@@ -14,6 +14,20 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	// This binary is a command's gate (RunOne under a watchdog), and a jhon
+	// and its fake watchdogs in watchdog_test.go.
+	if len(os.Args) > 2 && os.Args[1] == "executions" && os.Args[2] == "gate" {
+		os.Exit(GateMain(os.Args[3:]))
+	}
+	if len(os.Args) > 3 && os.Args[1] == "t-jhon" {
+		os.Exit(testJhon(os.Args[2], os.Args[3]))
+	}
+	if len(os.Args) > 2 && os.Args[1] == "t-answer-watch" {
+		os.Exit(answeringWatch(os.Args[2]))
+	}
+	if len(os.Args) > 2 && os.Args[1] == "t-late-watch" {
+		os.Exit(lateWatch(os.Args[2]))
+	}
 	// This binary is the run's watchdog in watchdog_test.go.
 	if os.Getenv("T299_WATCH_MAIN") == "1" {
 		os.Exit(WatchMain(nil))
