@@ -167,7 +167,8 @@ func TestDeliveryNotesPRReviewsAndSlices(t *testing.T) {
 
 // D3: a commit that closes a slice on a tree its last run did not test runs
 // with a note; a slice whose tree, but for the change's folder, is the
-// default branch's at the change's base (delivered by another PR) gets none.
+// default branch's at the change's base (delivered by another PR) gets none,
+// nor does one that adds only documentation no test names (P24).
 func TestDeliveryNotesSliceCommit(t *testing.T) {
 	t.Parallel()
 	commit := cmd("git commit -q -m slice")
@@ -183,8 +184,23 @@ func TestDeliveryNotesSliceCommit(t *testing.T) {
 	if res.Stdout != "" || res.Stderr != "" {
 		t.Errorf("a slice delivered by another PR gets no note: %q %q", res.Stdout, res.Stderr)
 	}
+	// P24 (odd/tasks/plan-after-phase2.md L157): a slice of documentation
+	// no test names owes no run, so it gets no note either.
+	support.Write(t, r.p, map[string]string{"README.md": "# app\n"})
+	res = r.call(t, "Bash", commit, true)
+	code(t, res, 0, "closing a slice of prose no test names")
+	if res.Stdout != "" || res.Stderr != "" {
+		t.Errorf("a slice of prose no test names gets no note: %q %q", res.Stdout, res.Stderr)
+	}
+	support.Write(t, r.p, map[string]string{"docs/intro.rst": "Intro\n=====\n"})
+	res = r.call(t, "Bash", commit, true)
+	code(t, res, 0, "closing a slice of an unread .rst")
+	if res.Stdout != "" || res.Stderr != "" {
+		t.Errorf("a slice of an unread .rst gets no note: %q %q", res.Stdout, res.Stderr)
+	}
+	// README.md and docs/intro.rst stay: prose with code draws the note.
 	support.Write(t, r.p, map[string]string{"src/app.py": "X = 2\n", "tests/test_app.py": "def test_x(): pass\n"})
-	advice := noted(t, r.call(t, "Bash", commit, true), "closing a slice on an untested tree")
+	advice := noted(t, r.call(t, "Bash", commit, true), "closing a slice of prose and code on an untested tree")
 	matches(t, advice, regexp.QuoteMeta(deliveryNotePrefix+"this commit closes Slice 1: a of c1, and the change has no recorded test run. Run `jhon executions run c1 --affected <base>` on the slice as it will be committed, then commit: each slice of a `delivery: change` is a tested tree, not only the last one. If it is committed as it is, the merge check names the run that clears it: the change's tests on this commit, in a worktree of its own."+deliveryNoteEnd), "the slice note")
 	lines := notedLines(t, r.state())
 	if len(lines) != 1 || lines[0]["rule"] != "slice-commit" || lines[0]["what"] != "commit" || lines[0]["change"] != "c1" {

@@ -29,7 +29,9 @@ import (
 // of the repository keeps, so a run made later on that commit, in a
 // worktree of its own, repairs a slice with no history rewritten. A slice
 // whose commit holds, but for the change's folder, the default branch's
-// tree at the change's base (a slice delivered by another PR) owes no run.
+// tree at the change's base (a slice delivered by another PR) owes no run,
+// as does one that changes since the slice before, but for the change's
+// folder, only documentation no test names (unreadProse, P24).
 // A slice that changes a declared data-access path needs, in that run's
 // record, a declared real-database test's reach of each such file
 // (execution.DataReach); a run that could not read it (no pytest-testmon
@@ -91,6 +93,9 @@ func SliceChecks(root, change string) (held, accepted, dataAccess []string, appl
 		}
 		first := slices.IndexFunc(ordered, tests)
 		if first < 0 {
+			if paths, ok := outsideRecord(root, change, c.from, c.commit); ok && unreadProse(vcs.GitTopLevel(root), paths) {
+				continue
+			}
 			out = append(out, sliceRepair(root, change, c, "has no passing run of its tree on record (a run that passed, complete and undisturbed, not a unit's, on that tree: its record committed then or later, or kept in a worktree of it)"))
 			continue
 		}
@@ -187,6 +192,19 @@ func (g gitReads) recordedRuns(root, change, base string) []recordedRun {
 		}
 	}
 	return out
+}
+
+// unreadProse is whether paths, relative to the git top level top, are
+// some and all documentation (execution.Prose: .md .mdx .rst .adoc) that
+// no test module of the repository names (execution.ProseReaders, which
+// reads pytest and JavaScript or TypeScript tests, not Go's): what an
+// affected run would test nothing for, so a slice that changes only them
+// owes no run (P24, odd/tasks/plan-after-phase2.md L44, L157).
+func unreadProse(top string, paths []string) bool {
+	if len(paths) == 0 || slices.ContainsFunc(paths, func(p string) bool { return !execution.Prose(p) }) {
+		return false
+	}
+	return len(execution.ProseReaders(top, ".", paths, nil, nil)) == 0
 }
 
 func boolRank(b bool) int {

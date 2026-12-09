@@ -655,7 +655,18 @@ kept until the check is ready, then removed with `git worktree remove`; only
 when those tests fail on that tree is the slice the owner's to decide. A
 slice whose commit holds, but for the change's folder, the default branch's
 tree at the change's base (a slice another PR delivered, its box checked
-here) owes no run and gets no note. A slice that changes a declared
+here) owes no run and gets no note. A slice whose commit changes, since the
+slice before and but for the change's folder, only documentation (`.md`,
+`.mdx`, `.rst`, `.adoc`) that no test module of the repository names owes no
+run either: an affected run would test nothing for it, so neither its commit
+nor the merge check asks for one. The tests that read documentation
+are found as an affected run finds them, in pytest and JavaScript or
+TypeScript test modules; a Go test that reads a document is not seen (the
+limit), nor is a document read outside a test module (pytest's
+`--doctest-glob` in its configuration, a `conftest.py` that opens it), as an
+affected run does not see them either; a slice of such a document owes no
+run.
+A slice that changes a declared
 data-access path is judged by the real-database reach its run recorded
 (`data_reach` in the execution record, written by `jhon executions run`); a
 run with no pytest-testmon record is not refused for it, as before. What a
