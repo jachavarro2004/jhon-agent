@@ -432,6 +432,9 @@ the change's tasks.md states `No docs change: <why>`.
 With `worktree_per_change: true` in the layout's config (default false),
 each change works in its own git worktree outside the repository, and the
 session brief names its lifecycle and cleanup; without it nothing changes.
+In pi, immediately after creating the change's worktree, call
+`session_worktree_register` with its absolute path. This identifies the change
+for the CHANGE card; spawning a sub-agent there does not register it explicitly.
 
 Code is merged while the change is active. A change with a folder is
 archived afterwards; how its commit is delivered is the owner's call.
