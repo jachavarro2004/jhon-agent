@@ -37,7 +37,14 @@ func gatingDeadlineRun(t *testing.T, env []string, stdin string, args ...string)
 }
 
 // t301RunWithin is t301Run killed past outer.
-func gatingDeadlineRunWithin(t *testing.T, outer time.Duration, env []string, stdin string, args ...string) (r support.Result, took time.Duration, hung bool) {
+func gatingDeadlineRunWithin(t *testing.T, outer time.Duration, env []string, stdin string, args ...string) (support.Result, time.Duration, bool) {
+	t.Helper()
+	r, start, end, hung := gatingDeadlineRunTimes(t, outer, env, stdin, args...)
+	return r, end.Sub(start), hung
+}
+
+// These times bracket cmd.Run in the test, not the watchdog inside the hook.
+func gatingDeadlineRunTimes(t *testing.T, outer time.Duration, env []string, stdin string, args ...string) (support.Result, time.Time, time.Time, bool) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), outer)
 	defer cancel()
@@ -51,7 +58,7 @@ func gatingDeadlineRunWithin(t *testing.T, outer time.Duration, env []string, st
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	start := time.Now()
 	err := cmd.Run()
-	took = time.Since(start)
+	end := time.Now()
 	var exit *exec.ExitError
 	if err != nil && !errors.As(err, &exit) {
 		t.Fatalf("run %v: %v", args, err)
@@ -60,7 +67,7 @@ func gatingDeadlineRunWithin(t *testing.T, outer time.Duration, env []string, st
 	if exit != nil {
 		code = exit.ExitCode()
 	}
-	return support.Result{Code: code, Stdout: out.String(), Stderr: errb.String()}, took, ctx.Err() != nil
+	return support.Result{Code: code, Stdout: out.String(), Stderr: errb.String()}, start, end, ctx.Err() != nil
 }
 
 // fifo makes a FIFO at p; no one ever writes it.

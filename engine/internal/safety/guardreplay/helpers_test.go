@@ -178,10 +178,11 @@ func (m machine) untouched(t *testing.T, before map[string]string) {
 	}
 }
 
-// alive is whether a process of pid still runs (not a zombie).
-func alive(pid string) bool {
+// liveStat returns the same observation for the liveness check and its failure message.
+func liveStat(pid string) (string, bool) {
 	b, err := os.ReadFile("/proc/" + strings.TrimSpace(pid) + "/stat")
-	return err == nil && !strings.Contains(string(b), ") Z ")
+	stat := string(b)
+	return stat, err == nil && !strings.Contains(stat, ") Z ")
 }
 
 var _ = exec.Command
