@@ -33,6 +33,7 @@ func TestWorkspaceExecutionsRunPerRepo(t *testing.T) {
 
 	r := f.Run(t, f.App, "executions", "run", "c", "--repo", "lib")
 	lddtest.Equal(t, r.Code, 0, r.Out())
+	lddtest.Equal(t, strings.Count(r.Stderr, "suite priority lowered; xdist auto <= "), 1)
 	lddtest.Match(t, r.Stdout, `(?m)^==> a: grep -q good a\.go$`)
 	lddtest.Match(t, r.Stdout, `(?m)^jhon executions: pass, exit 0 \(3 of 3 passed; record ldd/changes/c/execution-record\.json, repos\.lib\)$`)
 	rec := f.Record(t)

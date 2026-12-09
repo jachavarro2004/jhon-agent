@@ -1,6 +1,7 @@
 package release
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/session"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/version"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/project"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/suitepriority"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/typed"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/safety/grant"
 )
@@ -157,7 +159,7 @@ func activate(r Roots, o *Out, commit, release string, built, tests bool) (int, 
 	}
 	fmt.Fprintf(o.W, "release %s:\n", Tilde(release))
 	if tests {
-		if out, ok := SourceChecks(release, r.Source, commit); !ok {
+		if out, ok := sourceChecks(release, r.Source, commit, new(suitepriority.Policy)); !ok {
 			return failed(out, "failed the preflight")
 		}
 	}
@@ -222,10 +224,10 @@ var outputGrace = 5 * time.Second
 
 // goCmd is the go toolchain run in dir with the caller's environment, its
 // config directory aside (goEnv).
-func goCmd(dir string, args ...string) (string, bool) { return goCmdEnv(dir, nil, args...) }
+func goCmd(dir string, args ...string) (string, bool) { return goCmdEnv(dir, nil, nil, args...) }
 
 // goCmdEnv is goCmd with extra KEY=VALUE pairs over the environment.
-func goCmdEnv(dir string, extra []string, args ...string) (string, bool) {
+func goCmdEnv(dir string, extra []string, priority *suitepriority.Policy, args ...string) (string, bool) {
 	env, done, err := goEnv()
 	var refused goRefused
 	if errors.As(err, &refused) {
@@ -238,7 +240,14 @@ func goCmdEnv(dir string, extra []string, args ...string) (string, bool) {
 	c := exec.Command("go", args...)
 	c.Dir, c.Env = dir, append(env, extra...)
 	c.WaitDelay = outputGrace
-	out, err := c.CombinedOutput()
+	var captured bytes.Buffer
+	c.Stdout, c.Stderr = &captured, &captured
+	threadDone := make(chan struct{})
+	defer close(threadDone)
+	if err = priority.Start(c, threadDone); err == nil {
+		err = c.Wait()
+	}
+	out := captured.Bytes()
 	// go exited 0 and only its leftover held the output: go's verdict stands.
 	if errors.Is(err, exec.ErrWaitDelay) {
 		err = nil
@@ -507,7 +516,7 @@ func buildBinary(release, source, commit, ver string) (string, bool) {
 	flags := "-s -w " + version.LDFlags(ver, commit, date)
 	// CGO_ENABLED=0: a static binary with no glibc floor (T7b; WSL's
 	// Ubuntu 22.04), for a packed release and a synced one alike.
-	if out, ok := goCmdEnv(release, []string{"CGO_ENABLED=0"}, buildArgs(tmp, flags)...); !ok {
+	if out, ok := goCmdEnv(release, []string{"CGO_ENABLED=0"}, nil, buildArgs(tmp, flags)...); !ok {
 		os.Remove(tmp)
 		return out, false
 	}
@@ -532,7 +541,11 @@ func buildArgs(out, ldflags string) []string {
 // validation (README references, audit fixtures, matrix evidence) by the
 // release's own renderer.
 func SourceChecks(release, source, commit string) (string, bool) {
-	if out, ok := goTest(source, commit); !ok {
+	return sourceChecks(release, source, commit, nil)
+}
+
+func sourceChecks(release, source, commit string, priority *suitepriority.Policy) (string, bool) {
+	if out, ok := goTest(source, commit, priority); !ok {
 		return out, false
 	}
 	// An empty HOME: this judges the repository; the projected runtime is
@@ -554,7 +567,7 @@ func SourceChecks(release, source, commit string) (string, bool) {
 // ship, so they run in the clean source at the release's commit.
 // JHON_SYNC_GO_TEST=0 skips them, for the conformance suite, which runs them
 // on their own.
-func goTest(source, commit string) (string, bool) {
+func goTest(source, commit string, priority *suitepriority.Policy) (string, bool) {
 	if os.Getenv("JHON_SYNC_GO_TEST") == "0" {
 		return "", true
 	}
@@ -582,7 +595,7 @@ func goTest(source, commit string) (string, bool) {
 	// of holding the sync (and `jhon test`) for go's default ten minutes.
 	// Short (P23): foundation/typed's two whole-Unicode sweeps check a
 	// fixed sample here; `jhon test` and CI sweep every rune.
-	return goCmd(tree, "test", "-trimpath", "-short", "-timeout", "300s", "./engine/...")
+	return goCmdEnv(tree, nil, priority, "test", "-trimpath", "-short", "-timeout", "300s", "./engine/...")
 }
 
 // goTestTree is the tree of commit in source, checked out by git from the

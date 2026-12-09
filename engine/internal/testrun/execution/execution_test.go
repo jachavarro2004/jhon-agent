@@ -19,8 +19,8 @@ func TestMain(m *testing.M) {
 	if len(os.Args) > 2 && os.Args[1] == "executions" && os.Args[2] == "gate" {
 		os.Exit(GateMain(os.Args[3:]))
 	}
-	if len(os.Args) > 3 && os.Args[1] == "t-jhon" {
-		os.Exit(testJhon(os.Args[2], os.Args[3]))
+	if len(os.Args) == 5 && os.Args[1] == "t-jhon" {
+		os.Exit(testJhon(os.Args[2], os.Args[3], os.Args[4] == "lowered"))
 	}
 	if len(os.Args) > 2 && os.Args[1] == "t-answer-watch" {
 		os.Exit(answeringWatch(os.Args[2]))

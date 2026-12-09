@@ -622,6 +622,9 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            earlier run recorded, else this run's pace; once
                            every test finished, that pytest is ending its
                            session), else the last output line;
+                           suites run at lower CPU priority (nice -n 10);
+                           xdist auto uses at most half the available CPUs
+                           (minimum one);
                            projects run in parallel, --jobs at a time
                            (executions_jobs in openspec/config.yaml, else the
                            CPUs, at most 4); the projects of one
@@ -1696,6 +1699,8 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
   jhon validate            contracts are internally consistent
   jhon check               + rendered artifacts match the repo
   jhon sync                build a release from the committed HEAD, preflight it
+                           (Go tests: nice -n 10, same xdist auto limit as
+                           executions run)
                            (validation, settings.json without disableAllHooks),
                            switch ~/.local/share/jhon/current to it, install the
                            runtime projections from it; it pushes nothing and

@@ -342,6 +342,18 @@ pytest-testmon 2.4.1:
 - `-n auto` is not always faster: worker start-up and a session fixture per
   worker can cost more than the parallel run saves. Measure each project.
 
+`jhon executions run` (including `--repo`) starts its suites at lower CPU
+scheduling priority (`nice -n 10`). Their descendants inherit that priority,
+regardless of the test runner. The Go test preflight of `jhon sync` does the
+same. This is not a CPU quota: a suite can use otherwise idle CPUs.
+
+For xdist's automatic workers, Jhon sets `PYTEST_XDIST_AUTO_NUM_WORKERS`
+to half the logical CPUs available to the process, rounded down, with a
+minimum of one. A smaller positive value already in the environment wins.
+The project command and explicit worker counts are not rewritten. The first
+suite launch prints `suite priority lowered; xdist auto <= N` on stderr once
+per invocation; it does not add a field or a line to JSON stdout.
+
 ## A small change
 
 A change with no folder whose record needs no tasks.md (one component,

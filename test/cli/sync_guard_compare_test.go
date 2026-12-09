@@ -17,6 +17,7 @@ import (
 	"reflect"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -188,6 +189,76 @@ func (m guardCompareM) sync(t *testing.T, args ...string) (int, string, string) 
 	t.Helper()
 	r := support.Jhon(t, m.home, m.env, append([]string{"sync"}, args...)...)
 	return r.Code, strings.ReplaceAll(r.Stdout, m.base, "<BASE>"), strings.ReplaceAll(r.Stderr, m.base, "<BASE>")
+}
+
+func TestSyncLowersOnlyItsGoSuitePriority(t *testing.T) {
+	m := guardCompareMachine(t, false, nil, nil)
+	bin := filepath.Join(m.base, "bin")
+	out := filepath.Join(m.base, "observed")
+	support.Write(t, bin, map[string]string{"go": `#!/bin/sh
+printf '%s\n' "$*" > "$PROBE_OUT"
+printf '%d:%s\n' "$(ps -o ni= -p $$)" "$PYTEST_XDIST_AUTO_NUM_WORKERS" >> "$PROBE_OUT"
+exit 3
+`})
+	must(t, os.Chmod(filepath.Join(bin, "go"), 0755))
+	m.env = append(m.env, "JHON_SYNC_GO_TEST=1", "PATH="+bin+":"+os.Getenv("PATH"), "PROBE_OUT="+out, "PYTEST_XDIST_AUTO_NUM_WORKERS=1")
+	parent, err := exec.Command("ps", "-o", "ni=", "-p", strconv.Itoa(os.Getpid())).Output()
+	must(t, err)
+	ni, err := strconv.Atoi(strings.TrimSpace(string(parent)))
+	must(t, err)
+	code, _, stderr := m.sync(t)
+	if code != 1 {
+		t.Fatalf("failed preflight: exit %d; want 1", code)
+	}
+	b, err := os.ReadFile(out)
+	must(t, err)
+	want := fmt.Sprintf("test -trimpath -short -timeout 300s ./engine/...\n%d:1\n", min(19, ni+10))
+	if string(b) != want || strings.Count("\n"+stderr, "\nsuite priority lowered; xdist auto <= 1\n") != 1 {
+		t.Fatalf("probe %q; want %q; stderr %q", b, want, stderr)
+	}
+	if _, err := os.Lstat(filepath.Join(m.home, ".local", "share", "jhon", "current")); !os.IsNotExist(err) {
+		t.Fatalf("current after failure: %v", err)
+	}
+}
+
+func TestSyncWithoutGoTestOmitsSuitePriorityNotice(t *testing.T) {
+	m := guardCompareMachine(t, false, nil, nil) // fixture sets JHON_SYNC_GO_TEST=0
+	code, _, stderr := m.sync(t)
+	if code != 0 || strings.Contains(stderr, "suite priority lowered;") {
+		t.Fatalf("skipped preflight: exit %d, stderr %q", code, stderr)
+	}
+}
+
+func TestReleasePackGoTestKeepsCallerPriorityAndUnsetXdist(t *testing.T) {
+	m := guardCompareMachine(t, false, nil, nil)
+	bin := filepath.Join(m.base, "bin")
+	probe := filepath.Join(m.base, "pack-test")
+	support.Write(t, bin, map[string]string{"go": `#!/bin/sh
+case "$1" in
+env) echo amd64 ;;
+build) while [ "$#" -gt 1 ]; do
+  if [ "$1" = -o ]; then mkdir -p "$(dirname "$2")" && printf '#!/bin/sh\nexit 0\n' > "$2" && chmod +x "$2"; exit $?; fi
+  shift
+done; exit 2 ;;
+test) printf '%d:%s\n' "$(ps -o ni= -p $$)" "${PYTEST_XDIST_AUTO_NUM_WORKERS+set}" > "$PROBE_OUT"; exit 3 ;;
+*) exit 2 ;;
+esac
+`})
+	must(t, os.Chmod(filepath.Join(bin, "go"), 0755))
+	m.env = slices.DeleteFunc(m.env, func(v string) bool { return strings.HasPrefix(v, "PYTEST_XDIST_AUTO_NUM_WORKERS=") })
+	m.env = append(m.env, "JHON_SYNC_GO_TEST=1", "PATH="+bin+":"+os.Getenv("PATH"), "PROBE_OUT="+probe)
+	parent, err := exec.Command("ps", "-o", "ni=", "-p", strconv.Itoa(os.Getpid())).Output()
+	must(t, err)
+	r := support.Jhon(t, m.home, m.env, "release", "pack", "--out", filepath.Join(m.base, "out"))
+	b, err := os.ReadFile(probe)
+	if err != nil {
+		t.Fatalf("pack did not reach Go tests: %v; %s", err, r.Out())
+	}
+	want := strings.TrimSpace(string(parent)) + ":\n"
+	if r.Code != 1 || string(b) != want || strings.Contains(r.Stderr, "suite priority lowered;") {
+		t.Fatalf("pack test: observed %q, want %q; exit %d: %s", b, want, r.Code, r.Out())
+	}
+	t.Logf("pack go test: nice %s, xdist unset", strings.TrimSpace(string(parent)))
 }
 
 // snap is every file under the project and the state's mode, grants and

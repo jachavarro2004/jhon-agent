@@ -71,7 +71,7 @@ func TestPreflightRunsTheEngineTestsShortUnderItsBound(t *testing.T) {
 	git("add", "-A")
 	git("commit", "-q", "-m", "one")
 	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
-	out, ok := goTest(src, git("rev-parse", "HEAD"))
+	out, ok := goTest(src, git("rev-parse", "HEAD"), nil)
 	if want := "test\n-trimpath\n-short\n-timeout\n300s\n./engine/..."; !ok || out != want {
 		t.Errorf("the preflight's go: ok %v, args %q; want %q", ok, out, want)
 	}
