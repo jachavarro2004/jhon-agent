@@ -188,16 +188,25 @@ test("the record is the session file: a resumed session keeps its roots; a fork 
 	assert.deepEqual(copy.registry().roots(), [c.main]);
 });
 
-test("two registries on one session append each root once; a closed one refuses", (t) => {
+test("two registries share roots and the original base when a spawn becomes explicit; a closed one refuses", (t) => {
 	const c = clones(t);
 	const s = session(c.main);
 	const shell = s.registry();
 	shell.start();
 	const agents = s.registry();
+	const base = c.git(c.linked, "rev-parse", "HEAD").trim();
 	agents.register(c.linked, SUBAGENT_WORKTREE_EVIDENCE);
 	assert.deepEqual(shell.roots(), [c.main, c.linked]);
+	c.commit(c.linked);
 	shell.register(c.alias, "explicit");
-	assert.equal(s.recorded().length, 2);
+	agents.register(c.linked, "explicit");
+	assert.deepEqual(shell.roots(), [c.main, c.linked]);
+	const sessionId = s.manager.getSessionId();
+	assert.deepEqual(s.recorded().map(entry => entry.data), [
+		{ sessionId, root: c.main, evidence: "session:cwd", base },
+		{ sessionId, root: c.linked, evidence: SUBAGENT_WORKTREE_EVIDENCE, base },
+		{ sessionId, root: c.linked, evidence: "explicit", base },
+	]);
 	agents.close();
 	assert.throws(() => agents.register(c.main, "explicit"), { message: REFUSED.inactive });
 });

@@ -1,6 +1,6 @@
 /**
  * The worktrees a session works in. Each is a root of the session's own Git
- * clone, recorded once in the session file as a custom entry; the LDD section
+ * clone, recorded in the session file as a custom entry; the LDD section
  * reads the change in every one of them. The session's folder is the first;
  * the `session_worktree_register` tool adds one by hand, and the `subagent`
  * tool adds the worktree a child runs in (T132).
@@ -186,7 +186,7 @@ export class SessionWorktreeRegistry {
 	readonly #io: { host: RegistryHost; session: SessionReader; cwd: string; worktreeOf: WorktreeResolver; headOf: WorktreeBaseResolver };
 	/** The clone the session started in; set later only when its own folder becomes a repository. */
 	#clone: WorktreeIdentity | undefined;
-	readonly #recorded = new Set<string>();
+	readonly #recorded = new Map<string, Pick<Registration, "base" | "evidence">>();
 	#closed = false;
 
 	constructor(host: RegistryHost, session: SessionReader, cwd: string, resolver: WorktreeResolver = resolveSessionWorktree, resolveBase: WorktreeBaseResolver = resolveWorktreeHeadWithGit) {
@@ -239,24 +239,29 @@ export class SessionWorktreeRegistry {
 			if (entry.type !== "custom" || entry.customType !== SESSION_WORKTREE_ENTRY) continue;
 			const data = entry.data as Partial<Registration> | null | undefined;
 			if (!data || typeof data !== "object") continue;
-			if (data.sessionId === this.sessionId && typeof data.root === "string" && typeof data.evidence === "string") this.#recorded.add(data.root);
+			if (data.sessionId !== this.sessionId || typeof data.root !== "string" || typeof data.evidence !== "string") continue;
+			if (!this.#recorded.has(data.root) || data.evidence === "explicit") {
+				this.#recorded.set(data.root, { evidence: data.evidence, base: data.base });
+			}
 		}
 	}
 
-	/** Records the root `path` is in, once; returns the root. */
+	/** Records a new root, or the first explicit registration of a spawned root. */
 	register(path: string, evidence: string): string {
 		const root = this.validate(path);
 		this.#readRecorded();
-		if (this.#recorded.has(root)) return root;
-		// Its base is read once, now: a resumed session finds the root recorded
-		// and keeps the base the first entry holds.
-		let base: string | undefined;
-		try { base = this.#io.headOf(root); } catch { /* No base: the root reads against its HEAD. */ }
+		const previous = this.#recorded.get(root);
+		if (previous && !(previous.evidence === SUBAGENT_WORKTREE_EVIDENCE && evidence === "explicit")) return root;
+		// Promoting a spawned root keeps its first base, even when it had none.
+		let base = previous?.base;
+		if (!previous) {
+			try { base = this.#io.headOf(root); } catch { /* No base: the root reads against its HEAD. */ }
+		}
 		const registration: Registration = { sessionId: this.sessionId, root, evidence, ...(isCommitId(base) ? { base } : {}) };
 		// appendEntry is synchronous, so two tools ending together cannot both
 		// append; the root counts as known only once the append went through.
 		this.#io.host.appendEntry(SESSION_WORKTREE_ENTRY, registration);
-		this.#recorded.add(root);
+		this.#recorded.set(root, registration);
 		this.#io.host.events.emit(SESSION_WORKTREE_CHANGED, { sessionId: this.sessionId });
 		return root;
 	}
@@ -272,7 +277,7 @@ export class SessionWorktreeRegistry {
 		if (!this.#stillActive()) return [];
 		this.#readRecorded();
 		const roots = new Set<string>();
-		for (const root of this.#recorded) {
+		for (const root of this.#recorded.keys()) {
 			try { roots.add(this.validate(root)); } catch { /* Gone or pruned: kept on record, not listed. */ }
 		}
 		return [...roots];

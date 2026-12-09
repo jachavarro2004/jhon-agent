@@ -1200,7 +1200,12 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 	pi.on("message_update", (event) => { activity.stream(event.assistantMessageEvent?.type); stats.messageUpdate(event); apiWait.event(); stall.sync(); });
 	pi.on("message_end", (event, ctx) => { stats.messageEnd(event?.message); syncStats(ctx); apiWait.event(); stall.sync(); });
 	pi.on("tool_execution_start", (event) => { activity.toolStart(event.toolCallId, event.toolName); apiWait.toolStart(); stall.sync(); });
-	pi.on("tool_execution_end", (event) => { activity.toolEnd(event.toolCallId); changesFeed?.request(); apiWait.toolEnd(); stall.sync(); });
+	pi.on("tool_execution_end", (event, ctx) => {
+		activity.toolEnd(event.toolCallId); changesFeed?.request(); apiWait.toolEnd(); stall.sync();
+		if (event.toolName === WORKTREE_TOOL.name && !event.isError && currentContext?.hasUI && currentContext.sessionManager.getSessionId() === ctx.sessionManager.getSessionId()) {
+			void refreshLdd(currentContext);
+		}
+	});
 	pi.on("ui_prompt_start", () => { openPrompts += 1; stall.sync(); });
 	pi.on("ui_prompt_end", () => { openPrompts = Math.max(0, openPrompts - 1); stall.sync(); });
 	// Recovery runs once per owner message: the continue it sent is not one.

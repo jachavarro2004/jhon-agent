@@ -163,7 +163,7 @@ for (const density of ["compact", "comfortable"]) test(`T348 (${density}): the a
 	assert.doesNotMatch(frame().join("\n"), /\/jhon-ldd/);
 	ldd = CHANGE;
 	await c.register();
-	await c.fire("agent_end", { messages: [] });
+	await c.fire("tool_execution_end", { toolName: "session_worktree_register", toolCallId: "register-linked", isError: false });
 	await c.settle();
 	c.tasks([{ id: "a1", kind: "agent", label: "scout: read", startedAt: 0 }, { id: "j1", kind: "command", label: "node --test", startedAt: 0 }]);
 	assert.deepEqual(headers(), ["CHANGE", "AGENTS", "JOBS", "FILES", "SESSION"]);
