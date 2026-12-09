@@ -814,40 +814,73 @@ function suite(): void {
 		const pin = await readSandboxStatus({ jhon: bin }, d);
 		if ("unread" in pin || !pin.canRun) { t.skip(`bubblewrap cannot run here, so stopping a sandboxed program is not proven on this machine: ${"unread" in pin ? pin.unread : `${pin.reason}; ${pin.fix}`}`); return; }
 		const operations = sandboxOperations({ jhon: bin, project: d });
-		// The shell's pid and its child's, written from inside; GH_TOKEN is unset only inside the sandbox.
-		const program = (name: string) => `echo "token:\${GH_TOKEN:-unset}"; sleep 300 & echo "$$ $!" > ${name}.pids; wait`;
-		const pids = (name: string) => readFileSync(join(d, `${name}.pids`), "utf8").trim().split(" ").map(Number);
-		const started = (name: string) => waitFor(() => existsSync(join(d, `${name}.pids`)) && pids(name).length === 2, `${name}: the sandboxed program started`);
-		const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
-		const gone = (name: string) => waitFor(() => pids(name).every((pid) => !alive(pid)), `${name}: the sandboxed shell and its sleep ended`);
+		// PIDs inside bubblewrap have no meaning to the host. Each process holds
+		// one FIFO writer for its lifetime: the child drops the shell's descriptor
+		// before exec, and the shell never opens the child's FIFO.
+		const { closeSync, constants, openSync, readSync } = await import("node:fs");
+		const paths = [join(d, "shell.live"), join(d, "child.live")];
+		const fifo = spawnSync("mkfifo", paths, { encoding: "utf8" });
+		assert.ifError(fifo.error);
+		assert.equal(fifo.status, 0, fifo.stderr);
+		const readers = paths.map((path) => {
+			const fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
+			t.after(() => closeSync(fd));
+			return fd;
+		});
+		const byte = Buffer.alloc(1);
+		function held(fd: number): boolean {
+			try {
+				// No data is ever written: EOF means no writer, EAGAIN a live writer.
+				assert.equal(readSync(fd, byte, 0, 1, null), 0);
+				return false;
+			} catch (err) {
+				if ((err as NodeJS.ErrnoException).code === "EAGAIN") return true;
+				throw err;
+			}
+		}
+		const bothGone = () => !readers.some(held);
+		for (const path of paths) {
+			const writer = openSync(path, constants.O_WRONLY | constants.O_NONBLOCK);
+			try { assert.equal(bothGone(), false, "one surviving writer must prevent success"); }
+			finally { closeSync(writer); }
+		}
+		assert.ok(bothGone());
+		const program = `echo "token:\${GH_TOKEN:-unset}"; exec 3>shell.live; (exec 3>&-; exec sleep 300 >child.live) & wait`;
+		const started = (name: string) => waitFor(() => readers.every(held), `${name}: both sandboxed processes started`);
+		const gone = (name: string) => waitFor(bothGone, `${name}: the sandboxed shell and its sleep ended`);
 		const env = { ...process.env, GH_TOKEN: "not-a-token" };
-
-		let output = "";
-		const abort = new AbortController();
-		const aborted = operations.exec(program("abort"), d, { onData: (b) => { output += b; }, signal: abort.signal, env });
-		await started("abort");
-		assert.ok(pids("abort").every(alive));
-		// jhon sandbox run copies the program's output through: the pid file can
-		// show before the echo reached this side, and the abort kills the copy.
-		await waitFor(() => output.length > 0, "abort: the sandboxed program's first line arrived");
-		assert.equal(output, "token:unset\n", "the program ran inside the sandbox");
-		abort.abort();
-		await assert.rejects(aborted, { message: "aborted" });
-		await gone("abort");
-		assert.equal(output, "token:unset\n", "nothing more came after the abort");
-
-		const timed = operations.exec(program("timeout"), d, { onData: () => {}, timeout: 2, env });
-		await started("timeout");
-		await assert.rejects(timed, { message: "timeout:2" });
-		await gone("timeout");
-
+		const abort = new AbortController(), timedCleanup = new AbortController();
 		const out = scratch(t, "jhon-sbx-jobs-");
 		const registry = createTaskRegistry({ outputDir: () => out, now: () => Date.now(), shell: () => ({ operations }), runAgent: async () => ({ ok: true, text: "" }), onSettled: () => {} });
-		const job = registry.start({ command: program("job"), cwd: d, ownerSessionId: "main" });
-		await started("job");
-		assert.equal(registry.stop(job.id)?.status, "stopped");
-		await gone("job");
-		await registry.stopAll();
+		let pending: Promise<unknown> | undefined;
+		try {
+			let output = "";
+			const aborted = operations.exec(program, d, { onData: (b) => { output += b; }, signal: abort.signal, env });
+			pending = aborted.catch(() => {}); // cleanup can await a rejection even if readiness fails
+			await started("abort");
+			await waitFor(() => output.length > 0, "abort: the sandboxed program's first line arrived");
+			assert.equal(output, "token:unset\n", "the program ran inside the sandbox");
+			abort.abort();
+			await assert.rejects(aborted, { message: "aborted" });
+			await gone("abort");
+			assert.equal(output, "token:unset\n", "nothing more came after the abort");
+
+			const timed = operations.exec(program, d, { onData: () => {}, timeout: 2, signal: timedCleanup.signal, env });
+			pending = timed.catch(() => {});
+			await started("timeout");
+			await assert.rejects(timed, { message: "timeout:2" });
+			await gone("timeout");
+
+			const job = registry.start({ command: program, cwd: d, ownerSessionId: "main" });
+			await started("job");
+			assert.equal(registry.stop(job.id)?.status, "stopped");
+			await gone("job");
+		} finally {
+			abort.abort();
+			timedCleanup.abort();
+			await registry.stopAll();
+			await pending;
+		}
 	});
 }
 
