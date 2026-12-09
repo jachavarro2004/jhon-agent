@@ -14,6 +14,34 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/safety/guard"
 )
 
+// confirmedOutsideGit is evidence for refusal wording only. A missing cwd,
+// an unreadable parent, or even a damaged worktree or bare-repo marker is
+// inconclusive: keep the original advice in those cases.
+func confirmedOutsideGit(cwd string) bool {
+	if !filepath.IsAbs(cwd) {
+		return false
+	}
+	d, err := filepath.EvalSymlinks(cwd)
+	if err != nil {
+		return false
+	}
+	if st, err := os.Stat(d); err != nil || !st.IsDir() {
+		return false
+	}
+	for {
+		for _, marker := range []string{".git", "HEAD"} {
+			if _, err := os.Lstat(filepath.Join(d, marker)); !os.IsNotExist(err) {
+				return false
+			}
+		}
+		parent := filepath.Dir(d)
+		if parent == d {
+			return true
+		}
+		d = parent
+	}
+}
+
 // SafetyGuard is the one PreToolUse Bash guard for destructive and
 // outward-facing effects (safety-guard): a deny refuses, in every mode; an
 // ask asks the owner unless a live grant covers it, or the owner's mode for
@@ -225,8 +253,13 @@ func SafetyGuard(args []string, io IO) int {
 		if slices.Contains(grant.Classes, c) {
 			// An ask whose repository the guard cannot tell names what
 			// works, never a grant that cannot cover it (T344).
-			if w := whatIf(c, func(f guard.Finding) bool { return f.Root != guard.UnknownRoot }); w != "" {
+			engineAtSession := func(f guard.Finding) bool { return f.Engine && f.RootSet && f.Root == "" }
+			outside := c == "deploy" && own == "" && whatIf(c, engineAtSession) != "" && confirmedOutsideGit(p.Str("cwd"))
+			if w := whatIf(c, func(f guard.Finding) bool { return f.Root != guard.UnknownRoot && !(outside && engineAtSession(f)) }); w != "" {
 				parts = append(parts, w+": "+grantHint(c))
+			}
+			if outside {
+				parts = append(parts, whatIf(c, engineAtSession)+": deploy needs the owner's authorization. This session is outside a Git project. Start the session in the intended repository. To grant deploy there, the owner runs `jhon grant deploy --for 30m` in that repository from their own terminal.")
 			}
 			if w := whatIf(c, func(f guard.Finding) bool { return f.Root == guard.UnknownRoot }); w != "" {
 				parts = append(parts, w+": "+unknownRootHint(c))
