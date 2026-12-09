@@ -105,6 +105,122 @@ func TestMergeCheckSliceRecordLaterAndSliceDeliveredElsewhere(t *testing.T) {
 	lddtest.Equal(t, r.Code, 0, "a record committed later, and a slice delivered elsewhere: "+r.Stdout)
 }
 
+// P24 (P11, odd/tasks/plan-after-phase2.md L44, L157): a slice commit that
+// changes, outside the change's own paths, only documentation (.md .mdx
+// .rst .adoc) no test of the repository names owes no run, as an affected
+// run would test nothing for it. Documentation a test names, any other file
+// (a requirements.txt) and code still owe theirs. An untested last slice of
+// such documentation is not listed, and HEAD's tree is still checked.
+func TestMergeCheckASliceOfProseNoTestReadsOwesNoRun(t *testing.T) {
+	t.Parallel()
+	tasks := func(done int) string {
+		out := ""
+		for i, n := range []string{"a", "b", "c"} {
+			box := " "
+			if i < done {
+				box = "x"
+			}
+			out += "## Slice " + string(rune('1'+i)) + ": " + n + "\n\nDelivers: CA-0" + string(rune('1'+i)) + "\n\n- [" + box + "] " + string(rune('1'+i)) + ".1 " + n + "\n\n"
+		}
+		return out
+	}
+	for _, c := range []struct {
+		name   string
+		slice2 map[string]string
+		held   bool
+		slice1 map[string]string // more files slice 1 adds
+		before map[string]string // a commit closing no slice, before slice 2
+		gone   []string          // the files slice 2 deletes
+		slice3 map[string]string // slice 2 tested, slice 3 these files and untested
+	}{
+		{name: "prose no test names", slice2: map[string]string{"README.md": "# a\n"}},
+		{name: "prose a test names", slice2: map[string]string{"docs/guide.md": "# guide\n"}, held: true},
+		{name: "a requirements.txt", slice2: map[string]string{"requirements.txt": "requests\n"}, held: true},
+		{name: "code", slice2: map[string]string{"a/two.go": "package a\n"}, held: true},
+		{name: "an unread .mdx", slice2: map[string]string{"site/page.mdx": "# p\n"}},
+		{name: "an unread .rst", slice2: map[string]string{"docs/intro.rst": "Intro\n=====\n"}},
+		{name: "an unread .adoc", slice2: map[string]string{"docs/manual.adoc": "= M\n"}},
+		{name: "an unread upper-case .MD", slice2: map[string]string{"NOTES.MD": "# n\n"}},
+		{name: "deleting an unread doc", slice1: map[string]string{"docs/old.md": "# old\n"}, gone: []string{"docs/old.md"}},
+		{name: "prose and one code file", slice2: map[string]string{"README.md": "# a\n", "a/two.go": "package a\n"}, held: true},
+		{name: "a .yaml", slice2: map[string]string{"deploy.yaml": "a: 1\n"}, held: true},
+		{name: "a file under docs/ that is not prose", slice2: map[string]string{"docs/diagram.svg": "<svg/>\n"}, held: true},
+		{name: "tests only", slice2: map[string]string{"a/two_test.go": "package a\n"}, held: true},
+		{name: "prose a JavaScript test names", slice1: map[string]string{"web/app.test.ts": "import fs from 'fs'; fs.readFileSync('CHANGES.md')\n"}, slice2: map[string]string{"CHANGES.md": "# c\n"}, held: true},
+		{name: "code renamed to .md", gone: []string{"a/one.go"}, slice2: map[string]string{"a/one.md": "package a\n"}, held: true},
+		{name: "code in a commit before a slice of prose", before: map[string]string{"a/mid.go": "package a\n"}, slice2: map[string]string{"README.md": "# a\n"}, held: true},
+		{name: "an untested last slice of prose", slice2: map[string]string{"a/two.go": "package a\n"}, slice3: map[string]string{"README.md": "# a\n"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			root, config := sliceBranch(t)
+			// Slice 1: code and a pytest module that reads docs/guide.md, RED
+			// before GREEN, its record committed with it.
+			files := map[string]string{"a/one.go": "package a\n", "a/one_test.go": "package a\n",
+				"a/test_docs.py": "def test_guide():\n    assert open('docs/guide.md').read()\n", "openspec/changes/c1/tasks.md": tasks(1)}
+			for k, v := range c.slice1 {
+				files[k] = v
+			}
+			support.Write(t, root, files)
+			runWith(t, root, config, `"false"`, 1)
+			runWith(t, root, config, `true`, 0)
+			slice1 := lddtest.GitCommit(t, root, "slice 1")
+			if c.before != nil {
+				support.Write(t, root, c.before)
+				lddtest.GitCommit(t, root, "no slice")
+			}
+			// Slice 2 committed with no run of its tree.
+			slice2Files := map[string]string{"openspec/changes/c1/tasks.md": tasks(2)}
+			for k, v := range c.slice2 {
+				slice2Files[k] = v
+			}
+			support.Write(t, root, slice2Files)
+			for _, p := range c.gone {
+				if err := os.Remove(filepath.Join(root, p)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if c.slice3 != nil {
+				// Slice 2 tested, its record committed after it; slice 3
+				// untested and last.
+				lddtest.GitCommit(t, root, "slice 2")
+				runWith(t, root, config, `true`, 0)
+				lddtest.GitCommit(t, root, "slice 2's record")
+				c.slice3["openspec/changes/c1/tasks.md"] = tasks(3)
+				support.Write(t, root, c.slice3)
+				lddtest.GitCommit(t, root, "slice 3")
+				r := lddtest.JhonGit(t, root, "deliver", "check", "c1", "--action", "merge")
+				lddtest.Equal(t, r.Code, 1, "HEAD's tree was never tested")
+				lddtest.NoMatch(t, r.Stdout, `Slice [123]: [abc] of c1, committed`, "slices 1 and 2 are tested, slice 3 is unread prose")
+				lddtest.Match(t, r.Stdout, `(?m)`+regexp.QuoteMeta("HEAD's tree is not the tested tree: 1 path(s) differ (README.md); test this revision; order: a passing run (`jhon executions run c1 --affected main`), commit the tree it tested, then `jhon deliver check`")+`$`, "the HEAD-tree check")
+				return
+			}
+			slice2 := lddtest.GitCommit(t, root, "slice 2")
+			// Slice 3 tested, so HEAD's tree is a tested one.
+			support.Write(t, root, map[string]string{"a/three.go": "package a\n", "openspec/changes/c1/tasks.md": tasks(3)})
+			runWith(t, root, config, `true`, 0)
+			lddtest.GitCommit(t, root, "slice 3")
+
+			r := lddtest.JhonGit(t, root, "deliver", "check", "c1", "--action", "merge")
+			lddtest.NoMatch(t, r.Stdout, `Slice [13]: [ac] of c1, committed`, "slices 1 and 3 are tested")
+			if !c.held {
+				lddtest.Equal(t, r.Code, 0, "a slice of prose no test names: "+r.Stdout)
+				lddtest.NoMatch(t, r.Stdout, `Slice 2: b of c1, committed`, "slice 2 is not held")
+				return
+			}
+			lddtest.Equal(t, r.Code, 1, "slice 2's tree was never tested")
+			wt := filepath.Join(filepath.Dir(root), filepath.Base(root)+"-worktrees", "c1-"+slice2[:7])
+			want := "Slice 2: b of c1, committed at " + slice2[:12] + ", has no passing run of its tree on record (a run that passed, complete and undisturbed, not a unit's, on that tree: its record committed then or later, or kept in a worktree of it). Run the change's tests on that commit, with no history rewritten:\n" +
+				"  git worktree add --detach " + wt + " " + slice2 + "\n" +
+				"  cd " + wt + " && jhon executions run c1 --affected " + slice1 + "\n" +
+				"Keep that worktree until `jhon deliver check c1 --action merge` is ready, then remove it: `git worktree remove " + wt + "`. If those tests fail on that tree, the slice is the owner's to decide: tell the owner, and never rewrite the branch for it."
+			if !strings.Contains(r.Stdout, want) {
+				t.Errorf("the reason names the repair:\n got %s\nwant %s", r.Stdout, want)
+			}
+		})
+	}
+}
+
 // The merge check holds the RED before GREEN a PR only notes.
 func TestMergeCheckHoldsRedBeforeGreen(t *testing.T) {
 	t.Parallel()

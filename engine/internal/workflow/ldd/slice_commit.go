@@ -167,7 +167,9 @@ func SliceCommitRefusal(top string) string {
 // commit in a worktree of its own may give later. A slice whose tree, but
 // for the change's folder, is the default branch's at the change's base (a
 // slice delivered by another PR, its box checked here) owes no run and gets
-// no note. ok is false when the commit owes nothing. note is what a commit
+// no note; one that changes only documentation no test names
+// (workingIsUnreadProse) owes no run either. ok is false when the commit
+// owes nothing. note is what a commit
 // that owes nothing is said with: a slice whose last run selected no test
 // (NothingSelected, T278 option B), else "".
 func SliceCommitDue(top string) (due Due, ok bool, note string) {
@@ -199,6 +201,9 @@ func sliceCommitFinding(top string) (change, why, note string) {
 		// The tree it records is judged as deliver check judges HEAD's (TestedTree).
 		tt := WorkingTested(top, change)
 		if tt.Why != "" {
+			if workingIsUnreadProse(top, change) {
+				continue
+			}
 			why := tt.Why
 			// A run of nothing that is not one that selected nothing from
 			// the change's base (selectedNothing): the full run clears it.
@@ -231,6 +236,19 @@ func workingIsBase(top, change string) bool {
 	}
 	paths, ok := vcs.WorkingDiff(top, base)
 	return ok && len(outsideFolder(top, change, paths)) == 0
+}
+
+// workingIsUnreadProse is whether what the working tree at top changes since
+// the slice's base (sliceBase), but for change's own folder and a tool's
+// data, is only documentation no test names (unreadProse): the slice it
+// closes owes no run, as the merge check judges it (SliceChecks).
+func workingIsUnreadProse(top, change string) bool {
+	from, ok := gitReads(nil).sliceBase(top, change)
+	if !ok {
+		return false
+	}
+	paths, ok := vcs.WorkingDiff(top, from)
+	return ok && unreadProse(top, outsideFolder(top, change, paths))
 }
 
 // outsideFolder is paths, relative to the git top level, but for change's
