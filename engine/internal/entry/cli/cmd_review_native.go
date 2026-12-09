@@ -86,7 +86,12 @@ func reviewFreeze(top string, a *reviewArgs) (ldd.Risk, vcs.Frozen, error) {
 		return risk, vcs.Frozen{}, err
 	}
 	if !a.baseSet {
-		a.base = risk.Base
+		// Risk can describe a tree; freezing a review requires a commit.
+		if _, label, ok := ldd.ChangeBase(top); ok {
+			a.base = label
+		} else {
+			return risk, vcs.Frozen{}, errors.New("the default base commit for this review could not be identified")
+		}
 	}
 	exempt := ldd.ReviewExempt(top)
 	if r := ldd.ConfirmBase(top, a.change, a.base); a.baseSet && r != "" {

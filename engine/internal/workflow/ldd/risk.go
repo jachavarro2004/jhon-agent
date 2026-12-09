@@ -5,6 +5,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/lazyregexp"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/workflow/ldd/layout"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -26,7 +27,8 @@ import (
 //
 // The diff is the working tree, untracked files included, against the base:
 // a ref the caller names, else the merge base of HEAD with the default
-// branch (origin/HEAD, origin/main, origin/master, main, master), else HEAD.
+// branch (origin/HEAD, origin/main, origin/master, main, master). Complete
+// unrelated histories compare against the empty tree for risk only.
 // Each is read by its full name (refs/remotes/origin/HEAD, …, refs/heads/main):
 // git resolves a short name through $GIT_DIR/<name>, refs/tags/<name> and
 // refs/heads/<name> first, so a tag or a branch named origin/HEAD would move
@@ -96,11 +98,7 @@ type Changed struct {
 
 // riskGit runs read-only git in dir; ok is false when it cannot run or fails.
 func riskGit(dir string, args ...string) (string, bool) {
-	out, err := project.ReadGitCmd(dir, args...).Output()
-	if err != nil {
-		return "", false
-	}
-	return string(out), true
+	return gitReads(nil).git(dir, args...)
 }
 
 // gitReads is one reading of a repository (a `jhon status`): each read-only
@@ -110,22 +108,37 @@ func riskGit(dir string, args ...string) (string, bool) {
 type gitReads map[string]gitRead
 
 type gitRead struct {
-	out string
-	ok  bool
+	out  string
+	code int
 }
 
-// git is riskGit, remembered in g.
 func (g gitReads) git(dir string, args ...string) (string, bool) {
-	if g == nil {
-		return riskGit(dir, args...)
+	r := g.result(dir, args...)
+	return r.out, r.code == 0
+}
+
+// Keep Git's ordinary negative answer (1) distinct from inability to read.
+func (g gitReads) result(dir string, args ...string) gitRead {
+	key := ""
+	if g != nil {
+		key = dir + "\x00" + strings.Join(args, "\x00")
+		if r, found := g[key]; found {
+			return r
+		}
 	}
-	key := dir + "\x00" + strings.Join(args, "\x00")
-	if r, ok := g[key]; ok {
-		return r.out, r.ok
+	cmd := project.ReadGitCmd(dir, args...)
+	b, err := cmd.Output()
+	r := gitRead{out: string(b)}
+	if err != nil {
+		r = gitRead{code: -1}
+		if e, ok := err.(*exec.ExitError); ok && len(e.Stderr) == 0 {
+			r.code = e.ExitCode()
+		}
 	}
-	out, ok := riskGit(dir, args...)
-	g[key] = gitRead{out, ok}
-	return out, ok
+	if g != nil {
+		g[key] = r
+	}
+	return r
 }
 
 // ── rules ───────────────────────────────────────────────────────────────────
@@ -419,13 +432,13 @@ func (g gitReads) baseOf(top string, asked *string) (commit, label string, ok bo
 // A short name asked that is one of the default refs' labels is read by
 // its full name, as the default base is (BaseRef).
 func (g gitReads) baseRead(top string, asked *string) (commit, label, why string) {
-	return g.baseReadAt(top, "HEAD", asked)
+	return g.baseReadAt(top, "HEAD", asked, false)
 }
 
 // baseReadAt is baseRead for the commit tip names (HEAD, or a branch's full
-// ref that is not checked out, T331), read with rev-parse and merge-base
-// alone.
-func (g gitReads) baseReadAt(top, tip string, asked *string) (commit, label, why string) {
+// ref that is not checked out, T331). Only risk diffs accept a tree rather
+// than a commit as their base.
+func (g gitReads) baseReadAt(top, tip string, asked *string, riskDiff bool) (commit, label, why string) {
 	if asked != nil {
 		c, ok := g.git(top, "rev-parse", "--verify", "--quiet", BaseRef(top, *asked)+"^{commit}")
 		if !ok || c == "" {
@@ -442,13 +455,20 @@ func (g gitReads) baseReadAt(top, tip string, asked *string) (commit, label, why
 	if head = jscompat.Trim(head); !ok || head == "" {
 		return "", "", tipName(tip) + " has no commit"
 	}
-	cut, merged := "", false
+	cut, merged, uncertain := "", false, false
 	for _, ref := range defaultBaseRefs {
-		if _, ok := g.git(top, "rev-parse", "--verify", "--quiet", ref[0]+"^{commit}"); !ok {
+		if r := g.result(top, "rev-parse", "--verify", "--quiet", ref[0]+"^{commit}"); r.code != 0 {
+			// rev-parse warns on stderr for a dangling symbolic origin/HEAD.
+			// Confirm its target is absent; do not dismiss other read errors.
+			if r.code != 1 && !(ref[1] == "origin/HEAD" && g.missingDefaultTarget(top)) {
+				uncertain = true
+			}
 			continue
 		}
-		mb, ok := g.git(top, "merge-base", tip, ref[0])
-		if mb = jscompat.Trim(mb); !ok || mb == "" {
+		r := g.result(top, "merge-base", tip, ref[0])
+		mb := jscompat.Trim(r.out)
+		if r.code != 0 || mb == "" {
+			uncertain = uncertain || r.code != 1
 			if cut == "" {
 				cut = ref[1]
 			}
@@ -459,9 +479,21 @@ func (g gitReads) baseReadAt(top, tip string, asked *string) (commit, label, why
 			return mb, ref[1], ""
 		}
 	}
-	if cut != "" && !merged {
-		if s, _ := g.git(top, "rev-parse", "--is-shallow-repository"); jscompat.Trim(s) == "true" {
+	if !merged {
+		s, ok := g.git(top, "rev-parse", "--is-shallow-repository")
+		switch {
+		case ok && jscompat.Trim(s) == "true" && cut != "":
 			return "", cut, g.noMergeBase(top, tipName(tip), cut)
+		case ok && jscompat.Trim(s) == "true" && !uncertain:
+			if names, read := g.git(top, "remote"); read && slices.Contains(nonEmpty(names), "origin") {
+				why, _ := g.missingDefaultFetch(top)
+				return "", missingDefault, why
+			}
+		case riskDiff && cut != "" && ok && jscompat.Trim(s) == "false" && !uncertain:
+			// Use this repository's object format; --stdin reads EOF, without -w.
+			if tree, read := g.git(top, "hash-object", "-t", "tree", "--stdin"); read && jscompat.Trim(tree) != "" {
+				return jscompat.Trim(tree), "empty tree", ""
+			}
 		}
 	}
 	return head, tipName(tip), ""
@@ -551,13 +583,36 @@ func (g gitReads) unshallowRemote(top, label string) string {
 	return "origin"
 }
 
-// BaseFix is the line that clears an unreadable base in the repository at
-// top (`git fetch --unshallow <remote>`, the remote a word: T308), "" when
-// the base can be named or the remote cannot be typed safely (the reason
-// then names it in words, typed.Code).
+const missingDefault = "remote default branch"
+
+func (g gitReads) missingDefaultTarget(top string) bool {
+	target, ok := g.git(top, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD")
+	target = strings.TrimSuffix(target, "\n")
+	return ok && strings.HasPrefix(target, "refs/remotes/origin/") &&
+		g.result(top, "show-ref", "--verify", "--quiet", target).code == 1
+}
+
+func (g gitReads) missingDefaultFetch(top string) (string, string) {
+	const prefix = "refs/remotes/origin/"
+	const why = baseUnnamed + ": the remote default branch has not been fetched"
+	target, ok := g.git(top, "symbolic-ref", "--quiet", prefix+"HEAD")
+	branch, local := strings.CutPrefix(strings.TrimSuffix(target, "\n"), prefix)
+	if ok && local && branch != "" && branch != "HEAD" && typed.Typable(branch) {
+		cmd := "git fetch --unshallow origin " + typed.Word("refs/heads/"+branch+":"+prefix+branch)
+		return why + ": run " + typed.Code(cmd, branch) + ", then check again", cmd
+	}
+	return why + "; replace <default branch> on both sides of this template: git fetch --unshallow origin refs/heads/<default branch>:refs/remotes/origin/<default branch>; then identify the fetched default with git remote set-head origin <default branch>", ""
+}
+
+// BaseFix is a safe command to recover a missing base, or empty when there
+// is none to run without first identifying the default branch.
 func BaseFix(top string) string {
-	g := gitReads(nil)
+	g := gitReads{}
 	if _, label, why := g.baseRead(top, nil); why != "" && label != "" {
+		if label == missingDefault {
+			_, cmd := g.missingDefaultFetch(top)
+			return cmd
+		}
 		remote := g.unshallowRemote(top, label)
 		if !typed.Typable(remote) {
 			return ""
@@ -736,7 +791,7 @@ func (g gitReads) riskOf(dir string, asked *string) (Risk, error) {
 	if top = jscompat.Trim(top); top == "" {
 		return unreadable("not a git repository"), nil
 	}
-	commit, label, why := g.baseRead(top, asked)
+	commit, label, why := g.baseReadAt(top, "HEAD", asked, true)
 	if why != "" {
 		return unreadable(why), nil
 	}
@@ -780,7 +835,7 @@ func (g gitReads) branchRisk(dir, branch string) (Risk, error) {
 	if top = jscompat.Trim(top); top == "" {
 		return unreadable("not a git repository"), nil
 	}
-	commit, label, why := g.baseReadAt(top, tip, nil)
+	commit, label, why := g.baseReadAt(top, tip, nil, true)
 	if why != "" {
 		return unreadable(why), nil
 	}
