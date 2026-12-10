@@ -8,6 +8,6 @@ import "syscall"
 // git behind. The signal follows the THREAD that started git, and Go ends a
 // thread as soon as the goroutine locked to it returns, which
 // suitepriority's does on purpose (P33, #215): a command so started runs on
-// its thread from Start until Wait returns (GroupKillRun, GroupKillOutput),
-// or its child dies with that thread (T0). A git killed so reads as failed.
+// its thread from Start until Wait returns (PinnedCmd), or its child dies
+// with that thread (T0). A git killed so reads as failed.
 func dieWithJhon(a *syscall.SysProcAttr) { a.Pdeathsig = syscall.SIGKILL }

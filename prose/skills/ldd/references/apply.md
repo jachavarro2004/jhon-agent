@@ -3,12 +3,17 @@
 Implement the tasks named, or the current slice's unchecked tasks (the
 first `## Slice` with one), in `openspec/changes/{change-name}/`; never
 the next slice's. A change with no tasks.md is the work the delegation
-names. The specs are the acceptance criteria and the design the
-approach. A gap found while building (a missing scenario, a contract or a
-migration not foreseen) goes back to that slice's spec delta and tasks: add
-the scenario or the task, report it as a deviation, and go on. Only a
-product decision about an earlier slice is returned to the orchestrator
-for the owner; a technical rework is not.
+names. A slice that is only an outline (its heading and `Delivers:` line,
+no task) has nothing to apply yet: route-guard refuses the launch and says
+to write its tasks in tasks.md first, and a brief naming that outline slice
+is that launch even when it also names a slice that has tasks. That is the
+orchestrator's, so report
+the refusal and do not write them as the slice's work. The specs are the
+acceptance criteria and the design the approach. A gap found while building
+(a missing scenario, a contract or a migration not foreseen) goes back to
+that slice's spec delta and tasks: add the scenario or the task, report it
+as a deviation, and go on. Only a product decision about an earlier slice is
+returned to the orchestrator for the owner; a technical rework is not.
 
 - `jhon status {change-name} --json` reports the tasks, `strict_tdd`, and
   each project's test command (`projects`); use that command as written.

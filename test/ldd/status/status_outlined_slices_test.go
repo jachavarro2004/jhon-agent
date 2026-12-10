@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -119,4 +120,32 @@ func TestMergeCheckWaitsForOutlinedSlicesUnderDeliveryChange(t *testing.T) {
 	lddtest.Tested(t, per)
 	r = lddtest.Check(t, per, "--action", "merge")
 	lddtest.Equal(t, r.JSON["ready"], true, r.Out())
+}
+
+// S7 R4: with next tasks because the current slice is only an outline, the
+// status says the slice has no tasks and they are written before apply: a
+// note in the human report and in --json, as every other note is.
+func TestStatusNotesAnOutlineSliceBeforeApply(t *testing.T) {
+	t.Parallel()
+	first := "## Slice 1: a\n\nDelivers: x\n\n- [x] 1.1 a\n\n"
+	const note = "Slice 2 has no tasks: write them before apply"
+	root := recordRepo(t, map[string]string{"openspec/changes/c1/tasks.md": first + "## Slice 2: b\n\nDelivers: y\n", "openspec/changes/c1/verify-report.md": "verdict: pass\n"})
+	s := lddtest.StatusJSON(t, root, "c1")
+	lddtest.Equal(t, s["next"], "tasks", s["notes"])
+	lddtest.Equal(t, lddtest.AnyMatch(s["notes"], "^"+regexp.QuoteMeta(note)+"$"), true, s["notes"])
+	h := lddtest.JhonGit(t, root, "status", "c1")
+	lddtest.Equal(t, h.Code, 0, h.Stderr)
+	if !strings.Contains(h.Stdout, "\n  - "+note+"\n") {
+		t.Errorf("the human status does not say %q:\n%s", note, h.Stdout)
+	}
+
+	// A current slice with a task, and a later outline, keep no such note.
+	tasked := recordRepo(t, map[string]string{"openspec/changes/c1/tasks.md": first + "## Slice 2: b\n\nDelivers: y\n\n- [ ] 2.1 b\n\n## Slice 3: c\n\nDelivers: z\n"})
+	s = lddtest.StatusJSON(t, tasked, "c1")
+	lddtest.Equal(t, s["next"], "apply", s["notes"])
+	lddtest.Equal(t, lddtest.AnyMatch(s["notes"], "has no tasks: write them before apply"), false, s["notes"])
+	h = lddtest.JhonGit(t, tasked, "status", "c1")
+	if strings.Contains(h.Stdout, "has no tasks: write them before apply") {
+		t.Errorf("a current slice with a task keeps none:\n%s", h.Stdout)
+	}
 }

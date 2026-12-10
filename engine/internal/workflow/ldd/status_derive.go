@@ -2,6 +2,7 @@ package ldd
 
 import (
 	"fmt"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/lazyregexp"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/workflow/ldd/layout"
 	"path/filepath"
 	"slices"
@@ -263,6 +264,14 @@ func (g gitReads) derive(root, change, branch string, tdd lddconfig.StrictTdd, r
 		next = tasksPhase
 		notes = append(notes, *plan+" is next: write its spec delta and tasks, and revise the slices after it")
 	}
+	// The current slice is only an outline: its tasks are written before any
+	// builder applies it (S7 R4). A note, as every status note is; route-guard
+	// stops only the launch (OutlineSlice).
+	if next == tasksPhase {
+		if name := currentOutline(tasks); name != "" {
+			notes = append(notes, SliceNoun(name)+" has no tasks: write them before apply")
+		}
+	}
 	// Never suggest archive where `jhon archive` refuses (T223): before the
 	// change's RED before GREEN, unless it alters no behaviour and its diff
 	// against the default branch is not empty (noBehaviourApplied, the
@@ -372,6 +381,84 @@ func (g gitReads) derive(root, change, branch string, tdd lddconfig.StrictTdd, r
 		Ok: true, Change: &change, Directory: directory, Artifacts: shown, Tasks: tasks, Next: next, Command: command, Notes: notes,
 		Tests: tests, StrictTdd: tdd, Projects: resolved.Projects, Vcs: state, Route: route, Needs: needs, Branch: branch,
 	}, nil
+}
+
+// sliceMention matches a slice a brief names: `Slice 1`, `Slice-1` and
+// `Slice 01` alike, however its heading spells the rest.
+var sliceMention = lazyregexp.New(`(?i)\bslice[\s_-]+0*(\d+)\b`)
+
+// OutlineSlice is the slice a jhon-builder may not be launched for (S7 R1,
+// L5): the current slice of tasks when it holds no task yet, an outline, and
+// the launch is for it. ok is false when the launch is no outline's: the
+// current slice holds a task, tasks.md names no slice, or the brief names a
+// slice that has tasks and not the outline. The carve-out is the owner's
+// (L6): a builder whose brief names a slice that has tasks, a done slice's
+// remediation, passes; one whose brief also names the outline slice is a
+// launch for the outline (B1). The record is never refused; this stops the
+// launch, as LDD asks the tasks be written before applying the slice.
+func OutlineSlice(tasks TaskProgress, brief string) (slice string, ok bool) {
+	name := currentOutline(tasks)
+	if name == "" {
+		return "", false
+	}
+	if number, ok := sliceNumberOf(name); ok && slices.Contains(namedSlices(brief), number) {
+		return name, true
+	}
+	if namedTaskedSlice(brief, tasks) {
+		return "", false
+	}
+	return name, true
+}
+
+// SliceNoun is a slice's name as a message says it: its `Slice <n>`, the
+// title a heading writes after the colon left out.
+func SliceNoun(name string) string {
+	noun, _, _ := strings.Cut(name, ":")
+	return strings.TrimSpace(noun)
+}
+
+// sliceNumberOf is the number a slice's name carries: `Slice 3: x` is 3.
+func sliceNumberOf(name string) (int, bool) {
+	number := sliceNumber.FindStringSubmatch(name)
+	if number == nil {
+		return 0, false
+	}
+	n, err := strconv.Atoi(number[1])
+	return n, err == nil
+}
+
+// namedSlices is the number of every slice brief names.
+func namedSlices(brief string) []int {
+	var out []int
+	for _, m := range sliceMention.FindAllStringSubmatch(brief, -1) {
+		if n, err := strconv.Atoi(m[1]); err == nil {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// currentOutline is the name of the current slice of tasks when it holds no
+// task yet: an outline; "" otherwise.
+func currentOutline(t TaskProgress) string {
+	if t.Current == nil {
+		return ""
+	}
+	if i := slices.IndexFunc(t.Slices, func(s SliceProgress) bool { return s.Name == *t.Current }); i >= 0 && t.Slices[i].Outline {
+		return t.Slices[i].Name
+	}
+	return ""
+}
+
+// namedTaskedSlice is whether brief names a slice of tasks that holds at
+// least one task: the builder is launched for that slice, not for the
+// outline's.
+func namedTaskedSlice(brief string, tasks TaskProgress) bool {
+	named := namedSlices(brief)
+	return slices.ContainsFunc(tasks.Slices, func(s SliceProgress) bool {
+		n, ok := sliceNumberOf(s.Name)
+		return ok && s.Total > 0 && slices.Contains(named, n)
+	})
 }
 
 // baseName is how a command names the base the change in root is measured

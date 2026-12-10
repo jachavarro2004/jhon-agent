@@ -536,8 +536,9 @@ a step missing adds a line to `$XDG_STATE_HOME/jhon/modes/noted.jsonl` (the
 rule, the change, commit or pr, the session and the agent), and `jhon audit
 --all` counts them by rule (`delivery notes: 2 (red-green), 1 (record)`,
 `delivery_notes` with `--json`). A sub-agent gets the same notes. What stays
-a refusal: a commit or a PR in a repository with no layout (above), and the
-merge. `jhon archive`'s note (above) is not in that log, which a sandboxed
+a refusal: a commit or a PR in a repository with no layout (above), the
+merge, and the launch of a `jhon-builder` for a slice that has no tasks yet
+(below). `jhon archive`'s note (above) is not in that log, which a sandboxed
 command cannot write: `jhon audit` reads it from the archive's output in the
 session's transcripts and counts it by change (`archive notes (an archive
 that ran though jhon status read no RED before GREEN): 1 (c)`,
@@ -548,6 +549,16 @@ terminal of their own is in no transcript and is not counted. Each
 change, a heredoc's body left out; the count reads what the call printed,
 so a call that also prints an older note (a refused archive, then `cat` of
 an old log) is counted.
+
+A slice that is only an outline has no tasks to apply. When that is why
+`jhon status` suggests `tasks`, it notes `Slice <n> has no tasks: write them
+before apply`, and route-guard refuses a `jhon-builder` launched for that
+slice, naming the slice it waits on: `write Slice <n>'s tasks in tasks.md
+first (jhon status: next tasks)`. The refusal stops the launch, never the
+write, and a builder whose brief names a slice that has tasks (a done
+slice's remediation) passes. One whose brief names the outline slice is a
+launch for it, even when it names a slice that has tasks with it; `Slice-1`
+and `Slice 01` name Slice 1.
 
 The merge holds every step the notes name. `jhon deliver check <change>
 --action merge` is not ready without them, and every way of moving the

@@ -82,7 +82,7 @@ var ReadGitTime = 5 * time.Second
 // ReadGit runs read-only git in dir, without inherited GIT_* variables; ok
 // is false on failure, and past ReadGitTime.
 func ReadGit(dir string, args ...string) (string, bool) {
-	out, err := GroupKillOutput(gitWithin(min(ReadGitTime, GitReadTime()), nil, dir, readArgs(args)...))
+	out, err := pinnedCmd(gitWithin(min(ReadGitTime, GitReadTime()), nil, dir, readArgs(args)...)).Output()
 	if err != nil {
 		return "", false
 	}
@@ -223,7 +223,7 @@ func NeutralGitEnv(dir string) []string {
 // would break every git diff. Read with `git config --name-only`, which
 // runs no program; nil when there are none.
 func gitDiffPrograms(dir string) [][2]string {
-	out, err := GroupKillOutput(ReadGitCmd(dir, "config", "--name-only", "-z", "--get-regexp", `^diff\.(external|.*\.(textconv|command))$`))
+	out, err := ReadGitCmd(dir, "config", "--name-only", "-z", "--get-regexp", `^diff\.(external|.*\.(textconv|command))$`).Output()
 	if err != nil {
 		return nil
 	}
@@ -245,8 +245,8 @@ func gitDiffPrograms(dir string) [][2]string {
 // --ignore-submodules=dirty (T293 B4). A `git config` runs as written otherwise: it
 // runs no program, and a command-line value would stand in for the one it
 // reads (core.hooksPath).
-func ReadGitCmd(dir string, args ...string) *exec.Cmd {
-	return gitWithin(GitReadTime(), nil, dir, readArgs(args)...)
+func ReadGitCmd(dir string, args ...string) *PinnedCmd {
+	return pinnedCmd(gitWithin(GitReadTime(), nil, dir, readArgs(args)...))
 }
 
 // readArgs are args as every git of Jhon's runs them: a diff, log or show
@@ -301,10 +301,10 @@ func stalledIn(dir string) bool {
 
 // BoundedGitCmd is `git -C dir args` with env, bounded as ReadGitCmd is: for
 // a read that keeps the caller's environment (GitReadEnv).
-func BoundedGitCmd(env []string, dir string, args ...string) *exec.Cmd {
+func BoundedGitCmd(env []string, dir string, args ...string) *PinnedCmd {
 	cmd := boundedGit(GitReadTime(), append([]string{"-C", dir}, args...))
 	cmd.Env = env
-	return cmd
+	return pinnedCmd(cmd)
 }
 
 // GitCmd is ReadGitCmd with no deadline: for git that writes (a config
@@ -441,7 +441,7 @@ func gitFilters(dir string, args []string) [][2]string {
 	if len(args) == 0 || !slices.Contains(filterCommands, args[0]) {
 		return nil
 	}
-	out, err := GroupKillOutput(ReadGitCmd(dir, "config", "--name-only", "-z", "--get-regexp", `^filter\..*\.(clean|smudge|process)$`))
+	out, err := ReadGitCmd(dir, "config", "--name-only", "-z", "--get-regexp", `^filter\..*\.(clean|smudge|process)$`).Output()
 	if err != nil {
 		return nil
 	}
