@@ -126,9 +126,9 @@ const STATUS_TIMEOUT_MS = 5_000;
 /** How long every linked worktree's status read may take together, the session's own read aside: same reason, and the field's answer is the first worktree's (L11 B2). */
 const WORKTREES_TOTAL_MS = 5_000;
 
-/** `jhon status --json` in root, read within timeoutMs; undefined when it gives no answer. */
-function statusIn(bin: string, root: string, timeoutMs: number): any {
-	try { return JSON.parse(spawnSync(bin, ["status", "--json"], { cwd: root, encoding: "utf8", timeout: timeoutMs, killSignal: "SIGKILL", maxBuffer: 4 << 20 }).stdout); } catch { return undefined; }
+/** `jhon status --json` in folder, read within timeoutMs; undefined when it gives no answer. */
+function statusIn(folder: string, timeoutMs: number, bin = process.env.JHON_BIN || "jhon"): any {
+	try { return JSON.parse(spawnSync(bin, ["status", "--json"], { cwd: folder, encoding: "utf8", timeout: timeoutMs, killSignal: "SIGKILL", maxBuffer: 4 << 20 }).stdout); } catch { return undefined; }
 }
 
 /** The change a status selects and the slice of it that holds no task yet; undefined when the slice has tasks or none is current. */
@@ -159,7 +159,7 @@ function linkedWorktrees(cwd: string): string[] {
  * routing stands as before: the route guard still refuses the launch.
  */
 function outlineSlice(cwd: string, bin = process.env.JHON_BIN || "jhon"): Outline | undefined {
-	const own = statusIn(bin, cwd, STATUS_TIMEOUT_MS);
+	const own = statusIn(cwd, STATUS_TIMEOUT_MS, bin);
 	if (typeof own?.change === "string") return outlineIn(own);
 	const deadline = Date.now() + WORKTREES_TOTAL_MS;
 	let found: Outline | undefined;
@@ -167,7 +167,7 @@ function outlineSlice(cwd: string, bin = process.env.JHON_BIN || "jhon"): Outlin
 	for (const worktree of linkedWorktrees(cwd)) {
 		const left = deadline - Date.now();
 		if (left <= 0) break;
-		const status = statusIn(bin, worktree, Math.min(STATUS_TIMEOUT_MS, left));
+		const status = statusIn(worktree, Math.min(STATUS_TIMEOUT_MS, left), bin);
 		if (typeof status?.change !== "string") continue;
 		named.add(status.change);
 		// Two worktrees name two changes: which one this write is for cannot be told.
