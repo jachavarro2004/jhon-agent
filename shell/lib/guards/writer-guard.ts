@@ -12,15 +12,19 @@
  * (openspec/changes/, ldd/changes/; T289 D5) always pass, in any worktree of
  * the same repository (T3b, S7 R2). Never paths of another repository: the
  * worktree is resolved by git's common dir, and an unknown folder is not
- * exempt. With the current slice still an outline, the routing says to write
- * its tasks in tasks.md first (T3b, S7 R3), as the route guard refuses the
- * builder that message used to announce. Inline mode and children never reach
- * this check.
+ * exempt; the edited path's existing parent is realpath'd, as git answers
+ * --show-toplevel through symlinks. With the current slice still an outline,
+ * the routing says to write its tasks in tasks.md first (T3b, S7 R3), as the
+ * route guard refuses the builder that message used to announce; the change
+ * is the one `jhon status` selects in the session's folder, else the only one
+ * a linked worktree of the same repository selects (L11 B2: the field keeps
+ * the change in a worktree while the session is in the main checkout).
+ * Inline mode and children never reach this check.
  */
 
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { LDD_LAYOUT_DIRS } from "../conversation/lean-context.ts";
 import { gitSync } from "../platform/git-read.ts";
 
@@ -70,11 +74,17 @@ function folderAbove(path: string): string {
 	for (let dir = dirname(path); ; dir = dirname(dir)) if (existsSync(dir) || dirname(dir) === dir) return dir;
 }
 
-/** The worktree top and the git common dir of folder, in one git run; undefined when git cannot place it. */
+/** path as git names it: its existing parent through symlinks, the name below it kept. */
+function throughLinks(path: string): string {
+	const parent = folderAbove(path);
+	return join(real(parent), relative(parent, path));
+}
+
+/** The worktree top and the git common dir of folder, in one git run, both real paths; undefined when git cannot place it. */
 function placeOf(folder: string): { top: string; common: string } | undefined {
 	const r = gitSync(["-C", folder, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"]);
 	const [top, common] = r.status === 0 ? r.stdout.split("\n") : [];
-	return top && common ? { top, common: real(common) } : undefined;
+	return top && common ? { top: real(top), common: real(common) } : undefined;
 }
 
 /**
@@ -82,11 +92,15 @@ function placeOf(folder: string): { top: string; common: string } | undefined {
  * passes too. In the field the change lived in a sibling worktree the
  * session's cwd is not under, so relative() started with ".." and the
  * change's own tasks.md was counted. Same repository is git's common dir,
- * never a folder's name, and a folder git cannot place is not exempt.
+ * never a folder's name, and a folder git cannot place is not exempt. Git
+ * answers --show-toplevel through symlinks (L10 R3-003), so the edited
+ * path's own prefix is realpath'd too: a folder alias to the worktree is
+ * the same record.
  */
 function sameRepositoryRecord(path: string, roots: string[]): boolean {
-	const place = placeOf(folderAbove(path));
-	if (!place || !exempt(path, [place.top])) return false;
+	const file = throughLinks(path);
+	const place = placeOf(dirname(file));
+	if (!place || !exempt(file, [place.top])) return false;
 	return roots.some((root) => placeOf(root)?.common === place.common);
 }
 
@@ -103,26 +117,68 @@ export function writerCallLines(toolName: string, input: Record<string, unknown>
 /** A call let through in this request: its path and the lines it changes. */
 export interface WrittenCall { path: string; lines: number }
 
-/** How long the status read may take: this guard runs synchronously, so a jhon that never answers must not freeze pi (guards.ts's HOOK_TIMEOUT_MS). */
+/** The current slice a change still holds as an outline: its change and slice name. */
+type Outline = { change: string; slice: string };
+
+/** How long one status read may take: this guard runs synchronously, so a jhon that never answers must not freeze pi (guards.ts's HOOK_TIMEOUT_MS). */
 const STATUS_TIMEOUT_MS = 5_000;
 
-/**
- * S7 R3 (L5): the current slice, when it is only an outline, no task written
- * yet: `jhon status --json` picks it (`tasks.current`, with its `outline`) in
- * cwd, the source the side panel reads (ldd-status.ts). Undefined when the
- * slice has tasks, or when the read gives no answer, and then the routing
- * stands as before: the route guard still refuses the launch.
- */
-function outlineSlice(cwd: string, bin = process.env.JHON_BIN || "jhon"): { change: string; slice: string } | undefined {
-	let status: any;
-	try { status = JSON.parse(spawnSync(bin, ["status", "--json"], { cwd, encoding: "utf8", timeout: STATUS_TIMEOUT_MS, killSignal: "SIGKILL", maxBuffer: 4 << 20 }).stdout); } catch { return undefined; }
+/** How long every linked worktree's status read may take together, the session's own read aside: same reason, and the field's answer is the first worktree's (L11 B2). */
+const WORKTREES_TOTAL_MS = 5_000;
+
+/** `jhon status --json` in root, read within timeoutMs; undefined when it gives no answer. */
+function statusIn(bin: string, root: string, timeoutMs: number): any {
+	try { return JSON.parse(spawnSync(bin, ["status", "--json"], { cwd: root, encoding: "utf8", timeout: timeoutMs, killSignal: "SIGKILL", maxBuffer: 4 << 20 }).stdout); } catch { return undefined; }
+}
+
+/** The change a status selects and the slice of it that holds no task yet; undefined when the slice has tasks or none is current. */
+function outlineIn(status: any): Outline | undefined {
 	const tasks = status?.tasks;
 	const slice = Array.isArray(tasks?.slices) ? tasks.slices.find((s: any) => s?.name === tasks.current) : undefined;
 	return typeof status?.change === "string" && slice?.outline === true && typeof slice.name === "string" ? { change: status.change, slice: slice.name } : undefined;
 }
 
+/** The linked worktrees of the repository cwd is in, as git lists them, the main worktree and cwd's own left out (cwd was asked already); none when git cannot place it. */
+function linkedWorktrees(cwd: string): string[] {
+	const r = gitSync(["-C", cwd, "worktree", "list", "--porcelain"], { timeout: STATUS_TIMEOUT_MS });
+	if (r.status !== 0) return [];
+	const here = real(cwd);
+	return r.stdout.split("\n").filter((l) => l.startsWith("worktree ")).map((l) => l.slice("worktree ".length))
+		.filter((worktree, i) => i > 0 && real(worktree) !== here);
+}
+
+/**
+ * S7 R3 (L5): the current slice, when it is only an outline, no task written
+ * yet: `jhon status --json` picks it (`tasks.current`, with its `outline`) in
+ * cwd, the source the side panel reads (ldd-status.ts). When cwd selects no
+ * change, the repository's linked worktrees are asked too (L11 B2), as
+ * route-guard's builderSlice does: the field keeps the change in its own
+ * worktree while the session is in the main checkout. Two worktrees naming
+ * two changes say nothing. Undefined when the slice has tasks, when the
+ * change cannot be named, or when the read gives no answer, and then the
+ * routing stands as before: the route guard still refuses the launch.
+ */
+function outlineSlice(cwd: string, bin = process.env.JHON_BIN || "jhon"): Outline | undefined {
+	const own = statusIn(bin, cwd, STATUS_TIMEOUT_MS);
+	if (typeof own?.change === "string") return outlineIn(own);
+	const deadline = Date.now() + WORKTREES_TOTAL_MS;
+	let found: Outline | undefined;
+	const named = new Set<string>();
+	for (const worktree of linkedWorktrees(cwd)) {
+		const left = deadline - Date.now();
+		if (left <= 0) break;
+		const status = statusIn(bin, worktree, Math.min(STATUS_TIMEOUT_MS, left));
+		if (typeof status?.change !== "string") continue;
+		named.add(status.change);
+		// Two worktrees name two changes: which one this write is for cannot be told.
+		if (named.size > 1) return undefined;
+		found = outlineIn(status) ?? found;
+	}
+	return found;
+}
+
 /** T289 D1: routing, not a refusal; S7 R3: an outline slice's tasks are written in tasks.md first, and the builder comes after. */
-function routing(outline?: { change: string; slice: string }): string {
+function routing(outline?: Outline): string {
 	const brief = "with a self-contained brief: the spec lines, the exact files and line ranges, the decisions taken, and how to verify.";
 	if (!outline) return `This is routing, not a guard's refusal: do not stop or ask the owner. Launch a jhon-builder (subagent) now ${brief}`;
 	const slice = /^Slice \d+\b/.exec(outline.slice)?.[0] ?? outline.slice;
@@ -136,7 +192,7 @@ function routing(outline?: { change: string; slice: string }): string {
  * still fail, so they are said apart and never as applied. Both are named so
  * a parallel batch is never left half applied without saying so.
  */
-function refusal(toolName: string, path: string, changed: number, prior: number, applied: WrittenCall[] = [], running: WrittenCall[] = [], outline?: { change: string; slice: string }): string {
+function refusal(toolName: string, path: string, changed: number, prior: number, applied: WrittenCall[] = [], running: WrittenCall[] = [], outline?: Outline): string {
 	const total = prior ? `, ${prior + changed} with the ${prior} already written inline since the owner's last message,` : ",";
 	const lines = (n: number) => `${n} line${n === 1 ? "" : "s"}`;
 	const byPath = new Map<string, number>();

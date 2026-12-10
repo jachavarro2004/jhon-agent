@@ -11,7 +11,7 @@ import "../support/isolated-env.ts";
 import { test, after, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,7 +21,12 @@ import { useMemorySettings } from "../support/fake-jhon-settings.ts";
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const HOOK_BIN = process.env.JHON_TEST_BIN || join(REPO, "build", "jhon");
 const temps: string[] = [];
-after(() => { for (const d of temps) rmSync(d, { recursive: true, force: true }); });
+// R3-001: JHON_BIN is a fixture for the whole file, never the host's jhon on PATH.
+const HOST_JHON_BIN = process.env.JHON_BIN;
+after(() => {
+	for (const d of temps) rmSync(d, { recursive: true, force: true });
+	if (HOST_JHON_BIN === undefined) delete process.env.JHON_BIN; else process.env.JHON_BIN = HOST_JHON_BIN;
+});
 const tempDir = (prefix: string) => { const d = realpathSync(mkdtempSync(join(tmpdir(), prefix))); temps.push(d); return d; };
 
 type Handler = (event: any, ctx: any) => Promise<any>;
@@ -33,6 +38,8 @@ async function session(t: TestContext, mode: "inline" | "writer", env: Record<st
 	const repo = tempDir("jhon-wguard-repo-");
 	// Outside a repository route-guard lets code edits run, so their results count (T117e).
 	if (git) spawnSync("git", ["init", "-q"], { cwd: repo });
+	// R3-001: a status read is a fixture, never the host's jhon; this one selects no change.
+	process.env.JHON_BIN = noChangeJhon();
 	writeFileSync(join(dir, "jhon-orchestrator.md"), "# O\n<!-- delegation:begin -->\nOrganic.\n<!-- delegation:end -->\n");
 	writeFileSync(join(dir, "jhon-orchestrator-writer.md"), "Writer.\n");
 	writeFileSync(join(dir, CONFIG_FILE), JSON.stringify({ jhon: HOOK_BIN, orchestrator: join(dir, "jhon-orchestrator.md"), vcsDirs: [".git"], protected: ["/opt/none"], inspectAllow: [] }));
@@ -68,14 +75,39 @@ async function session(t: TestContext, mode: "inline" | "writer", env: Record<st
 const block = (n: number, tag = "x") => Array.from({ length: n }, (_, i) => `${tag}${i}`).join("\n") + "\n";
 const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
+/** A fake jhon, its `status --json` the body run by node, written as a file; its path. */
+function jhonFixture(body: string): string {
+	const bin = join(tempDir("jhon-wguard-bin-"), "jhon");
+	writeFileSync(bin, `#!/usr/bin/env node\n${body}\n`, { mode: 0o755 });
+	return bin;
+}
+
 /** A fake jhon whose `status --json` is the JSON given, as JHON_BIN (the binary the shell's status reads use). */
 function statusBin(t: TestContext, status: unknown): void {
-	const bin = join(tempDir("jhon-wguard-bin-"), "jhon");
-	writeFileSync(bin, `#!/usr/bin/env node\nprocess.stdout.write(${JSON.stringify(JSON.stringify(status))});\n`, { mode: 0o755 });
+	useJhonBin(t, jhonFixture(`process.stdout.write(${JSON.stringify(JSON.stringify(status))});`));
+}
+
+/** A fake jhon whose `status --json` answers per folder: the JSON for its cwd, `{}` elsewhere (no change selected). */
+function statusPerFolder(t: TestContext, byFolder: Record<string, unknown>): void {
+	const map = JSON.stringify(Object.fromEntries(Object.entries(byFolder).map(([folder, status]) => [realpathSync(folder), JSON.stringify(status)])));
+	useJhonBin(t, jhonFixture(`process.stdout.write(${map}[process.cwd()] ?? "{}");`));
+}
+
+/** JHON_BIN is bin for this test; its end puts back what was there (the file's fixture). */
+function useJhonBin(t: TestContext, bin: string): void {
 	const saved = process.env.JHON_BIN;
 	process.env.JHON_BIN = bin;
 	t.after(() => { if (saved === undefined) delete process.env.JHON_BIN; else process.env.JHON_BIN = saved; });
 }
+
+let noChange: string | undefined;
+/** The fixture every session starts from: no change selected, so the routing keeps its wording (R3-001: never the host's jhon). */
+const noChangeJhon = () => (noChange ??= jhonFixture(`process.stdout.write("{}");`));
+
+/** A status selecting change, its `Slice 1: a` still an outline (no task yet). */
+const outlineStatus = (change: string) => ({ ok: true, change, tasks: { total: 0, completed: 0, slices: [{ name: "Slice 1: a", total: 0, completed: 0, outline: true, tasks: [] }], current: "Slice 1: a" } });
+/** A status selecting change whose `Slice 1: a` already has its tasks. */
+const taskedStatus = (change: string) => ({ ok: true, change, tasks: { total: 2, completed: 1, slices: [{ name: "Slice 1: a", total: 2, completed: 1, outline: false, tasks: [] }], current: "Slice 1: a" } });
 const writerBlock = (r: any) => (r && "block" in r && /writer mode/.test(r.reason) ? r.reason as string : undefined);
 
 test("writer mode: an edit changing 19 lines passes, one changing 21 is refused toward a jhon-builder", async (t) => {
@@ -276,4 +308,95 @@ test("writer mode: a change's record under ldd/changes/ always passes and is not
 	assert.ok(writerBlock(await s.run("write", { path: "ldd/specs/a/spec.md", content: block(30) })), "a spec is not a change's record");
 	assert.ok(writerBlock(await s.run("write", { path: "ldd/changes.md", content: block(30) })), "only what lies under changes/");
 	assert.ok(writerBlock(await s.run("write", { path: "src/ldd/changes/c1/x.ts", content: block(30) })), "only the project's own ldd/");
+});
+
+// L11 B2 (S7 R3), the field's shape: the session is in the main checkout while the change works in
+// a linked worktree, so status in the session's folder selects no change. The answer must name the
+// worktree's outline slice, never announce the builder the route guard refuses.
+test("writer mode: when the session's folder selects no change, a linked worktree's outline slice is the answer", async (t) => {
+	const s = await session(t, "writer");
+	writeFileSync(join(s.repo, "a.txt"), "a\n");
+	git(s.repo, "add", ".");
+	git(s.repo, "commit", "-qm", "init");
+	const wt = join(tempDir("jhon-wguard-fallback-"), "c1");
+	git(s.repo, "worktree", "add", "-q", "-b", "feat/c1", wt);
+	statusPerFolder(t, { [wt]: outlineStatus("c1") });
+	const why = writerBlock(await s.call("write", { path: join(wt, "src", "big.ts"), content: block(30) }));
+	assert.ok(why, "past the limit");
+	assert.match(why!, /Slice 1 of c1 has no tasks yet: write Slice 1's tasks in tasks\.md first, then launch a jhon-builder \(subagent\) with a self-contained brief/);
+	assert.doesNotMatch(why!, /Launch a jhon-builder \(subagent\) now/, "never toward a builder the route guard refuses");
+});
+
+// L11 B2: two worktrees naming two changes tell which one this write is for nothing, as in
+// route-guard's builderSlice; the wording stays as it was.
+test("writer mode: two linked worktrees naming two changes keep the routing wording", async (t) => {
+	const s = await session(t, "writer");
+	writeFileSync(join(s.repo, "a.txt"), "a\n");
+	git(s.repo, "add", ".");
+	git(s.repo, "commit", "-qm", "init");
+	const home = tempDir("jhon-wguard-two-");
+	const wt1 = join(home, "c1"), wt2 = join(home, "c2");
+	git(s.repo, "worktree", "add", "-q", "-b", "feat/c1", wt1);
+	git(s.repo, "worktree", "add", "-q", "-b", "feat/c2", wt2);
+	statusPerFolder(t, { [wt1]: outlineStatus("c1"), [wt2]: outlineStatus("c2") });
+	const why = writerBlock(await s.call("write", { path: join(wt1, "src", "big.ts"), content: block(30) }));
+	assert.ok(why, "past the limit");
+	assert.ok(why!.includes(ROUTING), why);
+});
+
+// L11 B2: "only when the session root selects no change": the folder's own change decides first,
+// and another worktree's outline change never rewrites the answer.
+test("writer mode: the session's own change decides first, the linked worktrees only when it selects none", async (t) => {
+	const s = await session(t, "writer");
+	writeFileSync(join(s.repo, "a.txt"), "a\n");
+	git(s.repo, "add", ".");
+	git(s.repo, "commit", "-qm", "init");
+	const wt = join(tempDir("jhon-wguard-first-"), "c2");
+	git(s.repo, "worktree", "add", "-q", "-b", "feat/c2", wt);
+	statusPerFolder(t, { [s.repo]: taskedStatus("c1"), [wt]: outlineStatus("c2") });
+	const why = writerBlock(await s.call("write", { path: "big.ts", content: block(30) }));
+	assert.ok(why!.includes(ROUTING), why ?? "no answer");
+});
+
+// L11 B2, the verifier's regression: a jhon built from this tree, run as the field runs it — in the
+// main checkout it selects no change, in the change's linked worktree it selects c1, whose Slice 1
+// is only an outline.
+test("writer mode: the field's shape, a change in a linked worktree and jhon built from this tree", { timeout: 240_000 }, async (t) => {
+	const s = await session(t, "writer");
+	mkdirSync(join(s.repo, "openspec"), { recursive: true });
+	writeFileSync(join(s.repo, "openspec", "config.yaml"), "strict_tdd_policy: require\n");
+	git(s.repo, "add", ".");
+	git(s.repo, "commit", "-qm", "init");
+	const wt = join(tempDir("jhon-wguard-field-"), "c1");
+	git(s.repo, "worktree", "add", "-q", "-b", "feat/c1", wt);
+	mkdirSync(join(wt, "openspec", "changes", "c1"), { recursive: true });
+	writeFileSync(join(wt, "openspec", "changes", "c1", "tasks.md"), "## Slice 1: a\n\nDelivers: CA-01\n");
+	const bin = join(tempDir("jhon-wguard-jhon-"), "jhon");
+	execFileSync("go", ["build", "-o", bin, "./engine/cmd/jhon"], { cwd: REPO, stdio: ["ignore", "pipe", "pipe"] });
+	// The runtime root the built binary reads its contracts from.
+	const savedRoot = process.env.JHON_ROOT;
+	process.env.JHON_ROOT = REPO;
+	t.after(() => { if (savedRoot === undefined) delete process.env.JHON_ROOT; else process.env.JHON_ROOT = savedRoot; });
+	useJhonBin(t, bin);
+	const why = writerBlock(await s.call("write", { path: join(wt, "src", "big.ts"), content: block(30) }));
+	assert.ok(why, "past the limit");
+	assert.match(why!, /Slice 1 of c1 has no tasks yet: write Slice 1's tasks in tasks\.md first/);
+	assert.doesNotMatch(why!, /Launch a jhon-builder \(subagent\) now/);
+});
+
+// L10 R3-003: git answers --show-toplevel through symlinks, so the edited path's existing parent is
+// realpath'd too: a folder alias to the sibling worktree is the same repository's record.
+test("writer mode: a change's record reached through a symlinked folder alias of a sibling worktree passes", async (t) => {
+	const s = await session(t, "writer");
+	writeFileSync(join(s.repo, "a.txt"), "a\n");
+	git(s.repo, "add", ".");
+	git(s.repo, "commit", "-qm", "init");
+	const wt = join(tempDir("jhon-wguard-alias-"), "c1");
+	git(s.repo, "worktree", "add", "-q", "-b", "feat/c1", wt);
+	mkdirSync(join(wt, "openspec", "changes", "c1"), { recursive: true });
+	const alias = join(tempDir("jhon-wguard-alias-link-"), "alias");
+	symlinkSync(wt, alias);
+	assert.equal(await s.run("write", { path: join(alias, "openspec", "changes", "c1", "tasks.md"), content: block(80) }), undefined, "the record through the alias passes silently");
+	assert.equal(writerBlock(await s.run("write", { path: "e.ts", content: block(20) })), undefined, "it was not counted");
+	assert.ok(writerBlock(await s.run("write", { path: "f.ts", content: block(1) })), "20 + 1");
 });
