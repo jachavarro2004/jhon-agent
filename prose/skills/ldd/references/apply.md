@@ -5,7 +5,9 @@ first `## Slice` with one), in `openspec/changes/{change-name}/`; never
 the next slice's. A change with no tasks.md is the work the delegation
 names. A slice that is only an outline (its heading and `Delivers:` line,
 no task) has nothing to apply yet: route-guard refuses the launch and says
-to write its tasks in tasks.md first. That is the orchestrator's, so report
+to write its tasks in tasks.md first, and a brief naming that outline slice
+is that launch even when it also names a slice that has tasks. That is the
+orchestrator's, so report
 the refusal and do not write them as the slice's work. The specs are the
 acceptance criteria and the design the approach. A gap found while building
 (a missing scenario, a contract or a migration not foreseen) goes back to

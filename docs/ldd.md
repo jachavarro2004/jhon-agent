@@ -556,7 +556,9 @@ before apply`, and route-guard refuses a `jhon-builder` launched for that
 slice, naming the slice it waits on: `write Slice <n>'s tasks in tasks.md
 first (jhon status: next tasks)`. The refusal stops the launch, never the
 write, and a builder whose brief names a slice that has tasks (a done
-slice's remediation) passes.
+slice's remediation) passes. One whose brief names the outline slice is a
+launch for it, even when it names a slice that has tasks with it; `Slice-1`
+and `Slice 01` name Slice 1.
 
 The merge holds every step the notes name. `jhon deliver check <change>
 --action merge` is not ready without them, and every way of moving the

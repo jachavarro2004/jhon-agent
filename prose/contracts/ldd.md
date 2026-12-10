@@ -195,7 +195,11 @@ Slice <n>` heading and `Delivers:` line, no task), route-guard refuses a
 first (jhon status: next tasks)`, because LDD tasks a slice before anyone
 applies it. The refusal stops the launch only: writing those tasks is never
 refused. A builder whose brief names a slice that has tasks (a done slice's
-remediation) passes, and every agent that is not a builder is unaffected.
+remediation) passes, and every agent that is not a builder is unaffected. A
+brief that names the outline slice is a launch for it, even when it names a
+slice that has tasks with it (`Apply Slice 2 of c1; Slice 1 left the helper
+you reuse` while Slice 2 is only an outline), and `Slice-1` and `Slice 01`
+name Slice 1.
 
 Status suggests one of `propose`, `spec`, `design`, `tasks`, `apply`,
 `verify`, `archive`, `select-change`, or `start-change`: the next step the

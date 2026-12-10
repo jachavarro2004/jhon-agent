@@ -128,7 +128,7 @@ func TestMergeCheckWaitsForOutlinedSlicesUnderDeliveryChange(t *testing.T) {
 func TestStatusNotesAnOutlineSliceBeforeApply(t *testing.T) {
 	t.Parallel()
 	first := "## Slice 1: a\n\nDelivers: x\n\n- [x] 1.1 a\n\n"
-	const note = "Slice 2: b has no tasks: write them before apply"
+	const note = "Slice 2 has no tasks: write them before apply"
 	root := recordRepo(t, map[string]string{"openspec/changes/c1/tasks.md": first + "## Slice 2: b\n\nDelivers: y\n", "openspec/changes/c1/verify-report.md": "verdict: pass\n"})
 	s := lddtest.StatusJSON(t, root, "c1")
 	lddtest.Equal(t, s["next"], "tasks", s["notes"])

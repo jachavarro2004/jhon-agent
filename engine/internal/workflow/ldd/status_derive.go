@@ -269,7 +269,7 @@ func (g gitReads) derive(root, change, branch string, tdd lddconfig.StrictTdd, r
 	// stops only the launch (OutlineSlice).
 	if next == tasksPhase {
 		if name := currentOutline(tasks); name != "" {
-			notes = append(notes, name+" has no tasks: write them before apply")
+			notes = append(notes, SliceNoun(name)+" has no tasks: write them before apply")
 		}
 	}
 	// Never suggest archive where `jhon archive` refuses (T223): before the
@@ -383,26 +383,59 @@ func (g gitReads) derive(root, change, branch string, tdd lddconfig.StrictTdd, r
 	}, nil
 }
 
-// sliceMention matches a slice a brief names, `Slice <n>`, however its
-// heading spells the rest.
-var sliceMention = lazyregexp.New(`(?i)\bslice\s+(\d+)\b`)
+// sliceMention matches a slice a brief names: `Slice 1`, `Slice-1` and
+// `Slice 01` alike, however its heading spells the rest.
+var sliceMention = lazyregexp.New(`(?i)\bslice[\s_-]+0*(\d+)\b`)
 
 // OutlineSlice is the slice a jhon-builder may not be launched for (S7 R1,
 // L5): the current slice of tasks when it holds no task yet, an outline, and
-// no slice brief names (`Slice <n>`) holds one. The carve-out is the owner's
-// (L6): a builder whose brief names a slice that has tasks, a done slice's
-// remediation, passes. ok is false when the launch is no outline's: the
+// the launch is for it. ok is false when the launch is no outline's: the
 // current slice holds a task, tasks.md names no slice, or the brief names a
-// slice that has them. The record is never refused; this stops the launch,
-// as LDD asks the tasks be written before applying the slice.
+// slice that has tasks and not the outline. The carve-out is the owner's
+// (L6): a builder whose brief names a slice that has tasks, a done slice's
+// remediation, passes; one whose brief also names the outline slice is a
+// launch for the outline (B1). The record is never refused; this stops the
+// launch, as LDD asks the tasks be written before applying the slice.
 func OutlineSlice(tasks TaskProgress, brief string) (slice string, ok bool) {
+	name := currentOutline(tasks)
+	if name == "" {
+		return "", false
+	}
+	if number, ok := sliceNumberOf(name); ok && slices.Contains(namedSlices(brief), number) {
+		return name, true
+	}
 	if namedTaskedSlice(brief, tasks) {
 		return "", false
 	}
-	if name := currentOutline(tasks); name != "" {
-		return name, true
+	return name, true
+}
+
+// SliceNoun is a slice's name as a message says it: its `Slice <n>`, the
+// title a heading writes after the colon left out.
+func SliceNoun(name string) string {
+	noun, _, _ := strings.Cut(name, ":")
+	return strings.TrimSpace(noun)
+}
+
+// sliceNumberOf is the number a slice's name carries: `Slice 3: x` is 3.
+func sliceNumberOf(name string) (int, bool) {
+	number := sliceNumber.FindStringSubmatch(name)
+	if number == nil {
+		return 0, false
 	}
-	return "", false
+	n, err := strconv.Atoi(number[1])
+	return n, err == nil
+}
+
+// namedSlices is the number of every slice brief names.
+func namedSlices(brief string) []int {
+	var out []int
+	for _, m := range sliceMention.FindAllStringSubmatch(brief, -1) {
+		if n, err := strconv.Atoi(m[1]); err == nil {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 // currentOutline is the name of the current slice of tasks when it holds no
@@ -421,15 +454,11 @@ func currentOutline(t TaskProgress) string {
 // least one task: the builder is launched for that slice, not for the
 // outline's.
 func namedTaskedSlice(brief string, tasks TaskProgress) bool {
-	for _, m := range sliceMention.FindAllStringSubmatch(brief, -1) {
-		if slices.ContainsFunc(tasks.Slices, func(s SliceProgress) bool {
-			number := sliceNumber.FindStringSubmatch(s.Name)
-			return s.Total > 0 && number != nil && number[1] == m[1]
-		}) {
-			return true
-		}
-	}
-	return false
+	named := namedSlices(brief)
+	return slices.ContainsFunc(tasks.Slices, func(s SliceProgress) bool {
+		n, ok := sliceNumberOf(s.Name)
+		return ok && s.Total > 0 && slices.Contains(named, n)
+	})
 }
 
 // baseName is how a command names the base the change in root is measured

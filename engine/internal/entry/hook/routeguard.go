@@ -50,7 +50,10 @@ import (
 //     heading and `Delivers:` line, no task), the launch is refused, naming
 //     the slice whose tasks tasks.md owes first (S7 R1, L5; contracts/ldd.md,
 //     "The record"). A builder whose brief names a slice that has tasks (a
-//     done slice's remediation, L6) passes.
+//     done slice's remediation, L6) passes, and one that names the outline
+//     slice does not. The change is the one `jhon status` selects, or the one
+//     the repository's linked worktrees name; a checkout with no layout of
+//     its own judges a launch the change's worktree answers.
 //   - The jhon-checker agent may always be launched, on any route. Prism reviewers run
 //     without asking when Prism review is due (risk at the verified tier, or
 //     review_required naming 4r), which the owner approved; its correction
@@ -152,6 +155,12 @@ func RouteGuard(args []string, io IO) int {
 		}
 		if edits {
 			fmt.Fprint(io.Out, noteJSON(setUpEditNote()))
+		}
+		// The change may work in a linked worktree that has the layout this
+		// checkout lacks: the outline refusal is the field shape's and holds
+		// here too (A3, routeguard_builder_tasks.go).
+		if why := builderRefusal(top, p); why != "" {
+			return block(why)
 		}
 		return 0
 	}
