@@ -29,8 +29,8 @@ class RealPytestResults(unittest.TestCase):
         run = subprocess.run([sys.executable, HERE / 'results.py', 'selector'],
                              capture_output=True, text=True, check=True)
         pattern = re.compile(run.stdout.strip())
-        self.assertEqual(len([n for n in NAMES if '/' not in n]), 25)
-        self.assertEqual(len(NAMES), 41)
+        self.assertEqual(len([n for n in NAMES if '/' not in n]), 29)
+        self.assertEqual(len(NAMES), 45)
         for name in NAMES:
             self.assertEqual(bool(pattern.search(name)), '/' not in name)
             self.assertIsNone(pattern.search('Not' + name))

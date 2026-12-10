@@ -149,6 +149,23 @@ nearest earlier environment is the one whose rows were written last that has
 the test; Jhon's plugin reads them once, read-only, when pytest has
 collected, and only when the checkout's environment lacks a duration.
 
+The estimate of a narrowed run (`lib: pytest-testmon would run about 3588 of
+its 3590 tests, 14 min of 14 min by the last recorded durations`) counts the
+tests whose fingerprints reference a file pytest-testmon will judge, never
+only the files `git diff` names: one whose recorded version is NULL or
+differs from the tree's, in the environment the run uses or the one a new
+environment copies from. pytest-testmon versions a file by what is on disk:
+git's index blob sha for a file git tracks and sees unmodified, else the git
+blob sha of its CRLF-normalized bytes (all files, the `.venv`'s included, so
+a shared module every test imports or a virtual environment that grew
+counts, however little the change's own diff names); a record python3
+cannot read leaves the estimate on the changed files the change names, and
+the run says so. A run estimated past 10 minutes says so before it starts,
+with the files that select its tests, the largest reach first, at most three
+(`lib: pytest-testmon's run is estimated at 14 min:
+backend/apps/svc/src/infrastructure/api/deps.py reaches 3578 tests`); it
+never blocks a run and changes no exit code.
+
 When no test module changed in a project whose record holds few of its
 modules, the run is never an empty one that passes: pytest-testmon runs
 what the record holds stale and every test of the modules it holds none of,

@@ -230,8 +230,8 @@ func (p *Private) Finish(code *int, w *Watch) (published bool, refused string) {
 	// The copy keeps every environment's tests the record holds that this
 	// run did not run, and over a partial record, what the record holds as
 	// not run that pytest-testmon forgot in this run (T299 B2, T336).
-	if !publishObserved(p.file, p.data, p.original, p.root, p.env, &p.unread, p.completed) {
-		return false, unsafePublish
+	if ok, why := publishObserved(p.file, p.data, p.original, p.root, p.env, &p.unread, p.completed); !ok {
+		return false, publishNote(why)
 	}
 	return true, ""
 }

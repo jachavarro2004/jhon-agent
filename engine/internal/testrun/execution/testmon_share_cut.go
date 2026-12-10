@@ -38,8 +38,8 @@ func keepCut(file, data, root string, w *Watch, env string, u *unread, expected 
 	if ok && had.Ran >= c.Ran {
 		return Counts{}, false, ""
 	}
-	if !publishObserved(file, data, expected, root, env, u, completed) {
-		return Counts{}, false, unsafePublish
+	if ok, why := publishObserved(file, data, expected, root, env, u, completed); !ok {
+		return Counts{}, false, publishNote(why)
 	}
 	if now, sound := TestmonCountsIn(data, env); sound {
 		c = now

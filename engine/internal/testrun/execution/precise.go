@@ -338,6 +338,51 @@ func minutes(s float64) string {
 	return fmt.Sprintf("%d min", int(s/60+0.5))
 }
 
+// Estimate is what pytest-testmon's run would take, by the durations the
+// record holds: "14 min".
+func (r Reach) Estimate() string { return minutes(r.SelectSeconds) }
+
+// Long is whether the run is estimated past WideSeconds, the ten minutes
+// past which a note names it before it starts (P40b E2).
+func (r Reach) Long() bool { return r.SelectSeconds > WideSeconds }
+
+// LongRun is what a run estimated past WideSeconds says before it starts
+// (P40b E2): its estimated minutes and the files whose fingerprints select
+// its tests, the largest reach first, at most three, as reachers names them
+// (TestmonReachers); "" when the estimate is not past it. A run no file
+// selects (only tests the record marks failed or holds as not run yet) names
+// what the record holds of them.
+func (r Reach) LongRun(reachers map[string][]string) string {
+	if !r.Long() {
+		return ""
+	}
+	type cause struct {
+		file  string
+		tests int
+	}
+	var causes []cause
+	for f, tests := range reachers {
+		if len(tests) > 0 {
+			causes = append(causes, cause{f, len(tests)})
+		}
+	}
+	slices.SortFunc(causes, func(a, b cause) int {
+		if a.tests != b.tests {
+			return b.tests - a.tests
+		}
+		return strings.Compare(a.file, b.file)
+	})
+	line := "pytest-testmon's run is estimated at " + r.Estimate()
+	if len(causes) == 0 {
+		return fmt.Sprintf("%s: the record marks %d tests failed and %d not run yet", line, r.Failed, r.Pending)
+	}
+	var said []string
+	for _, c := range causes[:min(3, len(causes))] {
+		said = append(said, fmt.Sprintf("%s reaches %d tests", c.file, c.tests))
+	}
+	return line + ": " + strings.Join(said, ", ")
+}
+
 // TestmonReach is what the record at data says a run in the environment env
 // would select when files (relative to the record's rootdir, the
 // repository's top level) changed: env's tests only, every test when env is

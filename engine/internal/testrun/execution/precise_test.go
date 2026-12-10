@@ -23,6 +23,36 @@ func TestEveryNewTestmonCommandPinsVersion241(t *testing.T) {
 	}
 }
 
+// P40b E2: a run whose estimate is past ten minutes says so before it
+// starts, with the files whose fingerprints select it, the largest reach
+// first, at most three; a shorter one says nothing, and one no file selects
+// names what the record holds of the tests it runs.
+func TestReachLongRun(t *testing.T) {
+	reachers := map[string][]string{
+		"lib/deps.py": {"t1", "t2", "t3"},
+		"lib/a.py":    {"t1", "t2"},
+		"lib/b.py":    {"t1", "t2"},
+		"lib/c.py":    {"t1", "t2"},
+	}
+	for _, c := range []struct {
+		name   string
+		reach  Reach
+		files  map[string][]string
+		wanted string
+	}{
+		{"well under", Reach{SelectSeconds: 599, AllTime: 599}, reachers, ""},
+		{"ten minutes", Reach{SelectSeconds: 600, AllTime: 600}, reachers, ""},
+		{"over the threshold, the largest reach first, at most three", Reach{SelectSeconds: 855, AllTime: 855}, reachers,
+			"pytest-testmon's run is estimated at 14 min: lib/deps.py reaches 3 tests, lib/a.py reaches 2 tests, lib/b.py reaches 2 tests"},
+		{"no file selects a test", Reach{SelectSeconds: 855, Failed: 4, Pending: 2}, nil,
+			"pytest-testmon's run is estimated at 14 min: the record marks 4 tests failed and 2 not run yet"},
+	} {
+		if got := c.reach.LongRun(c.files); got != c.wanted {
+			t.Errorf("%s: LongRun = %q, want %q", c.name, got, c.wanted)
+		}
+	}
+}
+
 func TestPreciseRunsPytestUnderTestmon(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", "/cache")
 	got, ok := Precise("uv run --extra dev pytest", "/repo", "backend/apps/svc", false)

@@ -9,11 +9,13 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/lazyregexp"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/typed"
 )
 
 // mergeWAL merges a database's write-ahead log into it.
@@ -102,24 +104,47 @@ var contains17 string
 
 // publish makes the record file tmp the record data, in one rename: a reader
 // opens the old record or the new one, never a part of either. The record is
-// 0644 whatever tmp was (T256).
+// 0644 whatever tmp was (T256). A first run's refusal is a record that
+// appeared or was planted, not a run's verdict: its note is the note alone.
 func publish(tmp, data string, expected os.FileInfo, root, env string, u *unread) bool {
-	return publishObserved(tmp, data, expected, root, env, u, nil)
+	ok, _ := publishObserved(tmp, data, expected, root, env, u, nil)
+	return ok
 }
 
-func publishObserved(tmp, data string, expected os.FileInfo, root, env string, u *unread, completed []string) bool {
+// publishNote is the note of a publication refused: the record's original
+// kept, and why the guard kept it when it said so.
+func publishNote(why string) string {
+	if why == "" {
+		return unsafePublish
+	}
+	return unsafePublish + " (" + why + ")"
+}
+
+// reasonShown is how much of a refusal's reason the note shows.
+const reasonShown = 120
+
+// guardWhy is the reason a refusal script printed: its first line, as the
+// terminal gets it, clipped.
+func guardWhy(out []byte) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(string(out)), "\n")
+	return typed.Shown(shorten(line, reasonShown))
+}
+
+// publishObserved is publish of a run's file that also names the reason the
+// guard refused it, "" when another step did.
+func publishObserved(tmp, data string, expected os.FileInfo, root, env string, u *unread, completed []string) (ok bool, why string) {
 	// Lock the directory only during publication: no unlinkable lock file and no lock during pytest.
 	dir, err := os.Open(filepath.Dir(data))
 	if err != nil {
-		return false
+		return false, ""
 	}
 	defer dir.Close()
 	if !regularRun(tmp) || syscall.Flock(int(dir.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil || !unchanged(data, expected) {
-		return false
+		return false, ""
 	}
 	version, err := recordVersion(tmp)
 	if err != nil || version == "" {
-		return false
+		return false, ""
 	}
 	guard := func(src string, candidate os.FileInfo) bool {
 		_, err := recordPython(guardRename, src, data, identityOf(expected), identityOf(candidate))
@@ -128,43 +153,44 @@ func publishObserved(tmp, data string, expected os.FileInfo, root, env string, u
 	var afterPublish func()
 	if expected != nil {
 		if old, err := recordVersion(data); err != nil || old != version || !guard("", nil) {
-			return false
+			return false, ""
 		}
 		if version == "2.4.1" {
 			var ok bool
 			afterPublish, ok = mergeEnvironments(data, tmp, root, env, u)
 			if !ok {
-				return false
+				return false, ""
 			}
 		}
 	}
 	merge(tmp)
 	candidate, err := os.Lstat(tmp)
 	if err != nil || !candidate.Mode().IsRegular() {
-		return false
+		return false, ""
 	}
 	if expected != nil && version == "2.4.2" {
 		source, sourceOK := sqliteFile(data)
 		copy, copyOK := sqliteFile(tmp)
 		if !sourceOK || !copyOK {
-			return false
+			return false, ""
 		}
 		observed, err := json.Marshal(completed)
 		if err != nil {
-			return false
+			return false, ""
 		}
-		if _, err := recordPythonInput(bytes.NewReader(observed), contains17, copy, source, env); err != nil {
-			return false
+		out, err := recordPythonInput(bytes.NewReader(observed), contains17, copy, source, env)
+		if err != nil {
+			return false, guardWhy(out)
 		}
 	}
 	shareable(tmp)
 	if !guard(tmp, candidate) {
-		return false
+		return false, ""
 	}
 	if afterPublish != nil {
 		afterPublish()
 	}
-	return true
+	return true, ""
 }
 
 // drop removes a record file and what sqlite keeps beside it.

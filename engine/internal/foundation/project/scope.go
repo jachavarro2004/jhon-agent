@@ -82,7 +82,7 @@ var ReadGitTime = 5 * time.Second
 // ReadGit runs read-only git in dir, without inherited GIT_* variables; ok
 // is false on failure, and past ReadGitTime.
 func ReadGit(dir string, args ...string) (string, bool) {
-	out, err := gitWithin(min(ReadGitTime, GitReadTime()), nil, dir, readArgs(args)...).Output()
+	out, err := GroupKillOutput(gitWithin(min(ReadGitTime, GitReadTime()), nil, dir, readArgs(args)...))
 	if err != nil {
 		return "", false
 	}
@@ -223,7 +223,7 @@ func NeutralGitEnv(dir string) []string {
 // would break every git diff. Read with `git config --name-only`, which
 // runs no program; nil when there are none.
 func gitDiffPrograms(dir string) [][2]string {
-	out, err := ReadGitCmd(dir, "config", "--name-only", "-z", "--get-regexp", `^diff\.(external|.*\.(textconv|command))$`).Output()
+	out, err := GroupKillOutput(ReadGitCmd(dir, "config", "--name-only", "-z", "--get-regexp", `^diff\.(external|.*\.(textconv|command))$`))
 	if err != nil {
 		return nil
 	}
@@ -441,7 +441,7 @@ func gitFilters(dir string, args []string) [][2]string {
 	if len(args) == 0 || !slices.Contains(filterCommands, args[0]) {
 		return nil
 	}
-	out, err := ReadGitCmd(dir, "config", "--name-only", "-z", "--get-regexp", `^filter\..*\.(clean|smudge|process)$`).Output()
+	out, err := GroupKillOutput(ReadGitCmd(dir, "config", "--name-only", "-z", "--get-regexp", `^filter\..*\.(clean|smudge|process)$`))
 	if err != nil {
 		return nil
 	}

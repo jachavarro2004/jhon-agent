@@ -397,6 +397,10 @@ func runExecutions(argv []string) (int, error) {
 	// to the CI, whose green checks test the delivery. A narrowed run's
 	// estimate is a note, for announcing when it should end.
 	estimates := map[string]execution.Reach{}
+	// judged is the files of each project's record that pytest-testmon will
+	// judge for this tree (execution.TestmonJudged): what its estimate counts
+	// (P40b E1).
+	judged := map[string][]string{}
 	// How each project's tests are narrowed, and an own run's module count.
 	narrowed, modules := map[string]string{}, map[string]int{}
 	// Each pytest project's record state, read once, and what a usable one
@@ -433,6 +437,27 @@ func runExecutions(argv []string) (int, error) {
 	// envs is the pytest-testmon environment whose tests each project's
 	// record is read for (execution.CurrentEnv): "" reads every test (T336).
 	envs := map[string]string{}
+	// estimateOf is what pytest-testmon would run of p's tests: the tests
+	// whose fingerprints reference a file its record's versions differ from
+	// the tree for, in the environment the run uses or the one its new
+	// environment copies from, and the ones the record marks failed or holds
+	// as not run yet (execution.TestmonJudged, TestmonReach). A change no
+	// `git diff` names (a shared module another checkout recorded) selects
+	// them all, and the change's own files are only the fallback for a record
+	// python3 cannot read, said.
+	estimateOf := func(p string, r execution.Reach) execution.Reach {
+		files, ok := execution.TestmonJudged(top, reads[p], envs[p])
+		if !ok {
+			n := fmt.Sprintf("%s: pytest-testmon's record could not be read, so the estimate counts the changed Python files the change names, not the ones its record judges", p)
+			scopeReasons = append(scopeReasons, n)
+			return r
+		}
+		judged[p] = files
+		if est, ok := execution.TestmonReach(reads[p], envs[p], files); ok {
+			return est
+		}
+		return r
+	}
 	// wide is why the run of p is wide, "" when it is not; byReach is whether
 	// its usable record says so, and so can still narrow the touched modules.
 	wide := func(p string) (why string, byReach bool) {
@@ -447,7 +472,7 @@ func runExecutions(argv []string) (int, error) {
 		}
 		if _, ok := cutRec[p]; ok {
 			if r, ok := reaches[p]; ok && r.Total > 0 {
-				estimates[p] = r
+				estimates[p] = estimateOf(p, r)
 			}
 			return "", false
 		}
@@ -458,7 +483,7 @@ func runExecutions(argv []string) (int, error) {
 			if r.Wide() {
 				return "the change reaches " + r.String(), true
 			}
-			estimates[p] = r
+			estimates[p] = estimateOf(p, r)
 		}
 		return "", false
 	}
@@ -718,6 +743,14 @@ func runExecutions(argv []string) (int, error) {
 			steps[p][i].command = c
 			narrowed[p] = "testmon"
 			precise = append(precise, p)
+			// A run estimated past ten minutes says so before it starts, with
+			// the files that select its tests and never blocking it (P40b E2).
+			if r, ok := estimates[p]; ok && r.Long() {
+				reachers, _ := execution.TestmonReachers(reads[p], envs[p], judged[p])
+				n := p + ": " + r.LongRun(reachers)
+				steps[p][i].notes = append(steps[p][i].notes, n)
+				scopeReasons = append(scopeReasons, n)
+			}
 			failedOnly(p, i)
 			unheldSaid(p, i)
 		}

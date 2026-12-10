@@ -119,7 +119,9 @@ func recordPythonFiles(input io.Reader, files []*os.File, script string, args ..
 	out := &capped{limit: boundedfile.RecordOutputLimit, over: cancel}
 	cmd.Stdout = out
 	cmd.WaitDelay = 5 * time.Second
-	err := cmd.Run()
+	// GroupKillRun holds this goroutine on its thread from Start until Wait
+	// returns: the child dies with the thread that forked it otherwise (T0).
+	err := project.GroupKillRun(cmd)
 	if out.exceeded {
 		return nil, errOutputOver
 	}

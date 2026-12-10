@@ -18,5 +18,12 @@ func groupKill(cmd *exec.Cmd, stalled func()) {
 // testmon record, T324).
 func GroupKill(cmd *exec.Cmd) { groupKill(cmd, func() {}) }
 
+// GroupKillRun is Run for a command groupKill or GroupKill configured:
+// there is no parent-death signal here to follow the thread that forked it.
+func GroupKillRun(cmd *exec.Cmd) error { return cmd.Run() }
+
+// GroupKillOutput is Output for such a command.
+func GroupKillOutput(cmd *exec.Cmd) ([]byte, error) { return cmd.Output() }
+
 // EndGitReads does nothing where there is no /proc to list them.
 func EndGitReads() {}
