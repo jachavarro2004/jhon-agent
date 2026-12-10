@@ -11,9 +11,20 @@ import (
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
+// schema17Project is a project whose pytest-testmon record is a format 17
+// one (2.4.2). The record is the one a run at the change's base leaves, and
+// the checkout holds every file it names at the version it records:
+// lib/tests/test_other.py is the base's, and the change that follows edits
+// lib/util.py only. So pytest-testmon judges one file of the three (and its
+// one test), as a real record does (P40b E1).
 func schema17Project(t *testing.T) *lddtest.PytestProject {
 	t.Helper()
 	p := lddtest.NewPytestProject(t)
+	support.Write(t, p.Root, map[string]string{"lib/tests/test_other.py": "def test_other():\n    pass\n"})
+	support.Git(t, p.Root, "add", "-A")
+	support.Git(t, p.Root, "commit", "-q", "-m", "the tests the record holds")
+	support.Git(t, p.Root, "tag", "-f", "base")
+	support.Write(t, p.Root, map[string]string{"lib/util.py": "X = 4\n"})
 	if err := os.MkdirAll(filepath.Dir(p.Data), 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -26,9 +37,10 @@ with sqlite3.connect(sys.argv[1]) as c:
  create table fp(id integer primary key, file_id integer, checksums blob, stale integer);
  create table test(environment_id integer, file_id integer, name text, duration real, failed integer, forced integer, deps blob);
  insert into environment values(1,'env','','3.12');
- insert into file values(1,1,'lib/util.py','abc'),(2,1,'lib/tests/test_util.py','def'),(3,1,'lib/tests/test_other.py','ghi');
  insert into fp values(1,1,x'01000000',0),(2,2,x'02000000',0),(3,3,x'03000000',0);
- insert into test values(1,2,'::test_x',1,0,0,x'0100000002000000'),(1,3,'::test_other',9,0,0,x'03000000');''')`, p.Data).CombinedOutput()
+ insert into test values(1,2,'::test_x',1,0,0,x'0100000002000000'),(1,3,'::test_other',9,0,0,x'03000000');''')
+ c.execute("insert into file values(1,1,'lib/util.py',?),(2,1,'lib/tests/test_util.py',?),(3,1,'lib/tests/test_other.py',?)", (sys.argv[2], sys.argv[3], sys.argv[4]))`, p.Data,
+		lddtest.Version("X = 3\n"), lddtest.Version("def test_x(): pass\n"), lddtest.Version("def test_other():\n    pass\n")).CombinedOutput()
 	if err != nil {
 		t.Fatal(err)
 	}

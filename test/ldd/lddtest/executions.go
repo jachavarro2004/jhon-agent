@@ -1,9 +1,11 @@
 package lddtest
 
 import (
+	"crypto/sha1"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,11 +17,34 @@ import (
 	"github.com/jachavarro2004/jhon-agent/test/support"
 )
 
+// Version is the version pytest-testmon records for a file of a checkout:
+// git's blob sha of its CRLF-normalized bytes, the version of a file it reads,
+// which equals the index entry of a file git stores as it is (P40b E1).
+func Version(content string) string {
+	b := []byte(strings.ReplaceAll(content, "\r\n", "\n"))
+	h := sha1.New()
+	fmt.Fprintf(h, "blob %d\x00", len(b))
+	h.Write(b)
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// The content of the two files the records here name, so that every one of
+// them holds a version the checkout really had: lib/util.py as the change's
+// base leaves it and the change edits, and lib/other.py as every checkout of
+// the change leaves it (the change does not touch it). A record naming a
+// version no tree ever had makes pytest-testmon judge the file, and Jhon's
+// estimate count it (P40b E1).
+const (
+	BaseUtil  = "X = 2\n"
+	OtherFile = "Y = 0\n"
+)
+
 // FakeRecord writes at path a pytest-testmon record as pytest-testmon 2.4.1
 // leaves a run that finished ran of lib's tests and collected pending more
 // (measured, T299): a test that ran has a duration and a fingerprint with
-// its file's sha (here of lib/other.py, which the change does not touch);
-// one not run yet has neither, its fingerprint its own module's.
+// its file's version (here of lib/other.py, OtherFile's, which the change
+// does not touch); one not run yet has neither, its fingerprint its own
+// module's, to be judged.
 func FakeRecord(t *testing.T, path string, ran, pending int) {
 	t.Helper()
 	if _, err := exec.LookPath("python3"); err != nil {
@@ -32,7 +57,7 @@ c.execute("insert into environment values (1, 'default', '', '3.12')")
 ran, pending = int(sys.argv[2]), int(sys.argv[3])
 c.execute("insert into file_fp values (2, 'lib/tests/test_util.py', x'02', null, null)")
 if ran:
-    c.execute("insert into file_fp values (1, 'lib/other.py', x'01', 1.0, 'abc')")
+    c.execute("insert into file_fp values (1, 'lib/other.py', x'01', 1.0, ?)", (sys.argv[4],))
 for i in range(ran + pending):
     c.execute("insert into test_execution values (?, 1, ?, ?, 0, 0)", (i, "lib/tests/test_util.py::test_%d" % i, 10 if i < ran else None))
     c.execute("insert into test_execution_file_fp values (?, ?)", (i, 1 if i < ran else 2))
@@ -41,7 +66,7 @@ c.commit()`
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := exec.Command("python3", "-I", "-c", script, path, strconv.Itoa(ran), strconv.Itoa(pending)).CombinedOutput(); err != nil {
+	if out, err := exec.Command("python3", "-I", "-c", script, path, strconv.Itoa(ran), strconv.Itoa(pending), Version(OtherFile)).CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))
 	}
 }
@@ -151,8 +176,8 @@ func (p *PytestProject) OtherRecord(t *testing.T, failed int) string {
 }
 
 // WriteRecord writes at db a record of lib's 10 tests, failed of them marked
-// failed, all of which ran lib/other.py only: a change to lib/util.py
-// reaches none of them.
+// failed, all of which ran lib/other.py only, the version the checkout still
+// has: a change to lib/util.py reaches none of them.
 func WriteRecord(t *testing.T, db string, failed int) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(db), 0o755); err != nil {
@@ -162,13 +187,13 @@ func WriteRecord(t *testing.T, db string, failed int) {
 	script := `import sqlite3, sys
 c = sqlite3.connect(sys.argv[1])
 c.executescript("create table test_execution (id integer primary key, environment_id integer, test_name text, duration float, failed bit, forced bit); create table file_fp (id integer primary key, filename text, method_checksums blob, mtime float, fsha text); create table test_execution_file_fp (test_execution_id integer, fingerprint_id integer)")
-c.execute("insert into file_fp values (1, 'lib/other.py', x'00', 0, 'b')")
+c.execute("insert into file_fp values (1, 'lib/other.py', x'00', 0, ?)", (sys.argv[3],))
 for i in range(10):
     c.execute("insert into test_execution values (?, 1, ?, 6, ?, 0)", (i, "lib/tests/test_other.py::t%d" % i, 1 if i < int(sys.argv[2]) else 0))
     c.execute("insert into test_execution_file_fp values (?, 1)", (i,))
 c.executescript("pragma user_version=15; create table if not exists metadata(dataid text primary key, data text); create table if not exists environment(id integer primary key, environment_name text, system_packages text, python_version text);")
 c.commit()`
-	if out, err := exec.Command("python3", "-I", "-c", script, db, strconv.Itoa(failed)).CombinedOutput(); err != nil {
+	if out, err := exec.Command("python3", "-I", "-c", script, db, strconv.Itoa(failed), Version(OtherFile)).CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))
 	}
 }
@@ -289,7 +314,13 @@ func NewPytestProject(t *testing.T) *PytestProject {
 	if _, err := exec.LookPath("python3"); err != nil {
 		t.Skip("python3 reads the pytest-testmon record")
 	}
-	root := NodeWorkspace(t, map[string]string{"openspec/config.yaml": "test_command_override:\n  lib: uv run --extra dev pytest\n  app: true\n  tool: true\n  other: true\n"})
+	root := NodeWorkspace(t, map[string]string{
+		"openspec/config.yaml": "test_command_override:\n  lib: uv run --extra dev pytest\n  app: true\n  tool: true\n  other: true\n",
+		// The versions the records here name: the change edits lib/util.py
+		// from what its base holds, and leaves lib/other.py as it is.
+		"lib/util.py":  BaseUtil,
+		"lib/other.py": OtherFile,
+	})
 	support.Git(t, root, "checkout", "-q", "-b", "feat")
 	support.Write(t, root, map[string]string{"lib/util.py": "X = 3\n", "lib/tests/test_util.py": "def test_x(): pass\n"})
 	support.Git(t, root, "add", "-A")
@@ -304,13 +335,13 @@ func NewPytestProject(t *testing.T) *PytestProject {
 	script := `import sqlite3, sys
 c = sqlite3.connect(sys.argv[1])
 c.executescript("create table test_execution (id integer primary key, environment_id integer, test_name text, duration float, failed bit, forced bit); create table file_fp (id integer primary key, filename text, method_checksums blob, mtime float, fsha text); create table test_execution_file_fp (test_execution_id integer, fingerprint_id integer)")
-c.execute("insert into file_fp values (1, 'lib/util.py', x'00', 0, 'a'), (2, 'lib/other.py', x'00', 0, 'b')")
+c.execute("insert into file_fp values (1, 'lib/util.py', x'00', 0, ?), (2, 'lib/other.py', x'00', 0, ?)", (sys.argv[2], sys.argv[3]))
 for i in range(4):
     c.execute("insert into test_execution values (?, 1, ?, 10, 0, 0)", (i, "t%d" % i))
     c.execute("insert into test_execution_file_fp values (?, ?)", (i, 1 if i < 1 else 2))
 c.executescript("pragma user_version=15; create table if not exists metadata(dataid text primary key, data text); create table if not exists environment(id integer primary key, environment_name text, system_packages text, python_version text);")
 c.commit()`
-	if out, err := exec.Command("python3", "-I", "-c", script, made).CombinedOutput(); err != nil {
+	if out, err := exec.Command("python3", "-I", "-c", script, made, Version(BaseUtil), Version(OtherFile)).CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))
 	}
 	cache := filepath.Join(scratch, "cache")
@@ -439,12 +470,12 @@ func (p *PytestProject) WideRecord(t *testing.T) string {
 	script := `import sqlite3, sys
 c = sqlite3.connect(sys.argv[1])
 c.executescript("create table test_execution (id integer primary key, environment_id integer, test_name text, duration float, failed bit, forced bit); create table file_fp (id integer primary key, filename text, method_checksums blob, mtime float, fsha text); create table test_execution_file_fp (test_execution_id integer, fingerprint_id integer)")
-c.execute("insert into file_fp values (1, 'lib/util.py', x'00', 0, 'a'), (2, 'lib/other.py', x'00', 0, 'b')")
+c.execute("insert into file_fp values (1, 'lib/util.py', x'00', 0, ?), (2, 'lib/other.py', x'00', 0, ?)", (sys.argv[2], sys.argv[3]))
 c.execute("insert into test_execution values (1, 1, 'lib/tests/test_util.py::test_x', 720, 0, 0), (2, 1, 'lib/tests/test_util.py::test_untouched', 1, 0, 0), (3, 1, 'lib/tests/test_other.py::test_z', 1, 0, 0)")
 c.execute("insert into test_execution_file_fp values (1, 1), (2, 2), (3, 2)")
 c.executescript("pragma user_version=15; create table if not exists metadata(dataid text primary key, data text); create table if not exists environment(id integer primary key, environment_name text, system_packages text, python_version text);")
 c.commit()`
-	if out, err := exec.Command("python3", "-I", "-c", script, wide).CombinedOutput(); err != nil {
+	if out, err := exec.Command("python3", "-I", "-c", script, wide, Version(BaseUtil), Version(OtherFile)).CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))
 	}
 	b, err := os.ReadFile(wide)

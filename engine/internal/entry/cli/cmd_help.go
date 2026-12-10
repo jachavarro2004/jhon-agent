@@ -620,6 +620,19 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            plugin replaces a conftest's own SIGTERM and SIGINT
                            handlers for the run), a second ends the run at
                            once;
+                           a narrowed run's estimate counts the tests whose
+                           fingerprints reference a file pytest-testmon will
+                           judge, not only the files a git diff names: the
+                           record's version of it is NULL or differs from the
+                           tree's (the git index sha of a file git tracks and
+                           sees unmodified, else the blob sha of its
+                           CRLF-normalized bytes, the .venv's files too), in
+                           the environment the run uses or the one a new one
+                           copies from (the changed files, said, when the
+                           record cannot be read); one estimated past 10 min
+                           says so before it starts, with the files that
+                           select its tests, the largest reach first (at most
+                           three), and never blocks the run;
                            while a command runs, a progress line goes to
                            stderr after 30 s, then every 60 s: elapsed, and
                            for pytest the tests finished of those collected,

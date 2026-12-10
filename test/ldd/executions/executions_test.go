@@ -525,7 +525,13 @@ func TestExecutionsRunsTheCodeChecks(t *testing.T) {
 // executions_inert declares is no test input.
 func TestExecutionsAffectedRunsPytestUnderTestmon(t *testing.T) {
 	t.Parallel()
-	root := lddtest.NodeWorkspace(t, map[string]string{"openspec/config.yaml": "test_command_override:\n  lib: uv run --extra dev pytest\n  app: true\n  tool: true\n  other: true\n"})
+	root := lddtest.NodeWorkspace(t, map[string]string{
+		"openspec/config.yaml": "test_command_override:\n  lib: uv run --extra dev pytest\n  app: true\n  tool: true\n  other: true\n",
+		// The versions the record below names: the change edits lib/util.py
+		// from what its base holds, and leaves lib/other.py as it is.
+		"lib/util.py":  lddtest.BaseUtil,
+		"lib/other.py": lddtest.OtherFile,
+	})
 	support.Write(t, root, map[string]string{"lib/util.py": "X = 3\n"})
 	cache := t.TempDir()
 	type dry struct {
@@ -590,13 +596,13 @@ func TestExecutionsAffectedRunsPytestUnderTestmon(t *testing.T) {
 		script := `import sqlite3, sys
 c = sqlite3.connect(sys.argv[1])
 c.executescript("create table test_execution (id integer primary key, environment_id integer, test_name text, duration float, failed bit, forced bit); create table file_fp (id integer primary key, filename text, method_checksums blob, mtime float, fsha text); create table test_execution_file_fp (test_execution_id integer, fingerprint_id integer)")
-c.execute("insert into file_fp values (1, 'lib/util.py', x'00', 0, 'a'), (2, 'lib/other.py', x'00', 0, 'b')")
+c.execute("insert into file_fp values (1, 'lib/util.py', x'00', 0, ?), (2, 'lib/other.py', x'00', 0, ?)", (sys.argv[4], sys.argv[5]))
 for i in range(4):
     c.execute("insert into test_execution values (?, 1, ?, ?, 0, 0)", (i, "t%d" % i, float(sys.argv[3])))
     c.execute("insert into test_execution_file_fp values (?, ?)", (i, 1 if i < int(sys.argv[2]) else 2))
 c.executescript("pragma user_version=15; create table if not exists metadata(dataid text primary key, data text); create table if not exists environment(id integer primary key, environment_name text, system_packages text, python_version text);")
 c.commit()`
-		if out, err := exec.Command("python3", "-I", "-c", script, data, strconv.Itoa(reached), strconv.FormatFloat(seconds, 'f', -1, 64)).CombinedOutput(); err != nil {
+		if out, err := exec.Command("python3", "-I", "-c", script, data, strconv.Itoa(reached), strconv.FormatFloat(seconds, 'f', -1, 64), lddtest.Version(lddtest.BaseUtil), lddtest.Version(lddtest.OtherFile)).CombinedOutput(); err != nil {
 			t.Fatal(err, string(out))
 		}
 	}

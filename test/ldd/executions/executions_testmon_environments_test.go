@@ -46,7 +46,11 @@ type fakeEnv struct {
 }
 
 // envRecord writes at path a pytest-testmon record of envs, with
-// pytest-testmon's own schema.
+// pytest-testmon's own schema. The versions it names are the checkout's: the
+// base's lib/util.py, which the change edits (so a run judges it and its hit
+// tests), and lib/other.py as every checkout leaves it (so a run judges it
+// not); a pending test's own module has no version yet, as a cut run leaves
+// it (P40b E1).
 func envRecord(t *testing.T, path string, envs ...fakeEnv) string {
 	t.Helper()
 	if _, err := exec.LookPath("python3"); err != nil {
@@ -64,10 +68,10 @@ create table test_execution_file_fp (test_execution_id integer, fingerprint_id i
 """)
 for e in json.loads(sys.argv[2]):
     env = c.execute("insert into environment (environment_name, system_packages, python_version) values (?, ?, ?)", (e["name"], e["packages"], e["python"])).lastrowid
-    fp = c.execute("select id from file_fp where filename = ? and fsha = 'abc'", (e["fp"],)).fetchone()
-    fp = fp[0] if fp else c.execute("insert into file_fp (filename, method_checksums, mtime, fsha) values (?, x'01', 1.0, 'abc')", (e["fp"],)).lastrowid
-    hit = c.execute("select id from file_fp where filename = 'lib/util.py' and fsha = 'abc'").fetchone()
-    hit = hit[0] if hit else c.execute("insert into file_fp (filename, method_checksums, mtime, fsha) values ('lib/util.py', x'01', 1.0, 'abc')").lastrowid
+    fp = c.execute("select id from file_fp where filename = ? and fsha = ?", (e["fp"], sys.argv[4])).fetchone()
+    fp = fp[0] if fp else c.execute("insert into file_fp (filename, method_checksums, mtime, fsha) values (?, x'01', 1.0, ?)", (e["fp"], sys.argv[4])).lastrowid
+    hit = c.execute("select id from file_fp where filename = 'lib/util.py' and fsha = ?", (sys.argv[3],)).fetchone()
+    hit = hit[0] if hit else c.execute("insert into file_fp (filename, method_checksums, mtime, fsha) values ('lib/util.py', x'01', 1.0, ?)", (sys.argv[3],)).lastrowid
     for name in (e["hit"] or []) + (e["ran"] or []) + (e["pending"] or []):
         ran = name not in (e["pending"] or [])
         tid = c.execute("insert into test_execution (environment_id, test_name, duration, failed, forced) values (?, ?, ?, 0, 0)", (env, name, 10 if ran else None)).lastrowid
@@ -83,7 +87,7 @@ c.commit()`
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := exec.Command("python3", "-I", "-c", script, path, string(spec)).CombinedOutput(); err != nil {
+	if out, err := exec.Command("python3", "-I", "-c", script, path, string(spec), lddtest.Version(lddtest.BaseUtil), lddtest.Version(lddtest.OtherFile)).CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))
 	}
 	return path
