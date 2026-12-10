@@ -8,9 +8,12 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/suitepriority"
 )
 
 // T324 (L356, L357 F3): the python3 child that reads or merges a record is
@@ -194,5 +197,56 @@ func TestWithNoPython3JhonMayRunARecordReadsAsWithoutPython3(t *testing.T) {
 	}
 	if _, ok := TestmonCounts(data); ok {
 		t.Error("a record was read with no python3")
+	}
+}
+
+// T0 (L5): the python3 that reads or merges a record is started with
+// project.GroupKill, so the kernel sends it the parent-death signal when the
+// THREAD that forked it ends, and Go ends a thread as soon as the goroutine
+// locked to it returns, which suitepriority.startLowered does on purpose
+// (P33, #215). An unpinned reader died with that thread, as a run whose
+// private pytest-testmon copy failed with "signal: killed" did (L5): each
+// reader stays on its OS thread from Start until Wait returns.
+func TestARecordReaderIsNotKilledWithTheThreadThatForkedIt(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("python3 reads the pytest-testmon record")
+	}
+	const readers, suites = 40, 200
+	finished := make(chan struct{})
+	close(finished)
+	policy := new(suitepriority.Policy)
+	var reading, started sync.WaitGroup
+	var mu sync.Mutex
+	var killed, failed int
+	for range readers {
+		reading.Add(1)
+		go func() {
+			defer reading.Done()
+			_, err := recordPython("import time; time.sleep(0.5)")
+			if err == nil {
+				return
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			failed++
+			if strings.Contains(err.Error(), "signal: killed") {
+				killed++
+			}
+		}()
+	}
+	for range suites {
+		started.Add(1)
+		go func() {
+			defer started.Done()
+			cmd := exec.Command("true")
+			if policy.Start(cmd, finished) == nil {
+				_ = cmd.Wait()
+			}
+		}()
+	}
+	reading.Wait()
+	started.Wait()
+	if failed > 0 {
+		t.Errorf("%d of %d readers failed, %d of them killed with the thread that forked them", failed, readers, killed)
 	}
 }

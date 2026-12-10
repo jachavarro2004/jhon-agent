@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -27,6 +28,26 @@ func groupKill(cmd *exec.Cmd, stalled func()) {
 // group is killed when its context ends first (the python3 that reads a
 // testmon record, T324).
 func GroupKill(cmd *exec.Cmd) { groupKill(cmd, func() {}) }
+
+// GroupKillRun is Run for a command groupKill or GroupKill configured: the
+// calling goroutine stays on its OS thread from Start until Wait returns.
+// The kernel sends the child the parent-death signal (dieWithJhon) when the
+// THREAD that forked it ends, and Go ends a thread as soon as the goroutine
+// locked to it returns, which suitepriority's does on purpose (P33, #215):
+// a child forked on that thread then dies with it (T0, L5).
+func GroupKillRun(cmd *exec.Cmd) error {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	return cmd.Run()
+}
+
+// GroupKillOutput is Output for such a command, held on its thread the same
+// way until Wait returns.
+func GroupKillOutput(cmd *exec.Cmd) ([]byte, error) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	return cmd.Output()
+}
 
 // EndGitReads kills, with its process group, every git this process
 // started that is still running (L156's sweep: a hook that answered while
