@@ -10,7 +10,7 @@
 import "../support/isolated-env.ts";
 import { test, after, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -66,6 +66,16 @@ async function session(t: TestContext, mode: "inline" | "writer", env: Record<st
 }
 
 const block = (n: number, tag = "x") => Array.from({ length: n }, (_, i) => `${tag}${i}`).join("\n") + "\n";
+const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+
+/** A fake jhon whose `status --json` is the JSON given, as JHON_BIN (the binary the shell's status reads use). */
+function statusBin(t: TestContext, status: unknown): void {
+	const bin = join(tempDir("jhon-wguard-bin-"), "jhon");
+	writeFileSync(bin, `#!/usr/bin/env node\nprocess.stdout.write(${JSON.stringify(JSON.stringify(status))});\n`, { mode: 0o755 });
+	const saved = process.env.JHON_BIN;
+	process.env.JHON_BIN = bin;
+	t.after(() => { if (saved === undefined) delete process.env.JHON_BIN; else process.env.JHON_BIN = saved; });
+}
 const writerBlock = (r: any) => (r && "block" in r && /writer mode/.test(r.reason) ? r.reason as string : undefined);
 
 test("writer mode: an edit changing 19 lines passes, one changing 21 is refused toward a jhon-builder", async (t) => {
@@ -198,6 +208,61 @@ test("writer mode: a batch past the limit names the calls that completed as appl
 	const running = writerBlock(await edit("c", 7, "q3"));
 	assert.ok(running!.includes(" 2 other calls of this request are still running (a.ts, b.ts): read their results before briefing the builder. This edit was not applied: give the builder the rest of the change."), running);
 	assert.doesNotMatch(running!, /Already applied/);
+});
+
+// S7 R2 (L5): the change lived in a sibling worktree of the same repository, so its record must
+// pass too; another repository's paths and folders no git can place stay counted.
+test("writer mode: a change's record in a sibling worktree of the same repository always passes; another repository's does not", async (t) => {
+	const s = await session(t, "writer");
+	writeFileSync(join(s.repo, "a.txt"), "a\n");
+	git(s.repo, "add", ".");
+	git(s.repo, "commit", "-qm", "init");
+	const wt = join(tempDir("jhon-wguard-trees-"), "gci_3_temp-worktrees");
+	git(s.repo, "worktree", "add", "-q", "-b", "change", wt);
+	for (const dir of [join(wt, "openspec", "changes", "c1"), join(wt, "odd", "tasks"), join(wt, "ldd", "changes", "c1")]) mkdirSync(dir, { recursive: true });
+	assert.equal(await s.run("write", { path: join(wt, "openspec", "changes", "c1", "tasks.md"), content: block(80) }), undefined, "the change's record, in a sibling worktree, passes silently");
+	assert.equal(await s.run("write", { path: join(wt, "ldd", "changes", "c1", "tasks.md"), content: block(80) }), undefined, "both LDD layouts' records pass there");
+	assert.equal(await s.run("write", { path: join(wt, "odd", "tasks", "plan.md"), content: block(80) }), undefined, "the plan doc, in a sibling worktree, passes silently");
+	assert.ok(writerBlock(await s.run("write", { path: join(wt, "src", "big.ts"), content: block(80) })), "the same worktree's code still counts");
+	// Both worktrees' records were let through uncounted.
+	assert.equal(writerBlock(await s.run("write", { path: "e.ts", content: block(20) })), undefined, "20 lines, nothing counted before them");
+	assert.ok(writerBlock(await s.run("write", { path: "f.ts", content: block(1) })), "20 + 1");
+	await s.owner();
+	// Another repository is never this one, however its folders are named.
+	const other = tempDir("jhon-wguard-other-");
+	spawnSync("git", ["init", "-q"], { cwd: other });
+	mkdirSync(join(other, "openspec", "changes", "c1"), { recursive: true });
+	const foreign = writerBlock(await s.run("write", { path: join(other, "openspec", "changes", "c1", "tasks.md"), content: block(80) }));
+	assert.ok(foreign, "another repository's change record counts");
+	assert.match(foreign!, /changes 80 lines of .*openspec\/changes\/c1\/tasks\.md/);
+	assert.match(foreign!, /Launch a jhon-builder \(subagent\) now with a self-contained brief/);
+	// A folder git cannot place is unknown, and unknown is not exempt.
+	const loose = join(tempDir("jhon-wguard-loose-"), "odd");
+	mkdirSync(loose, { recursive: true });
+	const unknown = writerBlock(await s.run("write", { path: join(loose, "plan.md"), content: block(80) }));
+	assert.ok(unknown, "outside every repository the exemption cannot be resolved");
+	assert.match(unknown!, /changes 80 lines of .*\/odd\/plan\.md/);
+});
+
+// S7 R3 (L5): the answer said "Launch a jhon-builder now" while the active slice was an outline.
+test("writer mode: an outline slice's answer says to write its tasks in tasks.md first, not to launch a builder", async (t) => {
+	const s = await session(t, "writer");
+	statusBin(t, { ok: true, change: "tenant-company-logo", tasks: { total: 0, completed: 0, slices: [{ name: "Slice 1: the logo", total: 0, completed: 0, outline: true, tasks: [] }], current: "Slice 1: the logo" } });
+	const why = writerBlock(await s.call("write", { path: "big.ts", content: block(30) }));
+	assert.ok(why, "past the limit");
+	assert.match(why!, /Slice 1 of tenant-company-logo has no tasks yet: write Slice 1's tasks in tasks\.md first, then launch a jhon-builder \(subagent\) with a self-contained brief/);
+	assert.doesNotMatch(why!, /Launch a jhon-builder \(subagent\) now/, "never toward a builder the route guard refuses");
+});
+
+// S7 R3: a slice that already has tasks, and a status that cannot be read, keep the routing message word for word.
+test("writer mode: a slice that has tasks, and an unknown status, keep the routing message word for word", async (t) => {
+	const s = await session(t, "writer");
+	const whole = (path: string, n: number) => `jhon: writer mode: this write changes ${n} lines of ${path}, more than the 20 the orchestrator writes inline per request. ${ROUTING} The plan doc, the Log (odd/**) and a change's record (openspec/changes/**, ldd/changes/**) stay yours.`;
+	statusBin(t, { ok: true, change: "c1", tasks: { total: 2, completed: 1, slices: [{ name: "Slice 1: a", total: 2, completed: 1, outline: false, tasks: [] }], current: "Slice 1: a" } });
+	assert.equal(writerBlock(await s.call("write", { path: "big.ts", content: block(30) })), whole("big.ts", 30));
+	await s.owner();
+	statusBin(t, {});
+	assert.equal(writerBlock(await s.call("write", { path: "big.ts", content: block(30) })), whole("big.ts", 30), "no change selected: the message is unchanged");
 });
 
 // T289 D5, both LDD layouts: ldd/changes/ is a change's record as openspec/changes/ is.

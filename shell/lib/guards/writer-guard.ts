@@ -9,13 +9,20 @@
  * request that completed and every one still running, apart, so a parallel
  * batch is never left half applied unsaid. The plan doc, the Log, every file
  * under odd/ and a change's record under a layout's changes/ folder
- * (openspec/changes/, ldd/changes/; T289 D5) always pass. Inline mode and
- * children never reach this check.
+ * (openspec/changes/, ldd/changes/; T289 D5) always pass, in any worktree of
+ * the same repository (T3b, S7 R2). Never paths of another repository: the
+ * worktree is resolved by git's common dir, and an unknown folder is not
+ * exempt. With the current slice still an outline, the routing says to write
+ * its tasks in tasks.md first (T3b, S7 R3), as the route guard refuses the
+ * builder that message used to announce. Inline mode and children never reach
+ * this check.
  */
 
-import { existsSync, readFileSync } from "node:fs";
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { LDD_LAYOUT_DIRS } from "../conversation/lean-context.ts";
+import { gitSync } from "../platform/git-read.ts";
 
 /** The most lines one inline edit or write may change in writer mode. */
 export const WRITER_INLINE_LINES = 20;
@@ -55,18 +62,72 @@ function exempt(path: string, roots: string[]): boolean {
 	});
 }
 
+/** A path as git named it: through symlinks, as cwd is; unchanged when it cannot be read. */
+const real = (path: string) => { try { return realpathSync(path); } catch { return path; } };
+
+/** The nearest folder of path that exists: git is asked there, a file not written yet included. */
+function folderAbove(path: string): string {
+	for (let dir = dirname(path); ; dir = dirname(dir)) if (existsSync(dir) || dirname(dir) === dir) return dir;
+}
+
+/** The worktree top and the git common dir of folder, in one git run; undefined when git cannot place it. */
+function placeOf(folder: string): { top: string; common: string } | undefined {
+	const r = gitSync(["-C", folder, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"]);
+	const [top, common] = r.status === 0 ? r.stdout.split("\n") : [];
+	return top && common ? { top, common: real(common) } : undefined;
+}
+
+/**
+ * S7 R2 (L5): a change's record in another worktree of the same repository
+ * passes too. In the field the change lived in a sibling worktree the
+ * session's cwd is not under, so relative() started with ".." and the
+ * change's own tasks.md was counted. Same repository is git's common dir,
+ * never a folder's name, and a folder git cannot place is not exempt.
+ */
+function sameRepositoryRecord(path: string, roots: string[]): boolean {
+	const place = placeOf(folderAbove(path));
+	if (!place || !exempt(path, [place.top])) return false;
+	return roots.some((root) => placeOf(root)?.common === place.common);
+}
+
 /** The changed lines a writer-mode call counts, or undefined when it does not count (another tool, no path, odd/**, a change's record). */
 export function writerCallLines(toolName: string, input: Record<string, unknown>, cwd: string, root: () => string): { lines: number; path: string } | undefined {
 	if (toolName !== "edit" && toolName !== "write") return undefined;
 	const raw = typeof input.path === "string" ? input.path.replace(/^@/, "") : "";
 	if (!raw) return undefined;
 	const file = resolve(cwd, raw);
-	if (exempt(file, [cwd, root()])) return undefined;
+	if (exempt(file, [cwd, root()]) || sameRepositoryRecord(file, [cwd, root()])) return undefined;
 	return { lines: callChangedLines(toolName, input, file) ?? 0, path: raw };
 }
 
 /** A call let through in this request: its path and the lines it changes. */
 export interface WrittenCall { path: string; lines: number }
+
+/** How long the status read may take: this guard runs synchronously, so a jhon that never answers must not freeze pi (guards.ts's HOOK_TIMEOUT_MS). */
+const STATUS_TIMEOUT_MS = 5_000;
+
+/**
+ * S7 R3 (L5): the current slice, when it is only an outline, no task written
+ * yet: `jhon status --json` picks it (`tasks.current`, with its `outline`) in
+ * cwd, the source the side panel reads (ldd-status.ts). Undefined when the
+ * slice has tasks, or when the read gives no answer, and then the routing
+ * stands as before: the route guard still refuses the launch.
+ */
+function outlineSlice(cwd: string, bin = process.env.JHON_BIN || "jhon"): { change: string; slice: string } | undefined {
+	let status: any;
+	try { status = JSON.parse(spawnSync(bin, ["status", "--json"], { cwd, encoding: "utf8", timeout: STATUS_TIMEOUT_MS, killSignal: "SIGKILL", maxBuffer: 4 << 20 }).stdout); } catch { return undefined; }
+	const tasks = status?.tasks;
+	const slice = Array.isArray(tasks?.slices) ? tasks.slices.find((s: any) => s?.name === tasks.current) : undefined;
+	return typeof status?.change === "string" && slice?.outline === true && typeof slice.name === "string" ? { change: status.change, slice: slice.name } : undefined;
+}
+
+/** T289 D1: routing, not a refusal; S7 R3: an outline slice's tasks are written in tasks.md first, and the builder comes after. */
+function routing(outline?: { change: string; slice: string }): string {
+	const brief = "with a self-contained brief: the spec lines, the exact files and line ranges, the decisions taken, and how to verify.";
+	if (!outline) return `This is routing, not a guard's refusal: do not stop or ask the owner. Launch a jhon-builder (subagent) now ${brief}`;
+	const slice = /^Slice \d+\b/.exec(outline.slice)?.[0] ?? outline.slice;
+	return `This is routing, not a guard's refusal: do not stop or ask the owner. ${slice} of ${outline.change} has no tasks yet: write ${slice}'s tasks in tasks.md first, then launch a jhon-builder (subagent) ${brief}`;
+}
 
 /**
  * The answer to a call past the limit: routing, not a guard's refusal (T289
@@ -75,7 +136,7 @@ export interface WrittenCall { path: string; lines: number }
  * still fail, so they are said apart and never as applied. Both are named so
  * a parallel batch is never left half applied without saying so.
  */
-function refusal(toolName: string, path: string, changed: number, prior: number, applied: WrittenCall[] = [], running: WrittenCall[] = []): string {
+function refusal(toolName: string, path: string, changed: number, prior: number, applied: WrittenCall[] = [], running: WrittenCall[] = [], outline?: { change: string; slice: string }): string {
 	const total = prior ? `, ${prior + changed} with the ${prior} already written inline since the owner's last message,` : ",";
 	const lines = (n: number) => `${n} line${n === 1 ? "" : "s"}`;
 	const byPath = new Map<string, number>();
@@ -86,13 +147,13 @@ function refusal(toolName: string, path: string, changed: number, prior: number,
 		? ` ${running.length} other call${one ? "" : "s"} of this request ${one ? "is" : "are"} still running (${[...new Set(running.map((c) => c.path))].join(", ")}): read ${one ? "its result" : "their results"} before briefing the builder.`
 		: "";
 	const rest = kept || pending ? ` This ${toolName} was not applied: give the builder the rest of the change${kept ? ", the applied files included" : ""}.` : "";
-	return `jhon: writer mode: this ${toolName} changes ${changed} lines of ${path}${total} more than the ${WRITER_INLINE_LINES} the orchestrator writes inline per request. This is routing, not a guard's refusal: do not stop or ask the owner. Launch a jhon-builder (subagent) now with a self-contained brief: the spec lines, the exact files and line ranges, the decisions taken, and how to verify.${kept}${pending}${rest} The plan doc, the Log (odd/**) and a change's record (${LDD_LAYOUT_DIRS.map((d) => `${d}/changes/**`).join(", ")}) stay yours.`;
+	return `jhon: writer mode: this ${toolName} changes ${changed} lines of ${path}${total} more than the ${WRITER_INLINE_LINES} the orchestrator writes inline per request. ${routing(outline)}${kept}${pending}${rest} The plan doc, the Log (odd/**) and a change's record (${LDD_LAYOUT_DIRS.map((d) => `${d}/changes/**`).join(", ")}) stay yours.`;
 }
 
 /** Why writer mode refuses this call in the main session on its own; undefined when it passes. */
 export function writerRefusal(toolName: string, input: Record<string, unknown>, cwd: string, root: () => string): string | undefined {
 	const call = writerCallLines(toolName, input, cwd, root);
-	return call && call.lines > WRITER_INLINE_LINES ? refusal(toolName, call.path, call.lines, 0) : undefined;
+	return call && call.lines > WRITER_INLINE_LINES ? refusal(toolName, call.path, call.lines, 0, [], [], outlineSlice(cwd)) : undefined;
 }
 
 /**
@@ -126,7 +187,7 @@ export class WriterBudget {
 		const call = writerCallLines(toolName, input, cwd, root);
 		if (!call) return undefined;
 		const prior = this.total();
-		if (prior + call.lines > WRITER_INLINE_LINES) return refusal(toolName, call.path, call.lines, prior, this.used.filter((c) => c.lines > 0), [...this.pending.values()].filter((c) => c.lines > 0));
+		if (prior + call.lines > WRITER_INLINE_LINES) return refusal(toolName, call.path, call.lines, prior, this.used.filter((c) => c.lines > 0), [...this.pending.values()].filter((c) => c.lines > 0), outlineSlice(cwd));
 		if (id) this.pending.set(id, call);
 		else this.used.push(call);
 		return undefined;
