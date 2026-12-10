@@ -96,6 +96,7 @@ internal/entry/hook -> internal/foundation/jscompat
 internal/entry/hook -> internal/foundation/lazyregexp
 internal/entry/hook -> internal/foundation/project
 internal/entry/hook -> internal/foundation/typed
+internal/entry/hook -> internal/foundation/vcs
 internal/entry/hook -> internal/safety/grant
 internal/entry/hook -> internal/safety/guard
 internal/entry/hook -> internal/safety/sandbox
