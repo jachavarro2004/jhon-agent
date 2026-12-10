@@ -277,7 +277,7 @@ func TestFormat17PublishesNativeFingerprintReplacement(t *testing.T) {
 				if !published || why != "" || !ok || r.Tests != 1 || r.Total != 2 || r.Seconds != wantSeconds {
 					t.Fatalf("published=%t refusal=%q reach=%+v ok=%t", published, why, r, ok)
 				}
-			} else if after, err := os.ReadFile(data); published || why != unsafePublish || err != nil || string(after) != string(before) {
+			} else if after, err := os.ReadFile(data); published || !strings.HasPrefix(why, unsafePublish) || err != nil || string(after) != string(before) {
 				t.Fatalf("published=%t refusal=%q unchanged=%t err=%v", published, why, string(after) == string(before), err)
 			}
 		})

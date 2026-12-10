@@ -7,21 +7,31 @@ import sys
 from pathlib import Path
 
 candidate, source, environment = sys.argv[1:]
+
+
+def refuse(why):
+    """Keep the source, saying why the snapshot may not replace it."""
+    print(why)
+    sys.exit(1)
+
+
 completed = set(json.load(sys.stdin) or ())
 conn = sqlite3.connect(Path(candidate).as_uri() + "?mode=ro", uri=True)
 conn.execute("attach database ? as old", (Path(source).as_uri() + "?mode=ro",))
 conn.execute("begin")
 
-# Native testmon retires fingerprints when the source hash changes. Only
-# normalize those references in the environment the actual run used.
-changed = {i for i, in conn.execute("""
+# Native testmon judges a file whose version on disk is not file.fsha, or whose
+# fsha is NULL (to be judged), and stores the version it judged with the stale
+# flag of each fingerprint. Only those files' rows are this run's verdict, and
+# only in the environment the run used.
+judged = {i for i, in conn.execute("""
     select o.id from old.file o join main.file n using (id)
     join old.environment e on e.id=o.environment_id
-    where o.fsha <> n.fsha and e.environment_name=?
+    where e.environment_name=? and (o.fsha is null and n.fsha is not null or o.fsha <> n.fsha)
 """, (environment or None,))}
 
 if conn.execute("select * from old.environment except select * from main.environment limit 1").fetchone():
-    sys.exit(1)
+    refuse("it would change the record's environments")
 
 # Native cumulative statistics advance even when testmon deselects every
 # test. Require the old keys to survive, and never permit a reset.
@@ -31,18 +41,21 @@ for key, prior, new in conn.execute("""
         select o.dataid, o.data, n.data from old.metadata o
         left join main.metadata n using (dataid) where n.dataid is null or o.data is not n.data"""):
     if key not in counters or new is None:
-        sys.exit(1)
+        refuse("it would lose the saved statistics the record holds")
     start, end = counters[key](prior), counters[key](new)
     if not (math.isfinite(end) and 0 <= start <= end):
-        sys.exit(1)
+        refuse("it would lose the saved statistics the record holds")
 
 
 def history(db):
     envs = dict(conn.execute(f"select id, environment_name from {db}.environment"))
-    files = {i: (e, envs[e], path, None if i in changed else sha)
+    files = {i: (e, envs[e], path, None if i in judged else sha)
              for i, e, path, sha in conn.execute(f"select id, environment_id, path, fsha from {db}.file")}
     yield from files.items()
-    fps = {(files[f][0], i): (f, stale, None if f in changed and checksums else (i, checksums))
+    # A judged file's fingerprints are what the run made of it: it retires the
+    # ones the change invalidated and records the ones the tests ran. Every
+    # other file's are the record's, stale flag included.
+    fps = {(files[f][0], i): (f,) if f in judged else (f, stale, i, checksums)
            for i, f, checksums, stale in conn.execute(f"select id, file_id, checksums, stale from {db}.fp")}
     yield from fps.values()
     for e, f, name, duration, failed, forced, deps in conn.execute(
@@ -69,4 +82,4 @@ def history(db):
 
 
 if not set(history("main")).issuperset(history("old")):
-    sys.exit(1)
+    refuse("it would lose a test or a fingerprint the record holds")
