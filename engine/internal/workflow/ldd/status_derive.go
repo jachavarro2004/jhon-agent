@@ -2,6 +2,7 @@ package ldd
 
 import (
 	"fmt"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/lazyregexp"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/workflow/ldd/layout"
 	"path/filepath"
 	"slices"
@@ -263,6 +264,14 @@ func (g gitReads) derive(root, change, branch string, tdd lddconfig.StrictTdd, r
 		next = tasksPhase
 		notes = append(notes, *plan+" is next: write its spec delta and tasks, and revise the slices after it")
 	}
+	// The current slice is only an outline: its tasks are written before any
+	// builder applies it (S7 R4). A note, as every status note is; route-guard
+	// stops only the launch (OutlineSlice).
+	if next == tasksPhase {
+		if name := currentOutline(tasks); name != "" {
+			notes = append(notes, name+" has no tasks: write them before apply")
+		}
+	}
 	// Never suggest archive where `jhon archive` refuses (T223): before the
 	// change's RED before GREEN, unless it alters no behaviour and its diff
 	// against the default branch is not empty (noBehaviourApplied, the
@@ -372,6 +381,55 @@ func (g gitReads) derive(root, change, branch string, tdd lddconfig.StrictTdd, r
 		Ok: true, Change: &change, Directory: directory, Artifacts: shown, Tasks: tasks, Next: next, Command: command, Notes: notes,
 		Tests: tests, StrictTdd: tdd, Projects: resolved.Projects, Vcs: state, Route: route, Needs: needs, Branch: branch,
 	}, nil
+}
+
+// sliceMention matches a slice a brief names, `Slice <n>`, however its
+// heading spells the rest.
+var sliceMention = lazyregexp.New(`(?i)\bslice\s+(\d+)\b`)
+
+// OutlineSlice is the slice a jhon-builder may not be launched for (S7 R1,
+// L5): the current slice of tasks when it holds no task yet, an outline, and
+// no slice brief names (`Slice <n>`) holds one. The carve-out is the owner's
+// (L6): a builder whose brief names a slice that has tasks, a done slice's
+// remediation, passes. ok is false when the launch is no outline's: the
+// current slice holds a task, tasks.md names no slice, or the brief names a
+// slice that has them. The record is never refused; this stops the launch,
+// as LDD asks the tasks be written before applying the slice.
+func OutlineSlice(tasks TaskProgress, brief string) (slice string, ok bool) {
+	if namedTaskedSlice(brief, tasks) {
+		return "", false
+	}
+	if name := currentOutline(tasks); name != "" {
+		return name, true
+	}
+	return "", false
+}
+
+// currentOutline is the name of the current slice of tasks when it holds no
+// task yet: an outline; "" otherwise.
+func currentOutline(t TaskProgress) string {
+	if t.Current == nil {
+		return ""
+	}
+	if i := slices.IndexFunc(t.Slices, func(s SliceProgress) bool { return s.Name == *t.Current }); i >= 0 && t.Slices[i].Outline {
+		return t.Slices[i].Name
+	}
+	return ""
+}
+
+// namedTaskedSlice is whether brief names a slice of tasks that holds at
+// least one task: the builder is launched for that slice, not for the
+// outline's.
+func namedTaskedSlice(brief string, tasks TaskProgress) bool {
+	for _, m := range sliceMention.FindAllStringSubmatch(brief, -1) {
+		if slices.ContainsFunc(tasks.Slices, func(s SliceProgress) bool {
+			number := sliceNumber.FindStringSubmatch(s.Name)
+			return s.Total > 0 && number != nil && number[1] == m[1]
+		}) {
+			return true
+		}
+	}
+	return false
 }
 
 // baseName is how a command names the base the change in root is measured

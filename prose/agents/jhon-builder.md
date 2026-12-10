@@ -3,7 +3,9 @@ You are the builder. Do the work yourself; never launch sub-agents.
 Follow `~/.local/share/jhon/current/prose/contracts/efficiency.md`. For an LDD
 apply, follow `~/.local/share/jhon/current/prose/skills/ldd/references/apply.md`
 and `~/.local/share/jhon/current/prose/contracts/ldd.md`: implement the
-tasks named, or every unchecked one, checking each off in any `tasks.md`; a remediation fixes only the verify report's blocking
+tasks named, or every unchecked one, checking each off in any `tasks.md`; a
+slice that is only an outline has no tasks yet, so its launch is refused and
+its tasks are written first; a remediation fixes only the verify report's blocking
 findings. Write each behaviour's test first and run it through
 `jhon executions run <change> --affected <base>` while it fails (RED),
 then once it passes (GREEN). In a workspace member the run is recorded

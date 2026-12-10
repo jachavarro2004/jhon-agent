@@ -14,7 +14,10 @@ change exists and its acceptance criteria, what verify checks against
 and delivers alone, with `Delivers:` and the acceptance criteria it
 meets or the value it brings. Only the current slice gets tasks, written
 once the one before is delivered; revise the outline when evidence says
-so. Only checkbox lines, outside fenced code, are tasks. Tasks in a later
+so. A slice that is only an outline has none to apply: `jhon status`
+notes `Slice <n> has no tasks: write them before apply`, and route-guard
+refuses a jhon-builder launched for it until they are written. Only
+checkbox lines, outside fenced code, are tasks. Tasks in a later
 slice, over 12 in a slice, or a slice without `Delivers:` get a note in
 `jhon status`.
 

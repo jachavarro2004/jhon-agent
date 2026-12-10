@@ -425,6 +425,12 @@ well:
   modes' log (`allowed.jsonl`). A grant that covers a safety-guard ask
   passes with no note and no log line, so it is not counted yet.
 - **Writer routing**: pi's writer mode routing an edit to a builder, no stop.
+- **A builder for an outline slice**: route-guard's refusal of a
+  `jhon-builder` launch while the change's current slice has no tasks
+  (`a jhon-builder is not launched for <change> while Slice <n> is only an
+  outline: write Slice <n>'s tasks in tasks.md first (jhon status: next
+  tasks)`, docs/ldd.md). A stop, and no wording class of the phase gate's
+  names it: it counts under `other`.
 - **Merges refused for no RED before GREEN** (T328; `merges_refused_no_red`;
   the human line `merges refused for no RED before GREEN <n>`, printed
   always, 0 included): each result of a merge check, `jhon deliver check

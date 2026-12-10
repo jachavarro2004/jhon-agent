@@ -45,6 +45,12 @@ import (
 //     path listed matches something (guard.MissingSurfaces: a file or
 //     folder there, a glob's match, or a new file's parent folder; T153,
 //     L1364 b), so a wrong path is fixed before the launch.
+//   - A jhon-builder is launched only for a slice that has its tasks: while
+//     the change's current slice is only an outline (its `## Slice <n>`
+//     heading and `Delivers:` line, no task), the launch is refused, naming
+//     the slice whose tasks tasks.md owes first (S7 R1, L5; contracts/ldd.md,
+//     "The record"). A builder whose brief names a slice that has tasks (a
+//     done slice's remediation, L6) passes.
 //   - The jhon-checker agent may always be launched, on any route. Prism reviewers run
 //     without asking when Prism review is due (risk at the verified tier, or
 //     review_required naming 4r), which the owner approved; its correction
@@ -186,6 +192,14 @@ func RouteGuard(args []string, io IO) int {
 			return 0
 		case strings.HasPrefix(kind, "prism-"):
 			return ask("review", "a "+kind+" reviewer runs only when the owner asks for a Prism review")
+		}
+		// A builder applies a slice that has its tasks (S7 R1): while the
+		// change's current slice is only an outline, its tasks are written
+		// first (routeguard_builder_tasks.go).
+		if kind == builderAgent {
+			if why := builderOutlineRefusal(top, p.Obj("tool_input").Str("prompt")); why != "" {
+				return block(why)
+			}
 		}
 		return 0
 	case "Bash":
