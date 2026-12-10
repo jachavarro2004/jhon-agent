@@ -269,20 +269,31 @@ type SidebarEntry = Readonly<{ type?: string; customType?: string; data?: unknow
 type SidebarNamedRead = (root: string, name: string, expectedDirectory?: string) => Promise<LddStatus | undefined>;
 const execStatus = promisify(execFile);
 
-/** Require a successful named read, without overwriting unnamed status metadata. */
+/** Undefined means the named change is absent; a failed or inconsistent read rejects. */
 const readSidebarNamed: SidebarNamedRead = async (root, name, expectedDirectory) => {
-	const { stdout } = await execStatus(process.env.JHON_BIN || "jhon", ["status", name, "--json"], { cwd: root, timeout: READ_TIMEOUT_MS, maxBuffer: 4 << 20 });
+	let stdout: string;
+	try {
+		({ stdout } = await execStatus(process.env.JHON_BIN || "jhon", ["status", name, "--json"], { cwd: root, timeout: READ_TIMEOUT_MS, maxBuffer: 4 << 20 }));
+	} catch (error) {
+		const failure = error as { code?: number; killed?: boolean; signal?: string; stdout?: string };
+		if (failure.code === 1 && !failure.killed && !failure.signal && typeof failure.stdout === "string") {
+			const idle = JSON.parse(failure.stdout);
+			if (idle?.ok === false && idle.change === null && Array.isArray(idle.activeChanges)
+				&& idle.activeChanges.every((active: unknown) => typeof active === "string" && active !== name)) return undefined;
+		}
+		throw error;
+	}
 	const status = JSON.parse(stdout);
-	if (status?.change !== name || status.ok === false || (Array.isArray(status.umbrellas) && status.umbrellas.includes(name))) return undefined;
+	if (status?.change !== name || status.ok !== true || (Array.isArray(status.umbrellas) && status.umbrellas.includes(name))) throw new Error("Named status did not select the change");
 	const directory = status.directory;
-	if (expectedDirectory !== undefined && directory !== expectedDirectory) return undefined;
+	if (expectedDirectory !== undefined && directory !== expectedDirectory) throw new Error("Named status selected another directory");
 	const found = lddFromStatus(name, status);
-	if (!found) return undefined;
+	if (!found) throw new Error("Named status has no tasks");
 	if (directory === null && status.folder === false) {
 		const recordDir = folderlessRecordDir(root, name);
 		return recordDir ? { ...found, recordDir } : found;
 	}
-	if (directory !== join("openspec", "changes", name) && directory !== join("ldd", "changes", name)) return undefined;
+	if (directory !== join("openspec", "changes", name) && directory !== join("ldd", "changes", name)) throw new Error("Invalid named status directory");
 	const tasksFile = join(root, directory, "tasks.md");
 	return existsSync(tasksFile) ? { ...found, tasksFile } : found;
 };
@@ -291,19 +302,17 @@ const sidebarAt = (found: LddStatus | undefined, root: string, here: string, nam
 	found && !found.archived && (!found.root || found.root === root) && (name === undefined || found.change === name)
 		? { ...found, ...(root !== here ? { worktree: basename(root) } : {}), root } : undefined;
 
-/** How many places one sidebar answer reads at most, its walk newest first. */
+/** Total status reads allowed for one sidebar answer, across writes and registrations. */
 const SIDEBAR_READS = 4;
 
 /**
  * The session's own evidence: its explicitly registered roots, newest first
  * by the last time its history records each (a malformed root is passed
- * over), and the one change its verified change-scoped writes name;
- * `conflict` when those writes name more than one change or root.
+ * over), and the distinct change directories its verified writes name.
  */
 function sidebarEvidence(sessionId: string, entries: readonly SidebarEntry[]) {
 	const explicit: string[] = [];
-	let named: { root: string; name: string; directory: string } | undefined;
-	let conflict = false;
+	const written = new Map<string, { root: string; name: string; directory: string }>();
 	for (const entry of entries) {
 		if (entry.type !== "custom" || !entry.data || typeof entry.data !== "object") continue;
 		const { sessionId: owner, root, evidence } = entry.data as Record<string, unknown>;
@@ -315,11 +324,10 @@ function sidebarEvidence(sessionId: string, entries: readonly SidebarEntry[]) {
 			const [layout, changes, name, file] = evidence.path.split(sep);
 			if ((layout !== "openspec" && layout !== "ldd") || changes !== "changes" || !name || !isChangeChoiceName(name) || !file) continue;
 			const directory = join(layout, changes, name);
-			if (named && (named.root !== evidence.root || named.directory !== directory)) conflict = true;
-			named = { root: evidence.root, name, directory };
+			written.set(join(evidence.root, directory), { root: evidence.root, name, directory });
 		}
 	}
-	return { explicit: [...new Set(explicit.reverse())], named, conflict };
+	return { explicit: [...new Set(explicit.reverse())], written };
 }
 
 /**
@@ -333,14 +341,15 @@ function sidebarEvidence(sessionId: string, entries: readonly SidebarEntry[]) {
  */
 export async function lddForSidebar(cwd: string, sessionId: string, entries: readonly SidebarEntry[], read: (root: string) => Promise<LddStatus | undefined>, worktreeOf: WorktreeResolver = resolveSessionWorktree, readNamed: SidebarNamedRead = readSidebarNamed): Promise<LddStatus | undefined> {
 	if (!sessionId) return undefined;
-	const { explicit, named, conflict } = sidebarEvidence(sessionId, entries);
+	const { explicit, written } = sidebarEvidence(sessionId, entries);
+	let remaining = SIDEBAR_READS;
 	// Evidence records a canonical root; don't follow it to a different root or clone.
 	const ofClone = (root: string, commonDir: string) => {
 		try { const target = worktreeOf(root, cwd); return target?.root === root && target.commonDir === commonDir; } catch { return false; }
 	};
 	/** The first place, in order, that shows a change; a read that fails says nothing of its place and passes to the next. */
 	const walk = async (places: string[], here: string, at: (root: string) => Promise<LddStatus | undefined>, name?: string, stands = () => true) => {
-		for (const root of places.slice(0, SIDEBAR_READS)) {
+		for (const root of places.slice(0, remaining)) {
 			const found = await at(root).catch(() => undefined);
 			if (!stands()) return undefined;
 			const shown = sidebarAt(found, root, here, name);
@@ -359,11 +368,20 @@ export async function lddForSidebar(cwd: string, sessionId: string, entries: rea
 		}
 		const own = worktreeOf(cwd, cwd);
 		if (!own) return undefined;
-		if (named) {
-			if (conflict || explicit.some((root) => root !== named.root) || !ofClone(named.root, own.commonDir)) return undefined;
-			return await walk([named.root], own.root, (root) => readNamed(root, named.name, named.directory), named.name);
+		let liveWrite: LddStatus | undefined;
+		for (const { root, name, directory } of written.values()) {
+			if (!ofClone(root, own.commonDir)) continue;
+			if (remaining === 0) return undefined; // An unread write could still conflict.
+			remaining--;
+			const found = await readNamed(root, name, directory);
+			if (found === undefined) continue;
+			if (found.change !== name || (found.root && found.root !== root)) return undefined;
+			if (found.archived) continue;
+			const active = sidebarAt(found, root, own.root, name);
+			if (!active || liveWrite || explicit.some(place => place !== root)) return undefined;
+			liveWrite = active;
 		}
-		return await walk(explicit.filter((root) => ofClone(root, own.commonDir)), own.root, read);
+		return liveWrite ?? await walk(explicit.filter((root) => ofClone(root, own.commonDir)), own.root, read);
 	} catch { return undefined; }
 }
 

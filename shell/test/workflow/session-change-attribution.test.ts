@@ -267,9 +267,60 @@ test("LB26: multiple written changes or conflict with an explicitly registered r
 	const conflict = session("registered-and-written", [linked]);
 	conflict.write(tasksPath);
 	const r = reader({ [cwd]: unrelated, [linked]: worked });
-	const named: ReadNamed = async () => { assert.fail("conflicting evidence must not trigger a named lookup"); };
+	const named: ReadNamed = async (_root, name) => name === worked.change ? worked : other;
 	assert.deepEqual(await Promise.all([select(several, r.read, resolveWorktree, named), select(conflict, r.read, resolveWorktree, named)]), [undefined, undefined]);
 	assert.deepEqual(r.asked, []);
+});
+
+for (const reason of ["archived", "absent", "removed worktree"] as const) {
+	test(`a prior write to a change that is ${reason} does not hide a live write or explicit registration`, async () => {
+		for (const live of ["write", "registration"]) {
+			const ctx = session(`stale-${reason}-${live}`, live === "registration" ? [linked] : []);
+			const oldRoot = reason === "removed worktree" ? gone : parallel;
+			ctx.write(join("ldd", "changes", other.change, "tasks.md"), oldRoot);
+			if (live === "write") ctx.write(tasksPath, linked);
+			const named: ReadNamed = async (root, name) => {
+				if (root === linked && name === worked.change) return worked;
+				if (reason === "absent") return undefined;
+				return reason === "archived" ? { ...other, archived: "main" } : other;
+			};
+			const r = reader({ [linked]: worked });
+			assert.deepEqual(await select(ctx, r.read, resolveWorktree, named), { ...worked, root: linked, worktree: "fix-sidebar" }, live);
+		}
+	});
+}
+
+test("four named reads cannot establish a single live write when a fifth is unresolved", async () => {
+	const ctx = session("write-budget");
+	const names = [worked.change, "stale-a", "stale-b", "stale-c", "unresolved"];
+	for (const name of names) ctx.write(join("ldd", "changes", name, "tasks.md"));
+	const asked: string[] = [];
+	const result = await select(ctx, reader({}).read, resolveWorktree, async (_root, name) => {
+		asked.push(name);
+		return name === worked.change ? worked : undefined;
+	});
+	assert.deepEqual({ asked, result }, { asked: names.slice(0, 4), result: undefined });
+});
+
+test("three absent writes leave one status read for the registered roots", async () => {
+	const ctx = session("shared-budget", [linked, parallel]);
+	for (const name of ["stale-a", "stale-b", "stale-c"]) ctx.write(join("ldd", "changes", name, "tasks.md"));
+	for (const fourth of [undefined, other]) {
+		const r = reader({ [linked]: worked, [parallel]: fourth });
+		let writes = 0;
+		const result = await select(ctx, r.read, resolveWorktree, async () => { writes++; return undefined; });
+		assert.deepEqual({ writes, roots: r.asked, result }, { writes: 3, roots: [parallel], result: fourth && { ...other, root: parallel, worktree: "parallel-change" } });
+	}
+});
+
+test("a timed-out write lookup is not absence evidence beside a live write", async () => {
+	const ctx = session("uncertain-write");
+	ctx.write(tasksPath);
+	ctx.write(join("ldd", "changes", other.change, "tasks.md"));
+	assert.equal(await select(ctx, reader({}).read, resolveWorktree, async (_root, name) => {
+		if (name === worked.change) throw new Error("status timed out");
+		return other;
+	}), undefined);
 });
 
 test("LB26: unverified, unchanged and archived paths do not bind a named change", async () => {
@@ -296,11 +347,12 @@ test("LB26: the default reader queries the exact named change without altering u
 	process.env.JHON_BIN = bin;
 	t.after(() => { if (previous === undefined) delete process.env.JHON_BIN; else process.env.JHON_BIN = previous; });
 	ctx.write(join(directory, "proposal.md"));
-	const shown = { change, directory, mode: "super-yolo", tasks: { slices: [] } };
+	const shown = { ok: true, change, directory, mode: "super-yolo", tasks: { slices: [] } };
 	const fixture = (reply: unknown, code = 0) => writeFileSync(bin, `#!/bin/sh
 case "$#:$1:$2:$3" in
   2:status:--json:) printf '%s' '{"mode":"normal","change":null}'; exit 1;;
   3:status:${change}:--json) printf '%s' '${JSON.stringify(reply)}'; exit ${code};;
+  3:status:${worked.change}:--json) printf '%s' '${JSON.stringify({ ...shown, change: worked.change, directory: workedDir })}'; exit 0;;
   *) exit 9;;
 esac
 `, { mode: 0o700 });
@@ -313,6 +365,16 @@ esac
 		fixture(reply);
 		assert.equal(await select(ctx, r.read), undefined);
 	}
+	const two = session("two-named-cli-reads");
+	two.write(join(directory, "tasks.md"));
+	two.write(tasksPath);
+	const absent = { ok: false, change: null, activeChanges: [worked.change] };
+	const answers = [];
+	for (const [reply, code] of [[absent, 1], [absent, 2], [{ ...absent, activeChanges: [change] }, 1], [{}, 0], [{ ...shown, tasks: null }, 0], [{ ...shown, directory: workedDir }, 0]] as const) {
+		fixture(reply, code);
+		answers.push((await select(two, r.read))?.change);
+	}
+	assert.deepEqual(answers, [worked.change, undefined, undefined, undefined, undefined, undefined], "only the CLI's named not-found response rules out a conflicting write");
 	const sessionId = ctx.sessionManager.getSessionId();
 	rememberSessionChangeChoice(sessionId, { name: change, root: cwd, commonDir: join(cwd, ".git") });
 	t.after(() => clearSessionChangeChoice(sessionId));

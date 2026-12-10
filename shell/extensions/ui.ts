@@ -26,6 +26,7 @@ import { SESSION_PROFILE_CHANGED, sessionMark, sessionProfileOnBranch } from "..
 import { OPEN_TASKS_EVENT, SANDBOX_EVENT, TASKS_EVENT, VISUAL_SETTINGS_CHANGED } from "../lib/platform/events.ts";
 import { retiredNotice, shellSettings } from "../lib/platform/settings.ts";
 import { createEscGate, extractQueuedText, loadDoubleEscCancelPolicy, type DoubleEscCancelPolicy } from "../lib/ui/double-esc-cancel-policy.ts";
+import { todoHeight } from "../lib/ui/components/todo-section.ts";
 import { foldablePart, installPane, invalidatePane, paneSlot, paneState, renderStrip, setPaneHover, stripModel } from "../lib/ui/panels/pane.ts";
 import { setChromeSurface } from "../lib/ui/panels/shell-panel.ts";
 import { recentSessionRoots, SessionChanges } from "../lib/ui/session-changes.ts";
@@ -867,16 +868,35 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 			// over Agents' and Jobs' rows) paints it (lib/ui/panels/pane.ts foldablePart).
 			const hasTodos = () => paneState(tui).parts.get("todo")?.hasContent?.() === true;
 			const hasChange = () => sidebar !== undefined;
-			const disposeLdd = paneSlot(tui, "ldd", foldablePart(tui, {
-				digest: () => JSON.stringify([sidebar, idle, hasTodos(), visualSettings, settings.ascii(), Math.floor(deps.now() / 60_000)]),
-				render: (width, view) => renderLddPanel(sidebar, theme, width, { now: deps.now(), ascii: settings.ascii(), ...view, idle, hasTodos: hasTodos() }),
+			const sliceView = { height: 0, top: 0, maxTop: 0 };
+			let shownChange: string | undefined;
+			const lddPart = foldablePart(tui, {
+				digest: () => JSON.stringify([sidebar, idle, sliceView.top, tui.terminal?.rows, hasTodos(), visualSettings, settings.ascii(), Math.floor(deps.now() / 60_000)]),
+				render: (width, view) => {
+					const change = sidebar && JSON.stringify([sidebar.root, sidebar.change]);
+					if (shownChange !== change || view.folded) sliceView.top = 0;
+					shownChange = change;
+					sliceView.height = todoHeight(tui.terminal?.rows ?? 24);
+					return renderLddPanel(sidebar, theme, width, { now: deps.now(), ascii: settings.ascii(), ...view, idle, hasTodos: hasTodos(), sliceView });
+				},
 				hasContent: hasChange,
 				unboxed: () => !hasChange(),
 				foldable: hasChange,
 				fold: folds.ldd,
 				// The narrow form's strip (04) shows the same session-bound change.
 				strip: (width) => sidebar ? renderStrip(stripModel(sidebar, deps.now(), settings.string("shell.keys.panel")), theme, width, { ascii: settings.ascii() }) : undefined,
-			}));
+			});
+			const scrollRows = (delta: number) => {
+				const top = Math.max(0, Math.min(sliceView.maxTop, sliceView.top + delta));
+				if (top === sliceView.top) return false;
+				sliceView.top = top;
+				invalidatePane(tui); tui.requestRender();
+				return true;
+			};
+			const disposeLdd = paneSlot(tui, "ldd", { ...lddPart, scrollRows, handleMouse(event) {
+				if (event.type === "wheel" && paneState(tui).wide?.() && scrollRows(Math.trunc(event.wheelDelta ?? 0))) return { handled: true, render: true };
+				return lddPart.handleMouse?.(event);
+			} });
 			// Agents and Jobs, each its own section while something runs or ended in
 			// the last minute (01); a click on one of its rows opens its view
 			// (/jhon:agents, /jhon:jobs).
@@ -1200,7 +1220,12 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 	pi.on("message_update", (event) => { activity.stream(event.assistantMessageEvent?.type); stats.messageUpdate(event); apiWait.event(); stall.sync(); });
 	pi.on("message_end", (event, ctx) => { stats.messageEnd(event?.message); syncStats(ctx); apiWait.event(); stall.sync(); });
 	pi.on("tool_execution_start", (event) => { activity.toolStart(event.toolCallId, event.toolName); apiWait.toolStart(); stall.sync(); });
-	pi.on("tool_execution_end", (event) => { activity.toolEnd(event.toolCallId); changesFeed?.request(); apiWait.toolEnd(); stall.sync(); });
+	pi.on("tool_execution_end", (event, ctx) => {
+		activity.toolEnd(event.toolCallId); changesFeed?.request(); apiWait.toolEnd(); stall.sync();
+		if (event.toolName === WORKTREE_TOOL.name && !event.isError && currentContext?.hasUI && currentContext.sessionManager.getSessionId() === ctx.sessionManager.getSessionId()) {
+			void refreshLdd(currentContext);
+		}
+	});
 	pi.on("ui_prompt_start", () => { openPrompts += 1; stall.sync(); });
 	pi.on("ui_prompt_end", () => { openPrompts = Math.max(0, openPrompts - 1); stall.sync(); });
 	// Recovery runs once per owner message: the continue it sent is not one.

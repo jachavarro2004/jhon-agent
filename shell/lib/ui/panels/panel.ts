@@ -21,6 +21,7 @@ import { clip, glyph, renderRule, spread, stateGlyph, STATES, themePainter, type
 import { sanitizeTerminalText } from "../components/terminal-theme.ts";
 import { PANEL_ROW_INDENT, renderPanelHeader, type PanelTheme } from "./shell-panel.ts";
 import type { LddStatus, Lane } from "../conversation/ldd-status.ts";
+import { listWindow } from "../components/todo-section.ts";
 import { ago as shortAgo } from "./pane.ts";
 import { formatTokens } from "../components/bars.ts";
 
@@ -164,13 +165,16 @@ function lddCount(ldd: LddStatus): string | undefined {
 	return at >= 0 ? `slice ${at + 1}/${n}` : "done";
 }
 
+type SliceViewport = { height: number; top: number; maxTop: number };
+
 /**
  * The CHANGE card: the change and its worktree, route, next step, slices,
  * last run and other changes. Folded: just the header, change and next
  * step. With no change, leave room for TODOS or show one quiet hint.
  */
-export function renderLddPanel(ldd: LddStatus | undefined, theme: ThemeLike, width: number, { now, ascii, folded = false, hover, idle, hasTodos = false }: PanelOptions & SectionView & { idle?: LddIdle; hasTodos?: boolean }): string[] {
+export function renderLddPanel(ldd: LddStatus | undefined, theme: ThemeLike, width: number, { now, ascii, folded = false, hover, idle, sliceView, hasTodos = false }: PanelOptions & SectionView & { idle?: LddIdle; hasTodos?: boolean; sliceView?: SliceViewport }): string[] {
 	const paint = themePainter(theme);
+	if (sliceView) sliceView.maxTop = 0;
 	if (!ldd) {
 		if (hasTodos) return [];
 		const action = idle?.next === "select-change" && idle.active.length > 0 ? "continue" : "new";
@@ -179,10 +183,10 @@ export function renderLddPanel(ldd: LddStatus | undefined, theme: ThemeLike, wid
 		return [painted(paint, fitRuns([run(visibleWidth(hint) <= width ? hint : command, "dim")], width, ascii))];
 	}
 	const header = sectionHeader(theme, width, "Change", lddCount(ldd), { folded, hover }, ascii);
-	return [header, ...indented(width, (inner) => lddRows(paint, ldd, inner, { now, ascii, folded }))];
+	return [header, ...indented(width, (inner) => lddRows(paint, ldd, inner, { now, ascii, folded, sliceView }))];
 }
 
-function lddRows(paint: Painter, ldd: LddStatus, width: number, { now, ascii, folded }: { now: number; ascii?: boolean; folded: boolean }): string[] {
+function lddRows(paint: Painter, ldd: LddStatus, width: number, { now, ascii, folded, sliceView }: { now: number; ascii?: boolean; folded: boolean; sliceView?: SliceViewport }): string[] {
 	const rows: string[] = [];
 	const line = (left: Run[], right: Run[] = [], gap = 1) => rows.push(row(paint, left, right, width, gap, ascii));
 	const sep = run(dot(ascii), "dim");
@@ -216,6 +220,7 @@ function lddRows(paint: Painter, ldd: LddStatus, width: number, { now, ascii, fo
 		rows.push("");
 		const done = ldd.slices.filter((s) => s === "done").length;
 		line([run("Slices", "soft", true), run(`  ${done}/${n}${ldd.tasks ? `${dot(ascii)}tasks ${ldd.tasks.completed}/${ldd.tasks.total}` : ""}`, "dim")]);
+		const start = rows.length;
 		ldd.slices.forEach((slice, i) => {
 			const detail = ldd.detail?.[i];
 			const open = slice === "current";
@@ -230,6 +235,13 @@ function lddRows(paint: Painter, ldd: LddStatus, width: number, { now, ascii, fo
 				line([run("  ", "ink"), state(tState), run(clip(clean(t.text), width - 4, { ascii }), t.done ? "dim" : "ink")]);
 			}
 		});
+		if (sliceView) {
+			const w = listWindow(rows.splice(start), sliceView.top, sliceView.height - 1, !!ascii);
+			sliceView.top = w.top;
+			sliceView.maxTop = w.maxTop;
+			rows.push(...w.shown);
+			if (w.position) line([run(w.position, "dim")]);
+		}
 	}
 
 	rows.push("");

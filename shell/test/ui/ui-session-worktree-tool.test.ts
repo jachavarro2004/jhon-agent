@@ -54,6 +54,17 @@ test("a worktree of the session's clone is registered once, with the commit its 
 	await w.s.fire("session_shutdown", ctx);
 });
 
+test("explicitly registering a spawned worktree records the explicit entry exactly once", async (t) => {
+	const w = recording();
+	const { ctx } = session({ entries: w.entries });
+	w.entries.push({ type: "custom", customType: "jhon-shell.session-worktree/v1", data: { sessionId: "shell-session", root: "/linked", evidence: "subagent:spawn" } });
+	await w.s.fire("session_start", ctx);
+	t.after(() => w.s.fire("session_shutdown", ctx));
+	assert.deepEqual(await w.register(ctx, "/linked"), { content: [{ type: "text", text: "/linked is now one of this session's worktrees." }], details: { root: "/linked", sessionId: "shell-session" } });
+	await w.register(ctx, "/linked");
+	assert.deepEqual(w.roots().filter(entry => entry.root === "/linked").map(entry => entry.evidence), ["subagent:spawn", "explicit"]);
+});
+
 test("a folder of another repository is refused and nothing is registered", async (t) => {
 	const r = repository(t);
 	const other = join(r.dir, "other");

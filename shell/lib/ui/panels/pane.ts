@@ -52,6 +52,7 @@ export const PANE_ORDER = RAIL_ORDER;
 
 /** A part of the pane: its rows, and what the shell's other surfaces read from it. */
 export interface PanePart extends Component {
+	scrollRows?(delta: number): boolean;
 	/** Cheap digest of the live state the part paints: an unchanged one reuses its rows. */
 	digest?(): string;
 	/** Whether the part has content to show, for neighbouring parts with mutually exclusive rows. */
