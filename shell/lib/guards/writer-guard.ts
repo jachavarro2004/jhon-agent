@@ -92,15 +92,15 @@ function placeOf(folder: string): { top: string; common: string } | undefined {
  * passes too. In the field the change lived in a sibling worktree the
  * session's cwd is not under, so relative() started with ".." and the
  * change's own tasks.md was counted. Same repository is git's common dir,
- * never a folder's name, and a folder git cannot place is not exempt. Git
- * answers --show-toplevel through symlinks (L10 R3-003), so the edited
- * path's own prefix is realpath'd too: a folder alias to the worktree is
- * the same record.
+ * never a folder's name, and a folder git cannot place is not exempt. Git is
+ * asked in the record's nearest folder that exists (R3-001: a new change's or
+ * capability's own folder is not created yet), and answers --show-toplevel
+ * through symlinks (L10 R3-003), so the edited path's own prefix is
+ * realpath'd too: a folder alias to the worktree is the same record.
  */
 function sameRepositoryRecord(path: string, roots: string[]): boolean {
-	const file = throughLinks(path);
-	const place = placeOf(dirname(file));
-	if (!place || !exempt(file, [place.top])) return false;
+	const place = placeOf(real(folderAbove(path)));
+	if (!place || !exempt(throughLinks(path), [place.top])) return false;
 	return roots.some((root) => placeOf(root)?.common === place.common);
 }
 

@@ -276,6 +276,20 @@ test("writer mode: a change's record in a sibling worktree of the same repositor
 	assert.match(unknown!, /changes 80 lines of .*\/odd\/plan\.md/);
 });
 
+// S7 R2: a new change's first record and a delta in a new capability folder have no folder of their
+// own yet, so git is asked about the nearest folder there is, never a missing one.
+test("writer mode: a change's record whose own folder does not exist yet, in a sibling worktree, passes", async (t) => {
+	const s = await session(t, "writer");
+	writeFileSync(join(s.repo, "a.txt"), "a\n");
+	git(s.repo, "add", ".");
+	git(s.repo, "commit", "-qm", "init");
+	const wt = join(tempDir("jhon-wguard-trees-"), "gci_3_temp-worktrees");
+	git(s.repo, "worktree", "add", "-q", "-b", "change", wt);
+	mkdirSync(join(wt, "openspec", "changes", "c1"), { recursive: true });
+	assert.equal(await s.run("write", { path: join(wt, "openspec", "changes", "new", "tasks.md"), content: block(80) }), undefined, "a new change's first record passes silently");
+	assert.equal(await s.run("write", { path: join(wt, "openspec", "changes", "c1", "specs", "newcap", "spec.md"), content: block(80) }), undefined, "a delta in a new capability folder passes silently");
+});
+
 // S7 R3 (L5): the answer said "Launch a jhon-builder now" while the active slice was an outline.
 test("writer mode: an outline slice's answer says to write its tasks in tasks.md first, not to launch a builder", async (t) => {
 	const s = await session(t, "writer");
