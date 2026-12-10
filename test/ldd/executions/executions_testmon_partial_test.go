@@ -76,7 +76,7 @@ func TestExecutionsRunsWideARecordThatHoldsFewOfTheModules(t *testing.T) {
 	r := p.Jhon(t, nil, "executions", "run", "c1", "--affected", "base", "--json")
 	lddtest.Equal(t, r.Code, 0, r.Out())
 	lddtest.Match(t, strings.Join(lddtest.NotesOf(t, r.Stdout), "\n"), `(?m)^lib: `+regexp.QuoteMeta(partialWhy)+`;`)
-	lddtest.Equal(t, p.Calls(t), []string{p.Data + ".run|run --with pytest-testmon<2.4.2 --extra dev pytest --testmon --rootdir=" + p.Root + envArgs}, "pytest-testmon ran once")
+	lddtest.Equal(t, p.Calls(t), []string{p.Data + ".run|run --with pytest-testmon==2.4.1 --extra dev pytest --testmon --rootdir=" + p.Root + envArgs}, "pytest-testmon ran once")
 	partialRecord(t, p.Data, false)
 
 	// A run that names its deadline runs it under pytest-testmon, said.
@@ -127,6 +127,7 @@ c.execute("insert into test_execution_file_fp values (0, 1)")
 for i in range(10):
     c.execute("insert into test_execution values (?, 1, ?, 1, 0, 0)", (i + 1, "lib/tests/test_other.py::test_%d" % i))
     c.execute("insert into test_execution_file_fp values (?, 2)", (i + 1,))
+c.executescript("pragma user_version=15; create table if not exists metadata(dataid text primary key, data text); create table if not exists environment(id integer primary key, environment_name text, system_packages text, python_version text);")
 c.commit()`
 	if err := os.MkdirAll(filepath.Dir(p.Data), 0o755); err != nil {
 		t.Fatal(err)

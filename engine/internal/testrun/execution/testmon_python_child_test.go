@@ -54,6 +54,7 @@ create table test_execution_file_fp (test_execution_id integer, fingerprint_id i
 """)
 c.executemany("insert into test_execution values (?, 1, ?, 0.5, 0, 0)", ((i, "lib/tests/test_a.py::test_%012000d" % i) for i in range(2000)))
 c.execute("insert into test_execution_file_fp select id, 1 from test_execution")
+c.executescript("pragma user_version=15; create table if not exists metadata(dataid text primary key, data text); create table if not exists environment(id integer primary key, environment_name text, system_packages text, python_version text);")
 c.commit()`
 	if out, err := exec.Command("python3", "-I", "-c", script, data).CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))

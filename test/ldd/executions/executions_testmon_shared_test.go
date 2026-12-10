@@ -63,7 +63,7 @@ func TestExecutionsASecondWorktreeNarrowsFromTheSharedRecord(t *testing.T) {
 	other := p.OtherRecord(t, 0)
 	r := wt.Jhon(t, []string{"FAKE_UV_RECORD=" + other}, "executions", "run", "c1", "--affected", "base", "--json")
 	lddtest.Equal(t, r.Code, 0, r.Out())
-	lddtest.Equal(t, wt.Calls(t)[1:], []string{p.Data + ".run|run --with pytest-testmon<2.4.2 --extra dev pytest --testmon --rootdir=" + wt.Root + envArgs},
+	lddtest.Equal(t, wt.Calls(t)[1:], []string{p.Data + ".run|run --with pytest-testmon==2.4.1 --extra dev pytest --testmon --rootdir=" + wt.Root + envArgs},
 		"pytest-testmon ran once, narrowed, on a private copy of the shared record")
 	if p.Shared(t) == built {
 		t.Error("the run that ended did not replace the shared record")
@@ -93,7 +93,7 @@ func TestExecutionsARunThatDidNotEndLeavesTheSharedRecord(t *testing.T) {
 	} {
 		r := p.Jhon(t, append([]string{"FAKE_UV_RECORD=" + other}, c.env...), append([]string{"executions", "run", "c1", "--affected", "base", "--json"}, c.args...)...)
 		lddtest.Equal(t, r.Code, 1, c.name, r.Out())
-		lddtest.Equal(t, p.Calls(t)[len(p.Calls(t))-1], p.Data+".run|run --with pytest-testmon<2.4.2 --extra dev pytest --testmon --rootdir="+p.Root+envArgs, c.name)
+		lddtest.Equal(t, p.Calls(t)[len(p.Calls(t))-1], p.Data+".run|run --with pytest-testmon==2.4.1 --extra dev pytest --testmon --rootdir="+p.Root+envArgs, c.name)
 		lddtest.Equal(t, p.Shared(t), built, c.name+": the shared record is as it was")
 		lddtest.Equal(t, leftBeside(t, p), []string(nil), c.name+": no private copy is left")
 	}
@@ -125,7 +125,7 @@ func TestExecutionsAdoptsTheWorktreesOwnRecord(t *testing.T) {
 
 	r := p.Jhon(t, nil, "executions", "run", "c1", "--affected", "base", "--json")
 	lddtest.Equal(t, r.Code, 0, r.Out())
-	lddtest.Equal(t, p.Calls(t), []string{p.Data + ".run|run --with pytest-testmon<2.4.2 --extra dev pytest --testmon --rootdir=" + p.Root + envArgs}, "the run narrows from the adopted record")
+	lddtest.Equal(t, p.Calls(t), []string{p.Data + ".run|run --with pytest-testmon==2.4.1 --extra dev pytest --testmon --rootdir=" + p.Root + envArgs}, "the run narrows from the adopted record")
 	lddtest.Equal(t, p.Shared(t), string(b), "the shared record is a copy of it")
 	lddtest.Equal(t, lddtest.Exists(p.Legacy), true, "the old record is left where it was")
 }

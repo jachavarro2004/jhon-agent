@@ -1,6 +1,7 @@
 package execution
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -31,9 +32,7 @@ func (c Counts) Partial() bool { return c.Ran > 0 && c.Pending > 0 }
 // testmonCounts prints a sound record's tests that ran and that did not, of
 // the environment argv 2 names (every test when ""); it exits 3 for a file
 // sqlite finds damaged.
-const testmonCounts = `import sqlite3, sys
-c = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)
-if c.execute("pragma quick_check").fetchone()[0] != "ok":
+const testmonCounts = testmonReadDB + `if c.execute("pragma quick_check").fetchone()[0] != "ok":
     sys.exit(3)
 ` + testmonEnvRows + `
 print(*c.execute("select count(duration), count(*) - count(duration) from " + rows(c, sys.argv[2])).fetchone())`
@@ -70,6 +69,7 @@ func TestmonCountsIn(data, env string) (Counts, bool) {
 // never write one file, and a run cut short leaves it as it was.
 type Private struct {
 	data, file string
+	original   os.FileInfo
 	// root is the record's rootdir, the repository's top level, whose files
 	// say whether a test the record holds still exists (keepNotRun); "" when
 	// not known.
@@ -87,9 +87,10 @@ type Private struct {
 	// record from before T336's `default` renamed to its packages' name
 	// (adoptDefault), which adopted says; env is the one the run used
 	// (Used), "" when not known.
-	envs    []string
-	adopted bool
-	env     string
+	envs      []string
+	adopted   bool
+	env       string
+	completed []string
 }
 
 // CheckOut copies the shared record at data to a private file beside it,
@@ -100,17 +101,23 @@ func CheckOut(data string) (*Private, error) { return CheckOutIn(data, "") }
 // CheckOutIn is CheckOut of the record of a project of the repository whose
 // top level is root: a run that ends, or is cut, on a partial record keeps
 // the tests of root's files the record holds as not run (keepNotRun).
-func CheckOutIn(data, root string) (*Private, error) {
+func CheckOutIn(data, root string, planned ...string) (*Private, error) {
 	if err := os.MkdirAll(filepath.Dir(data), 0o777); err != nil {
 		return nil, err
 	}
 	sweep(filepath.Dir(data))
+	original, _ := os.Lstat(data)
 	file, lock, err := privateCopy(data, data, "run")
 	if err != nil {
 		return nil, err
 	}
-	p := &Private{data: data, file: file, lock: lock, root: root}
-	if project.Exists(file) {
+	p := &Private{data: data, file: file, lock: lock, root: root, original: original}
+	if len(planned) > 0 || original != nil && original.Mode().IsRegular() || project.Exists(file) {
+		version, err := recordVersion(file)
+		if err != nil || version == "" || !unchanged(data, original) || len(planned) > 0 && !strings.Contains(planned[0], "TESTMON_DATAFILE="+shq(data)+" uv run --with 'pytest-testmon=="+version+"'") {
+			p.Finish(nil, nil)
+			return nil, errors.New("private pytest-testmon snapshot missing, unsupported or inconsistent with the planned selector")
+		}
 		p.envs, p.adopted = adoptDefault(file)
 	}
 	if st, err := os.Stat(file); err == nil {
@@ -123,6 +130,13 @@ func CheckOutIn(data, root string) (*Private, error) {
 // not known: what is kept of the run is then judged by that environment's
 // tests (T336).
 func (p *Private) Used(env string) { p.env = env }
+
+// Observed binds this private snapshot to test identities received on this
+// run's pytest progress pipe, never to data inherited from another run.
+func (p *Private) Observed(progress *Progress) {
+	p.env = progress.Environment()
+	p.completed = progress.Completed(p.env)
+}
 
 // NewEnvironment is whether the run used an environment the record held no
 // tests of when it started: pytest-testmon ran every test it collected.
@@ -169,7 +183,7 @@ func (p *Private) Cut(w *Watch) (kept Counts, ok bool, refused string) {
 	if !sound || !p.changed() || !had.Partial() && !(p.env != "" && had.Total() == 0) {
 		return Counts{}, false, ""
 	}
-	return keepCut(p.file, p.data, p.root, w, p.env, &p.unread)
+	return keepCut(p.file, p.data, p.root, w, p.env, &p.unread, p.original, p.completed)
 }
 
 // Command is a command that names the shared record (Precise) told to write
@@ -200,8 +214,7 @@ func (p *Private) changed() bool {
 // atomically, when pytest ran to its end and wrote it (over a partial record,
 // with every test it held as not run that still exists, keepNotRun), unless its failures
 // are the environment's (refused, Watch.Refusal); it is dropped otherwise,
-// and the shared record left as it was. The last run to finish wins: a
-// record of other code only makes pytest-testmon select more, never less.
+// and the shared record left as it was. If another writer published first, its record is kept.
 func (p *Private) Finish(code *int, w *Watch) (published bool, refused string) {
 	defer let(p.lock, p.file)
 	defer drop(p.file)
@@ -217,12 +230,10 @@ func (p *Private) Finish(code *int, w *Watch) (published bool, refused string) {
 	// The copy keeps every environment's tests the record holds that this
 	// run did not run, and over a partial record, what the record holds as
 	// not run that pytest-testmon forgot in this run (T299 B2, T336).
-	if !mergeEnvironments(p.data, p.file, p.root, p.env, &p.unread) {
-		if had, sound := TestmonCounts(p.data); sound && had.Pending > 0 {
-			keepNotRun(p.data, p.file, p.root, &p.unread)
-		}
+	if !publishObserved(p.file, p.data, p.original, p.root, p.env, &p.unread, p.completed) {
+		return false, unsafePublish
 	}
-	return publish(p.file, p.data), ""
+	return true, ""
 }
 
 // Forget drops the record at data, what sqlite keeps beside it and its cut

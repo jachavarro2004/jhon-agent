@@ -12,8 +12,7 @@ import (
 
 // testmonReachers prints, as JSON, for a record and the files named after it,
 // each file some test's last execution ran and the names of those tests.
-const testmonReachers = `import sqlite3, sys, json
-c = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)
+const testmonReachers = testmonReadDB + `import json
 ` + testmonEnvRows + `
 te = rows(c, sys.argv[2])
 files = sys.argv[3:]
@@ -45,8 +44,7 @@ func TestmonReachers(data, env string, files []string) (map[string][]string, boo
 
 // testmonHeld prints, as JSON, those of the test modules named after a
 // record that it holds a test of (`<module>::<test>`).
-const testmonHeld = `import sqlite3, sys, json
-c = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)
+const testmonHeld = testmonReadDB + `import json
 ` + testmonEnvRows + `
 held = {r[0] for r in c.execute("select distinct substr(test_name, 1, instr(test_name, '::') - 1) from " + rows(c, sys.argv[2]) + " where instr(test_name, '::') > 0")}
 print(json.dumps([m for m in sys.argv[3:] if m in held]))`

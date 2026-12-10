@@ -531,6 +531,10 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            Linux 5.6, or where a seccomp filter refuses it,
                            the queue is not read)
   jhon executions run [<change>] [--affected [<base-ref>]] [--timeout <minutes>] [--jobs <n>] [--force] [--dry-run] [--json]
+                           --red-case <workspace-relative-node-id> (repeatable)
+                           with --affected <slice-base>: run exact cases for
+                           RED only; no testmon or closing record. Omit it
+                           for the ordinary closing run.
                            with no change named, the one jhon status selects
                            on the branch (its first line says which); run each
                            selected testable project's resolved
@@ -566,7 +570,8 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            slice base (--affected <base-ref>, or a full run) is
                            for the RED record and the slice's closing run only;
                            a uv-run pytest project is narrowed by
-                           pytest-testmon, whose record every worktree of the
+                           pytest-testmon (format 15: 2.4.1; format 17: 2.4.2; an
+                           unknown format stays untouched), whose record every worktree of the
                            repository shares (one per project, each
                            environment, by its packages and Python, keeping its
                            own tests in it: a checkout whose packages are new to

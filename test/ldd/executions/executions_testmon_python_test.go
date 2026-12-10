@@ -50,7 +50,10 @@ func TestARunSaysWhenTheRecordNamedAModuleItDidNotRead(t *testing.T) {
 	}
 	// The record a run built (made), with one test it holds as not run of
 	// ../outside.py: a partial record.
-	script := `import shutil, sqlite3, sys
+	script := `import hashlib, shutil, sqlite3, sys
+# Use an already named environment; legacy adoption is a separate case.
+with sqlite3.connect(sys.argv[1]) as c:
+    c.execute("insert into environment values (1, ?, '', '3.12')", (hashlib.sha256(b' python 3.12').hexdigest()[:12],))
 shutil.copyfile(sys.argv[1], sys.argv[2])
 c = sqlite3.connect(sys.argv[2])
 c.execute("insert into test_execution values (100, 1, '../outside.py::test_x', null, 0, 0)")

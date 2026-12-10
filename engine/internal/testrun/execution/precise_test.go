@@ -11,16 +11,14 @@ import (
 	"time"
 )
 
-// pytest-testmon 2.4.2 writes its record in a format Jhon does not read, so
-// every testmon command asks uv for a release below it, quoted so the shell
-// never reads `<` as a redirection.
-func TestEveryTestmonCommandAsksForPytestTestmonBelow242(t *testing.T) {
+// New records use one exact release, independent of uv resolution.
+func TestEveryNewTestmonCommandPinsVersion241(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", "/cache")
 	narrowed, _ := Precise("uv run --extra dev pytest", "/repo", "svc", false)
 	first, _ := Collect("uv run --extra dev pytest", "/repo", "svc", false)
 	for name, got := range map[string]string{"narrowed run": narrowed, "first run": first} {
-		if !strings.Contains(got, " uv run --with 'pytest-testmon<2.4.2' --extra dev pytest ") {
-			t.Errorf("%s: %q does not ask for pytest-testmon below 2.4.2", name, got)
+		if !strings.Contains(got, " uv run --with 'pytest-testmon==2.4.1' --extra dev pytest ") {
+			t.Errorf("%s: %q does not pin pytest-testmon 2.4.1", name, got)
 		}
 	}
 }
@@ -32,7 +30,7 @@ func TestPreciseRunsPytestUnderTestmon(t *testing.T) {
 		t.Fatal("a uv-run pytest command runs under testmon")
 	}
 	data := filepath.Join("/cache", "jhon", "testmon")
-	for _, want := range []string{"mkdir -p '" + data + "' && TESTMON_DATAFILE='" + data, "uv run --with 'pytest-testmon<2.4.2' --extra dev pytest", "--testmon --rootdir='/repo'"} {
+	for _, want := range []string{"mkdir -p '" + data + "' && TESTMON_DATAFILE='" + data, "uv run --with 'pytest-testmon==2.4.1' --extra dev pytest", "--testmon --rootdir='/repo'"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("%q lacks %q", got, want)
 		}
@@ -247,7 +245,7 @@ func TestBothCommandRunsEachPartAndExitsWithTheWorse(t *testing.T) {
 // they passed (`&&`); a pytest-testmon run keeps the prefix that makes its
 // record's directory.
 func TestCommandParts(t *testing.T) {
-	testmon := "mkdir -p '/c' && TESTMON_DATAFILE='/c/x.db' uv run --with 'pytest-testmon<2.4.2' pytest --testmon --rootdir='/r'"
+	testmon := "mkdir -p '/c' && TESTMON_DATAFILE='/c/x.db' uv run --with 'pytest-testmon==2.4.1' pytest --testmon --rootdir='/r'"
 	for _, c := range []struct {
 		command string
 		parts   []string

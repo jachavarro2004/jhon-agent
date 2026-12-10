@@ -73,7 +73,7 @@ const newEnvironment = "new-environment"
 // newEnvironmentSaid is what a run whole for a new environment is (T336 E5),
 // and newEnvironmentCause why Jhon expects it before the run.
 const (
-	newEnvironmentSaid  = "first run for this checkout's environment: its packages differ from the ones the record knew"
+	newEnvironmentSaid  = "first run for this checkout's environment: no compatible recorded environment was confirmed"
 	newEnvironmentCause = "its packages differ from the ones the record knew (its uv.lock, .python-version or test command are new to the record)"
 )
 
@@ -84,6 +84,8 @@ func newEnvironmentOf(root, p string, env execution.Env, long bool) (firstRunJSO
 	f, n := firstRunOf(root, p, newEnvironment, long)
 	if env.Dropped != "" {
 		n = strings.Replace(n, newEnvironmentCause, "its record was dropped, since "+env.Dropped, 1)
+	} else if len(env.Known) > 0 {
+		n = p + ": no matching checkout stamp; shared history contains " + listShort(env.Known) + ". At startup pytest-testmon narrows if the installed environment matches; otherwise it runs all collected tests."
 	}
 	return f, n
 }
@@ -94,12 +96,9 @@ func newEnvironmentRan(p string) string {
 	return p + ": " + newEnvironmentSaid + ", so pytest-testmon ran all the tests it collected; they are recorded beside the other environments' and later runs are narrowed"
 }
 
-// siblingNote says, before the run, that p's checkout has no environment
-// of its own in the record and its run narrows from env, another checkout's
-// of its stamp, when Jhon's plugin finds their packages differ only by
-// which are installed.
+// siblingNote names the candidate before the plugin can check compatibility.
 func siblingNote(p, env string) string {
-	return p + ": this checkout has no tests of its own in pytest-testmon's record: its run narrows from environment " + env + ", the one a checkout with the same uv.lock, .python-version and test command used last, when its packages differ from that one's only by which are installed; a package of another version runs all its tests once"
+	return p + ": this checkout has no tests of its own in pytest-testmon's record: candidate environment " + env + " was last used with the same uv.lock, .python-version and test command. To narrow from it, Python must match, both package lists must confirm matching versions for every shared package, and the record must identify which tests were skipped (even if none)."
 }
 
 // narrowedNote says, after the run, which environment p's run narrowed from,

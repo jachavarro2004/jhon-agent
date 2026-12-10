@@ -18,7 +18,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/test/ldd/lddtest"
 )
 
-const siblingNote = `this checkout has no tests of its own in pytest-testmon's record: its run narrows from environment %s, the one a checkout with the same uv\.lock, \.python-version and test command used last, when its packages differ from that one's only by which are installed; a package of another version runs all its tests once`
+const siblingNote = `this checkout has no tests of its own in pytest-testmon's record: candidate environment %s was last used with the same uv\.lock, \.python-version and test command\. To narrow from it, Python must match, both package lists must confirm matching versions for every shared package, and the record must identify which tests were skipped \(even if none\)\.`
 
 func TestExecutionsANewWorktreeNarrowsFromItsSiblingsEnvironmentAndSaysSo(t *testing.T) {
 	t.Parallel()
@@ -61,7 +61,7 @@ func TestExecutionsANewWorktreeThatCouldNotNarrowSaysItRanEveryTest(t *testing.T
 		fakeEnv{Name: envB, Packages: "pa 2.0", Python: "3.12.0", Ran: xs(0, 4), FP: "lib/other.py"})
 	r = q.Jhon(t, []string{"FAKE_UV_RECORD=" + made, "FAKE_UV_ENV=" + envB}, "executions", "run", "c1", "--affected", "base")
 	lddtest.Equal(t, r.Code, 0, r.Out())
-	lddtest.Match(t, r.Stdout, `(?m)^\.\.\. lib: first run for this checkout's environment: its packages differ from the ones the record knew, so pytest-testmon ran all the tests it collected; they are recorded beside the other environments' and later runs are narrowed$`)
+	lddtest.Match(t, r.Stdout, `(?m)^\.\.\. lib: first run for this checkout's environment: no compatible recorded environment was confirmed, so pytest-testmon ran all the tests it collected; they are recorded beside the other environments' and later runs are narrowed$`)
 	lddtest.NoMatch(t, r.Stdout, `narrowed from pytest-testmon environment`)
 }
 

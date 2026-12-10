@@ -23,7 +23,7 @@ import (
 // environment new to the record is worth more than none, and the other
 // environments' tests are kept as the record holds them (mergeEnvironments).
 // What it did not read of the modules the record names goes into u.
-func keepCut(file, data, root string, w *Watch, env string, u *unread) (kept Counts, ok bool, refused string) {
+func keepCut(file, data, root string, w *Watch, env string, u *unread, expected os.FileInfo, completed []string) (kept Counts, ok bool, refused string) {
 	if refused = w.Refusal(); refused != "" {
 		return Counts{}, false, refused
 	}
@@ -38,13 +38,11 @@ func keepCut(file, data, root string, w *Watch, env string, u *unread) (kept Cou
 	if ok && had.Ran >= c.Ran {
 		return Counts{}, false, ""
 	}
-	if ok && (mergeEnvironments(data, file, root, env, u) || had.Pending > 0 && keepNotRun(data, file, root, u)) {
-		if now, sound := TestmonCountsIn(file, env); sound {
-			c = now
-		}
+	if !publishObserved(file, data, expected, root, env, u, completed) {
+		return Counts{}, false, unsafePublish
 	}
-	if !publish(file, data) {
-		return Counts{}, false, ""
+	if now, sound := TestmonCountsIn(data, env); sound {
+		c = now
 	}
 	os.Remove(cutFile(data))
 	return c, true, ""
@@ -185,8 +183,9 @@ func cutLast(s, sep string) (before, after string, found bool) {
 // file (argv 2) lost into it, in the run file's environment; argv 3 is the
 // rootdir whose files say a test still exists, or "".
 var testmonKeepNotRun = `import os, re, sqlite3, sys
+from pathlib import Path
 shared, copy, root = sys.argv[1], sys.argv[2], sys.argv[3]
-s = sqlite3.connect("file:" + shared + "?mode=ro", uri=True)
+s = sqlite3.connect(Path(shared).as_uri() + "?mode=ro", uri=True)
 c = sqlite3.connect(copy)
 names = {r[0] for r in c.execute("select test_name from test_execution")}
 env = c.execute("select environment_id from test_execution order by id desc limit 1").fetchone()

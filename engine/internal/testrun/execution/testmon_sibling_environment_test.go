@@ -25,7 +25,7 @@ import (
 // fingerprints.
 type siblingEnv struct {
 	Name     string              `json:"name"`
-	Packages string              `json:"packages"`
+	Packages any                 `json:"packages"` // nil is SQL NULL, not an empty list
 	Python   string              `json:"python"`
 	Tests    map[string][]string `json:"tests"`
 }
@@ -113,6 +113,10 @@ config.testmon_data.environment = os.environ["FAKE_PYTEST_ENV"]
 session = O()
 session.config = config
 session.items = []
+for nodeid in os.getenv("FAKE_COLLECTED", "").split():
+    item = O()
+    item.nodeid = nodeid
+    session.items.append(item)
 plugin.pytest_configure(config)
 plugin.pytest_collection_finish(session)
 for spec in filter(None, os.environ.get("FAKE_REPORTS", "").split(";")):
@@ -157,6 +161,11 @@ func TestARunNarrowsFromTheLastUsedSiblingWhosePackagesDifferOnlyByPresence(t *t
 		{"packages present on either side only", []siblingEnv{{a, "pa 1.0, pc 3.0, pd 1.0", python, tests}}, []string{a}, "pa 1.0, pb 2.0", a, 1, 2},
 		{"the last used first", []siblingEnv{{a, "pa 1.0", python, other}, {b, "pa 1.0", python, tests}}, []string{b, a}, "pa 1.0, pb 2.0", b, 1, 0},
 		{"the next when the last used has a package of another version", []siblingEnv{{a, "pa 1.0", python, tests}, {b, "pa 1.1", python, other}}, []string{b, a}, "pa 1.0, pb 2.0", a, 1, 0},
+		{"unknown source packages", []siblingEnv{{a, nil, python, tests}}, []string{a}, "pa 2.0", "", 0, 0},
+		{"source version missing", []siblingEnv{{a, "pa", python, tests}}, []string{a}, "pa 2.0", "", 0, 0},
+		{"unusable target packages", []siblingEnv{{a, "pa 1.0", python, tests}}, []string{a}, "pa 2.0,pb 3.0", "", 0, 0},
+		{"empty source list", []siblingEnv{{a, "", python, tests}}, []string{a}, "pa 2.0", a, 1, 0},
+		{"empty target list", []siblingEnv{{a, "pa 1.0", python, tests}}, []string{a}, "", a, 0, 1},
 		{"a package of another version", []siblingEnv{{a, "pa 1.1", python, tests}}, []string{a}, "pa 1.0, pb 2.0", "", 0, 0},
 		{"a package of another version spelled in another case", []siblingEnv{{a, "Pillow 9.5", python, tests}}, []string{a}, "pb 1.0, pillow 11.0", "", 0, 0},
 		{"a package of another version spelled with other separators", []siblingEnv{{a, "zope.interface 6.1", python, tests}}, []string{a}, "pb 1.0, zope-interface 7.0", "", 0, 0},
@@ -204,6 +213,51 @@ func TestARunNarrowsFromTheLastUsedSiblingWhosePackagesDifferOnlyByPresence(t *t
 				t.Errorf("the record:\n%v\nwant\n%v", after, want)
 			}
 		})
+	}
+}
+
+func TestNative17SiblingProgressUsesNodeDurations(t *testing.T) {
+	dir := tempDir(t)
+	fakeTestmonPytest(t, dir)
+	data := filepath.Join(dir, "testmon%23?#.db")
+	readFixtureSQL(t, data, readFixture17+`update test set duration=30 where duration is not null;`)
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(dir, "cache"))
+	t.Setenv("PATH", filepath.Join(dir, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("FAKE_PYTEST_DIR", dir)
+	t.Setenv("FAKE_PYTEST_ENV", "one")
+	t.Setenv("FAKE_COLLECTED", "test_db.py::TestDb::test_query[1] test_unheld.py::test_other")
+	t.Setenv("TESTMON_DATAFILE", data)
+	p := NewProgress()
+	if o := RunOne("pytest -q", dir, Run{Stdout: os.Stderr, Deadline: time.Minute, Progress: p}); o.Code == nil || *o.Code != 0 {
+		t.Fatalf("%+v", o)
+	}
+	if got := p.Line(time.Now()); !strings.HasSuffix(got, "about 1 min left by the last recorded durations and those recorded with the previous packages") {
+		t.Fatal(got)
+	}
+}
+
+// A numeric ID that exists only in another environment isn't a usable edge.
+func TestNative17SiblingCopyRollsBackUnresolvedIDs(t *testing.T) {
+	dir := tempDir(t)
+	fakeTestmonPytest(t, dir)
+	python, err := exec.Command("python3", "-I", "-c", `import platform; print(platform.python_version())`).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const source, target = "aaaaaaaaaaaa", "bbbbbbbbbbbb"
+	data := filepath.Join(dir, "testmon.db")
+	readFixtureSQL(t, data, readFixture17+`update environment set environment_name='`+source+`', python_version='`+strings.TrimSpace(string(python))+`' where id=1;
+update test set deps=deps(789) where file_id=3 and name='::test_pass';`)
+	skippedIn(t, data, source)
+	before, ok := TestmonEnvironments(data)
+	if !ok {
+		t.Fatal("could not read source environments")
+	}
+	if got := runFakeTestmonPytest(t, dir, data, target, "new 1.0", "", []string{source}); got.From != "" {
+		t.Fatal("adopted an unresolved edge", got)
+	}
+	if after, ok := TestmonEnvironments(data); !ok || !slices.Equal(before, after) {
+		t.Fatalf("partially copied environments: %v, originally %v", after, before)
 	}
 }
 
@@ -256,7 +310,7 @@ func TestCurrentEnvReadsTheLastUsedEnvironmentOfItsStamp(t *testing.T) {
 		{"the last used gone from the record", []string{sib2}, map[string][2]any{"w1": {gone, 1}, "w2": {sib2, 2}},
 			Env{Name: sib2, Sibling: true, From: []string{sib2}}},
 		{"another stamp's only", []string{foreign}, map[string][2]any{"other": {foreign, 1}},
-			Env{New: true}},
+			Env{New: true, Known: []string{foreign}}},
 		{"its own gone, no other of its stamp", []string{foreign}, map[string][2]any{"me": {gone, 1}, "other": {foreign, 1}},
 			Env{New: true}},
 	} {
@@ -296,7 +350,7 @@ func TestTheMergeKeepsACopiedEnvironmentAndPrunesTheUnrememberedFirst(t *testing
 	for i, n := range names[:3] {
 		remembered(t, shared, stamp, "/w"+n, n, []time.Duration{time.Hour, 2 * time.Hour, 240 * time.Hour}[i])
 	}
-	if !mergeEnvironments(shared, copy, "", copied, nil) {
+	if _, ok := mergeEnvironments(shared, copy, "", copied, nil); !ok {
 		t.Fatal("the merge did not run")
 	}
 	got := siblingRows(t, copy)
@@ -430,7 +484,7 @@ func TestTheMergeCarriesTheSkippedTestsOfTheOtherEnvironments(t *testing.T) {
 	envRecordOf(t, copy, other, own)
 	skippedIn(t, copy, other)
 	skippedIn(t, copy, own, "t/test_a.py::test_now")
-	if !mergeEnvironments(shared, copy, "", own, nil) {
+	if _, ok := mergeEnvironments(shared, copy, "", own, nil); !ok {
 		t.Fatal("the merge did not run")
 	}
 	want := map[string][]string{other: {"t/test_a.py::test_new_skip"}, own: {"t/test_a.py::test_now"}}

@@ -107,7 +107,7 @@ func TestExecutionsAWorktreeWithMorePackagesNarrowsFromItsSiblingAtOnce(t *testi
 
 	dry := support.Jhon(t, b, env, "executions", "run", "c1", "--affected", "base", "--dry-run")
 	lddtest.Equal(t, dry.Code, 0, dry.Out())
-	lddtest.Match(t, dry.Stdout, `lib: this checkout has no tests of its own in pytest-testmon's record: its run narrows from environment `+a+`, the one a checkout with the same uv\.lock, \.python-version and test command used last, when its packages differ from that one's only by which are installed`)
+	lddtest.Match(t, dry.Stdout, `lib: `+strings.Replace(siblingNote, "%s", regexp.QuoteMeta(a), 1))
 
 	out, n, bEnv := runAffected(t, env, "B first", b)
 	if bEnv == a {
@@ -141,7 +141,7 @@ func TestExecutionsAWorktreeWithAnotherPackageVersionRunsEveryTestOnce(t *testin
 		t.Fatalf("A and B have one environment name, %s", a)
 	}
 	lddtest.Equal(t, n, 2, "a package of another version runs every test once")
-	lddtest.Match(t, out, `(?m)^\.\.\. lib: first run for this checkout's environment: its packages differ from the ones the record knew, so pytest-testmon ran all the tests it collected`)
+	lddtest.Match(t, out, `(?m)^\.\.\. lib: first run for this checkout's environment: no compatible recorded environment was confirmed, so pytest-testmon ran all the tests it collected`)
 	lddtest.NoMatch(t, out, `narrowed from pytest-testmon environment`)
 }
 
@@ -280,6 +280,6 @@ c.commit()`, data).CombinedOutput(); err != nil {
 	lddtest.Equal(t, n >= 1, true, "B selects the test A skipped", n)
 	lddtest.Match(t, out, `(?m)^tests/test_b\.py \.`)
 	lddtest.NoMatch(t, out, `(?m)^=+ .*\bskipped\b`)
-	lddtest.Match(t, out, `(?m)^\.\.\. lib: first run for this checkout's environment: its packages differ from the ones the record knew, so pytest-testmon ran all the tests it collected`)
+	lddtest.Match(t, out, `(?m)^\.\.\. lib: first run for this checkout's environment: no compatible recorded environment was confirmed, so pytest-testmon ran all the tests it collected`)
 	lddtest.NoMatch(t, out, `narrowed from pytest-testmon environment`)
 }

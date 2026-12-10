@@ -8,8 +8,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -162,8 +164,9 @@ func pluginEnv(env []string, dir string, w *os.File, siblings []string) []string
 
 // pytestState is one line of the plugin's.
 type pytestState struct {
-	Collected *int `json:"collected"`
-	Done      int  `json:"done"`
+	Collected *int   `json:"collected"`
+	Done      int    `json:"done"`
+	Completed string `json:"completed"` // call and teardown observed, not just collected
 	// Module is the test module of the last test started.
 	Module string `json:"module"`
 	// RecordedLeft is the seconds the tests not yet finished took when
@@ -211,13 +214,15 @@ type Narrowed struct {
 // loaded Jhon's plugin, the plugin's numbers. Write takes the command's
 // output.
 type Progress struct {
-	mu       sync.Mutex
-	started  time.Time
-	line     []byte
-	last     string
-	pytest   *pytestState
-	env      string
-	narrowed Narrowed
+	mu             sync.Mutex
+	started        time.Time
+	line           []byte
+	last           string
+	pytest         *pytestState
+	env            string
+	narrowed       Narrowed
+	completed      map[string]map[string]struct{}
+	completedBytes int
 }
 
 // NewProgress is the progress of a command starting now.
@@ -264,6 +269,14 @@ func (p *Progress) Environment() string {
 	return p.env
 }
 
+// Completed returns only observed calls in this environment. Missing pipe
+// messages never authorize replacing a test's recorded dependencies.
+func (p *Progress) Completed(env string) []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Sorted(maps.Keys(p.completed[env]))
+}
+
 // NarrowedFrom is the environment the plugin said the run narrowed from,
 // when it is one Jhon's runs give: none (From "") otherwise.
 func (p *Progress) NarrowedFrom() Narrowed {
@@ -284,6 +297,18 @@ func (p *Progress) read(r io.Reader) {
 		p.mu.Lock()
 		if envName.MatchString(st.Environment) {
 			p.env = st.Environment
+			if id := st.Completed; id != "" && p.completedBytes+len(id)+64 <= boundedfile.RecordOutputLimit {
+				if p.completed == nil {
+					p.completed = make(map[string]map[string]struct{})
+				}
+				if p.completed[p.env] == nil {
+					p.completed[p.env] = make(map[string]struct{})
+				}
+				if _, seen := p.completed[p.env][id]; !seen {
+					p.completed[p.env][id] = struct{}{}
+					p.completedBytes += len(id) + 64
+				}
+			}
 		}
 		if envName.MatchString(st.NarrowedFrom) {
 			p.narrowed = Narrowed{st.NarrowedFrom, st.OnlyHere, st.OnlyThere, st.SiblingSkipped}

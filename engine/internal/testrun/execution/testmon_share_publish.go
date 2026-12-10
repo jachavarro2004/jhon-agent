@@ -1,6 +1,10 @@
 package execution
 
 import (
+	"bytes"
+	_ "embed"
+	"encoding/json"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -55,25 +59,110 @@ func shareable(file string) {
 	}
 }
 
+const unsafePublish = "shared pytest-testmon history could not be safely replaced; original kept"
+
+func unchanged(data string, expected os.FileInfo) bool {
+	live, err := os.Lstat(data)
+	return os.IsNotExist(err) && expected == nil || err == nil && expected != nil && os.SameFile(live, expected) && live.Size() == expected.Size() && live.ModTime().Equal(expected.ModTime())
+}
+
+// Unlike the directory flock this conflicts with SQLite's byte locks. The
+// child holds it through rename; other Go readers cannot release it by closing.
+const guardRename = `import fcntl, os, stat, sys
+src, dst, *expected = sys.argv[1:]
+def check(path, identity):
+    if identity == '-':
+        if os.path.lexists(path): sys.exit(1)
+    else:
+        fd = os.open(path, os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK)
+        fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or not os.path.samestat(st, os.lstat(path)): sys.exit(1)
+        if [st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns] != list(map(int, identity.split(':'))): sys.exit(1)
+    for ext in ('-wal', '-journal'):
+        try: side = os.lstat(path + ext)
+        except FileNotFoundError: continue
+        if not stat.S_ISREG(side.st_mode) or side.st_size: sys.exit(1)
+check(dst, expected[0])
+if src:
+    check(src, expected[1])
+    if expected[0] == '-': os.link(src, dst)
+    else: os.replace(src, dst)`
+
+func identityOf(info os.FileInfo) string {
+	if info == nil {
+		return "-"
+	}
+	st := info.Sys().(*syscall.Stat_t)
+	return fmt.Sprintf("%d:%d:%d:%d", st.Dev, st.Ino, info.Size(), info.ModTime().UnixNano())
+}
+
+//go:embed testmon_preserve17.py
+var contains17 string
+
 // publish makes the record file tmp the record data, in one rename: a reader
 // opens the old record or the new one, never a part of either. The record is
 // 0644 whatever tmp was (T256).
-func publish(tmp, data string) bool {
-	if !regularRun(tmp) {
+func publish(tmp, data string, expected os.FileInfo, root, env string, u *unread) bool {
+	return publishObserved(tmp, data, expected, root, env, u, nil)
+}
+
+func publishObserved(tmp, data string, expected os.FileInfo, root, env string, u *unread, completed []string) bool {
+	// Lock the directory only during publication: no unlinkable lock file and no lock during pytest.
+	dir, err := os.Open(filepath.Dir(data))
+	if err != nil {
 		return false
+	}
+	defer dir.Close()
+	if !regularRun(tmp) || syscall.Flock(int(dir.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil || !unchanged(data, expected) {
+		return false
+	}
+	version, err := recordVersion(tmp)
+	if err != nil || version == "" {
+		return false
+	}
+	guard := func(src string, candidate os.FileInfo) bool {
+		_, err := recordPython(guardRename, src, data, identityOf(expected), identityOf(candidate))
+		return err == nil
+	}
+	var afterPublish func()
+	if expected != nil {
+		if old, err := recordVersion(data); err != nil || old != version || !guard("", nil) {
+			return false
+		}
+		if version == "2.4.1" {
+			var ok bool
+			afterPublish, ok = mergeEnvironments(data, tmp, root, env, u)
+			if !ok {
+				return false
+			}
+		}
 	}
 	merge(tmp)
-	shareable(tmp)
-	// A write-ahead log belongs to the file it is beside: the old record's
-	// goes, the new one's moves with it.
-	for _, suffix := range sqliteBeside {
-		os.Remove(data + suffix)
-	}
-	if os.Rename(tmp, data) != nil {
+	candidate, err := os.Lstat(tmp)
+	if err != nil || !candidate.Mode().IsRegular() {
 		return false
 	}
-	if st, err := os.Lstat(tmp + "-wal"); err == nil && st.Mode().IsRegular() && st.Size() > 0 {
-		_ = os.Rename(tmp+"-wal", data+"-wal")
+	if expected != nil && version == "2.4.2" {
+		source, sourceOK := sqliteFile(data)
+		copy, copyOK := sqliteFile(tmp)
+		if !sourceOK || !copyOK {
+			return false
+		}
+		observed, err := json.Marshal(completed)
+		if err != nil {
+			return false
+		}
+		if _, err := recordPythonInput(bytes.NewReader(observed), contains17, copy, source, env); err != nil {
+			return false
+		}
+	}
+	shareable(tmp)
+	if !guard(tmp, candidate) {
+		return false
+	}
+	if afterPublish != nil {
+		afterPublish()
 	}
 	return true
 }
@@ -158,7 +247,8 @@ func sweep(dir string) {
 		case lock != nil:
 			if m := cutRun.FindStringSubmatch(filepath.Base(file)); m != nil {
 				data := filepath.Join(dir, m[1])
-				if c, ok, _ := keepCut(file, data, "", nil, "", nil); ok {
+				expected, _ := os.Lstat(data)
+				if c, ok, _ := keepCut(file, data, "", nil, "", nil, expected, nil); ok {
 					adopted.Store(data, c)
 				}
 			}
