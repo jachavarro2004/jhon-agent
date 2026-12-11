@@ -37,7 +37,7 @@ runtimes off. `jhon setup` picks the runtimes and jhon-studio;
 
 | Boundary | Version | Declared in | Checked |
 |---|---|---|---|
-| binary and jhon-shell | `jhon.shell/v1` | `contracts/vocabulary.yaml` (`shell_contract`), shell/package.json; `test/release/contract_test.go` holds them equal | by the shell at load (`jhon contract --json`), and by `jhon doctor` |
+| binary and jhon-shell | `jhon.shell/v1` | `contracts/vocabulary.yaml` (`shell_contract`), shell/package.json; test/release/contract_test.go in the source holds them equal | by the shell at load (`jhon contract --json`), and by `jhon doctor` |
 | integration manifests, and a cli tool's `integration --json` answer | `jhon.integration/v1` | `engine/internal/distribution/integrations/integrations.go` (`Schema`), `engine/internal/distribution/integrations/compat.go` (`Contract`); each manifest's `schema:` | manifests by `jhon validate`; a cli tool's answer by `jhon start`, `jhon setup` and `jhon doctor` |
 | settings file | `schema = 1` | `engine/internal/distribution/settings/settings.go` (`Schema`) | when the settings are read |
 | execution record | `jhon.execution-record/v2` | `contracts/vocabulary.yaml` (`execution_record_schema`) | by the engine that reads it |
