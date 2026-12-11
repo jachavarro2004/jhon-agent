@@ -85,6 +85,7 @@ func runDoctor(argv []string) (int, error) {
 	d.versions()
 	d.bridgeWindows()
 	d.remoteProbed(remote)
+	d.components()
 	d.cliIntegrations()
 	fmt.Fprint(o.W, "\n")
 	if o.Failed > 0 {
