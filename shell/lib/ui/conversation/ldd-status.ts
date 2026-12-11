@@ -337,9 +337,11 @@ function sidebarEvidence(sessionId: string, entries: readonly SidebarEntry[]) {
  * another change). Otherwise the change of one verified change-scoped write
  * (an explicit root elsewhere or another written change: nothing), or of the
  * newest explicit registration still of this clone that selects one. Startup,
- * a child's launch and ordinary prompts are not choices.
+ * a child's launch and ordinary prompts are not choices. Each chosen or
+ * registered root whose read fails (a timeout, a crash) is told to
+ * unanswered: that is no answer, not "no change" (P42 E5).
  */
-export async function lddForSidebar(cwd: string, sessionId: string, entries: readonly SidebarEntry[], read: (root: string) => Promise<LddStatus | undefined>, worktreeOf: WorktreeResolver = resolveSessionWorktree, readNamed: SidebarNamedRead = readSidebarNamed): Promise<LddStatus | undefined> {
+export async function lddForSidebar(cwd: string, sessionId: string, entries: readonly SidebarEntry[], read: (root: string) => Promise<LddStatus | undefined>, worktreeOf: WorktreeResolver = resolveSessionWorktree, readNamed: SidebarNamedRead = readSidebarNamed, unanswered?: (root: string) => void): Promise<LddStatus | undefined> {
 	if (!sessionId) return undefined;
 	const { explicit, written } = sidebarEvidence(sessionId, entries);
 	let remaining = SIDEBAR_READS;
@@ -350,8 +352,10 @@ export async function lddForSidebar(cwd: string, sessionId: string, entries: rea
 	/** The first place, in order, that shows a change; a read that fails says nothing of its place and passes to the next. */
 	const walk = async (places: string[], here: string, at: (root: string) => Promise<LddStatus | undefined>, name?: string, stands = () => true) => {
 		for (const root of places.slice(0, remaining)) {
-			const found = await at(root).catch(() => undefined);
+			let failed = false;
+			const found = await at(root).catch(() => { failed = true; return undefined; });
 			if (!stands()) return undefined;
+			if (failed) unanswered?.(root);
 			const shown = sidebarAt(found, root, here, name);
 			if (shown) return shown;
 		}

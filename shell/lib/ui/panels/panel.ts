@@ -170,12 +170,15 @@ type SliceViewport = { height: number; top: number; maxTop: number };
 /**
  * The CHANGE card: the change and its worktree, route, next step, slices,
  * last run and other changes. Folded: just the header, change and next
- * step. With no change, leave room for TODOS or show one quiet hint.
+ * step. With no change, leave room for TODOS or show one quiet hint; when
+ * status did not answer for the session's worktree (unanswered, its name),
+ * one line says so, todos or not (P42 E5).
  */
-export function renderLddPanel(ldd: LddStatus | undefined, theme: ThemeLike, width: number, { now, ascii, folded = false, hover, idle, sliceView, hasTodos = false }: PanelOptions & SectionView & { idle?: LddIdle; hasTodos?: boolean; sliceView?: SliceViewport }): string[] {
+export function renderLddPanel(ldd: LddStatus | undefined, theme: ThemeLike, width: number, { now, ascii, folded = false, hover, idle, sliceView, hasTodos = false, unanswered }: PanelOptions & SectionView & { idle?: LddIdle; hasTodos?: boolean; sliceView?: SliceViewport; unanswered?: string }): string[] {
 	const paint = themePainter(theme);
 	if (sliceView) sliceView.maxTop = 0;
 	if (!ldd) {
+		if (unanswered !== undefined) return [painted(paint, fitRuns([run(`status did not answer${dot(ascii)}${clean(unanswered)}`, "warn")], width, ascii))];
 		if (hasTodos) return [];
 		const action = idle?.next === "select-change" && idle.active.length > 0 ? "continue" : "new";
 		const command = `/jhon-ldd ${action} <name>`;
