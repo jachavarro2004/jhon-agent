@@ -11,6 +11,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/project"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/typed"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/testrun/execution"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/workflow/ldd"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/workflow/ldd/layout"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/workflow/workspace"
 )
@@ -77,6 +78,10 @@ func missingBranchChangeAdvice(root, branch string, pullRequest bool) string {
 	entries, err := project.ReadGitCmd(top, append([]string{"ls-tree", "-z", ref, "--"}, paths...)...).Output()
 	if err != nil || len(entries) != 0 {
 		return ""
+	}
+	// A branch that only archives a change merges by that change's check (P43).
+	if change := ldd.ArchiveBranch(root, branch); change != "" {
+		return "Branch " + typed.Shown(branch) + " archives the change " + typed.Shown(change) + ": " + s4Instruction(change)
 	}
 	subject := "branch"
 	if pullRequest {

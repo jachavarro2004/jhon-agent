@@ -140,6 +140,9 @@ For multi-step work, {{runtime:track-slice}}; it never disagrees with tasks.md.
   pipe it through `tail`, `head`, or `grep` (the pipe hides its exit code
   and failures): read its summary and record.
 
+After `jhon archive`, deliver the archive yourself by a slice's path:
+commit, PR, `jhon deliver check <change> --action merge` on its own line,
+then `gh pr merge <n> --match-head-commit <head>`.
 One session per change: after `jhon archive`, or once the context is
 long, Jhon suggests a fresh session with a handoff ({{runtime:fresh-session}}). Pass it on once and keep working; it never
 blocks.
