@@ -31,7 +31,10 @@ import (
 // the member's git common dir, so neither tree changes. In a primary, a
 // change whose slices or record name members (ldd.ChangeMembers) lists each
 // member's delivery, judged there, and is not ready while one is not (T57
-// slice 7): one PR per repository, the primary's last. Consent is not this
+// slice 7): one PR per repository, the primary's last. On a branch that
+// archives the change (`jhon archive`), a merge's check is the archive's
+// (ldd.CheckArchive, P43): ready only while the branch carries that
+// archive and nothing else. Consent is not this
 // command's business: the safety guard asks before a push or a deploy runs.
 // Exit 0 ready, 1 not ready, 2 usage.
 func init() { register("deliver", runDeliver) }
@@ -89,7 +92,18 @@ func runDeliver(argv []string) (int, error) {
 		ws = workspace.Of(root)
 	}
 	member := ws.Role == workspace.Member && activeChange(ws.Primary, change)
-	if !activeChange(root, change) && !member {
+	// A branch that archives the change merges by its own check (P43).
+	var archive *ldd.DeliverCheck
+	if a, named := opt["action"]; !activeChange(root, change) && !member && (!named || a == ldd.Merge()) {
+		c, ok, err := ldd.CheckArchive(root, change)
+		if err != nil {
+			return 1, err
+		}
+		if ok {
+			archive = &c
+		}
+	}
+	if !activeChange(root, change) && !member && archive == nil {
 		fmt.Fprint(wordsErr, shownf("jhon deliver: %s/ does not exist or is not an active change under %s\n", filepath.Join(execution.ChangesOf(root), change), root))
 		return 2, nil
 	}
@@ -128,6 +142,9 @@ func runDeliver(argv []string) (int, error) {
 		check = func(root, change, action string, artifact *string) (ldd.DeliverCheck, error) {
 			return ldd.CheckMemberDelivery(root, ws.Primary, ws.Name, change, action, artifact)
 		}
+	}
+	if archive != nil {
+		check = func(string, string, string, *string) (ldd.DeliverCheck, error) { return *archive, nil }
 	}
 	c, err := check(root, change, action, artifact)
 	if err != nil {

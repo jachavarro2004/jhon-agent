@@ -453,7 +453,10 @@ In pi, immediately after creating the change's worktree, call
 for the CHANGE card; spawning a sub-agent there does not register it explicitly.
 
 Code is merged while the change is active. A change with a folder is
-archived afterwards; how its commit is delivered is the owner's call.
+archived afterwards, on a branch of its own that the agent delivers by a
+slice's path: commit, PR, `jhon deliver check <change> --action merge` on
+its own line, then `gh pr merge <n> --match-head-commit <head>`
+(`skills/ldd/references/archive.md`).
 
 ## Every step
 

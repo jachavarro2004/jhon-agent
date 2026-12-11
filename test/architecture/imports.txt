@@ -204,6 +204,7 @@ internal/workflow/ldd -> internal/safety/grant
 internal/workflow/ldd -> internal/safety/sandbox
 internal/workflow/ldd -> internal/testrun/discover
 internal/workflow/ldd -> internal/testrun/execution
+internal/workflow/ldd -> internal/workflow/compose
 internal/workflow/ldd -> internal/workflow/ldd/layout
 internal/workflow/ldd -> internal/workflow/lddconfig
 internal/workflow/ldd -> internal/workflow/requirements

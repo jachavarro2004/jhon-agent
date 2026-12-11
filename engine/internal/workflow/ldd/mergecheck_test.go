@@ -337,6 +337,34 @@ func TestMergeCheckedAnswersAsBeforeForEachRecord(t *testing.T) {
 	})
 }
 
+// P43 (L5 A2): a record whose head has no folder of its change (an
+// archive's) leaves no own path out: a later file under the change's old
+// folder is not covered.
+func TestMergeCheckedArchiveRecordCoversItsTreeOnly(t *testing.T) {
+	for _, tc := range []struct {
+		name, file string
+		want       bool
+	}{
+		{"the same tree", "", true},
+		{"a file under the change's old folder", "openspec/changes/gone/x.go", false},
+		// Tool data stays exempt for every record.
+		{"a tool's data", "zz/.jhon/studio/render.mp4", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root, _, merged := mergeCheckRepo(t)
+			writeMergeRecord(t, root, "gone", merged)
+			if tc.file != "" {
+				write(t, filepath.Join(root, filepath.FromSlash(tc.file)), "x\n")
+				gitT(t, root, "add", "-A")
+			}
+			gitT(t, root, "commit", "-q", "--allow-empty", "-m", "after the check")
+			if got := MergeChecked(root, revOf(t, root, "HEAD")); got != tc.want {
+				t.Errorf("MergeChecked = %v; want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 // One merge check lists the integrations' data folders once, not once for
 // every path of every diff it reads (L24 M4).
 func TestAMergeListsTheToolDataFoldersOnce(t *testing.T) {

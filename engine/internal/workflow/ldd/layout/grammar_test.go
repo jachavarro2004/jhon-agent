@@ -115,6 +115,7 @@ func TestGrammarNamedOnlyHere(t *testing.T) {
 		// A delta spec's file name inside DeltaSpecs.
 		`workflow/ldd/status_artifacts.go "spec.md"`: "the delta specs' file name, shared by the shaped layouts",
 		`workflow/ldd/slice_scenarios.go "spec.md"`:  "the delta specs' file name, shared by the shaped layouts",
+		`workflow/ldd/mergecheck.go "spec.md"`:       "the delta specs' file name, shared by the shaped layouts",
 		// The renderer checks generated prompt text, not a project's record.
 		`distribution/render/validate.go "tasks.md"`: "file names a rendered prompt may cite",
 		`distribution/render/validate.go "spec.md"`:  "file names a rendered prompt may cite",

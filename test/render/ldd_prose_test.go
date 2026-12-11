@@ -67,9 +67,13 @@ func TestLDDProseIsProportionalAndBinding(t *testing.T) {
 			"Only the current slice gets tasks, written once the one before is delivered; revise the outline when evidence says so.",
 			"Tasks in a later slice, over 12 in a slice, or a slice without `Delivers:` get a note in `jhon status`.",
 			"## Slice 2: {name} Delivers: {CA-03} ```"},
-		"skills/ldd/references/apply.md":   {"`jhon executions run {change-name} --affected <base-ref>` while it fails (RED)"},
-		"skills/ldd/references/archive.md": {"Archive only a change with a folder and its RED before GREEN on record"},
-		"agents/jhon-builder.md":           {"`jhon executions run <change> --affected <base>` while it fails (RED)"},
+		"skills/ldd/references/apply.md": {"`jhon executions run {change-name} --affected <base-ref>` while it fails (RED)"},
+		"skills/ldd/references/archive.md": {"Archive only a change with a folder and its RED before GREEN on record",
+			// P43 (S2): the agent delivers the archive itself, by a slice's path.
+			"run `jhon deliver check {change-name} --action merge` on its own line", "then `gh pr merge <n> --match-head-commit <the head it printed>`",
+			// P43 (L5 A3): a check that stays not ready is the owner's to hear.
+			"When the check stays not ready (for example, the change has no RED before GREEN on record), report its reasons to the owner and do not merge."},
+		"agents/jhon-builder.md": {"`jhon executions run <change> --affected <base>` while it fails (RED)"},
 		// T76: jhon-scout reports the standing decisions on what it covers.
 		"agents/jhon-scout.md": {"for prior decisions on each entity you cover, and report each by id"},
 	}
@@ -86,6 +90,8 @@ func TestLDDProseIsProportionalAndBinding(t *testing.T) {
 		// T145b (L1203 N2): RED and GREEN follow the inner loop of docs/ldd.md, "Test runs".
 		"`jhon executions run <change>` while it fails", "`jhon executions run {change-name}` while it fails",
 		"focused commands stay for iterating",
+		// P43 (S2): the archive's merge is no longer the owner's.
+		"how it is delivered is the owner's call", "how its commit is delivered is the owner's call",
 	}
 	for file, phrases := range wants {
 		body := read(file)

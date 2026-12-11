@@ -29,12 +29,23 @@ with the tools below, never by reading and rewriting files.
    with today's date. It refuses an existing destination, moves with
    `git mv` or `mv`, and checks the result with `diff -r`. Include its
    `method:` and `readback:` lines, or its stderr, verbatim; a failure is
-   final. Its last line suggests a fresh session for the next change: pass
-   it to the owner once.
-5. Write the archive report in the pull request's description (or the
-   archive commit's message when there is none), never as a file: the
-   archive folder holds only what `jhon archive` moved. Save to Engram only
-   a non-obvious decision.
+   final.
+5. Deliver the archive yourself, by a slice's path
+   (`contracts/delivery.md`): commit it, with the archive report in the
+   commit's message or the pull request's description, never as a file
+   (the archive folder holds only what `jhon archive` moved); push the
+   branch and open the PR; in the change's worktree, run
+   `jhon deliver check {change-name} --action merge` on its own line,
+   then `gh pr merge <n> --match-head-commit <the head it printed>`
+   (`--rebase` under `delivery: change`). When the check stays not ready
+   (for example, the change has no RED before GREEN on record), report its
+   reasons to the owner and do not merge. Save to Engram only a
+   non-obvious decision.
+6. `jhon archive`'s last line suggests a fresh session for the next
+   change: pass it to the owner once.
 
-Archive after the change's code is merged. The archive commit may ride
-with other work or go on its own; how it is delivered is the owner's call.
+Archive after the change's code is merged, on a branch of its own: its
+check is ready only for a branch that carries the archive (the moved
+folder and the main specs its delta specs compose into) and nothing else,
+with the change's RED before GREEN on record. Anything else goes with a
+change of its own.

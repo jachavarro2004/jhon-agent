@@ -140,7 +140,7 @@ For multi-step work, {{runtime:track-slice}}; it never disagrees with tasks.md.
   pipe it through `tail`, `head`, or `grep` (the pipe hides its exit code
   and failures): read its summary and record.
 
-One session per change: after `jhon archive`, or once the context is
+One session per change: after `jhon archive` (deliver it yourself, as a slice), or once the context is
 long, Jhon suggests a fresh session with a handoff ({{runtime:fresh-session}}). Pass it on once and keep working; it never
 blocks.
 
