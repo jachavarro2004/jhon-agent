@@ -18,11 +18,16 @@ func TestDoctorShowsTheInstalledComponents(t *testing.T) {
 		t.Helper()
 		support.Write(t, m.home, map[string]string{".config/jhon/settings.toml": "schema = 1\n\n[runtimes]\nclaude_code = true\npi = " + pi + "\n"})
 		r := support.Jhon(t, m.plain, m.env, "doctor")
-		_, section, ok := strings.Cut(r.Stdout, "\ncomponents\n")
+		before, section, ok := strings.Cut(r.Stdout, "\ncomponents\n")
 		if !ok {
 			t.Fatalf("doctor has no components section: exit %d\n%s", r.Code, r.Out())
 		}
 		section, _, _ = strings.Cut(section, "\n\n")
+		// The context7 row has no heading of its own: it stays in the
+		// versions section, before components.
+		if strings.Contains(section, "context7 is ") || !strings.Contains(before, "context7 is ") {
+			t.Errorf("the context7 row is not before the components section:\n%s", r.Stdout)
+		}
 		if strings.Contains(section, "FAIL") {
 			t.Errorf("a components row fails doctor:\n%s", section)
 		}

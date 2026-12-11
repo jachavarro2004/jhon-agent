@@ -106,10 +106,10 @@ func (d doctor) shellComponent() {
 		o.Warn(fmt.Sprintf("jhon-shell: %s cannot be read (%v), so pi has no jhon-shell to load — run 'jhon sync'", file, err))
 		return
 	}
-	want, err := contract.Vocabulary("shell_contract", 1)
+	want, vocabErr := contract.Vocabulary("shell_contract", 1)
 	switch {
-	case err != nil:
-		o.Warn(fmt.Sprintf("%s speaks %s: %v", name, pkg.Jhon.Contract, err))
+	case vocabErr != nil:
+		o.Warn(fmt.Sprintf("this jhon cannot read its own shell contract from contracts/vocabulary.yaml (%v), so %s's contract, %s, cannot be checked — run 'jhon sync'", vocabErr, name, pkg.Jhon.Contract))
 	case pkg.Jhon.Contract == want[0]:
 		o.OK(fmt.Sprintf("%s speaks %s, as this jhon does", name, pkg.Jhon.Contract))
 	default:

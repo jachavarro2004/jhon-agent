@@ -11,7 +11,8 @@ may and may not change. `jhon doctor`'s components section reports it.
 |---|---|
 | Claude Code only | `runtimes.claude_code` true, `runtimes.pi` false |
 | pi with jhon-shell only | `runtimes.pi` true, `runtimes.claude_code` false |
-| Both | both true |
+| Claude Code and pi with jhon-shell | both true |
+| no runtime | neither on: no `runtimes.*` setting is true, and a runtime with no setting is not found (the settings refuse both false); doctor names `jhon setup` |
 | With or without the optional tools | each optional integration's setting: `integrations.context7` (on by default), `integrations.studio` (off by default), `claude_code.connectors` for Microsoft 365 (off by default) |
 
 A runtime with no setting is on where it is found: its folder under the

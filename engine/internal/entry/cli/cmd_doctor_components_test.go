@@ -102,6 +102,17 @@ func TestDoctorWarnsOfAShellContractMismatchWithoutFailing(t *testing.T) {
 	}
 }
 
+// A vocabulary.yaml this jhon cannot read is its own problem, not the
+// shell's: one warning naming the file, the error and the fix, never a
+// failure.
+func TestDoctorWarnsWhenItCannotReadItsOwnShellContract(t *testing.T) {
+	got, failed := componentsDoctor(t, "jhon.shell/v1, jhon.shell/v2", "jhon.shell/v1", "schema = 1\n\n[runtimes]\npi = true\n")
+	want := "  warn  this jhon cannot read its own shell contract from contracts/vocabulary.yaml (contracts/vocabulary.yaml: shell_contract must declare 1 values, found 2), so jhon-shell 0.2.0's contract, jhon.shell/v1, cannot be checked — run 'jhon sync'\n"
+	if !strings.Contains(got, want) || failed != 0 {
+		t.Errorf("an unreadable shell contract, got (failed %d):\n%s\nwant the row %q", failed, got, want)
+	}
+}
+
 // R4: pi absent (no setting, not found) is a note with the fix, never a
 // warning or a failure.
 func TestDoctorNotesAnAbsentPiWithTheFix(t *testing.T) {
