@@ -2,7 +2,7 @@ import { CustomEditor, type ExtensionAPI, type ExtensionContext, type Keybinding
 import { truncateToWidth, type EditorTheme, type TUI } from "@earendil-works/pi-tui";
 import { execFile, spawnSync } from "node:child_process";
 import { existsSync, realpathSync, statSync, watch } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { JOBS_FINISHED_TTL_MS, renderAgentsSection, renderJobsSection, renderLddPanel, renderRunningBlock, shellEnabled, shellJobsCount, type RunningJobDisplay } from "../lib/ui/panels/panel.ts";
 import { barModel, renderStatusBar, renderTopRow, sessionSpend, type BarModel } from "../lib/ui/components/bars.ts";
 import { SettingsView } from "../lib/ui/panels/settings-view.ts";
@@ -627,6 +627,8 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 	let ldd: LddStatus | undefined;
 	let sidebar: LddStatus | undefined;
 	let idle: ReturnType<NonNullable<ShellDeps["lddIdle"]>>;
+	// The worktree whose status read failed while the sidebar found no change (P42 E5).
+	let unanswered: string | undefined;
 	let sidebarRead = 0;
 	// The session's uncommitted files (FILES), read at events and on a slow timer, never per frame.
 	let changesFeed: ChangesFeed | undefined;
@@ -762,7 +764,8 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 		}, () => ldd).then(async (status) => {
 			if (!currentSidebar()) return status;
 			let bound: LddStatus | undefined;
-			try { bound = await lddForSidebar(ctx.cwd, session, ctx.sessionManager.getEntries(), readOnce, deps.resolveWorktree, deps.lddNamedStatus); } catch { /* Without session evidence the sidebar shows no change. */ }
+			let failed: string | undefined;
+			try { bound = await lddForSidebar(ctx.cwd, session, ctx.sessionManager.getEntries(), readOnce, deps.resolveWorktree, deps.lddNamedStatus, (root) => { failed ??= root; }); } catch { /* Without session evidence the sidebar shows no change. */ }
 			if (!currentSidebar()) return status;
 			if (lddWatching) {
 				const targets = lddWatchTargets(ctx.cwd, status, others);
@@ -778,9 +781,11 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 				syncLddWatches(ctx, targets, since);
 			}
 			const next = bound ? undefined : deps.lddIdle?.(ctx.cwd);
-			if (JSON.stringify([sidebar, idle]) === JSON.stringify([bound, next])) return status;
+			const silent = bound || failed === undefined ? undefined : basename(failed);
+			if (JSON.stringify([sidebar, idle, unanswered]) === JSON.stringify([bound, next, silent])) return status;
 			sidebar = bound;
 			idle = next;
+			unanswered = silent;
 			renderHost?.invalidatePane?.();
 			renderHost?.requestRender();
 			return status;
@@ -802,6 +807,7 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 		syncStats(ctx);
 		sidebar = undefined;
 		idle = undefined;
+		unanswered = undefined;
 		changesFeed?.stop();
 		changesFeed = undefined;
 		if (ctx.hasUI) {
@@ -871,13 +877,13 @@ export default function jhonShellUi(pi: ExtensionAPI, env: NodeJS.ProcessEnv = p
 			const sliceView = { height: 0, top: 0, maxTop: 0 };
 			let shownChange: string | undefined;
 			const lddPart = foldablePart(tui, {
-				digest: () => JSON.stringify([sidebar, idle, sliceView.top, tui.terminal?.rows, hasTodos(), visualSettings, settings.ascii(), Math.floor(deps.now() / 60_000)]),
+				digest: () => JSON.stringify([sidebar, idle, unanswered, sliceView.top, tui.terminal?.rows, hasTodos(), visualSettings, settings.ascii(), Math.floor(deps.now() / 60_000)]),
 				render: (width, view) => {
 					const change = sidebar && JSON.stringify([sidebar.root, sidebar.change]);
 					if (shownChange !== change || view.folded) sliceView.top = 0;
 					shownChange = change;
 					sliceView.height = todoHeight(tui.terminal?.rows ?? 24);
-					return renderLddPanel(sidebar, theme, width, { now: deps.now(), ascii: settings.ascii(), ...view, idle, hasTodos: hasTodos(), sliceView });
+					return renderLddPanel(sidebar, theme, width, { now: deps.now(), ascii: settings.ascii(), ...view, idle, hasTodos: hasTodos(), sliceView, unanswered });
 				},
 				hasContent: hasChange,
 				unboxed: () => !hasChange(),

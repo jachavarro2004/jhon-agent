@@ -53,8 +53,13 @@ var envName = lazyregexp.New(`^[0-9a-f]{12}$`)
 
 // testmonEnvRows is the Python a reader of a record shares: rows(c, env) is the
 // test_execution rows of the environment env as a table to select from, or
-// every row when env is "" or the record names no environment.
-const testmonEnvRows = `def rows(c, env):
+// every row when env is "" or the record names no environment. Given files
+// (TestmonReachers), a native record's projection holds only what a query of
+// which tests' last executions ran them needs: each test's last execution
+// that ran one of them, and only its rows of their fingerprints, bulk
+// inserted (P42 E4: copying all 2.7 M rows one by one took 4.9 s inside
+// route-guard's 9 s). Every row is still read and its fingerprints checked.
+const testmonEnvRows = `def rows(c, env, files=None):
     if c.execute("pragma user_version").fetchone()[0] == 17:
         import struct
         # Project the native record into the relations the planner reads. Only
@@ -66,16 +71,36 @@ const testmonEnvRows = `def rows(c, env):
         fps = set(c.execute("select environment_id, id from file_fp"))
         c.execute("create temp table test_execution(id integer primary key, test_name, duration, failed)")
         c.execute("create temp table test_execution_file_fp(test_execution_id, fingerprint_id)")
+        if files is not None:
+            wanted = {r[0] for r in c.execute("select id from file_fp where filename in (%s)" % ",".join("?" * len(files)), files)}
+            held = {}
+            for e, i in fps:
+                held.setdefault(e, set()).add(i)
+            last, tid = {}, 0
         for e, f, name, duration, failed, deps in c.execute("select environment_id, file_id, name, duration, failed, deps from main.test"):
             if envs[e] != env and env:
                 continue
             path = paths[e, f]
             node = path + ("::" if name and not name.startswith("::") else "") + name
+            if files is not None:
+                # The ids the projection of every row would give.
+                tid += 1
+                blob = b"" if deps is None and duration is None else deps
+                if len(blob) % 4:
+                    raise ValueError("unresolved testmon fingerprint")
+                ids = struct.unpack("=%dI" % (len(blob) // 4), blob)
+                if not held.get(e, set()).issuperset(ids):
+                    raise ValueError("unresolved testmon fingerprint")
+                last[node] = (tid, duration, failed, [fp for fp in ids if fp in wanted])
+                continue
             tid = c.execute("insert into test_execution(test_name, duration, failed) values(?, ?, ?)", (node, duration, failed)).lastrowid
             for (fp,) in struct.iter_unpack("=I", b"" if deps is None and duration is None else deps):
                 if (e, fp) not in fps:
                     raise ValueError("unresolved testmon fingerprint")
                 c.execute("insert into test_execution_file_fp values(?, ?)", (tid, fp))
+        if files is not None:
+            c.executemany("insert into test_execution values(?, ?, ?, ?)", [(t, node, d, x) for node, (t, d, x, hit) in last.items() if hit])
+            c.executemany("insert into test_execution_file_fp values(?, ?)", [(t, fp) for t, d, x, hit in last.values() for fp in hit])
         return "test_execution"
     if env:
         try:

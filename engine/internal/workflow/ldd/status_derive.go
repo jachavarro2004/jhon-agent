@@ -156,7 +156,7 @@ func (g gitReads) derive(root, change, branch string, tdd lddconfig.StrictTdd, r
 		if size.Over() {
 			notes = append(notes, size.Note())
 		}
-		if n := g.dataReachNote(root, change); n != "" {
+		if n := g.dataReachNote(root, change, false); n != "" {
 			notes = append(notes, n)
 		}
 		route.Reviews = ReviewsOf(root, []string{change}, *route)

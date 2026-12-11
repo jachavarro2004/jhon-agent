@@ -39,7 +39,9 @@ var quotedPy = lazyregexp.New(`'[^']*\.py'`)
 // (unreached), or, when no test project of that run has a usable
 // pytest-testmon record, all of them (unchecked). Both are empty without the
 // declaration, without a recorded run, or when the slice changes none.
-func (g gitReads) dataReach(top, change string) (unreached, unchecked []string) {
+// Without query, the record's reach is not read (reachedBy): unchecked
+// alone holds.
+func (g gitReads) dataReach(top, change string, query bool) (unreached, unchecked []string) {
 	base, ok := g.sliceBase(top, change)
 	if !ok {
 		return nil, nil
@@ -49,7 +51,7 @@ func (g gitReads) dataReach(top, change string) (unreached, unchecked []string) 
 	if touched = g.notMerged(top, base, "", touched); len(touched) == 0 {
 		return nil, nil
 	}
-	reached, checked, recorded := reachedBy(top, change, tests, touched)
+	reached, checked, recorded := reachedBy(top, change, tests, touched, query)
 	if !recorded {
 		return nil, nil
 	}
@@ -103,7 +105,7 @@ func DataReachOf(top, change string) *execution.DataReach {
 	if len(touched) == 0 {
 		return nil
 	}
-	reached, checked, recorded := reachedBy(top, change, tests, touched)
+	reached, checked, recorded := reachedBy(top, change, tests, touched, true)
 	if !recorded {
 		return nil
 	}
@@ -119,8 +121,11 @@ func DataReachOf(top, change string) *execution.DataReach {
 // reachedBy is which of touched a declared real-database test reached in
 // change's recorded run at top, by pytest-testmon's record; checked is
 // false when no test project of the run has a usable one, recorded false
-// when the change has no record to read.
-func reachedBy(top, change string, tests, touched []string) (reached map[string]bool, checked, recorded bool) {
+// when the change has no record to read. Without query, checked is whether
+// one has a usable record, and none is asked which tests reached what (P42:
+// `jhon status` needs no more, and on a large record the query takes
+// minutes).
+func reachedBy(top, change string, tests, touched []string, query bool) (reached map[string]bool, checked, recorded bool) {
 	b, err := boundedfile.ReadFile(execution.RecordFile(top, change))
 	var record struct {
 		Executions []struct {
@@ -140,6 +145,9 @@ func reachedBy(top, change string, tests, touched []string) (reached map[string]
 		data := execution.TestmonData(top, e.Project)
 		if e.Kind != "" || execution.TestmonRecord(data) != execution.RecordUsable {
 			continue
+		}
+		if !query {
+			return reached, true, true
 		}
 		reach, ok := execution.TestmonReachers(data, e.Env, touched)
 		if !ok {
@@ -189,7 +197,7 @@ func ranModule(command string, passed bool, projectPath, module string) bool {
 // refused for its data-access files no real-database test reached, "" when
 // none.
 func (g gitReads) dataReachRefusal(top, change string, closed []string) string {
-	unreached, _ := g.dataReach(top, change)
+	unreached, _ := g.dataReach(top, change, true)
 	if len(unreached) == 0 {
 		return ""
 	}
@@ -207,14 +215,16 @@ func (g gitReads) dataReachRefusal(top, change string, closed []string) string {
 // recorded run has a pytest-testmon record: the run and `jhon status` say it,
 // and a slice commit is not refused for it. "" otherwise.
 func DataReachNote(top, change string) string {
-	return gitReads(nil).dataReachNote(top, change)
+	return gitReads(nil).dataReachNote(top, change, true)
 }
 
-func (g gitReads) dataReachNote(top, change string) string {
+// dataReachNote is DataReachNote; without query (`jhon status`), a usable
+// record is checked without reading its reach (dataReach).
+func (g gitReads) dataReachNote(top, change string, query bool) string {
 	if DeliveryUnit(top) != "change" {
 		return ""
 	}
-	_, unchecked := g.dataReach(top, change)
+	_, unchecked := g.dataReach(top, change, query)
 	if len(unchecked) == 0 {
 		return ""
 	}

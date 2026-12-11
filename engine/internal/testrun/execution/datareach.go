@@ -12,13 +12,15 @@ import (
 
 // testmonReachers prints, as JSON, for a record and the files named after it,
 // each file some test's last execution ran and the names of those tests.
+// Each test's last execution is found once, as a set, not again for every
+// row the files' fingerprints join (P42: 98 s on a record of 5 environments).
 const testmonReachers = testmonReadDB + `import json
 ` + testmonEnvRows + `
-te = rows(c, sys.argv[2])
 files = sys.argv[3:]
+te = rows(c, sys.argv[2], files)
 out = {}
 if files:
-    q = "select f.filename, t.test_name from " + te + " t join (select max(id) id from " + te + " group by test_name) l on l.id = t.id join test_execution_file_fp x on x.test_execution_id = t.id join file_fp f on f.id = x.fingerprint_id where f.filename in (" + ",".join("?" * len(files)) + ") order by f.filename, t.test_name"
+    q = "select f.filename, t.test_name from " + te + " t join test_execution_file_fp x on x.test_execution_id = t.id join file_fp f on f.id = x.fingerprint_id where t.id in (select max(id) from " + te + " group by test_name) and f.filename in (" + ",".join("?" * len(files)) + ") order by f.filename, t.test_name"
     for f, name in c.execute(q, files):
         if name not in out.setdefault(f, []):
             out[f].append(name)
