@@ -72,7 +72,25 @@ func runStart(argv []string) (int, error) {
 	for _, n := range sandboxStartNotes() {
 		fmt.Fprintln(wordsErr, n)
 	}
-	return execProgram(envOr("JHON_CLAUDE", "claude"), args, agentLoadedEnv(argv, connectorsEnv(firstByteEnv(sandboxProjectEnv(os.Environ())))))
+	claude := envOr("JHON_CLAUDE", "claude")
+	if notOnPath(claude, "install Claude Code (npm install -g @anthropic-ai/claude-code@"+render.ClaudeCodeVersion+", the command jhon setup names), or name its program with JHON_CLAUDE") {
+		return 127, nil
+	}
+	return execProgram(claude, args, agentLoadedEnv(argv, connectorsEnv(firstByteEnv(sandboxProjectEnv(os.Environ())))))
+}
+
+// notOnPath is whether prog, a runtime's program named with no path, is not
+// on PATH, and then says so with fix (T234 S5): where execProgram would say
+// only "exec: <prog>: not found".
+func notOnPath(prog, fix string) bool {
+	if strings.Contains(prog, "/") {
+		return false
+	}
+	if _, err := exec.LookPath(prog); err == nil {
+		return false
+	}
+	fmt.Fprintf(wordsErr, "jhon: %s is not on PATH: %s\n", prog, fix)
+	return true
 }
 
 // launchPlugins are the --plugin-dir arguments of each cli integration the
@@ -238,7 +256,11 @@ func startPi(argv []string, approve bool) (int, error) {
 	for _, n := range append(notes, sandboxStartNotes()...) {
 		fmt.Fprintln(wordsErr, n)
 	}
-	return execProgram(envOr("JHON_PI", "pi"), argv, env)
+	pi := envOr("JHON_PI", "pi")
+	if notOnPath(pi, "install pi, or name its program with JHON_PI") {
+		return 127, nil
+	}
+	return execProgram(pi, argv, env)
 }
 
 // sandboxStartNotes are the lines `jhon start` prints once before either

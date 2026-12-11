@@ -182,6 +182,9 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            runtimes; from a source checkout, jhon sync);
                            the same check of what runs here, and the same
                            --approve-hooks, as jhon start
+                           both, when their program (claude, pi, or the one
+                           JHON_CLAUDE or JHON_PI names) is not on PATH,
+                           say how to install it, exit 127
                            both set CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS=60000
                            (Claude Code retries an API that sends nothing after
                            60 s, not minutes) unless it is already set
@@ -296,7 +299,14 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            its fix; its version, whole with its pre-release
                            (0.1.0-rc.1), is shown as "tested with" the
                            manifest's, never as a pin, and warns that it is
-                           off for this run when it does not fit this jhon
+                           off for this run when it does not fit this jhon;
+                           a components section (contracts/components.md):
+                           the profile installed (the runtimes and the
+                           optional tools on), each component's declared
+                           version, jhon-shell's contract against this
+                           jhon's (a warning with the fix when they differ,
+                           never a failure), and a component not loaded as
+                           a note with its fix
   jhon hook merge-gate --install
                            write the merge gate into the local git
                            configuration of the repository under LDD it
