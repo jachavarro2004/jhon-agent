@@ -94,7 +94,7 @@ func runDeliver(argv []string) (int, error) {
 	member := ws.Role == workspace.Member && activeChange(ws.Primary, change)
 	// A branch that archives the change merges by its own check (P43).
 	var archive *ldd.DeliverCheck
-	if a, named := opt["action"]; !activeChange(root, change) && !member && (!named || a == actions[0]) {
+	if a, named := opt["action"]; !activeChange(root, change) && !member && (!named || a == ldd.Merge()) {
 		c, ok, err := ldd.CheckArchive(root, change)
 		if err != nil {
 			return 1, err

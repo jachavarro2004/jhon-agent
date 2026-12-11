@@ -70,7 +70,9 @@ func TestLDDProseIsProportionalAndBinding(t *testing.T) {
 		"skills/ldd/references/apply.md": {"`jhon executions run {change-name} --affected <base-ref>` while it fails (RED)"},
 		"skills/ldd/references/archive.md": {"Archive only a change with a folder and its RED before GREEN on record",
 			// P43 (S2): the agent delivers the archive itself, by a slice's path.
-			"run `jhon deliver check {change-name} --action merge` on its own line", "then `gh pr merge <n> --match-head-commit <the head it printed>`"},
+			"run `jhon deliver check {change-name} --action merge` on its own line", "then `gh pr merge <n> --match-head-commit <the head it printed>`",
+			// P43 (L5 A3): a check that stays not ready is the owner's to hear.
+			"When the check stays not ready (for example, the change has no RED before GREEN on record), report its reasons to the owner and do not merge."},
 		"agents/jhon-builder.md": {"`jhon executions run <change> --affected <base>` while it fails (RED)"},
 		// T76: jhon-scout reports the standing decisions on what it covers.
 		"agents/jhon-scout.md": {"for prior decisions on each entity you cover, and report each by id"},

@@ -37,7 +37,9 @@ with the tools below, never by reading and rewriting files.
    branch and open the PR; in the change's worktree, run
    `jhon deliver check {change-name} --action merge` on its own line,
    then `gh pr merge <n> --match-head-commit <the head it printed>`
-   (`--rebase` under `delivery: change`). Save to Engram only a
+   (`--rebase` under `delivery: change`). When the check stays not ready
+   (for example, the change has no RED before GREEN on record), report its
+   reasons to the owner and do not merge. Save to Engram only a
    non-obvious decision.
 6. `jhon archive`'s last line suggests a fresh session for the next
    change: pass it to the owner once.

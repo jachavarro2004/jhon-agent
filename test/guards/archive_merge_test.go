@@ -10,6 +10,7 @@
 package guards
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -31,6 +32,14 @@ const (
 // committed together.
 func archivedMG(t *testing.T, extra map[string]string) mgEnv {
 	t.Helper()
+	return archivedOverMG(t, "", extra)
+}
+
+// archivedOverMG is archivedMG; with a base, main also holds base as the
+// main spec its delta spec names before amBranch is cut, and the archive
+// composes the delta spec into it with `jhon compose`.
+func archivedOverMG(t *testing.T, base string, extra map[string]string) mgEnv {
+	t.Helper()
 	m := newMG(t)
 	support.Write(t, m.p, map[string]string{
 		"openspec/changes/" + mgChange + "/specs/merge/spec.md":  amSpec,
@@ -40,8 +49,17 @@ func archivedMG(t *testing.T, extra map[string]string) mgEnv {
 	m.commit(t, "spec")
 	m.tested(t).check(t, 0)
 	support.Git(t, m.p, "fetch", "-q", ".", mgBranch+":main")
+	if base != "" {
+		support.Git(t, m.p, "checkout", "-q", "main")
+		support.Write(t, m.p, map[string]string{amMainSpec: base})
+		m.commit(t, "the main spec")
+	}
 	support.Git(t, m.p, "checkout", "-q", "-b", amBranch, "main")
-	support.Write(t, m.p, map[string]string{"openspec/specs/merge/spec.md": amSpec})
+	if base == "" {
+		support.Write(t, m.p, map[string]string{amMainSpec: amSpec})
+	} else {
+		code(t, support.Jhon(t, m.p, m.env, "compose", amMainSpec, "openspec/changes/"+mgChange+"/specs/merge/spec.md"), 0, "jhon compose")
+	}
 	code(t, support.Jhon(t, m.p, m.env, "archive", mgChange, amDate), 0, "jhon archive")
 	support.Write(t, m.p, extra)
 	m.commit(t, "archive")
@@ -49,6 +67,36 @@ func archivedMG(t *testing.T, extra map[string]string) mgEnv {
 }
 
 const amSpec = "## ADDED Requirements\n### Requirement: Archive\nThe agent SHALL merge the archive.\n#### Scenario: Archive merges\n- WHEN archived\n- THEN merged\n"
+
+// amMainSpec is the main spec amSpec composes into; amBase, one main
+// already holds; amDelta, amSpec as the archive holds it.
+const (
+	amMainSpec = "openspec/specs/merge/spec.md"
+	amBase     = "# Merge\n\n## Requirements\n\n### Requirement: Existing\n\nThe agent SHALL exist.\n\n#### Scenario: Exists\n\n- THEN it exists\n"
+	amDelta    = amFolder + "/specs/merge/spec.md"
+)
+
+// amRefused is a branch whose check stays not ready, reason among its
+// report: both merge routes, in git and on the host, are refused, and main
+// stays where it was.
+func (m mgEnv) amRefused(t *testing.T, label, reason string) {
+	t.Helper()
+	head, main := m.rev(t, "HEAD"), m.rev(t, "main")
+	r := m.amCheck(t)
+	code(t, r, 1, label+": the check")
+	if !strings.HasPrefix(r.Stdout, "merge  not ready\n") || !strings.Contains(r.Stdout, "\n  - "+reason+"\n") {
+		t.Errorf("%s: the check's report: %q", label, r.Stdout)
+	}
+	m.amMergesRefused(t, label, head, main)
+}
+
+// amMergesRefused is both merge routes of head refused, main staying at main.
+func (m mgEnv) amMergesRefused(t *testing.T, label, head, main string) {
+	t.Helper()
+	code(t, m.bash(t, m.p, "git fetch -q . "+amBranch+":main"), 2, label+": the merge in git")
+	code(t, m.bash(t, m.p, "gh pr merge 12 --match-head-commit "+head), 2, label+": the merge on the host")
+	equalStr(t, m.rev(t, "main"), main, label+": main stays where it was")
+}
 
 // amCheck is the archive's merge check on its own line.
 func (m mgEnv) amCheck(t *testing.T) support.Result {
@@ -156,6 +204,156 @@ func TestArchiveMergeWithoutRedGreen(t *testing.T) {
 		t.Errorf("the check's report: %q", r.Stdout)
 	}
 	code(t, m.bash(t, m.p, "git fetch -q . "+amBranch+":main"), 2, "the merge")
+}
+
+// S3: a main spec the archive carries must be what its delta composes,
+// a regular file: arbitrary content or a symlink is not ready, and the
+// merge stays refused.
+func TestArchiveMergeMainSpecContentIsTheComposition(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name string
+		edit func(m mgEnv)
+	}{
+		{"arbitrary content", func(m mgEnv) {
+			support.Write(t, m.p, map[string]string{"openspec/specs/merge/spec.md": "package main\n\nfunc main() {}\n"})
+		}},
+		{"a symlink to code", func(m mgEnv) {
+			p := filepath.Join(m.p, "openspec", "specs", "merge", "spec.md")
+			if err := os.Remove(p); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink("../../../a/a.go", p); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		m := archivedMG(t, nil)
+		c.edit(m)
+		m.commit(t, c.name)
+		main := m.rev(t, "main")
+		code(t, m.amCheck(t), 1, c.name+": the check")
+		code(t, m.bash(t, m.p, "git fetch -q . "+amBranch+":main"), 2, c.name+": the merge")
+		code(t, m.bash(t, m.p, "gh pr merge 12 --match-head-commit "+m.rev(t, "HEAD")), 2, c.name+": the host merge")
+		equalStr(t, m.rev(t, "main"), main, c.name+": main stays")
+	}
+}
+
+// S3: an archive branch carrying anything else is not ready.
+func TestArchiveMergeMoreAttemptsNotReady(t *testing.T) {
+	t.Parallel()
+	for name, extra := range map[string]map[string]string{
+		"code changed":              {"a/a.go": "package a\n\nconst X = 9\n"},
+		"file added in the archive": {amFolder + "/new.md": "x\n"},
+		"another archived change":   {"openspec/changes/archive/2026-12-11-other/tasks.md": "- [x] o\n"},
+		"code under specs":          {"openspec/specs/merge/evil.go": "package merge\n"},
+		"nested spec, no delta":     {"openspec/specs/merge/sub/spec.md": amSpec},
+	} {
+		m := archivedMG(t, extra)
+		code(t, m.amCheck(t), 1, name)
+		code(t, m.bash(t, m.p, "git fetch -q . "+amBranch+":main"), 2, name+": the merge")
+	}
+}
+
+// S3 (L5 B1): a main spec its delta spec names is the archive's only while
+// it holds what composing the delta spec gives: the check's reason names
+// the main spec, for arbitrary content and for a symlink to code.
+func TestArchiveMergeMainSpecReasonsNameThePath(t *testing.T) {
+	t.Parallel()
+	m := archivedMG(t, map[string]string{amMainSpec: "anything at all\n"})
+	m.amRefused(t, "arbitrary content", amMainSpec+" at HEAD is not its delta spec "+amDelta+": with no main spec on the default branch, an archive copies the delta spec as it is")
+	m = archivedMG(t, nil)
+	spec := filepath.Join(m.p, amMainSpec)
+	if err := os.Remove(spec); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../../../a/a.go", spec); err != nil {
+		t.Fatal(err)
+	}
+	m.commit(t, "a symlink")
+	m.amRefused(t, "a symlink", amMainSpec+" at HEAD is not a regular file of mode 100644: an archive composes its delta spec "+amDelta+" into one")
+}
+
+// S3 (L5 B1): more ways a main spec is not the composition: a truncated or
+// extended delta, an executable file, the delta copied over a main spec the
+// default branch holds instead of composed into it.
+func TestArchiveMergeMainSpecNotTheComposition(t *testing.T) {
+	t.Parallel()
+	notCopied := amMainSpec + " at HEAD is not its delta spec " + amDelta + ": with no main spec on the default branch, an archive copies the delta spec as it is"
+	for _, c := range []struct {
+		name, base, spec, reason string
+	}{
+		{"truncated", "", amSpec[:20], notCopied},
+		{"extended", "", amSpec + "- AND more\n", notCopied},
+		{"copied over the main spec", amBase, amSpec, amMainSpec + " at HEAD is not its delta spec " + amDelta + " composed into the default branch's (`jhon compose`)"},
+	} {
+		m := archivedOverMG(t, c.base, map[string]string{amMainSpec: c.spec})
+		m.amRefused(t, c.name, c.reason)
+	}
+	m := archivedMG(t, nil)
+	if err := os.Chmod(filepath.Join(m.p, amMainSpec), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m.commit(t, "executable")
+	if mode := support.Git(t, m.p, "ls-tree", "HEAD", "--", amMainSpec); !strings.HasPrefix(mode, "100755 ") {
+		t.Fatalf("the main spec is not committed executable: %q", mode)
+	}
+	m.amRefused(t, "executable", amMainSpec+" at HEAD is not a regular file of mode 100644: an archive composes its delta spec "+amDelta+" into one")
+}
+
+// S3: a main spec the default branch holds, deleted by the archive branch,
+// is not ready.
+func TestArchiveMergeMainSpecDeletedNotReady(t *testing.T) {
+	t.Parallel()
+	m := archivedOverMG(t, amBase, nil)
+	support.Git(t, m.p, "rm", "-q", amMainSpec)
+	m.commit(t, "delete the main spec")
+	m.amRefused(t, "deleted", amMainSpec+" is deleted at HEAD: an archive composes its delta spec "+amDelta+" into it")
+}
+
+// S3, S4 (a): the delta spec composed by `jhon compose` into the main spec
+// the default branch holds is the archive: ready, and merged.
+func TestArchiveMergeComposedOverAMainSpec(t *testing.T) {
+	t.Parallel()
+	m := archivedOverMG(t, amBase, nil)
+	head := m.rev(t, "HEAD")
+	code(t, m.amCheck(t), 0, "the archive's check")
+	gh := "gh pr merge 12 --match-head-commit " + head
+	line := "git fetch -q . " + amBranch + ":main"
+	code(t, m.bash(t, m.p, gh), 0, gh)
+	code(t, m.bash(t, m.p, line), 0, line)
+	support.Git(t, m.p, "fetch", "-q", ".", amBranch+":main")
+	equalStr(t, m.rev(t, "main"), head, "main moves to the archive")
+}
+
+// S3 (L5 A2): the archive's ready check covers its exact head: a later
+// commit that adds a file under the change's old folder is not covered,
+// though a slice's check leaves its own folder out (the preserve is
+// TestMergeGateRecordCommittedAfterTheCheck, and in ldd
+// TestMergeCheckedVerdictsAreUnchanged).
+func TestArchiveMergeOldFolderAfterTheCheckRefused(t *testing.T) {
+	t.Parallel()
+	m := archivedMG(t, nil)
+	code(t, m.amCheck(t), 0, "the archive's check")
+	main := m.rev(t, "main")
+	support.Write(t, m.p, map[string]string{"openspec/changes/" + mgChange + "/x.go": "package x\n"})
+	m.commit(t, "after the check")
+	m.amMergesRefused(t, "a file in the old folder after the check", m.rev(t, "HEAD"), main)
+}
+
+// S2 (R3-002): `jhon deliver check <change>` with no --action on an
+// archive branch is its merge check: the same report, ready, recorded.
+func TestArchiveMergeBareCheckIsTheMergeCheck(t *testing.T) {
+	t.Parallel()
+	m := archivedMG(t, nil)
+	head := m.rev(t, "HEAD")
+	bare := support.Jhon(t, m.p, m.env, "deliver", "check", mgChange)
+	code(t, bare, 0, "the bare check")
+	matches(t, support.Read(t, m.record()), `"head_commit":\s*"`+head+`"`, "the bare check's record names the head")
+	merge := m.amCheck(t)
+	code(t, merge, 0, "the merge check")
+	equalStr(t, bare.Stdout, merge.Stdout, "the bare check's report")
+	equalStr(t, bare.Stderr, merge.Stderr, "the bare check's stderr")
 }
 
 // Preserve: a change neither active nor archived on the branch, and an
