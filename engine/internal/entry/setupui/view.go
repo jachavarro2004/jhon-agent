@@ -627,7 +627,11 @@ func (m Model) install() []line {
 
 func (m Model) chosen() (runtimes, integrations string) {
 	var r []string
-	if m.c.ClaudeCode {
+	switch {
+	case m.c.ClaudeCode && !m.c.Pi:
+		// The profile's name, as jhon doctor gives it (T229).
+		r = append(r, "Claude Code only")
+	case m.c.ClaudeCode:
 		r = append(r, "Claude Code")
 	}
 	if m.c.Pi {

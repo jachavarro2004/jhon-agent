@@ -155,6 +155,35 @@ jobs:
           selector=$(python3 "$PROOF/results.py" selector)
           go test -p 1 -parallel 2 -count=1 -timeout 10m -json -run "$selector" ./test/ldd/executions | python3 "$PROOF/results.py" check
 
+  claude-code-only:
+    # The Claude Code only profile (T229): a release installed and run with no
+    # node and no pi. The runner has node, so the test builds its own PATH,
+    # with only the basics and stand-ins for claude, engram and codegraph, and
+    # fails when node or pi is found on it. A missing basic would skip the
+    # test; JHON_REQUIRE_CLAUDE_ONLY makes it a failure here.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 5
+        with:
+          go-version-file: go.mod
+
+      - name: Build the binary the test packs the release with
+        timeout-minutes: 10
+        run: go build -o build/jhon ./engine/cmd/jhon
+
+      - name: Install and run a release with no node and no pi on PATH; a skip fails
+        timeout-minutes: 15
+        env:
+          JHON_REQUIRE_CLAUDE_ONLY: '1'
+        run: go test -count=1 -timeout 12m -run '^TestClaudeCodeOnly$' ./test/release/
+
   windows:
     # Jhon runs on Linux; on Windows it runs inside WSL 2 (install.ps1).
     # This job proves what can be proven on a Windows runner (T52): the

@@ -352,6 +352,30 @@ func validateChecks(t *testing.T) {
 		}
 	})
 
+	t.Run("validate.yml's claude-code-only job runs TestClaudeCodeOnly with Go alone, and a skip fails it (T229 S7)", func(t *testing.T) {
+		b, err := os.ReadFile(filepath.Join(support.Root(), ".github", "workflows", "validate.yml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		v := string(b)
+		i := strings.Index(v, "\n  claude-code-only:\n")
+		if i < 0 {
+			t.Fatal("validate.yml has no claude-code-only job")
+		}
+		job := v[i+1:]
+		if next := regexp.MustCompile(`\n  \S`).FindStringIndex(job); next != nil {
+			job = job[:next[0]]
+		}
+		match(t, job, `(?m)^    timeout-minutes: \d+$`)
+		match(t, job, `(?m)^      - uses: actions/setup-go@`)
+		// node and pi are absent from the test's own PATH; the runner has node.
+		if strings.Contains(job, "setup-node") {
+			t.Error("the claude-code-only job sets up node")
+		}
+		match(t, job, `(?m)^\s+JHON_REQUIRE_CLAUDE_ONLY: '1'$`)
+		match(t, job, `(?m)^\s+run: go test [^\n]*-run '\^TestClaudeCodeOnly\$' \./test/release/$`)
+	})
+
 }
 
 // pinnedActions checks every uses: line in text is <owner>/<repo>@<40 hex>
