@@ -69,7 +69,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { PALETTE_PATH, NVIM_SPEC_PATH, poster, readPalette, readWordmark } from "../lib/ui/components/desktop-palette.ts";
+import { PALETTE_PATH, WORDMARK, poster, readPalette } from "../lib/ui/components/desktop-palette.ts";
 import { ownerShellNote } from "../lib/platform/owner-shell.ts";
 import { appendSessionOnce } from "../lib/ui/interaction/append-system-prompt.ts";
 import { followPalette } from "../lib/platform/rose-ink.ts";
@@ -450,7 +450,7 @@ export default function jhon(pi: any): void {
   if (!child) listenForHosts(pi.events);
   let stopPalette: (() => void) | undefined;
   // Only paths: nothing is read from them unless the settings follow the desktop palette.
-  const colors = PALETTE_PATH(), spec = NVIM_SPEC_PATH();
+  const colors = PALETTE_PATH();
   const bin = process.env.JHON_BIN || "jhon";
   // T128b (L894): the OS sandbox around bash, bash_background and monitor, pinned at each session start by the binary the guards call.
   const sandbox = wireSandbox(pi, { jhon: config && !mismatch ? config.jhon : undefined });
@@ -652,9 +652,8 @@ export default function jhon(pi: any): void {
         profile: sessionMark(sessionProfile.current(), activeProfileName()),
       };
       headerFacts = facts;
-      const art = readWordmark(spec);
       ctx.ui.setHeader((_tui: unknown, theme: any) => ({
-        render: (width: number) => poster({ width, art, facts, paint: (role, text) => theme.fg(role, text) }),
+        render: (width: number) => poster({ width, art: WORDMARK, facts, paint: (role, text) => theme.fg(role, text) }),
         invalidate() {},
       }));
     }

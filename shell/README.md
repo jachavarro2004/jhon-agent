@@ -460,9 +460,10 @@ its default and nothing is saved. The `JHON_SHELL_*` variables
 (`JHON_SHELL_COMPACT_AT`, `JHON_SHELL_JHON_KEY` and the rest) still override
 the file, but `jhon settings` applies them: no shell module reads them
 itself. The old `<agent dir>/jhon-shell/*.json` files are no longer read,
-nor migrated since v0.2. The desktop palette's paths are
-`JHON_DESKTOP_COLORS` and `JHON_DESKTOP_NVIM_SPEC`; their `JHON_RYOKU_*`
-names are no longer read. `JHON_SHELL=off` turns the UI off; a sub-agent's
+nor migrated since v0.2. The desktop palette's path is
+`JHON_DESKTOP_COLORS`; its `JHON_RYOKU_COLORS` name is no longer read, and
+neither is `JHON_DESKTOP_NVIM_SPEC`: the poster's wordmark is Jhon's own, not
+read from Neovim. `JHON_SHELL=off` turns the UI off; a sub-agent's
 child process never loads it. The prompt has no vim mode since v0.2;
 `shell.editor.vim` is retired, read with a note and dropped by
 `jhon settings migrate`. The shell is built and tested against pi 1.5.2 (the

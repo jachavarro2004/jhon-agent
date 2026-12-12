@@ -10,9 +10,8 @@
  * - The palette file (JHON_DESKTOP_COLORS, by default
  *   ~/.cache/ryoku/colors.json), only as the sign of a
  *   desktop palette: where it stands, extensions/jhon.ts draws the poster.
- * - The wordmark, from the dashboard spec the desktop ships into Neovim
- *   (Ryoku's lua/plugins/ryoku-dashboard.lua), read rather than copied, as
- *   Neovim's poster reads it: an update that changes the banner changes this one.
+ *
+ * The wordmark is Jhon's own (WORDMARK), never the desktop's: no Neovim file is read.
  *
  * poster() is Ryoku's lua/config/ryoku_poster.lua in pi's header: the rail with the
  * disc at the top and 羅針盤 down its middle, the framed hero, and the dashed
@@ -23,11 +22,9 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-// JHON_DESKTOP_COLORS and JHON_DESKTOP_NVIM_SPEC override the paths.
+// JHON_DESKTOP_COLORS overrides the path.
 export const PALETTE_PATH = (env: NodeJS.ProcessEnv = process.env) =>
   env.JHON_DESKTOP_COLORS || join(homedir(), ".cache", "ryoku", "colors.json");
-export const NVIM_SPEC_PATH = (env: NodeJS.ProcessEnv = process.env) =>
-  env.JHON_DESKTOP_NVIM_SPEC || join(homedir(), ".config", "nvim", "lua", "plugins", "ryoku-dashboard.lua");
 
 /**
  * The roles rose ink reads, with its values without a desktop palette: generated from
@@ -61,19 +58,12 @@ export const THEME_COLORS = [
   "toolDiffRemoved", "toolErrorBg", "toolOutput", "toolPendingBg", "toolSuccessBg", "toolTitle", "userMessageBg", "userMessageText", "warning",
 ] as const;
 
-/** The desktop's wordmark from its shipped Neovim dashboard spec: the `header = [[ ]]` rows, dedented, blank rows dropped. */
-export function wordmark(spec: string): string[] | null {
-  const m = spec.match(/header\s*=\s*\[\[([\s\S]*?)\]\]/);
-  if (!m) return null;
-  const rows = m[1].split("\n").map((l) => l.replace(/\s+$/, "")).filter((l) => /\S/.test(l));
-  if (!rows.length) return null;
-  const indent = Math.min(...rows.map((l) => l.length - l.replace(/^ +/, "").length));
-  return rows.map((l) => l.slice(indent));
-}
-
-export function readWordmark(path = NVIM_SPEC_PATH()): string[] | null {
-  try { return wordmark(readFileSync(path, "utf8")); } catch { return null; }
-}
+/** Jhon's wordmark: the seal 力 beside JHON in the Calvin S figlet letters, 19 cells per row (力 takes two). */
+export const WORDMARK: readonly string[] = [
+  "╔════╗   ╦╦ ╦╔═╗╔╗╔",
+  "║ 力 ║   ║╠═╣║ ║║║║",
+  "╚════╝  ╚╝╩ ╩╚═╝╝╚╝",
+];
 
 /** A string's width in terminal cells: color codes take none, East Asian wide characters two. */
 export function cells(s: string): number {
@@ -99,7 +89,7 @@ export type Facts = { user: string; project: string; branch: string; profile: st
  * (nvim's RyokuRule), `text` (Title), `dim` (Eyebrow), `muted` (Value and
  * Kanji), `error` (Disc).
  */
-export function poster(o: { width: number; art: string[] | null; facts: Facts; paint: Paint }): string[] {
+export function poster(o: { width: number; art: readonly string[] | null; facts: Facts; paint: Paint }): string[] {
   const { paint } = o;
   const RAIL = 8; // a space, a two-cell mark, a space, the border, three cells of gutter
   const body = Math.max(16, Math.min(96, o.width - RAIL - 1));
