@@ -22,6 +22,7 @@ All notable changes to Jhon are recorded here. The format follows
 
 ### Fixed
 
+- pi's startup banner shows Jhon's mark, no longer the desktop's RYOKU (S1-S3, odd/tasks/shell-banner-jhon.md L1-L3; shell/README.md). With `integrations.theme.palette = "desktop"`, the poster's wordmark was read from the Neovim dashboard the desktop ships (`~/.config/nvim/lua/plugins/ryoku-dashboard.lua`, or `JHON_DESKTOP_NVIM_SPEC`). It is now a constant in the shell, the seal 力 beside JHON in three rows, and no Neovim file is read; `JHON_DESKTOP_NVIM_SPEC` is no longer read. A terminal too narrow for it still shows the plain JHON, and the rest of the banner is unchanged.
 - In a sparse checkout, a full run now checks the committed project inventory before reporting that there are no tests to run. A hidden testable project or a reported inventory read error leaves the run incomplete for delivery (docs/ldd.md).
 - `jhon executions run` narrows again where uv resolves pytest-testmon 2.4.2, which changed the format of its record (docs/ldd.md): every pytest-testmon run Jhon builds asks for pytest-testmon below 2.4.2 (`uv run --with 'pytest-testmon<2.4.2'`), so a cut run's record is kept, a new worktree narrows from another's tests and the progress line estimates the time left; a record 2.4.2 wrote is rebuilt by the older release on its next run.
 - When a Docker deploy request is refused outside a Git project, the message now tells the owner to start the session in the intended repository before granting access there. The refusal and grant scope are unchanged.

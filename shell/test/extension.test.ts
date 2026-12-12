@@ -1026,7 +1026,7 @@ test("integrations.theme.palette = \"ryoku\", the older name of \"desktop\", sti
   const dir = agentDir();
   const colors = followedColors(t, dir);
   writeFileSync(colors, JSON.stringify({ primary: "#aabbcc" }));
-  const loaded = loadedWith(dir, { PI_CODING_AGENT_DIR: dir, JHON_DESKTOP_COLORS: colors, JHON_DESKTOP_NVIM_SPEC: join(dir, "absent.lua") });
+  const loaded = loadedWith(dir, { PI_CODING_AGENT_DIR: dir, JHON_DESKTOP_COLORS: colors });
   await loaded.handlers.get("session_start")!({}, { cwd: project(), mode: "tui", hasUI: true, ui: { setHeader: () => {} } });
   assert.equal((await roseInk(dir))?.vars?.primary, "#aabbcc", "rose ink follows the desktop palette");
 });
@@ -1036,14 +1036,22 @@ test("with a desktop palette the main session draws the poster and writes rose i
   const dir = agentDir();
   const colors = followedColors(t, dir);
   writeFileSync(colors, JSON.stringify({ primary: "#aabbcc", error: "#ff0000" }));
-  const env = { PI_CODING_AGENT_DIR: dir, JHON_DESKTOP_COLORS: colors, JHON_DESKTOP_NVIM_SPEC: join(dir, "absent.lua") };
+  // A Neovim dashboard spec in the session's HOME, as the desktop ships it: never read (S3).
+  const home = tempDir("jhon-pi-home-");
+  mkdirSync(join(home, ".config", "nvim", "lua", "plugins"), { recursive: true });
+  writeFileSync(join(home, ".config", "nvim", "lua", "plugins", "ryoku-dashboard.lua"), "return { header = [[\n  RYOKU\n]] }\n");
+  const env = { PI_CODING_AGENT_DIR: dir, JHON_DESKTOP_COLORS: colors, HOME: home };
   let header: any = null;
   const ctx = { cwd: project(), mode: "tui", hasUI: true, ui: { setHeader: (f: any) => { header = f; } } };
   await loadedWith(dir, env).handlers.get("session_start")!({}, ctx);
   assert.equal((await roseInk(dir))?.vars?.primary, "#aabbcc", "rose ink follows the desktop palette");
   const lines: string[] = header(null, { fg: (_r: string, t: string) => t }).render(100);
   assert.match(lines[0], /^ ●  │/);
-  assert.ok(lines.some((l) => /│ +JHON +│/.test(l)), "the title, with no wordmark to read");
+  for (const row of ["╔════╗   ╦╦ ╦╔═╗╔╗╔", "║ 力 ║   ║╠═╣║ ║║║║", "╚════╝  ╚╝╩ ╩╚═╝╝╚╝"]) assert.ok(lines.some((l) => l.includes(row)), `Jhon's wordmark: ${row}`);
+  assert.ok(!lines.some((l) => /RYOKU/.test(l)), "never the desktop's wordmark (S1, S3)");
+  const narrow: string[] = header(null, { fg: (_r: string, t: string) => t }).render(30);
+  assert.ok(narrow.some((l) => /│ +JHON +│/.test(l)), "a narrow terminal keeps the plain title");
+  assert.ok(!narrow.some((l) => l.includes("╦╦ ╦")));
 
   const kid = agentDir();
   let kidHeader = null;
@@ -1061,15 +1069,13 @@ test("without a desktop palette pi keeps its own header and wears rose ink's fix
   assert.equal(header, null);
 });
 
-test("with integrations.theme.palette = \"rose-ink\", the default, nothing follows a desktop palette, even one that stands: no follower, no poster, no wordmark read (L197, T55)", async (t) => {
+test("with integrations.theme.palette = \"rose-ink\", the default, nothing follows a desktop palette, even one that stands: no follower, no poster (L197, T55)", async (t) => {
   useMemorySettings(t);
   const dir = agentDir();
   const colors = join(dir, "colors.json");
   writeFileSync(colors, JSON.stringify({ primary: "#aabbcc" }));
-  const spec = join(dir, "spec.lua");
-  writeFileSync(spec, "header = [[\n  RYOKU\n]]\n");
   let header = null;
-  await loadedWith(dir, { PI_CODING_AGENT_DIR: dir, JHON_DESKTOP_COLORS: colors, JHON_DESKTOP_NVIM_SPEC: spec })
+  await loadedWith(dir, { PI_CODING_AGENT_DIR: dir, JHON_DESKTOP_COLORS: colors })
     .handlers.get("session_start")!({}, { cwd: dir, mode: "tui", hasUI: true, ui: { setHeader: (f: any) => { header = f; } } });
   await new Promise((r) => setTimeout(r, 300));
   assert.equal(existsSync(join(dir, "themes", "rose-ink.json")), false, "the follower did not start: the render's own theme stays");

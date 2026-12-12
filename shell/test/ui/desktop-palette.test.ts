@@ -4,7 +4,7 @@
  * stands (Ryoku's ~/.cache/ryoku/colors.json, the one optional source today)
  * the header is the rashin poster Neovim draws there
  * (~/.config/nvim/lua/config/ryoku_poster.lua): the rail with the disc and the
- * vertical kanji, the framed hero with the desktop's wordmark, and the dashed
+ * vertical kanji, the framed hero with Jhon's wordmark, and the dashed
  * metarow.
  *
  *   jhon test
@@ -16,7 +16,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FALLBACK, NVIM_SPEC_PATH, PALETTE_PATH, THEME_COLORS, cells, poster, readPalette, wordmark } from "../../lib/ui/components/desktop-palette.ts";
+import { FALLBACK, PALETTE_PATH, THEME_COLORS, WORDMARK, cells, poster, readPalette } from "../../lib/ui/components/desktop-palette.ts";
 
 const temps: string[] = [];
 after(() => { for (const d of temps) rmSync(d, { recursive: true, force: true }); });
@@ -63,10 +63,15 @@ function readPaletteFrom(roles: Record<string, string>) {
   return readPalette(join(dir, "c.json"))!;
 }
 
-test("the wordmark is read from the desktop's shipped nvim dashboard spec, dedented, without its blank rows", () => {
-  const spec = 'return { { "folke/snacks.nvim", opts = { dashboard = { preset = { header = [[\n\n          ██████╗ ██╗\n          ██╔══██╗╚██╗\n\n          ]], keys = {} } } } } }';
-  assert.deepEqual(wordmark(spec), ["██████╗ ██╗", "██╔══██╗╚██╗"]);
-  assert.equal(wordmark("return {}"), null);
+test("the wordmark is Jhon's seal 力 and JHON, three rows of one width in cells (S1, S2)", () => {
+  assert.deepEqual(WORDMARK, [
+    "╔════╗   ╦╦ ╦╔═╗╔╗╔",
+    "║ 力 ║   ║╠═╣║ ║║║║",
+    "╚════╝  ╚╝╩ ╩╚═╝╝╚╝",
+  ]);
+  assert.deepEqual(WORDMARK.map(cells), [19, 19, 19], "力 takes two cells, so the rows align");
+  // The J's stem is cell 10 of rows 1 and 2; row 3 closes it there, its hook one cell to the left (Calvin S).
+  assert.deepEqual([WORDMARK[0][9], WORDMARK[1][8], WORDMARK[2][8], WORDMARK[2][9]], ["╦", "║", "╚", "╝"]);
 });
 
 test("a kanji is two cells, a box-drawing glyph one, and color codes none", () => {
@@ -101,6 +106,16 @@ test("a narrow terminal drops the wordmark for the title rather than breaking th
   assert.ok(!text.some((l) => l.includes("█".repeat(60))));
 });
 
+test("the poster draws the wordmark rows, never RYOKU, and falls back to plain JHON when they do not fit (S2, S3)", () => {
+  const wide = plain(poster({ width: 120, art: WORDMARK, facts: FACTS, paint }));
+  for (const row of WORDMARK) assert.ok(wide.some((l) => l.includes(row)), row);
+  assert.ok(!wide.some((l) => /RYOKU/i.test(l)));
+  const narrow = plain(poster({ width: 30, art: WORDMARK, facts: FACTS, paint }));
+  for (const l of narrow) assert.ok(cells(l) <= 30, `${cells(l)}: ${l}`);
+  assert.ok(narrow.some((l) => /│ +JHON +│/.test(l)), "the plain title");
+  assert.ok(!narrow.some((l) => l.includes("╦╦ ╦")), "no cut wordmark");
+});
+
 test("a wide terminal centres the poster and the wordmark within its frame, as a centred banner", () => {
   const art = ["██████╗", "██╔══██╗"];
   const text = plain(poster({ width: 160, art, facts: FACTS, paint }));
@@ -113,12 +128,9 @@ test("a wide terminal centres the poster and the wordmark within its frame, as a
   assert.ok(Math.abs(pre - post) <= 2, `wordmark margins ${pre} and ${post}`);
 });
 
-test("the palette and wordmark paths are JHON_DESKTOP_*, else Ryoku's files; the JHON_RYOKU_* names before T59 are no longer read (T29 E6)", () => {
+test("the palette path is JHON_DESKTOP_COLORS, else Ryoku's file; the JHON_RYOKU_* name before T59 is no longer read (T29 E6)", () => {
   const home = (p: string) => p.startsWith("/") && !p.startsWith("/new") && !p.startsWith("/old");
   assert.ok(PALETTE_PATH({}).endsWith(join(".cache", "ryoku", "colors.json")) && home(PALETTE_PATH({})));
   assert.equal(PALETTE_PATH({ JHON_RYOKU_COLORS: "/old.json" }), PALETTE_PATH({}));
   assert.equal(PALETTE_PATH({ JHON_DESKTOP_COLORS: "/new.json", JHON_RYOKU_COLORS: "/old.json" }), "/new.json");
-  assert.ok(NVIM_SPEC_PATH({}).endsWith(join("nvim", "lua", "plugins", "ryoku-dashboard.lua")));
-  assert.equal(NVIM_SPEC_PATH({ JHON_RYOKU_NVIM_SPEC: "/old.lua" }), NVIM_SPEC_PATH({}));
-  assert.equal(NVIM_SPEC_PATH({ JHON_DESKTOP_NVIM_SPEC: "/new.lua", JHON_RYOKU_NVIM_SPEC: "/old.lua" }), "/new.lua");
 });

@@ -295,7 +295,7 @@ test("A5: the header names the session's profile, marked while it differs from t
 	const colors = join(tempDir("jhon-session-profile-colors-"), "colors.json");
 	writeFileSync(colors, JSON.stringify({ primary: "#aabbcc" }));
 	writeFileSync(join(dirname(colors), "settings.toml"), "schema = 1\n\n[integrations.theme]\npalette = \"desktop\"\n");
-	const h = setup(t, { env: { JHON_DESKTOP_COLORS: colors, JHON_DESKTOP_NVIM_SPEC: "/nonexistent/spec.lua", JHON_SETTINGS: join(dirname(colors), "settings.toml") } });
+	const h = setup(t, { env: { JHON_DESKTOP_COLORS: colors, JHON_SETTINGS: join(dirname(colors), "settings.toml") } });
 	useMemorySettings(t, { "integrations.theme.palette": "desktop" });
 	h.ctx.mode = "tui";
 	h.ctx.ui.setHeader = (f: any) => { header = f; };
