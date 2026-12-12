@@ -791,13 +791,23 @@ migrate rewrites both.
 ## Get started
 
 **Needs:** Linux on amd64 or arm64, or Windows with WSL 2; git; Claude Code
-(`claude`) for the Claude Code runtime; node for pi; engram and codegraph.
-`jhon setup` checks each one and says how to fix a missing one.
+(`claude`) for the Claude Code runtime; pi for the pi runtime; engram and
+codegraph. An installed release of Jhon runs without node (a source
+checkout's `jhon test` needs it): node is what installs pi and
+CodeGraph (`npm install -g`), and one way to install `claude` (its own
+installer is the other). `jhon setup` checks each one and says how to fix a
+missing one.
+
+**Claude Code only** is a profile of its own: Claude Code on, pi off
+(`jhon setup`, or `jhon settings set runtimes.claude_code true` and
+`jhon settings set runtimes.pi false`). It needs no pi, and Jhon needs no
+node for it; a CI job installs and runs it with neither on PATH, and
+`jhon doctor` names the profile.
 
 | Step | Command |
 |---|---|
 | Install | `curl -fsSL https://raw.githubusercontent.com/jachavarro2004/jhon-agent/main/install.sh \| sh` (Windows, in PowerShell: `irm https://raw.githubusercontent.com/jachavarro2004/jhon-agent/main/install.ps1 \| iex`) |
-| Set up | `jhon setup`: pick the runtimes and the opt-in integrations, check what they need, write the settings, install |
+| Set up | `jhon setup`: pick the runtimes (Claude Code only, pi only, or both) and the opt-in integrations, check what they need, write the settings, install |
 | Start | `jhon start` (Claude Code) or `jhon start pi` (pi), inside your project |
 | Check | `jhon doctor`: every health check, no network call (`--remote` adds the remote ones) |
 | Update | `jhon update` (verified: sha256 and the release's cosign keyless signature), `jhon update --check`, `jhon update --rollback` |

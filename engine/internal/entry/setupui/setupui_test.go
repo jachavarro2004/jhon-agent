@@ -457,6 +457,22 @@ func TestDoneNamesTheSettingsAndTheNextCommands(t *testing.T) {
 	contains(t, s, "settings      ~/.config/jhon/settings.toml", "jhon start pi", "jhon setup", "✓ 6 │")
 }
 
+// TestDoneNamesTheClaudeCodeOnlyProfile (T229 S8): Claude Code without pi
+// is a profile of its own, named as jhon doctor names it.
+func TestDoneNamesTheClaudeCodeOnlyProfile(t *testing.T) {
+	f := newFake()
+	f.checks = artboardChecks(false)
+	m := press(setup(t, f, 100), "enter", "enter", "enter", "enter", "enter")
+	if !f.choices.ClaudeCode || f.choices.Pi {
+		t.Fatalf("choices = %+v, want Claude Code only", f.choices)
+	}
+	s := screen(m)
+	contains(t, s, "runtimes      Claude Code only", "jhon start")
+	if strings.Contains(s, "jhon start pi") {
+		t.Errorf("the Claude Code only profile is told to start pi:\n%s", s)
+	}
+}
+
 func update(t *testing.T, f *fake, w int) tea.Model {
 	return start(t, NewUpdate(f, rose), w, 24)
 }
