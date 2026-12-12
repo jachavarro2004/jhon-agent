@@ -366,17 +366,41 @@ func validateChecks(t *testing.T) {
 		if next := regexp.MustCompile(`\n  \S`).FindStringIndex(job); next != nil {
 			job = job[:next[0]]
 		}
-		match(t, job, `(?m)^    timeout-minutes: \d+$`)
+		jobLimit := regexp.MustCompile(`(?m)^    timeout-minutes: (\d+)$`).FindStringSubmatch(job)
+		if jobLimit == nil {
+			t.Fatal("the claude-code-only job has no timeout-minutes")
+		}
+		steps := 0
+		for _, m := range regexp.MustCompile(`(?m)^        timeout-minutes: (\d+)$`).FindAllStringSubmatch(job, -1) {
+			n, _ := strconv.Atoi(m[1])
+			steps += n
+		}
+		if n, _ := strconv.Atoi(jobLimit[1]); steps > n {
+			t.Errorf("the claude-code-only job's steps may take %d minutes, past its own %d", steps, n)
+		}
 		match(t, job, `(?m)^      - uses: actions/setup-go@`)
 		// node and pi are absent from the test's own PATH; the runner has node.
 		if strings.Contains(job, "setup-node") {
 			t.Error("the claude-code-only job sets up node")
 		}
 		match(t, job, `(?m)^\s+JHON_REQUIRE_CLAUDE_ONLY: '1'$`)
-		match(t, job, `(?m)^\s+run: go test [^\n]*-run '\^TestClaudeCodeOnly\$' \./test/release/$`)
+		// A run that skips the test, or finds none, exits 0: the step reads
+		// go test's JSON and fails unless the test itself passed.
+		for _, s := range []string{
+			"go test -json -count=1 -timeout 12m -run '^TestClaudeCodeOnly$' ./test/release/",
+			`jq -se 'map(select(.Test == "TestClaudeCodeOnly")) | any(.Action == "pass") and all(.Action != "skip")'`,
+		} {
+			if !strings.Contains(job, s) {
+				t.Errorf("the claude-code-only job lacks %q", s)
+			}
+		}
 	})
 
 }
+
+// The claude-code-only job runs TestClaudeCodeOnly by name: a rename must
+// not compile until the job follows it.
+var _ = TestClaudeCodeOnly
 
 // pinnedActions checks every uses: line in text is <owner>/<repo>@<40 hex>
 // # <tag>, with the tag the commit resolves to.

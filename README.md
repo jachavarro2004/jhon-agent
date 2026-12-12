@@ -792,7 +792,8 @@ migrate rewrites both.
 
 **Needs:** Linux on amd64 or arm64, or Windows with WSL 2; git; Claude Code
 (`claude`) for the Claude Code runtime; pi for the pi runtime; engram and
-codegraph. Jhon itself runs without node: node is what installs pi and
+codegraph. An installed release of Jhon runs without node (a source
+checkout's `jhon test` needs it): node is what installs pi and
 CodeGraph (`npm install -g`), and one way to install `claude` (its own
 installer is the other). `jhon setup` checks each one and says how to fix a
 missing one.

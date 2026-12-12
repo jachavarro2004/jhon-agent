@@ -160,9 +160,10 @@ jobs:
     # node and no pi. The runner has node, so the test builds its own PATH,
     # with only the basics and stand-ins for claude, engram and codegraph, and
     # fails when node or pi is found on it. A missing basic would skip the
-    # test; JHON_REQUIRE_CLAUDE_ONLY makes it a failure here.
+    # test; JHON_REQUIRE_CLAUDE_ONLY makes it a failure here, and the test step
+    # fails unless go test's JSON shows the test itself passed.
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: 5
@@ -174,15 +175,28 @@ jobs:
         with:
           go-version-file: go.mod
 
+      # The test copies this tree, build/ with it, and packs the release with
+      # the copy's build/jhon (scratchSource, cliOf); a checkout has none.
       - name: Build the binary the test packs the release with
         timeout-minutes: 10
         run: go build -o build/jhon ./engine/cmd/jhon
 
       - name: Install and run a release with no node and no pi on PATH; a skip fails
         timeout-minutes: 15
+        shell: bash
         env:
           JHON_REQUIRE_CLAUDE_ONLY: '1'
-        run: go test -count=1 -timeout 12m -run '^TestClaudeCodeOnly$' ./test/release/
+        run: |
+          set -uo pipefail
+          json="$RUNNER_TEMP/claude-code-only.json"
+          go test -json -count=1 -timeout 12m -run '^TestClaudeCodeOnly$' ./test/release/ > "$json"
+          status=$?
+          jq -rj 'select(.Action == "output") | .Output' "$json"
+          if [ "$status" -ne 0 ]; then exit "$status"; fi
+          # A skipped test, or none found, exits 0: only the test's own pass counts.
+          if ! jq -se 'map(select(.Test == "TestClaudeCodeOnly")) | any(.Action == "pass") and all(.Action != "skip")' "$json" >/dev/null; then
+            echo "::error::TestClaudeCodeOnly did not run and pass (skipped, or not found)"; exit 1
+          fi
 
   windows:
     # Jhon runs on Linux; on Windows it runs inside WSL 2 (install.ps1).

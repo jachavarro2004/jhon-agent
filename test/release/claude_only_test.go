@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"testing"
 
 	"github.com/jachavarro2004/jhon-agent/test/support"
@@ -25,12 +26,20 @@ import (
 var claudeOnlyBasics = []string{"git", "tar", "gzip", "sh"}
 
 func TestClaudeCodeOnly(t *testing.T) {
-	for _, tool := range append([]string{"go"}, claudeOnlyBasics...) {
+	missing := func(why string, err error) {
+		t.Helper()
+		if os.Getenv("JHON_REQUIRE_CLAUDE_ONLY") != "" {
+			t.Fatalf("JHON_REQUIRE_CLAUDE_ONLY is set and %s: %v", why, err)
+		}
+		t.Skipf("%s: %v", why, err)
+	}
+	// go is the maintainer's, for packing the release; the user never runs it.
+	if _, err := exec.LookPath("go"); err != nil {
+		missing("packing the release needs go on PATH", err)
+	}
+	for _, tool := range claudeOnlyBasics {
 		if _, err := exec.LookPath(tool); err != nil {
-			if os.Getenv("JHON_REQUIRE_CLAUDE_ONLY") != "" {
-				t.Fatalf("JHON_REQUIRE_CLAUDE_ONLY is set and %s is not on PATH: %v", tool, err)
-			}
-			t.Skipf("the Claude Code only install needs %s on PATH: %v", tool, err)
+			missing("the Claude Code only install needs "+tool+" on PATH", err)
 		}
 	}
 	parallel(t)
@@ -81,6 +90,8 @@ func TestClaudeCodeOnly(t *testing.T) {
 	sh(t, unpacked, "tar", "-xzf", artifact, "build/jhon")
 	wantCode(t, as(t, "", filepath.Join(unpacked, "build", "jhon"), "release", "install", artifact), 0)
 	equal(t, exists(filepath.Join(home, ".pi")), false, "~/.pi after the install")
+	// The install renders Claude Code: claude is on PATH.
+	equal(t, exists(filepath.Join(home, ".claude", "agents", "jhon-orchestrator.md")), true, "~/.claude/agents/jhon-orchestrator.md after the install")
 	jhon := filepath.Join(home, ".local", "bin", "jhon")
 
 	wantCode(t, as(t, "", jhon, "settings", "set", "runtimes.claude_code", "true"), 0)
@@ -124,7 +135,12 @@ func TestClaudeCodeOnly(t *testing.T) {
 		match(t, claudeOnly.Stderr, `rm -r ~: it reaches the home directory`)
 		settings := filepath.Join(temp(t), "settings.toml")
 		support.Write(t, filepath.Dir(settings), map[string]string{"settings.toml": "schema = 1\n\n[runtimes]\nclaude_code = false\npi = true\n"})
-		pi := support.Run(t, support.Cmd{Args: guard, Dir: project, Env: append(user, "JHON_SETTINGS="+settings), Stdin: string(payload)})
-		equal(t, pi, claudeOnly)
+		piEnv := append(slices.Clone(user), "JHON_SETTINGS="+settings)
+		// The override takes effect: doctor names the pi profile, not Claude Code only.
+		d := support.Run(t, support.Cmd{Args: []string{jhon, "doctor"}, Dir: project, Env: piEnv})
+		match(t, d.Stdout, `(?m)^  profile: pi with jhon-shell only;`)
+		noMatch(t, d.Stdout, `profile: Claude Code only`)
+		piProfile := support.Run(t, support.Cmd{Args: guard, Dir: project, Env: piEnv, Stdin: string(payload)})
+		equal(t, piProfile, claudeOnly)
 	})
 }
