@@ -118,8 +118,8 @@ func TestWatchRefusesAWorktreeWalkNamingTheWorktree(t *testing.T) {
 	close(never)
 	<-done
 	want := "jhon: route-guard (jhon hook pre-tool) did not answer in 200ms; the call is refused, as every call no guard judged is. " +
-		"It was reading the worktree /p-worktrees/c1 to name the change a builder is launched for, and that read takes as long on every run: " +
-		"the same call is refused the same way again, so tell the owner, naming that worktree.\n"
+		"It was reading the worktree /p-worktrees/c1: to name the change a builder is launched for, it reads every worktree on a branch, " +
+		"which takes as long on every run: the same call is refused the same way again, so tell the owner, naming that worktree.\n"
 	if got := errw.String(); got != want {
 		t.Errorf("stderr %q;\nwant %q", got, want)
 	}

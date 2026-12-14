@@ -188,13 +188,12 @@ func TestRouteGuardRefusesABuilderWhenOnlyTheWorktreeHasTheLayout(t *testing.T) 
 // P45 S3, S4: the session sits in the main checkout of a repository whose
 // change works in its own worktree (feat/c1) beside detached slice-run
 // worktrees (<repo>-worktrees/<change>-<sha>, <change>-worktrees/<change>-<sha>)
-// and a worktree on another branch. The guard names each worktree's change
-// by its branch before reading any: only the change's own worktree is read,
-// so what the others hold (another change's outline, c1's tasks.md as an
-// earlier or later tree has it) moves no decision. Today's decision holds:
-// a refusal while the change's slice is only an outline, a pass once it has
-// its tasks.
-func TestRouteGuardJudgesABuilderByTheChangesOwnWorktreeOnly(t *testing.T) {
+// and a worktree on another branch that holds no change. The guard reads no
+// worktree with no branch (L5), so what the detached ones hold (another
+// change's outline, c1's tasks.md as an earlier or later tree has it) moves
+// no decision. Today's decision holds: a refusal while the change's slice is
+// only an outline, a pass once it has its tasks.
+func TestRouteGuardJudgesABuilderByItsBranchWorktreesOnly(t *testing.T) {
 	t.Parallel()
 	outline := "## Slice 1: a\n\nDelivers: CA-01\n"
 	tasked := "## Slice 1: a\n\nDelivers: CA-01\n\n- [ ] 1.1 a\n"
@@ -220,15 +219,13 @@ func TestRouteGuardJudgesABuilderByTheChangesOwnWorktreeOnly(t *testing.T) {
 				support.Git(t, r.p, "worktree", "add", "-q", "--detach", run, "HEAD")
 				support.Write(t, run, map[string]string{"openspec/changes/c1/tasks.md": c.others})
 			}
-			// Another change's slice run, detached, and a worktree on a
-			// branch that names no change: each holds an outline its status
-			// would select.
+			// Another change's slice run, detached, holding an outline its
+			// status would select; and a worktree on a branch holding no change.
 			c2 := filepath.Join(scratch, "c2-worktrees", "c2-"+sha)
 			support.Git(t, r.p, "worktree", "add", "-q", "--detach", c2, "HEAD")
 			support.Write(t, c2, map[string]string{"openspec/changes/c2/tasks.md": outline})
 			other := filepath.Join(scratch, "proj-worktrees", "release")
 			support.Git(t, r.p, "worktree", "add", "-q", "-b", "release", other)
-			support.Write(t, other, map[string]string{"openspec/changes/c3/tasks.md": outline})
 			res := builderLaunch(t, r, "jhon-builder", builderBrief)
 			code(t, res, c.want, c.name)
 			if res.Stdout != "" {
@@ -242,5 +239,23 @@ func TestRouteGuardJudgesABuilderByTheChangesOwnWorktreeOnly(t *testing.T) {
 				t.Errorf("%s: stderr\n%q\nwant\n%q", c.name, res.Stderr, want)
 			}
 		})
+	}
+}
+
+// P45 L4, L5: a worktree whose branch does not name its change (a lane,
+// chore/tst-common working test-suite-tidyup-common, which status selects by
+// its commits or as the only active change) is read as before: the
+// builder for its outline slice is refused.
+func TestRouteGuardRefusesABuilderOnALaneWorktreesOutlineSlice(t *testing.T) {
+	t.Parallel()
+	r := newRG(t, "")
+	lane := filepath.Join(filepath.Dir(r.p), "proj-worktrees", "tst-common")
+	support.Git(t, r.p, "worktree", "add", "-q", "-b", "chore/tst-common", lane)
+	support.Write(t, lane, map[string]string{"openspec/changes/c1/tasks.md": "## Slice 1: a\n\nDelivers: CA-01\n"})
+	res := builderLaunch(t, r, "jhon-builder", builderBrief)
+	code(t, res, 2, "a builder for a lane worktree's outline slice")
+	want := "route-guard: a jhon-builder is not launched for c1 while Slice 1 is only an outline: write Slice 1's tasks in tasks.md first (jhon status: next tasks).\n"
+	if res.Stderr != want || res.Stdout != "" {
+		t.Errorf("stdout %q, stderr\n%q\nwant\n%q", res.Stdout, res.Stderr, want)
 	}
 }

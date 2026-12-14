@@ -349,11 +349,12 @@ const RefusedTail = refusedLead +
 const refusedLead = "; the call is refused, as every call no guard judged is. "
 
 // walkTail ends the watchdog's refusal of a run that expired while
-// route-guard read worktree w (P45 S5, L1): that read takes as long on
-// every run, so neither a second run nor `jhon doctor` is the remedy.
+// route-guard read worktree w (P45 S5, L1): the walk reads every worktree
+// on a branch (L5) and takes as long on every run, so neither a second run
+// nor `jhon doctor` is the remedy.
 func walkTail(w string) string {
-	return refusedLead + "It was reading the worktree " + w + " to name the change a builder is launched for, and that read takes as long on every run: " +
-		"the same call is refused the same way again, so tell the owner, naming that worktree."
+	return refusedLead + "It was reading the worktree " + w + ": to name the change a builder is launched for, it reads every worktree on a branch, " +
+		"which takes as long on every run: the same call is refused the same way again, so tell the owner, naming that worktree."
 }
 
 // gitStallRefusal is whether a git read of this gating run was stopped at
