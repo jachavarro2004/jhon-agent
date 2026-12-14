@@ -17,6 +17,7 @@ package hook
 // so passes unjudged.
 
 import (
+	"os"
 	"slices"
 	"strings"
 
@@ -24,6 +25,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/typed"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/vcs"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/workflow/ldd"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/workflow/ldd/layout"
 )
 
 // builderAgent is the bounded writer a change's slice is applied by (LDD's
@@ -57,7 +59,9 @@ func builderOutlineRefusal(top, brief string) string {
 // works in its own worktree, T85a). ok is false when the guard cannot name
 // the change: none is selected, the worktrees name two different changes, or
 // the slice it names has its tasks. Two worktrees of one change name one
-// change.
+// change. A linked worktree is read only when its name makes it a change's
+// own (worktreeChange, P45 S3): a full status of each took 8.5 s of the
+// hook's 9 s in the field (L1, S2), mostly in detached slice runs.
 func builderSlice(top, brief string) (change, slice string, ok bool) {
 	change, slice, ok = outlineAt(top, brief)
 	if change != "" {
@@ -66,8 +70,27 @@ func builderSlice(top, brief string) (change, slice string, ok bool) {
 	if top == "" {
 		return "", "", false
 	}
-	var named []string
+	var own []vcs.Worktree
+	var names []string
 	for _, w := range vcs.LinkedWorktrees(top) {
+		c := worktreeChange(w)
+		if c == "" {
+			continue
+		}
+		own = append(own, w)
+		if !slices.Contains(names, c) {
+			names = append(names, c)
+		}
+	}
+	if len(names) > 1 {
+		// Two worktrees name two different changes: which one this launch is
+		// for cannot be told, and the guard refuses nothing it cannot name.
+		return "", "", false
+	}
+	defer judgeWorktree("")
+	var named []string
+	for _, w := range own {
+		judgeWorktree(w.Path)
 		c, s, outlined := outlineAt(w.Path, brief)
 		if c == "" || slices.Contains(named, c) {
 			continue
@@ -81,6 +104,28 @@ func builderSlice(top, brief string) (change, slice string, ok bool) {
 		change, slice, ok = c, s, outlined
 	}
 	return change, slice, ok
+}
+
+// worktreeChange is the active change linked worktree w is the own worktree
+// of, by its name alone, before any status: the one its branch names
+// (ldd.BranchChange, feat/<change>), or "" for a detached HEAD (a slice
+// run's <repo>-worktrees/<change>-<sha> or <change>-worktrees/<change>-<sha>,
+// a deploy's) and for a branch that names none of its changes.
+func worktreeChange(w vcs.Worktree) string {
+	if w.Branch == "" {
+		return ""
+	}
+	entries, _ := os.ReadDir(layout.At(w.Path, layout.For(w.Path).ChangesDir()))
+	var active []string
+	for _, e := range entries {
+		if e.IsDir() && e.Name() != "archive" {
+			active = append(active, e.Name())
+		}
+	}
+	if len(active) == 0 {
+		return ""
+	}
+	return ldd.BranchChange(w.Path, active)
 }
 
 // outlineAt is the change `jhon status` selects at root and the slice of it

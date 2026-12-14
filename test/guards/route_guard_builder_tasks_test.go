@@ -10,6 +10,7 @@ package guards
 import (
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/jachavarro2004/jhon-agent/test/support"
@@ -182,4 +183,64 @@ func TestRouteGuardRefusesABuilderWhenOnlyTheWorktreeHasTheLayout(t *testing.T) 
 		"tool_input": map[string]any{"subagent_type": "jhon-builder", "prompt": builderBrief}, "cwd": main})
 	code(t, res, 2, "a builder when only the change's worktree has the layout")
 	matches(t, res.Stderr, regexp.QuoteMeta("not launched for c1 while Slice 1 is only an outline: write Slice 1's tasks in tasks.md first"), "the refusal names the worktree change's outline slice")
+}
+
+// P45 S3, S4: the session sits in the main checkout of a repository whose
+// change works in its own worktree (feat/c1) beside detached slice-run
+// worktrees (<repo>-worktrees/<change>-<sha>, <change>-worktrees/<change>-<sha>)
+// and a worktree on another branch. The guard names each worktree's change
+// by its branch before reading any: only the change's own worktree is read,
+// so what the others hold (another change's outline, c1's tasks.md as an
+// earlier or later tree has it) moves no decision. Today's decision holds:
+// a refusal while the change's slice is only an outline, a pass once it has
+// its tasks.
+func TestRouteGuardJudgesABuilderByTheChangesOwnWorktreeOnly(t *testing.T) {
+	t.Parallel()
+	outline := "## Slice 1: a\n\nDelivers: CA-01\n"
+	tasked := "## Slice 1: a\n\nDelivers: CA-01\n\n- [ ] 1.1 a\n"
+	for _, c := range []struct {
+		name        string
+		own, others string
+		want        int
+	}{
+		{"an outline slice in the change's worktree", outline, tasked, 2},
+		{"a slice with tasks in the change's worktree", tasked, outline, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			r := newRG(t, "")
+			scratch := filepath.Dir(r.p)
+			sha := strings.TrimSpace(support.Git(t, r.p, "rev-parse", "--short=7", "HEAD"))
+			lane := filepath.Join(scratch, "proj-worktrees", "c1")
+			support.Git(t, r.p, "worktree", "add", "-q", "-b", "feat/c1", lane)
+			support.Write(t, lane, map[string]string{"openspec/changes/c1/tasks.md": c.own})
+			// The change's slice runs, detached: c1's tasks.md as another
+			// tree has it.
+			for _, run := range []string{filepath.Join(scratch, "proj-worktrees", "c1-"+sha), filepath.Join(scratch, "c1-worktrees", "c1-"+sha)} {
+				support.Git(t, r.p, "worktree", "add", "-q", "--detach", run, "HEAD")
+				support.Write(t, run, map[string]string{"openspec/changes/c1/tasks.md": c.others})
+			}
+			// Another change's slice run, detached, and a worktree on a
+			// branch that names no change: each holds an outline its status
+			// would select.
+			c2 := filepath.Join(scratch, "c2-worktrees", "c2-"+sha)
+			support.Git(t, r.p, "worktree", "add", "-q", "--detach", c2, "HEAD")
+			support.Write(t, c2, map[string]string{"openspec/changes/c2/tasks.md": outline})
+			other := filepath.Join(scratch, "proj-worktrees", "release")
+			support.Git(t, r.p, "worktree", "add", "-q", "-b", "release", other)
+			support.Write(t, other, map[string]string{"openspec/changes/c3/tasks.md": outline})
+			res := builderLaunch(t, r, "jhon-builder", builderBrief)
+			code(t, res, c.want, c.name)
+			if res.Stdout != "" {
+				t.Errorf("%s: stdout %q; want nothing", c.name, res.Stdout)
+			}
+			want := ""
+			if c.want == 2 {
+				want = "route-guard: a jhon-builder is not launched for c1 while Slice 1 is only an outline: write Slice 1's tasks in tasks.md first (jhon status: next tasks).\n"
+			}
+			if res.Stderr != want {
+				t.Errorf("%s: stderr\n%q\nwant\n%q", c.name, res.Stderr, want)
+			}
+		})
+	}
 }
