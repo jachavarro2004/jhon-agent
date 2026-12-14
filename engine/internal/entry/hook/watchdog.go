@@ -281,9 +281,8 @@ func (h *heldRecord) give(rec Recorder, refusal string, armed bool) {
 // refusalOnExpiry is the refusal of a run of hook name that did not answer
 // within deadline: which guard, the git still running for it, that the
 // call is refused, that it may be run once more, and what the owner runs
-// if it is refused again; or, while route-guard reads a linked worktree to
-// name a builder launch's change (walking, P45 S5), the worktree, a read
-// that costs the same on every run.
+// if it is refused again; while route-guard reads a linked worktree to
+// name a builder launch's change (walking, P45 S5), that worktree too.
 func refusalOnExpiry(name string, deadline time.Duration, running []string) string {
 	g, _ := judging.Load().(string)
 	if w, _ := walking.Load().(string); w != "" {
@@ -339,22 +338,23 @@ func StallRefusal(who string, stalls []string) string {
 // L360: a merge's first, cold read of a large tree passed 9 s and the same
 // read finished later); a second refusal goes to the owner. Nothing is kept
 // between the two runs: the second is judged in full, as any call is.
-const RefusedTail = refusedLead +
-	"Run the same call once more: a first read of a large repository can be slow, and the second is usually not. " +
-	"If it is refused the same way again, do not run it a third time: the owner runs `jhon doctor` (and `jhon deliver check <change>` for a PR), " +
-	"which name what is slow or blocked (a FIFO, a socket or a device where git or Jhon reads a file of the repository)."
+const RefusedTail = refusedLead + retryAdvice
 
 // refusedLead opens RefusedTail and walkTail: `jhon audit` counts a hook
 // timeout by its first words ("; the call is refused").
 const refusedLead = "; the call is refused, as every call no guard judged is. "
 
+// retryAdvice ends RefusedTail and walkTail: run once more, then the owner.
+const retryAdvice = "Run the same call once more: a first read of a large repository can be slow, and the second is usually not. " +
+	"If it is refused the same way again, do not run it a third time: the owner runs `jhon doctor` (and `jhon deliver check <change>` for a PR), " +
+	"which name what is slow or blocked (a FIFO, a socket or a device where git or Jhon reads a file of the repository)."
+
 // walkTail ends the watchdog's refusal of a run that expired while
-// route-guard read worktree w (P45 S5, L1): the walk reads every worktree
-// on a branch (L5) and takes as long on every run, so neither a second run
-// nor `jhon doctor` is the remedy.
+// route-guard read worktree w (P45 S5): RefusedTail naming the worktree.
+// The walk reads only worktrees on a branch, about a second in the field
+// (L6), so an expiry in it is a cold or stalled read, as RefusedTail's are.
 func walkTail(w string) string {
-	return refusedLead + "It was reading the worktree " + w + ": to name the change a builder is launched for, it reads every worktree on a branch, " +
-		"which takes as long on every run: the same call is refused the same way again, so tell the owner, naming that worktree."
+	return refusedLead + "It was reading the worktree " + w + " to name the change a builder is launched for. " + retryAdvice
 }
 
 // gitStallRefusal is whether a git read of this gating run was stopped at

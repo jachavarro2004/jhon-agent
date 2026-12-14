@@ -88,9 +88,10 @@ func TestWatchRefusesAGateThatNeverAnswersNamingTheGuard(t *testing.T) {
 }
 
 // P45 S5: the deadline comes while route-guard reads a linked worktree to
-// name a builder launch's change (builderSlice). That read costs the same
-// on every run, so the refusal names the worktree and sends nobody to run
-// the call again or to `jhon doctor`.
+// name a builder launch's change (builderSlice). The refusal names that
+// worktree; the walk reads only worktrees on a branch (about a second, L6),
+// so an expiry in it is a cold or stalled read as any other, and the rest
+// is RefusedTail's: run it once more, then the owner runs `jhon doctor`.
 func TestWatchRefusesAWorktreeWalkNamingTheWorktree(t *testing.T) {
 	var errw syncBuffer
 	exited := watchedRun(t, "pre-tool", "200", &errw)
@@ -118,8 +119,10 @@ func TestWatchRefusesAWorktreeWalkNamingTheWorktree(t *testing.T) {
 	close(never)
 	<-done
 	want := "jhon: route-guard (jhon hook pre-tool) did not answer in 200ms; the call is refused, as every call no guard judged is. " +
-		"It was reading the worktree /p-worktrees/c1: to name the change a builder is launched for, it reads every worktree on a branch, " +
-		"which takes as long on every run: the same call is refused the same way again, so tell the owner, naming that worktree.\n"
+		"It was reading the worktree /p-worktrees/c1 to name the change a builder is launched for. " +
+		"Run the same call once more: a first read of a large repository can be slow, and the second is usually not. " +
+		"If it is refused the same way again, do not run it a third time: the owner runs `jhon doctor` (and `jhon deliver check <change>` for a PR), " +
+		"which name what is slow or blocked (a FIFO, a socket or a device where git or Jhon reads a file of the repository).\n"
 	if got := errw.String(); got != want {
 		t.Errorf("stderr %q;\nwant %q", got, want)
 	}

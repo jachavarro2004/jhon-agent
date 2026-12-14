@@ -9,9 +9,11 @@ package hook
 // done slice's remediation, L6) passes, as does every agent that is no
 // builder, a change with no tasks.md, and a change the guard cannot name.
 // The change is the one `jhon status` selects, else the one the repository's
-// linked worktrees name: two worktrees of one change are one change, two
-// different changes are none the guard can name, and a checkout with no
-// layout of its own judges a launch the change's worktree answers.
+// linked worktrees on a branch name (a worktree with no branch, a detached
+// slice run's or a deploy's, is skipped: P45 L5): two worktrees of one
+// change are one change, two different changes are none the guard can name,
+// and a checkout with no layout of its own judges a launch the change's
+// worktree answers.
 // A launched builder reaches this guard in Claude Code and in pi alike
 // (shell/lib/guards/guards.ts); `subagent_continue` sends no Agent call and
 // so passes unjudged.
@@ -94,8 +96,8 @@ func builderSlice(top, brief string) (change, slice string, ok bool) {
 
 // outlineAt is the change `jhon status` selects at root and the slice of it
 // a builder may not start on (ldd.OutlineSlice): change is "" when none is
-// selected.
-func outlineAt(root, brief string) (change, slice string, ok bool) {
+// selected. Tests replace it.
+var outlineAt = func(root, brief string) (change, slice string, ok bool) {
 	st, err := ldd.StatusOf(root, nil)
 	if err != nil || st.Change == nil {
 		return "", "", false

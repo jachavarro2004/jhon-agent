@@ -259,3 +259,21 @@ func TestRouteGuardRefusesABuilderOnALaneWorktreesOutlineSlice(t *testing.T) {
 		t.Errorf("stdout %q, stderr\n%q\nwant\n%q", res.Stdout, res.Stderr, want)
 	}
 }
+
+// P45 L6, case H: another change's detached slice run is not read (L5), so
+// it no longer makes the launch's change one the guard cannot name: the
+// builder for c1's outline slice is refused.
+func TestRouteGuardRefusesABuilderBesideAnotherChangesDetachedRun(t *testing.T) {
+	t.Parallel()
+	r := newRG(t, "")
+	scratch := filepath.Dir(r.p)
+	lane := filepath.Join(scratch, "proj-worktrees", "c1")
+	support.Git(t, r.p, "worktree", "add", "-q", "-b", "feat/c1", lane)
+	support.Write(t, lane, map[string]string{"openspec/changes/c1/tasks.md": "## Slice 1: a\n\nDelivers: CA-01\n"})
+	run := filepath.Join(scratch, "c2-worktrees", "c2-abc")
+	support.Git(t, r.p, "worktree", "add", "-q", "--detach", run, "HEAD")
+	support.Write(t, run, map[string]string{"openspec/changes/c2/tasks.md": "## Slice 1: b\n\nDelivers: CA-02\n"})
+	res := builderLaunch(t, r, "jhon-builder", builderBrief)
+	code(t, res, 2, "a builder beside another change's detached run")
+	matches(t, res.Stderr, regexp.QuoteMeta("not launched for c1 while Slice 1 is only an outline: write Slice 1's tasks in tasks.md first"), "the refusal names c1's outline slice")
+}
