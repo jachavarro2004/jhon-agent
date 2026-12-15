@@ -253,7 +253,7 @@ func TestRuntimesIsTheArtboard(t *testing.T) {
 	m := press(setup(t, newFake(), 100), "enter", "down", "space", "up")
 	artboard(t, m, "runtimes")
 	s := frame(t, press(setup(t, newFake(), 80), "enter"), 80, 24)
-	contains(t, s, "Where will you work from?", "[●] Claude Code", "[ ] pi", "▎◐ 2 │")
+	contains(t, s, "Where will you work from?", "[●] Claude Code", "[ ] pi (jhon-shell)", "▎◐ 2 │")
 }
 
 func TestRuntimesNonePickedRefusesToContinue(t *testing.T) {
@@ -454,7 +454,7 @@ func TestDoneNamesTheSettingsAndTheNextCommands(t *testing.T) {
 	m := press(toInstall(t, f, 100), "enter")
 	artboard(t, m, "done")
 	s := frame(t, press(toInstall(t, newFake(), 80), "enter"), 80, 24)
-	contains(t, s, "settings      ~/.config/jhon/settings.toml", "jhon start pi", "jhon setup", "✓ 6 │")
+	contains(t, s, "runtimes      Claude Code, pi (jhon-shell)", "settings      ~/.config/jhon/settings.toml", "jhon start pi", "jhon setup", "✓ 6 │")
 }
 
 // TestDoneNamesTheClaudeCodeOnlyProfile (T229 S8): Claude Code without pi
@@ -584,7 +584,7 @@ func TestASecondSetupStartsFromTheSavedSettings(t *testing.T) {
 	f.det = Detection{Claude: "~/.local/bin/claude", Pi: "~/.local/bin/pi"}
 	f.saved = Saved{Pi: set(false), Telemetry: set(true)}
 	m := press(setup(t, f, 100), "enter")
-	contains(t, screen(m), "[●] Claude Code", "[ ] pi", "✓ pi found  ~/.local/bin/pi")
+	contains(t, screen(m), "[●] Claude Code", "[ ] pi (jhon-shell)", "✓ pi found  ~/.local/bin/pi")
 	m = press(m, "enter")
 	contains(t, screen(m), "[●] Telemetry")
 }
@@ -598,7 +598,7 @@ func TestDetectionNeverOverwritesAToggle(t *testing.T) {
 	m = pump(m, tea.WindowSizeMsg{Width: 100, Height: 24})
 	m = press(m, "enter", "space", "space", "down", "space")
 	m = pump(m, detectMsg(f.det))
-	contains(t, screen(m), "[ ] Claude Code", "[●] pi", "✓ claude found  ~/.local/bin/claude")
+	contains(t, screen(m), "[ ] Claude Code", "[●] pi (jhon-shell)", "✓ claude found  ~/.local/bin/claude")
 }
 
 // TestTheHeaderAndDoneShowTheFullVersion: a stamped dev build shows its +sha.

@@ -2,7 +2,7 @@
                       │                                                                             
    ✓ Welcome          │  ✓ Jhon 0.1.0 is installed                                                  
    ✓ Runtimes         │                                                                             
-   ✓ Integrations     │  runtimes      Claude Code, pi (claude-bridge)                              
+   ✓ Integrations     │  runtimes      Claude Code, pi (jhon-shell)                                 
    ✓ Checks           │  integrations  Engram, CodeGraph, Telemetry                                 
    ✓ Install          │  binary        ~/.local/bin/jhon                                            
    ✓ Done             │  settings      ~/.config/jhon/settings.toml   edit with jhon settings       

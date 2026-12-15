@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -62,7 +63,7 @@ func integrationRows(t *testing.T, studio string) string {
 func TestDoctorShowsTheComponentsOfEachProfile(t *testing.T) {
 	const both = "schema = 1\n\n[runtimes]\nclaude_code = true\npi = true\n"
 	core := "  ok    core: jhon " + version.Version + ", settings schema 1\n"
-	shellOK := "  ok    jhon-shell 0.2.0 speaks jhon.shell/v1, as this jhon does\n"
+	shellOK := "  ok    pi (jhon-shell) 0.2.0 speaks jhon.shell/v1, as this jhon does\n"
 	dashboard := "  dashboard: no declared version; it ships in the release, and jhon dashboard serves it\n"
 	for _, c := range []struct {
 		name, settings, want string
@@ -72,7 +73,7 @@ func TestDoctorShowsTheComponentsOfEachProfile(t *testing.T) {
 				core + shellOK + dashboard + integrationRows(t, "off")},
 		{"Claude Code only", "schema = 1\n\n[runtimes]\nclaude_code = true\npi = false\n",
 			"\ncomponents\n  profile: Claude Code only; optional tools on: Context7; off: Microsoft 365, jhon-studio\n" + core +
-				"  jhon-shell 0.2.0 is not loaded: pi is off (runtimes.pi = false) — run 'jhon setup' and pick pi to load it\n" +
+				"  pi (jhon-shell) 0.2.0 is not loaded: pi is off (runtimes.pi = false) — run 'jhon setup' and pick pi to load it\n" +
 				dashboard + integrationRows(t, "off")},
 		{"pi only, with every optional tool on", "schema = 1\n\n[runtimes]\nclaude_code = false\npi = true\n\n[integrations]\nstudio = true\n\n[claude_code]\nconnectors = true\n",
 			"\ncomponents\n  profile: pi with jhon-shell only; optional tools on: Context7, Microsoft 365, jhon-studio; off: none\n" + core + shellOK + dashboard +
@@ -80,7 +81,7 @@ func TestDoctorShowsTheComponentsOfEachProfile(t *testing.T) {
 		// The settings refuse both runtimes off; neither found, none is on.
 		{"no runtime found, every optional tool off", "schema = 1\n\n[integrations]\ncontext7 = false\n",
 			"\ncomponents\n  profile: no runtime (neither Claude Code nor pi is on; 'jhon setup' picks one); optional tools on: none; off: Context7, Microsoft 365, jhon-studio\n" + core +
-				"  jhon-shell 0.2.0 is not loaded: pi was not found (no ~/.pi, no pi on PATH) and runtimes.pi is not set — install pi, then run 'jhon setup' and pick it\n" +
+				"  pi (jhon-shell) 0.2.0 is not loaded: pi was not found (no ~/.pi, no pi on PATH) and runtimes.pi is not set — install pi, then run 'jhon setup' and pick it\n" +
 				dashboard + strings.Replace(integrationRows(t, "off"), "Context7: on", "Context7: off", 1)},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -96,7 +97,7 @@ func TestDoctorShowsTheComponentsOfEachProfile(t *testing.T) {
 // failure; the shell's own refusal stays (S6) and the row says so.
 func TestDoctorWarnsOfAShellContractMismatchWithoutFailing(t *testing.T) {
 	got, failed := componentsDoctor(t, "jhon.shell/v1", "jhon.shell/v2", "schema = 1\n\n[runtimes]\npi = true\n")
-	want := "  warn  jhon-shell 0.2.0 speaks jhon.shell/v2, and this jhon speaks jhon.shell/v1: the shell refuses every guarded call until they match — run 'jhon sync'\n"
+	want := "  warn  pi (jhon-shell) 0.2.0 speaks jhon.shell/v2, and this jhon speaks jhon.shell/v1: the shell refuses every guarded call until they match — run 'jhon sync'\n"
 	if !strings.Contains(got, want) || failed != 0 {
 		t.Errorf("a shell contract mismatch, got (failed %d):\n%s\nwant the row %q", failed, got, want)
 	}
@@ -107,7 +108,7 @@ func TestDoctorWarnsOfAShellContractMismatchWithoutFailing(t *testing.T) {
 // failure.
 func TestDoctorWarnsWhenItCannotReadItsOwnShellContract(t *testing.T) {
 	got, failed := componentsDoctor(t, "jhon.shell/v1, jhon.shell/v2", "jhon.shell/v1", "schema = 1\n\n[runtimes]\npi = true\n")
-	want := "  warn  this jhon cannot read its own shell contract from contracts/vocabulary.yaml (contracts/vocabulary.yaml: shell_contract must declare 1 values, found 2), so jhon-shell 0.2.0's contract, jhon.shell/v1, cannot be checked — run 'jhon sync'\n"
+	want := "  warn  this jhon cannot read its own shell contract from contracts/vocabulary.yaml (contracts/vocabulary.yaml: shell_contract must declare 1 values, found 2), so pi (jhon-shell) 0.2.0's contract, jhon.shell/v1, cannot be checked — run 'jhon sync'\n"
 	if !strings.Contains(got, want) || failed != 0 {
 		t.Errorf("an unreadable shell contract, got (failed %d):\n%s\nwant the row %q", failed, got, want)
 	}
@@ -117,8 +118,18 @@ func TestDoctorWarnsWhenItCannotReadItsOwnShellContract(t *testing.T) {
 // warning or a failure.
 func TestDoctorNotesAnAbsentPiWithTheFix(t *testing.T) {
 	got, failed := componentsDoctor(t, "jhon.shell/v1", "jhon.shell/v1", "")
-	want := "  jhon-shell 0.2.0 is not loaded: pi was not found (no ~/.pi, no pi on PATH) and runtimes.pi is not set — install pi, then run 'jhon setup' and pick it\n"
+	want := "  pi (jhon-shell) 0.2.0 is not loaded: pi was not found (no ~/.pi, no pi on PATH) and runtimes.pi is not set — install pi, then run 'jhon setup' and pick it\n"
 	if !strings.Contains(got, want) || strings.Contains(got, "warn") || failed != 0 {
 		t.Errorf("pi absent, got (failed %d):\n%s\nwant the row %q", failed, got, want)
+	}
+}
+
+// T231 S6: a package.json that cannot be read is the row of pi (jhon-shell)
+// too: one warning naming the file and the fix, never a failure.
+func TestDoctorWarnsWhenTheShellPackageCannotBeRead(t *testing.T) {
+	got, failed := componentsDoctor(t, "jhon.shell/v1", `bad"}`, "schema = 1\n\n[runtimes]\npi = true\n")
+	want := regexp.MustCompile(`(?m)^  warn  pi \(jhon-shell\): \S+package\.json cannot be read \(.+\), so pi has no jhon-shell to load — run 'jhon sync'$`)
+	if !want.MatchString(got) || failed != 0 {
+		t.Errorf("an unreadable package.json, got (failed %d):\n%s\nwant a row matching %s", failed, got, want)
 	}
 }

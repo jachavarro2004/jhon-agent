@@ -36,7 +36,7 @@ func TestDoctorShowsTheInstalledComponents(t *testing.T) {
 	on, onCode := doctor("true")
 	for _, row := range []string{
 		"  profile: Claude Code and pi with jhon-shell; optional tools on: Context7; off: Microsoft 365, jhon-studio\n",
-		"  ok    jhon-shell ",
+		"  ok    pi (jhon-shell) ",
 		" speaks jhon.shell/v1, as this jhon does\n",
 		"  dashboard: no declared version; it ships in the release, and jhon dashboard serves it\n",
 		"  Context7: on, jhon.integration/v1, no declared version\n",
@@ -47,7 +47,7 @@ func TestDoctorShowsTheInstalledComponents(t *testing.T) {
 		}
 	}
 	off, offCode := doctor("false")
-	if want := " is not loaded: pi is off (runtimes.pi = false) — run 'jhon setup' and pick pi to load it\n"; !strings.Contains(off, want) || strings.Contains(off, "warn") {
+	if want := " is not loaded: pi is off (runtimes.pi = false) — run 'jhon setup' and pick pi to load it\n"; !strings.Contains(off, "\n  pi (jhon-shell) ") || !strings.Contains(off, want) || strings.Contains(off, "warn") {
 		t.Errorf("pi off, the components section lacks the note %q or warns:\n%s", want, off)
 	}
 	if offCode != onCode {

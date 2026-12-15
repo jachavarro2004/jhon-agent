@@ -277,6 +277,18 @@ func settingsList(path string, asJSON bool) (int, error) {
 	for _, i := range settings.IgnoredDeployTools(path) {
 		fmt.Fprintf(wordsErr, "jhon settings: %s\n", i.Line())
 	}
+	// The shell is pi's component: while pi is off the list leaves its
+	// keys out and says so; --json, get and set still have them (T231).
+	if pi, _ := settings.RuntimeOn("pi"); !pi {
+		shown := vals[:0:0]
+		for _, v := range vals {
+			if !strings.HasPrefix(v.Key, "shell.") {
+				shown = append(shown, v)
+			}
+		}
+		vals = shown
+		fmt.Fprintln(wordsErr, "jhon settings: the shell.* keys are not listed while pi is off; `jhon settings list --json` lists them")
+	}
 	fmt.Fprint(wordsOut, shownf("settings  %s\n", release.Tilde(path)))
 	printRows(vals)
 	if proj != nil {

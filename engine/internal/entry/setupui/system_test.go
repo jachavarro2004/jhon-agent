@@ -89,6 +89,22 @@ func TestSystemWritesTheChoicesThroughSettings(t *testing.T) {
 	}
 }
 
+// T231 S6: the install step names pi as the runtime with its shell.
+func TestTheInstallRuntimesStepNamesPiWithItsShell(t *testing.T) {
+	s, _ := scratch(t)
+	for _, c := range []struct {
+		choices Choices
+		want    string
+	}{
+		{Choices{ClaudeCode: true, Pi: true}, "Claude Code, pi (jhon-shell)"},
+		{Choices{Pi: true}, "pi (jhon-shell)"},
+	} {
+		if steps := s.Steps(c.choices); steps[1] != (Step{Name: "Install runtimes", Detail: c.want}) {
+			t.Errorf("steps for %+v = %+v, want Install runtimes: %s", c.choices, steps, c.want)
+		}
+	}
+}
+
 func TestSystemInstallsThroughTheInjectedInstaller(t *testing.T) {
 	s, installed := scratch(t)
 	c := Choices{ClaudeCode: true}

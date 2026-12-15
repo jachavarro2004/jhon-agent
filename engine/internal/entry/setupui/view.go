@@ -376,7 +376,7 @@ func (m Model) runtimes(cw int) []line {
 		{focus: m.cursor == 0, segs: []seg{m.box(m.c.ClaudeCode), {s: pad("Claude Code", 16), fg: m.st.ink}, claude}},
 		l(m.dim("    Anthropic's agent CLI; Jhon renders its hooks, skills, commands")),
 		{},
-		{focus: m.cursor == 1, segs: []seg{m.box(m.c.Pi), {s: pad("pi", 16), fg: m.st.ink}, pi}},
+		{focus: m.cursor == 1, segs: []seg{m.box(m.c.Pi), {s: pad("pi (jhon-shell)", 16), fg: m.st.ink}, pi}},
 		l(m.dim("    a terminal coding agent; Jhon ships its shell, rail and panel")),
 	}
 	if m.c.Pi {
@@ -635,7 +635,7 @@ func (m Model) chosen() (runtimes, integrations string) {
 		r = append(r, "Claude Code")
 	}
 	if m.c.Pi {
-		r = append(r, "pi (claude-bridge)")
+		r = append(r, "pi (jhon-shell)")
 	}
 	var in []string
 	for _, x := range manifests.Required() {

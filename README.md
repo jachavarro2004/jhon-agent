@@ -757,7 +757,9 @@ revokes it at shutdown, and it ends after 12 h at the latest. In Claude
 Code a yes covers that one call.
 
 **Settings** are one file, `.config/jhon/settings.toml` in the home:
-`jhon settings list` shows every key with its value and source,
+`jhon settings list` shows every key with its value and source
+(while pi is off it leaves out the `shell.*` keys and says so on stderr;
+`--json` still lists them),
 `jhon settings get <key>` one of them, and
 `jhon settings set <key> <value>` writes one and refuses a value the schema
 does not accept; `jhon settings migrate` drops the keys a release removed,
