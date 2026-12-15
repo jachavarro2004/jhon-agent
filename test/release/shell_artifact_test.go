@@ -183,8 +183,11 @@ func TestReleaseTwoArtifacts(t *testing.T) {
 		match(t, run(t, env, jhon, []string{"doctor"}).Stdout, `(?m)^  ok    pi \(jhon-shell\) 0\.3\.0 speaks `)
 	})
 
-	t.Run("install with no shell artifact beside the core installs the core alone", func(t *testing.T) {
+	// pi off: with pi on the release's binary fetches its shell (S25), from
+	// GitHub, which no test reaches.
+	t.Run("install with no shell artifact beside the core and pi off installs the core alone", func(t *testing.T) {
 		env := scratchHome(t)
+		support.Write(t, env.home, map[string]string{".config/jhon/settings.toml": "schema = 1\n\n[runtimes]\npi = false\n"})
 		lone := beside(t, out, []string{core, core + ".sha256"}, nil)
 		wantCode(t, run(t, env, cliOf(src), []string{"release", "install", filepath.Join(lone, core)}), 0)
 		current := filepath.Join(share(env.home), "current")

@@ -24,7 +24,7 @@ func artifactPair(t *testing.T) string {
 	must(t, os.RemoveAll(filepath.Join(core, "shell")))
 	must(t, os.MkdirAll(filepath.Join(shell, "shell"), 0o755))
 	must(t, os.WriteFile(filepath.Join(shell, shellPackage), []byte("{\n  \"name\": \"jhon-shell\",\n  \"version\": \"0.3.0\"\n}\n"), 0o644))
-	for src, name := range map[string]string{core: ArtifactName("0.3.0", "amd64"), shell: shellArtifactName("0.3.0")} {
+	for src, name := range map[string]string{core: ArtifactName("0.3.0", "amd64"), shell: ShellArtifactName("0.3.0")} {
 		dst := filepath.Join(dir, name)
 		must(t, tarball(src, dst, epoch))
 		sum, err := sha256File(dst)
@@ -36,7 +36,7 @@ func artifactPair(t *testing.T) string {
 
 func TestReleaseInstallRefusesAShellArtifactOfAnotherOwner(t *testing.T) {
 	core := artifactPair(t)
-	shell := filepath.Join(filepath.Dir(core), shellArtifactName("0.3.0"))
+	shell := filepath.Join(filepath.Dir(core), ShellArtifactName("0.3.0"))
 	was := owner
 	t.Cleanup(func() { owner = was })
 	owner = func(fi os.FileInfo) (uint32, bool) {
@@ -94,7 +94,7 @@ func TestReleaseInstallTakesAShellArtifactOfTheCoresOwner(t *testing.T) {
 // The shell artifact's own entry is judged: a link, not what it points at.
 func TestSameOwnerJudgesTheLinkItself(t *testing.T) {
 	dir := t.TempDir()
-	core, link := filepath.Join(dir, ArtifactName("0.3.0", "amd64")), filepath.Join(dir, shellArtifactName("0.3.0"))
+	core, link := filepath.Join(dir, ArtifactName("0.3.0", "amd64")), filepath.Join(dir, ShellArtifactName("0.3.0"))
 	must(t, os.WriteFile(core, []byte("core"), 0o644))
 	must(t, os.WriteFile(filepath.Join(dir, "target"), []byte("shell"), 0o644))
 	must(t, os.Symlink("target", link))
@@ -119,7 +119,7 @@ func TestSameOwnerJudgesTheLinkItself(t *testing.T) {
 // or it is unpacked, and what was active stays active.
 func TestReleaseInstallJudgesTheOwnerBeforeTheChecksum(t *testing.T) {
 	core := artifactPair(t)
-	shell := filepath.Join(filepath.Dir(core), shellArtifactName("0.3.0"))
+	shell := filepath.Join(filepath.Dir(core), ShellArtifactName("0.3.0"))
 	must(t, os.WriteFile(shell+".sha256", []byte(strings.Repeat("0", 64)+"  "+filepath.Base(shell)+"\n"), 0o644))
 	was := owner
 	t.Cleanup(func() { owner = was })

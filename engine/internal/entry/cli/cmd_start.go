@@ -235,18 +235,27 @@ func firstByteEnv(env []string) []string {
 // fit this jhon is off for the session, with its note (toolsOffEnv).
 // Before a render wrote the directory it names the fix: jhon sync from a
 // source checkout, jhon setup with pi among its runtimes on a release
-// install, which has no checkout to sync (T8b). Then the launch check
+// install, which has no checkout to sync (T8b). A release with no
+// shell/package.json (a core installed alone) has no jhon-shell for pi to
+// load: it runs nothing either, and names the fix that fits the install,
+// as doctor does (shellFix, T233 S29). Then the launch check
 // (hooksApproved), as for Claude Code.
 func startPi(argv []string, approve bool) (int, error) {
 	dir := os.Getenv("HOME") + "/.pi/jhon"
+	r := release.Locate()
 	if !release.IsFile(dir + "/settings.json") {
 		// The message names dir in full, $HOME expanded, never as ~.
 		o := out()
 		fix := "run `jhon setup` and pick pi among its runtimes first"
-		if release.Locate().HasSource() {
+		if r.HasSource() {
 			fix = "run `jhon sync` with pi installed (~/.pi present) first"
 		}
 		fmt.Fprintf(o.E, "%sjhon:%s %s has no settings.json; %s\n", o.R, o.Z, typed.Shown(dir), typed.Prose(fix))
+		return 1, nil
+	}
+	if !release.IsFile(r.Runtime + "/" + render.ShellDir + "/package.json") {
+		o := out()
+		fmt.Fprintf(o.E, "%sjhon:%s %s has no %s/package.json, so pi has no jhon-shell to load; %s\n", o.R, o.Z, typed.Shown(r.Runtime), render.ShellDir, typed.Prose("run `"+shellFix(r)+"` first"))
 		return 1, nil
 	}
 	if code, ok := hooksApproved("pi", "jhon start pi", approve); !ok {

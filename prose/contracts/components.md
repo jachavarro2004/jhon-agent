@@ -33,6 +33,28 @@ runtimes off. `jhon setup` picks the runtimes and jhon-studio;
 | Microsoft 365 (optional) | no declared version: a claude.ai connector | integrations/m365/manifest.yaml |
 | jhon-studio (optional) | the version Jhon was tested with, never a pin; its answer names the jhon it requires | integrations/studio/manifest.yaml |
 
+### How jhon-shell reaches an install
+
+The shell lives in the release's `shell/`, so the one `current` link
+activates the pair. `jhon sync` takes the checkout's `shell/`;
+`jhon release install` takes `jhon-shell-<version>.tar.gz` lying beside the
+core. A core
+installed alone (`jhon update` and the installers download only the core)
+gets it from its own binary: with pi on, a released version, in the step
+that installs the runtimes from the release (`jhon render-engine --install`,
+which activation and `jhon setup`'s Install step run), fetches
+`jhon-shell-<version>.tar.gz` with its sha256 file and its cosign bundle
+from release `<version>`, checks the sha256, the cosign keyless signature (the
+release workflow, as for the core) and the version stamped in it, and places
+it as the release's `shell/` (a `shell/` with no `shell/package.json` is
+replaced). When it cannot, the other runtimes are still
+installed, then the step fails naming the artifact, why, and the fix (run
+`jhon setup` again); nothing of the fetch is left, and a `shell/` it would
+have replaced is as it was. With pi off, a `shell/package.json` already
+there, or a development build, nothing is fetched. While the active release
+has no `shell/package.json`, `jhon doctor` warns and `jhon start pi`
+refuses, both naming `jhon setup` (`jhon sync` from a source checkout).
+
 ### Boundaries and their versions
 
 | Boundary | Version | Declared in | Checked |
