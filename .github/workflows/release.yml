@@ -1,9 +1,10 @@
 # Jhon's release: on a tag vX.Y.Z (or vX.Y.Z-rc.N) of this repository,
 # jachavarro2004/jhon-agent, build the tagged commit per arch on a native
-# runner, sign each tarball and its SBOM with cosign keyless and publish one
-# GitHub release. The source, the release workflow and the releases are one
-# repository: no second checkout, no deploy key. The signer identity is this
-# file at that tag:
+# runner, sign each core tarball and its SBOM with cosign keyless, sign the
+# shell's tarball and its SBOM once (amd64's; arm64 must have packed the same
+# bytes) and publish one GitHub release with both. The source, the release
+# workflow and the releases are one repository: no second checkout, no deploy
+# key. The signer identity is this file at that tag:
 #   https://github.com/jachavarro2004/jhon-agent/.github/workflows/release.yml@refs/tags/<tag>
 # `jhon update` (engine/internal/distribution/update/verify.go, IdentityPattern) trusts
 # exactly that, so renaming or moving this file breaks every update. Every
@@ -107,6 +108,9 @@ jobs:
           tarball="$OUT/jhon-$VERSION-linux-${{ matrix.arch }}.tar.gz"
           test -f "$tarball" && test -f "$tarball.sha256"
           (cd "$OUT" && sha256sum -c "$(basename "$tarball").sha256")
+          shell="$OUT/jhon-shell-$VERSION.tar.gz"
+          test -f "$shell" && test -f "$shell.sha256"
+          (cd "$OUT" && sha256sum -c "$(basename "$shell").sha256")
           # The binary in the tarball is static (no program interpreter).
           check=$(mktemp -d)
           tar -xzf "$tarball" -C "$check" build/jhon
@@ -130,12 +134,18 @@ jobs:
       - name: Install cosign
         uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
 
-      - name: Sign and verify the tarball and its SBOM
+      - name: Sign and verify the tarballs and their SBOMs
         run: |
-          # The SBOM (SPDX 2.3 JSON, written by pack: the binary's Go modules,
-          # the Go standard library, the shell's non-dev npm packages) is
-          # signed by the same identity as the tarball it describes (T52).
-          for f in "$OUT/jhon-$VERSION-linux-${{ matrix.arch }}.tar.gz" "$OUT/jhon-$VERSION-linux-${{ matrix.arch }}.spdx.json"; do
+          # Each SBOM (SPDX 2.3 JSON, written by pack) is signed by the same
+          # identity as the tarball it describes (T52): the core's lists the
+          # binary's Go modules and the Go standard library, the shell's its
+          # non-dev npm packages. The shell is the same bytes on both arches,
+          # so amd64 alone signs it (T233 S21, S22).
+          files=("$OUT/jhon-$VERSION-linux-${{ matrix.arch }}.tar.gz" "$OUT/jhon-$VERSION-linux-${{ matrix.arch }}.spdx.json")
+          if [ "${{ matrix.arch }}" = amd64 ]; then
+            files+=("$OUT/jhon-shell-$VERSION.tar.gz" "$OUT/jhon-shell-$VERSION.spdx.json")
+          fi
+          for f in "${files[@]}"; do
             test -f "$f"
             cosign sign-blob --yes --bundle "$f.sigstore.json" "$f"
             cosign verify-blob --bundle "$f.sigstore.json" \
@@ -156,6 +166,15 @@ jobs:
           if [ ! -s "$OUT/notes.md" ]; then
             echo "Jhon $VERSION." > "$OUT/notes.md"
           fi
+
+      - name: Record the arm64 shell's sums; publish amd64's shell alone
+        if: matrix.arch == 'arm64'
+        # publish checks amd64's shell tarball and SBOM against these sums, and
+        # the merged download holds each shell file once (T233 S22).
+        run: |
+          cd "$OUT"
+          sha256sum "jhon-shell-$VERSION.tar.gz" "jhon-shell-$VERSION.spdx.json" > "jhon-shell-$VERSION.arm64.sums"
+          rm "jhon-shell-$VERSION.tar.gz" "jhon-shell-$VERSION.tar.gz.sha256" "jhon-shell-$VERSION.spdx.json"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -178,6 +197,18 @@ jobs:
           path: dist-out
           merge-multiple: true
 
+      - name: Both arches packed the same shell
+        working-directory: dist-out
+        env:
+          VERSION: ${{ needs.tag.outputs.version }}
+        run: |
+          sums="jhon-shell-$VERSION.arm64.sums"
+          test -f "$sums" || { echo "::error::missing $sums"; exit 1; }
+          if ! sha256sum -c "$sums"; then
+            echo "::error::amd64 and arm64 packed different shell bytes: jhon-shell-$VERSION.tar.gz or jhon-shell-$VERSION.spdx.json does not match $sums"
+            exit 1
+          fi
+
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -187,9 +218,9 @@ jobs:
         run: |
           cd dist-out
           assets=()
-          for arch in amd64 arm64; do
+          for name in "jhon-$VERSION-linux-amd64" "jhon-$VERSION-linux-arm64" "jhon-shell-$VERSION"; do
             for ext in tar.gz tar.gz.sha256 tar.gz.sigstore.json spdx.json spdx.json.sigstore.json; do
-              f="jhon-$VERSION-linux-$arch.$ext"
+              f="$name.$ext"
               test -f "$f" || { echo "::error::missing $f"; exit 1; }
               assets+=("$f")
             done

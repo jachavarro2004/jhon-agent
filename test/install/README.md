@@ -21,11 +21,12 @@ Signing needs no key: cosign keyless takes the workflow's GitHub OIDC token (`id
 ## Releasing vX.Y.Z (or vX.Y.Z-rc.N)
 
 1. The `## [X.Y.Z]` section of `CHANGELOG.md` is the release notes; commit it.
-2. Tag the commit `vX.Y.Z` in jachavarro2004/jhon-agent and push the tag. The workflow checks the tag's form, checks out the tag, runs `jhon release pack` (which builds jhon and runs its Go tests) on amd64 and arm64, packs the commit again and requires the same bytes (`tools/release/repro.sh`), signs and verifies each tarball and its SBOM, and publishes the release; an `-rc.N` tag is published as a pre-release, so `jhon update` never offers it (test one with `JHON_RELEASES_URL`).
+2. Tag the commit `vX.Y.Z` in jachavarro2004/jhon-agent and push the tag. The workflow checks the tag's form, checks out the tag, runs `jhon release pack` (which builds jhon and runs its Go tests) on amd64 and arm64, packs the commit again and requires the same bytes (`tools/release/repro.sh`), signs and verifies each core tarball and its SBOM and, on amd64, the shell's tarball and its SBOM, requires arm64's shell to be the same bytes as amd64's, and publishes the release; an `-rc.N` tag is published as a pre-release, so `jhon update` never offers it (test one with `JHON_RELEASES_URL`).
 
 ## Release assets
 
-Per arch (amd64, arm64), ten assets in all:
+Five assets of the core per arch (amd64, arm64) and five of the shell, one
+for both arches: fifteen in all:
 
 | asset | what it is |
 | --- | --- |
@@ -34,9 +35,15 @@ Per arch (amd64, arm64), ten assets in all:
 | `jhon-X.Y.Z-linux-<arch>.tar.gz.sigstore.json` | its cosign keyless bundle |
 | `jhon-X.Y.Z-linux-<arch>.spdx.json` | its SBOM, SPDX 2.3 JSON, written by `jhon release pack` (`engine/internal/distribution/release/sbom.go`) from the module list go embeds in the binary (go.mod and go.sum, replaces included) and the Go standard library |
 | `jhon-X.Y.Z-linux-<arch>.spdx.json.sigstore.json` | the SBOM's cosign keyless bundle, the same identity as the tarball's |
+| `jhon-shell-X.Y.Z.tar.gz` | the shell, jhon-shell (the folder `shell/`), the same for both arches |
+| `jhon-shell-X.Y.Z.tar.gz.sha256` | its checksum, for `sha256sum -c` |
+| `jhon-shell-X.Y.Z.tar.gz.sigstore.json` | its cosign keyless bundle, the same identity as the core's |
+| `jhon-shell-X.Y.Z.spdx.json` | its SBOM, SPDX 2.3 JSON, written by `jhon release pack` from `shell/package-lock.json`'s packages that are not dev-only |
+| `jhon-shell-X.Y.Z.spdx.json.sigstore.json` | the SBOM's cosign keyless bundle |
 
-The SBOM needs no third-party tool or action: pack writes it, so it describes
-exactly the binary in the tarball and is reproducible with it.
+An SBOM needs no third-party tool or action: pack writes each, so it describes
+exactly what its tarball holds (the core's, the binary; the shell's, its npm
+packages) and is reproducible with it.
 
 `jhon release pack` writes the shell's artifact beside the core's, the same
 bytes on every arch: `jhon-shell-X.Y.Z.tar.gz` (the folder `shell/`, its
@@ -51,8 +58,10 @@ from a folder of your own); a refusal changes nothing. Over a release
 already there, its shell and binary are replaced as one step: when one
 replacement fails, the other is put back. `jhon release pack` refuses a
 commit with no `shell/` folder before it builds, and packs nothing. The
-workflow does not publish the shell artifact yet, and the installers do not
-fetch it: a release installed from the assets above has no `shell/`.
+workflow publishes the amd64 build's shell artifact; the arm64 build packs
+it too and hands on only its sha256 sums, and the release is not created
+unless the two are the same bytes. The installers do not fetch it yet: a release
+installed with them has no `shell/`.
 
 ## Reproducible builds
 

@@ -237,9 +237,76 @@ func releaseWorkflow(t *testing.T, wf, issuer, identityPattern, prefix string) {
 	})
 
 	t.Run("the SBOM is signed with the tarball and published with it (T52)", func(t *testing.T) {
-		match(t, wf, `(?m)^\s*for f in "\$OUT/jhon-\$VERSION-linux-\$\{\{ matrix\.arch \}\}\.tar\.gz" "\$OUT/jhon-\$VERSION-linux-\$\{\{ matrix\.arch \}\}\.spdx\.json"; do$`)
-		match(t, wf, `(?m)^\s*cosign sign-blob --yes --bundle "\$f\.sigstore\.json" "\$f"$`)
+		match(t, wf, `(?m)^\s*files=\("\$OUT/jhon-\$VERSION-linux-\$\{\{ matrix\.arch \}\}\.tar\.gz" "\$OUT/jhon-\$VERSION-linux-\$\{\{ matrix\.arch \}\}\.spdx\.json"\)$`)
+		match(t, wf, `(?m)^\s*for f in "\$\{files\[@\]\}"; do\n\s*test -f "\$f"\n\s*cosign sign-blob --yes --bundle "\$f\.sigstore\.json" "\$f"\n\s*cosign verify-blob --bundle "\$f\.sigstore\.json" \\$`)
 		match(t, wf, `(?m)^\s*for ext in tar\.gz tar\.gz\.sha256 tar\.gz\.sigstore\.json spdx\.json spdx\.json\.sigstore\.json; do$`)
+	})
+
+	t.Run("each build checks the shell artifact its pack wrote; amd64 signs and verifies the shell's tarball and SBOM as the core's (T233 S21)", func(t *testing.T) {
+		pack, _ := step(wf, `build/jhon release pack --version "$VERSION" --out "$OUT"`)
+		for _, s := range []string{
+			`shell="$OUT/jhon-shell-$VERSION.tar.gz"`,
+			`test -f "$shell" && test -f "$shell.sha256"`,
+			`(cd "$OUT" && sha256sum -c "$(basename "$shell").sha256")`,
+		} {
+			if !strings.Contains(pack, s) {
+				t.Errorf("the pack step lacks %q", s)
+			}
+		}
+		sign, _ := step(wf, "cosign sign-blob")
+		if !regexp.MustCompile(`(?m)^\s*if \[ "\$\{\{ matrix\.arch \}\}" = amd64 \]; then\n\s*files\+=\("\$OUT/jhon-shell-\$VERSION\.tar\.gz" "\$OUT/jhon-shell-\$VERSION\.spdx\.json"\)\n\s*fi\n\s*for f in "\$\{files\[@\]\}"; do$`).MatchString(sign) {
+			t.Error("the signing step does not add the shell's tarball and SBOM to its list on amd64 alone, before the loop that signs and verifies the list")
+		}
+		// The shell's files are named in the amd64 branch only: the loop's one
+		// verify-blob (usage) checks them with the core's identity and issuer.
+		equal(t, strings.Count(sign, "jhon-shell-"), 2)
+	})
+
+	t.Run("arm64 records its shell's sums and uploads no copy; publish checks them before the release (T233 S22)", func(t *testing.T) {
+		sums, at := step(wf, `> "jhon-shell-$VERSION.arm64.sums"`)
+		repro := strings.Index(wf, `run: tools/release/repro.sh build/jhon "$VERSION" "$OUT"`)
+		upload := strings.Index(wf, "uses: actions/upload-artifact@")
+		if at < 0 || !(repro < at && at < upload) {
+			t.Fatalf("want the arm64 sums step after tools/release/repro.sh and before the upload; at %d, %d, %d", repro, at, upload)
+		}
+		for _, s := range []string{
+			"if: matrix.arch == 'arm64'",
+			`cd "$OUT"`,
+			`sha256sum "jhon-shell-$VERSION.tar.gz" "jhon-shell-$VERSION.spdx.json" > "jhon-shell-$VERSION.arm64.sums"`,
+			`rm "jhon-shell-$VERSION.tar.gz" "jhon-shell-$VERSION.tar.gz.sha256" "jhon-shell-$VERSION.spdx.json"`,
+		} {
+			if !strings.Contains(sums, s) {
+				t.Errorf("the arm64 sums step lacks %q", s)
+			}
+		}
+		check, at := step(wf, `sha256sum -c "$sums"`)
+		download := strings.Index(wf, "uses: actions/download-artifact@")
+		create := strings.Index(wf, `gh release create "$TAG"`)
+		if at < 0 || !(download < at && at < create) {
+			t.Fatalf("want the publish job's sums check after the download and before gh release create; at %d, %d, %d", download, at, create)
+		}
+		for _, s := range []string{
+			"working-directory: dist-out",
+			"VERSION: ${{ needs.tag.outputs.version }}",
+			`sums="jhon-shell-$VERSION.arm64.sums"`,
+			`test -f "$sums" || { echo "::error::missing $sums"; exit 1; }`,
+			`if ! sha256sum -c "$sums"; then`,
+			`echo "::error::amd64 and arm64 packed different shell bytes: jhon-shell-$VERSION.tar.gz or jhon-shell-$VERSION.spdx.json does not match $sums"`,
+		} {
+			if !strings.Contains(check, s) {
+				t.Errorf("the publish job's sums check lacks %q", s)
+			}
+		}
+	})
+
+	t.Run("publish requires and uploads the shell's five assets with the core's ten; the arm64 sums are not an asset (T233 S23)", func(t *testing.T) {
+		create, _ := step(wf, `gh release create "$TAG"`)
+		if !regexp.MustCompile(`(?m)^\s*for name in "jhon-\$VERSION-linux-amd64" "jhon-\$VERSION-linux-arm64" "jhon-shell-\$VERSION"; do\n\s*for ext in tar\.gz tar\.gz\.sha256 tar\.gz\.sigstore\.json spdx\.json spdx\.json\.sigstore\.json; do\n\s*f="\$name\.\$ext"\n\s*test -f "\$f" \|\| \{ echo "::error::missing \$f"; exit 1; \}\n\s*assets\+=\("\$f"\)\n`).MatchString(create) {
+			t.Error("the release step does not require and add each of the five files of the amd64 core, the arm64 core and the shell")
+		}
+		if strings.Contains(create, "sums") {
+			t.Error("the release step names the arm64 sums")
+		}
 	})
 
 	t.Run("a static build: jhon with CGO_ENABLED=0 (T7b)", func(t *testing.T) {
@@ -423,6 +490,22 @@ func pinnedActions(t *testing.T, name, wf string, tags map[string]string) {
 			}
 		}
 	})
+}
+
+// step is the step of wf that holds s, up to the next step or job, and where
+// it starts in wf; "" and -1 when no step holds s.
+func step(wf, s string) (string, int) {
+	starts := regexp.MustCompile(`(?m)^(      - |  \w+:$)`).FindAllStringIndex(wf, -1)
+	for i, st := range starts {
+		end := len(wf)
+		if i+1 < len(starts) {
+			end = starts[i+1][0]
+		}
+		if strings.Contains(wf[st[0]:end], s) {
+			return wf[st[0]:end], st[0]
+		}
+	}
+	return "", -1
 }
 
 // readelfChecks is the workflow's check that a binary is static: readelf
