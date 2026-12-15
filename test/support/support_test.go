@@ -1,7 +1,9 @@
 package support
 
 import (
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -181,5 +183,33 @@ func TestEnvNeverPassesTheCallersSettings(t *testing.T) {
 	// And jhon reads the defaults, not the caller's jhon-studio on.
 	if r := Run(t, Cmd{Args: []string{jhon, "settings", "get", "integrations.studio"}}); r.Code != 0 || r.Stdout != "false\n" {
 		t.Errorf("jhon settings get integrations.studio with the caller's HOME: exit %d %q %q, want false", r.Code, r.Stdout, r.Stderr)
+	}
+}
+
+// P46: a program a test runs never reads the agent folders of whoever runs
+// the tests. A Jhon pi session exports PI_CODING_AGENT_DIR, a Claude Code
+// one may export CLAUDE_CONFIG_DIR, and jhon reads its projections there, so
+// test/guards failed when run from such a session and passed in CI, which
+// has neither. The test binary runs again here as such a session would run
+// it: a program it runs sees no such folder, and a test's own is kept.
+func TestEnvNeverPassesTheCallersAgentFolders(t *testing.T) {
+	const probe = "JHON_TEST_AGENT_FOLDER_PROBE"
+	if name := os.Getenv(probe); name != "" {
+		show := []string{"sh", "-c", `printf %s "${` + name + `-unset}"`}
+		fmt.Printf("nil=%s env=%s own=%s\n", Run(t, Cmd{Args: show}).Stdout,
+			Run(t, Cmd{Args: show, Env: Env()}).Stdout, Run(t, Cmd{Args: show, Env: Env(name + "=/own")}).Stdout)
+		return
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"PI_CODING_AGENT_DIR", "CLAUDE_CONFIG_DIR"} {
+		cmd := exec.Command(exe, "-test.run=^TestEnvNeverPassesTheCallersAgentFolders$")
+		cmd.Env = append(os.Environ(), probe+"="+name, name+"="+t.TempDir())
+		out, err := cmd.CombinedOutput()
+		if want := "nil=unset env=unset own=/own\n"; err != nil || !strings.HasPrefix(string(out), want) {
+			t.Errorf("the test binary run with the caller's %s: %v, %q; want it to start with %q", name, err, out, want)
+		}
 	}
 }

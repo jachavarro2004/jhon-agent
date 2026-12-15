@@ -38,12 +38,19 @@ import (
 // the modes, so XDG_STATE_HOME is unset here, and every environment a test
 // runs a program with (Env, Run) names a state folder of the test's own
 // (isolateState).
+//
+// Nor the agent folders of the session the tests run from (P46): jhon reads
+// its projections under PI_CODING_AGENT_DIR and CLAUDE_CONFIG_DIR, so with a
+// session's value a test's scratch HOME was not where jhon looked. A test
+// that needs one names its own.
 func init() {
 	os.Setenv("JHON_TELEMETRY", "off")
 	os.Unsetenv("XDG_CONFIG_HOME")
 	os.Unsetenv("JHON_SETTINGS")
 	os.Unsetenv("XDG_STATE_HOME")
 	os.Unsetenv("JHON_IN_SANDBOX")
+	os.Unsetenv("PI_CODING_AGENT_DIR")
+	os.Unsetenv("CLAUDE_CONFIG_DIR")
 }
 
 // callerState, callerHome, callerConfig and callerSettings are the
