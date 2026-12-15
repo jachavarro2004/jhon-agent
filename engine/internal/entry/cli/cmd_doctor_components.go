@@ -76,7 +76,7 @@ func installedProfile() string {
 	return fmt.Sprintf("%s; optional tools on: %s; off: %s", profile, named(on), named(off))
 }
 
-// shellComponent is jhon-shell's row: the release's shell/package.json
+// shellComponent is pi (jhon-shell)'s row: the release's shell/package.json
 // (its version, and jhon.contract, the contract it speaks) against this
 // jhon's shell_contract; with pi off, a note that nothing loads it.
 func (d doctor) shellComponent() {
@@ -90,7 +90,7 @@ func (d doctor) shellComponent() {
 	if err == nil {
 		err = json.Unmarshal(b, &pkg)
 	}
-	name := "jhon-shell"
+	name := "pi (jhon-shell)"
 	if err == nil {
 		name += " " + pkg.Version
 	}
@@ -103,7 +103,7 @@ func (d doctor) shellComponent() {
 		o.Note(fmt.Sprintf("%s is not loaded: pi is off (%s = false) — run 'jhon setup' and pick pi to load it", name, key))
 		return
 	case err != nil:
-		o.Warn(fmt.Sprintf("jhon-shell: %s cannot be read (%v), so pi has no jhon-shell to load — run 'jhon sync'", file, err))
+		o.Warn(fmt.Sprintf("pi (jhon-shell): %s cannot be read (%v), so pi has no jhon-shell to load — run 'jhon sync'", file, err))
 		return
 	}
 	want, vocabErr := contract.Vocabulary("shell_contract", 1)

@@ -363,7 +363,10 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            nothing): every
                            key with its value and source (default, file, env;
                            --json adds its kind, accepted values and default),
-                           then the project's openspec/config.yaml rules
+                           except, while pi is off (runtimes.pi false), the
+                           shell.* keys, said once on stderr (--json, get and
+                           set still have them), then the project's
+                           openspec/config.yaml rules
                            (project, read-only); the first read migrates the
                            active profile from profiles.json, with a backup; a key
                            a release removed is warned on stderr with why

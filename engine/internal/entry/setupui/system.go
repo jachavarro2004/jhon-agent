@@ -290,7 +290,7 @@ func runtimes(c Choices) string {
 		r = append(r, "Claude Code")
 	}
 	if c.Pi {
-		r = append(r, "pi")
+		r = append(r, "pi (jhon-shell)")
 	}
 	return strings.Join(r, ", ")
 }

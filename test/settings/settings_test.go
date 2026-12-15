@@ -22,6 +22,12 @@ type home struct {
 func newHome(t *testing.T, extra ...string) home {
 	t.Helper()
 	dir := t.TempDir()
+	// A machine with pi, whoever runs the tests: jhon takes ~/.pi as pi
+	// detected, and without pi the plain listing leaves the shell.* keys out
+	// (T231). A test of a machine without pi removes the folder.
+	if err := os.Mkdir(filepath.Join(dir, ".pi"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	h := home{dir: dir, config: filepath.Join(dir, "xdg-config")}
 	var env []string
 	for _, kv := range support.Env() {
