@@ -1,6 +1,6 @@
 {
   "name": "jhon-shell",
-  "version": "0.2.0",
+  "version": "0.0.0-dev",
   "private": true,
   "description": "Jhon's pi shell: the pi package that runs the Jhon framework in pi",
   "type": "module",

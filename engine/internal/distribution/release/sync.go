@@ -3,11 +3,14 @@ package release
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 	"time"
@@ -507,7 +510,12 @@ func callerProxy(goenv string) string {
 // -trimpath keeps the build independent of where the release lives. It is
 // stamped ver (sync's is DevVersion), with the commit and the commit's date
 // (internal/distribution/version), so two builds of one commit are the same binary.
+// The release's shell is stamped ver first (stampShell), so the pair a
+// release holds, packed or synced, always names one version (T233 S4).
 func buildBinary(release, source, commit, ver string) (string, bool) {
+	if err := stampShell(release, ver); err != nil {
+		return err.Error(), false
+	}
 	dst := filepath.Join(release, Binary)
 	tmp := fmt.Sprintf("%s.%d.tmp", dst, os.Getpid())
 	date, _ := git(source, true, "log", "-1", "--format=%cI", commit)
@@ -525,6 +533,43 @@ func buildBinary(release, source, commit, ver string) (string, bool) {
 		return err.Error(), false
 	}
 	return "", true
+}
+
+// shellPackage is the shell's package.json, relative to a release.
+const shellPackage = "shell/package.json"
+
+// shellVersion is the top-level version field of the shell's package.json,
+// as npm writes it: two spaces in, on its own line.
+var shellVersion = regexp.MustCompile(`(?m)^  "version": "[^"\\]*"`)
+
+// stampShell sets the version field of the release's shell/package.json to
+// ver, through a file beside it renamed into place; every other byte stays
+// as archived. The repository's own is 0.0.0-dev, the unstamped binary's.
+// A release with no shell has none to stamp.
+func stampShell(release, ver string) error {
+	p := filepath.Join(release, shellPackage)
+	b, err := os.ReadFile(p)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("cannot stamp the shell's version: %v", err)
+	}
+	if n := len(shellVersion.FindAllIndex(b, -1)); n != 1 {
+		return fmt.Errorf("cannot stamp the shell's version: %s holds %d top-level version fields, not 1", p, n)
+	}
+	quoted, _ := json.Marshal(ver)
+	b = shellVersion.ReplaceAllLiteral(b, append([]byte(`  "version": `), quoted...))
+	tmp := fmt.Sprintf("%s.%d.tmp", p, os.Getpid())
+	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, p); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return nil
 }
 
 // buildArgs is the reproducible `go build` of the binary into out (T52):
