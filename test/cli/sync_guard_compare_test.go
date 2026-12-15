@@ -231,6 +231,10 @@ func TestSyncWithoutGoTestOmitsSuitePriorityNotice(t *testing.T) {
 
 func TestReleasePackGoTestKeepsCallerPriorityAndUnsetXdist(t *testing.T) {
 	m := guardCompareMachine(t, false, nil, nil)
+	// Pack refuses a commit with no shell/ folder before it builds (T233 S17).
+	support.Write(t, m.src, map[string]string{"shell/package.json": "{\n  \"name\": \"jhon-shell\",\n  \"version\": \"0.0.0-dev\"\n}\n"})
+	support.Git(t, m.src, "add", "-A")
+	support.Git(t, m.src, "commit", "-q", "--no-verify", "-m", "a shell")
 	bin := filepath.Join(m.base, "bin")
 	probe := filepath.Join(m.base, "pack-test")
 	support.Write(t, bin, map[string]string{"go": `#!/bin/sh
