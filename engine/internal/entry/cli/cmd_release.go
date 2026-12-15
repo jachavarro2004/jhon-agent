@@ -10,9 +10,11 @@ import (
 // `jhon release pack [--version <v>] [--out <dir>]` and
 // `jhon release install <artifact.tar.gz>` (T3, internal/distribution/release): the two
 // halves `jhon sync` composes. pack builds the artifacts of the committed
-// HEAD, the core and the shell (the release CI's step); install verifies a
-// core, with the shell of its version when it lies beside it, and activates
-// it, with no checkout and no toolchain. Exit 2 on a usage error.
+// HEAD, the core and the shell (the release CI's step), and refuses a HEAD
+// with no shell/ folder before it builds; install verifies a core, with the
+// shell of its version when it lies beside it and the core's owner owns it
+// (another user's is refused, nothing changed), and activates it, with no
+// checkout and no toolchain. Exit 2 on a usage error.
 func init() { register("release", runRelease) }
 
 const releaseUsage = "usage: jhon release pack [--version <v>] [--out <dir>]\n       jhon release install <artifact.tar.gz>\n"
