@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -36,6 +37,11 @@ func TestTheTextListHidesTheShellKeysWhilePiIsOff(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			h := newHome(t, c.extra...)
+			if c.extra != nil { // no pi on PATH and no ~/.pi: not detected
+				if err := os.Remove(filepath.Join(h.dir, ".pi")); err != nil {
+					t.Fatal(err)
+				}
+			}
 			support.Write(t, filepath.Join(h.config, "jhon"), map[string]string{"settings.toml": c.file})
 			r := h.jhon(t, "list")
 			if r.Code != 0 || r.Stderr != shellHiddenNote {
