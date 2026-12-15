@@ -98,6 +98,98 @@ func TestStampShellChangesOnlyTheVersion(t *testing.T) {
 	}
 }
 
+// T233 S13: the stamp sets the lockfile's root version entries too, so a
+// packed shell names one version.
+
+// shellFiles writes the shell's package.json and, when lock is not empty,
+// its package-lock.json into a new release, and returns the release.
+func shellFiles(t *testing.T, pkg, lock string) string {
+	t.Helper()
+	release := t.TempDir()
+	must(t, os.MkdirAll(filepath.Join(release, "shell"), 0o755))
+	must(t, os.WriteFile(filepath.Join(release, shellPackage), []byte(pkg), 0o644))
+	if lock != "" {
+		must(t, os.WriteFile(filepath.Join(release, shellLock), []byte(lock), 0o644))
+	}
+	return release
+}
+
+func TestStampShellStampsTheLockfilesRootVersions(t *testing.T) {
+	repo := filepath.Join("..", "..", "..", "..")
+	pkg, err := os.ReadFile(filepath.Join(repo, shellPackage))
+	must(t, err)
+	lock, err := os.ReadFile(filepath.Join(repo, shellLock))
+	must(t, err)
+	var root struct {
+		Version  string
+		Packages map[string]struct{ Version string }
+	}
+	must(t, json.Unmarshal(lock, &root))
+	top, rootPkg := "\n  \"version\": \""+root.Version+"\"", "\n      \"version\": \""+root.Packages[""].Version+"\""
+	if strings.Count(string(lock), top) != 1 || !strings.Contains(string(lock), "\"\": {\n      \"name\": \"jhon-shell\","+rootPkg+",") {
+		t.Fatalf("the repository's lockfile is not as npm writes it:\n%s", lock)
+	}
+	release := shellFiles(t, string(pkg), string(lock))
+	for _, ver := range []string{"0.3.0-rc.1", "0.0.0-dev+abc1234"} {
+		must(t, stampShell(release, ver))
+		got, err := os.ReadFile(filepath.Join(release, shellLock))
+		must(t, err)
+		want := strings.Replace(string(lock), top, "\n  \"version\": \""+ver+"\"", 1)
+		want = strings.Replace(want, "\"\": {\n      \"name\": \"jhon-shell\","+rootPkg, "\"\": {\n      \"name\": \"jhon-shell\",\n      \"version\": \""+ver+"\"", 1)
+		if string(got) != want {
+			t.Errorf("stamped %s:\n%s\nwant:\n%s", ver, got, want)
+		}
+		var stamped struct {
+			Version  string
+			Packages map[string]struct{ Version string }
+		}
+		must(t, json.Unmarshal(got, &stamped))
+		if stamped.Version != ver || stamped.Packages[""].Version != ver {
+			t.Errorf("stamped %s: the lockfile names %q and packages[\"\"] %q", ver, stamped.Version, stamped.Packages[""].Version)
+		}
+		if e := entries(t, filepath.Join(release, "shell")); !slices.Equal(e, []string{"package-lock.json", "package.json"}) {
+			t.Errorf("shell/ holds %q; want only package-lock.json and package.json", e)
+		}
+	}
+}
+
+func TestStampShellRefusesALockfileNpmDidNotWrite(t *testing.T) {
+	pkg := "{\n  \"name\": \"jhon-shell\",\n  \"version\": \"0.0.0-dev\"\n}\n"
+	dep := "    \"node_modules/a\": {\n      \"version\": \"1.0.0\"\n    }\n"
+	for name, c := range map[string]struct{ lock, why string }{
+		"minified": {`{"name":"jhon-shell","version":"0.0.0-dev","packages":{"":{"version":"0.0.0-dev"}}}`,
+			"holds 0 top-level version fields, not 1"},
+		"two top-level version fields": {"{\n  \"version\": \"0.0.0-dev\",\n  \"version\": \"0.1.0\",\n  \"packages\": {\n    \"\": {\n      \"version\": \"0.0.0-dev\"\n    }\n  }\n}\n",
+			"holds 2 top-level version fields, not 1"},
+		"no root package": {"{\n  \"version\": \"0.0.0-dev\",\n  \"packages\": {\n" + dep + "  }\n}\n",
+			`holds 0 root packages (packages[""]), not 1`},
+		"a root package with no version": {"{\n  \"version\": \"0.0.0-dev\",\n  \"packages\": {\n    \"\": {\n      \"name\": \"jhon-shell\"\n    },\n" + dep + "  }\n}\n",
+			`holds 0 version fields in its root package (packages[""]), not 1`},
+		"a root package with two version fields": {"{\n  \"version\": \"0.0.0-dev\",\n  \"packages\": {\n    \"\": {\n      \"version\": \"0.0.0-dev\",\n      \"version\": \"0.1.0\"\n    }\n  }\n}\n",
+			`holds 2 version fields in its root package (packages[""]), not 1`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			release := shellFiles(t, pkg, c.lock)
+			err := stampShell(release, "0.3.0")
+			want := "cannot stamp the shell's version: " + filepath.Join(release, shellLock) + " " + c.why
+			if err == nil || err.Error() != want {
+				t.Fatalf("stampShell = %v; want %q", err, want)
+			}
+			// Neither file changed: the package.json is not stamped alone.
+			for file, was := range map[string]string{shellPackage: pkg, shellLock: c.lock} {
+				got, err := os.ReadFile(filepath.Join(release, file))
+				must(t, err)
+				if string(got) != was {
+					t.Errorf("the refused stamp changed %s:\n%s", file, got)
+				}
+			}
+			if e := entries(t, filepath.Join(release, "shell")); !slices.Equal(e, []string{"package-lock.json", "package.json"}) {
+				t.Errorf("shell/ holds %q; want no temporary file", e)
+			}
+		})
+	}
+}
+
 // stampedRelease is a release under dir whose build/jhon reports ver and whose
 // shell/package.json is pkg.
 func stampedRelease(t *testing.T, dir, ver, pkg string) {
@@ -123,7 +215,7 @@ func TestRestampThatCannotWriteTheBinaryChangesNothing(t *testing.T) {
 	must(t, os.Chmod(build, 0o555))
 	t.Cleanup(func() { os.Chmod(build, 0o755) })
 
-	err = restamp(unpacked, release, "0.3.0")
+	err = restamp(unpacked, release, "0.3.0", "")
 	if err == nil || !strings.Contains(err.Error(), "permission denied") {
 		t.Fatalf("restamp = %v; want a permission denied error", err)
 	}

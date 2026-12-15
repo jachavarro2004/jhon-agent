@@ -29,14 +29,24 @@ Per arch (amd64, arm64), ten assets in all:
 
 | asset | what it is |
 | --- | --- |
-| `jhon-X.Y.Z-linux-<arch>.tar.gz` | the release: the source at the tag and `build/jhon` |
+| `jhon-X.Y.Z-linux-<arch>.tar.gz` | the release's core: the source at the tag but `shell/`, and `build/jhon` |
 | `jhon-X.Y.Z-linux-<arch>.tar.gz.sha256` | its checksum, for `sha256sum -c` |
 | `jhon-X.Y.Z-linux-<arch>.tar.gz.sigstore.json` | its cosign keyless bundle |
-| `jhon-X.Y.Z-linux-<arch>.spdx.json` | its SBOM, SPDX 2.3 JSON, written by `jhon release pack` (`engine/internal/distribution/release/sbom.go`) from the module list go embeds in the binary (go.mod and go.sum, replaces included), the Go standard library, and `shell/package-lock.json`'s packages that are not dev-only (none today) |
+| `jhon-X.Y.Z-linux-<arch>.spdx.json` | its SBOM, SPDX 2.3 JSON, written by `jhon release pack` (`engine/internal/distribution/release/sbom.go`) from the module list go embeds in the binary (go.mod and go.sum, replaces included) and the Go standard library |
 | `jhon-X.Y.Z-linux-<arch>.spdx.json.sigstore.json` | the SBOM's cosign keyless bundle, the same identity as the tarball's |
 
 The SBOM needs no third-party tool or action: pack writes it, so it describes
 exactly the binary in the tarball and is reproducible with it.
+
+`jhon release pack` writes the shell's artifact beside the core's, the same
+bytes on every arch: `jhon-shell-X.Y.Z.tar.gz` (the folder `shell/`, its
+`package.json` and the root version entries of its `package-lock.json`
+stamped X.Y.Z), its `.sha256`, and its SBOM `jhon-shell-X.Y.Z.spdx.json`
+(`shell/package-lock.json`'s packages that are not dev-only, none today).
+`jhon release install` makes it the release's `shell/` when it lies beside
+the core, and refuses one whose checksum or version does not match the
+core's. The workflow does not publish it yet, and the installers do not
+fetch it: a release installed from the assets above has no `shell/`.
 
 ## Reproducible builds
 
@@ -48,7 +58,8 @@ time, owner 0:0 with no user or group names, modes 0755/0644, GNU headers
 with no PAX records, and a gzip header with no name or time. The bytes depend
 on the Go toolchain too, which `setup-go` takes from `go.mod`. To check a
 release locally, pack it, then run `tools/release/repro.sh build/jhon
-<version> <out-dir>` in the same checkout.
+<version> <out-dir>` in the same checkout; it compares each artifact, the
+core and the shell, and each SBOM.
 
 ## CI cost
 

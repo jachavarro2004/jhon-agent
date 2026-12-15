@@ -538,38 +538,88 @@ func buildBinary(release, source, commit, ver string) (string, bool) {
 // shellPackage is the shell's package.json, relative to a release.
 const shellPackage = "shell/package.json"
 
+// shellLock is the shell's package-lock.json, relative to a release.
+const shellLock = "shell/package-lock.json"
+
 // shellVersion is the top-level version field of the shell's package.json,
 // as npm writes it: two spaces in, on its own line.
 var shellVersion = regexp.MustCompile(`(?m)^  "version": "[^"\\]*"`)
 
+// lockRoot is the root package of the shell's package-lock.json
+// (packages[""]), as npm writes it: its fields six spaces in.
+var lockRoot = regexp.MustCompile(`(?m)^    "": \{\n(?:      .*\n)*    \}`)
+
+// lockRootVersion is the version field of lockRoot's package.
+var lockRootVersion = regexp.MustCompile(`(?m)^      "version": "[^"\\]*"`)
+
 // stampShell sets the version field of the release's shell/package.json to
-// ver, through a file beside it renamed into place; every other byte stays
-// as archived. The repository's own is 0.0.0-dev, the unstamped binary's.
-// A release with no shell has none to stamp.
+// ver, and the top-level and packages[""] version fields of its
+// package-lock.json when it has one (T233 S13), each through a file beside
+// it renamed into place once both are written; every other byte stays as
+// archived. The repository's own is 0.0.0-dev, the unstamped binary's. A
+// release with no shell has none to stamp; a file npm did not write so is
+// refused, and nothing is stamped.
 func stampShell(release, ver string) error {
+	staged, err := stageShellStamp(release, ver)
+	if err != nil {
+		return err
+	}
+	return renameStaged(staged)
+}
+
+// stageShellStamp writes the release's shell files stamped ver (stampShell)
+// beside them and returns each written file with its target, in the order
+// to rename them.
+func stageShellStamp(release, ver string) ([][2]string, error) {
+	quoted, _ := json.Marshal(ver)
 	p := filepath.Join(release, shellPackage)
-	b, err := os.ReadFile(p)
+	pkg, err := os.ReadFile(p)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil
+		return nil, nil
 	}
 	if err != nil {
-		return fmt.Errorf("cannot stamp the shell's version: %v", err)
+		return nil, fmt.Errorf("cannot stamp the shell's version: %v", err)
 	}
-	if n := len(shellVersion.FindAllIndex(b, -1)); n != 1 {
-		return fmt.Errorf("cannot stamp the shell's version: %s holds %d top-level version fields, not 1", p, n)
+	if n := len(shellVersion.FindAllIndex(pkg, -1)); n != 1 {
+		return nil, fmt.Errorf("cannot stamp the shell's version: %s holds %d top-level version fields, not 1", p, n)
 	}
-	quoted, _ := json.Marshal(ver)
-	b = shellVersion.ReplaceAllLiteral(b, append([]byte(`  "version": `), quoted...))
-	tmp := fmt.Sprintf("%s.%d.tmp", p, os.Getpid())
-	if err := os.WriteFile(tmp, b, 0o644); err != nil {
-		os.Remove(tmp)
-		return err
+	stamped := map[string][]byte{p: shellVersion.ReplaceAllLiteral(pkg, append([]byte(`  "version": `), quoted...))}
+	l := filepath.Join(release, shellLock)
+	lock, err := os.ReadFile(l)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+	case err != nil:
+		return nil, fmt.Errorf("cannot stamp the shell's version: %v", err)
+	default:
+		if n := len(shellVersion.FindAllIndex(lock, -1)); n != 1 {
+			return nil, fmt.Errorf("cannot stamp the shell's version: %s holds %d top-level version fields, not 1", l, n)
+		}
+		roots := lockRoot.FindAllIndex(lock, -1)
+		if len(roots) != 1 {
+			return nil, fmt.Errorf(`cannot stamp the shell's version: %s holds %d root packages (packages[""]), not 1`, l, len(roots))
+		}
+		root := lock[roots[0][0]:roots[0][1]]
+		if n := len(lockRootVersion.FindAllIndex(root, -1)); n != 1 {
+			return nil, fmt.Errorf(`cannot stamp the shell's version: %s holds %d version fields in its root package (packages[""]), not 1`, l, n)
+		}
+		root = lockRootVersion.ReplaceAllLiteral(root, append([]byte(`      "version": `), quoted...))
+		lock = append(append(append([]byte(nil), lock[:roots[0][0]]...), root...), lock[roots[0][1]:]...)
+		stamped[l] = shellVersion.ReplaceAllLiteral(lock, append([]byte(`  "version": `), quoted...))
 	}
-	if err := os.Rename(tmp, p); err != nil {
-		os.Remove(tmp)
-		return err
+	var staged [][2]string
+	for _, dst := range []string{p, l} {
+		b, ok := stamped[dst]
+		if !ok {
+			continue
+		}
+		tmp, err := stageBytes(b, dst, 0o644)
+		if err != nil {
+			removeStaged(staged)
+			return nil, err
+		}
+		staged = append(staged, [2]string{tmp, dst})
 	}
-	return nil
+	return staged, nil
 }
 
 // buildArgs is the reproducible `go build` of the binary into out (T52):

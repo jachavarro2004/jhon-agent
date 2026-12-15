@@ -24,7 +24,8 @@ func gitOut(t *testing.T, dir string, args ...string) string {
 }
 
 // fakeBuild stands in for `go build` of the source at src: its build/jhon
-// packs an artifact whose own jhon, on `release install`, writes a bench
+// packs the two artifacts a real pack leaves (T233 S10), the core and the
+// shell beside it; the core's own jhon, on `release install`, writes a bench
 // jhon that reports src's HEAD commit and src's VERSION file, as a real
 // install of that commit reports it in `jhon version --json`.
 func fakeBuild(t *testing.T) func(src string, env []string) error {
@@ -37,11 +38,12 @@ case "$1" in version) echo '{"version":"0.0.0-dev+%s","commit":"%s","file":"%s"}
 		installer := fmt.Sprintf("#!/bin/sh\nmkdir -p \"$HOME/.local/bin\"\ncat > \"$HOME/.local/bin/jhon\" <<'EOI'\n%sEOI\nchmod +x \"$HOME/.local/bin/jhon\"\n", installed)
 		packer := fmt.Sprintf(`#!/bin/sh
 [ "$1 $2" = "release pack" ] || exit 2
-d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; mkdir -p "$d/build"
+d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; mkdir -p "$d/build" "$d/shell"
 cat > "$d/build/jhon" <<'EOS'
 %sEOS
 chmod +x "$d/build/jhon"
-tar -czf "$4/jhon-fake.tar.gz" -C "$d" build/jhon
+tar -czf "$4/jhon-0.0.0-dev-linux-fake.tar.gz" -C "$d" build/jhon
+tar -czf "$4/jhon-shell-0.0.0-dev.tar.gz" -C "$d" shell
 `, installer)
 		if err := os.MkdirAll(filepath.Join(src, "build"), 0o755); err != nil {
 			return err

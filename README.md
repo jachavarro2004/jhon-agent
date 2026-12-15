@@ -867,7 +867,7 @@ own help.
 | `jhon update`, `jhon version` | update or roll back; the binary's version |
 | `jhon init` | read-only project discovery |
 | `jhon telemetry` | what Jhon recorded of its own decisions, when telemetry is on |
-| `jhon sync`, `jhon publish`, `jhon release pack` | maintainer: install from the checkout, push, pack an artifact |
+| `jhon sync`, `jhon publish`, `jhon release pack` | maintainer: install from the checkout, push, pack the release's artifacts (the core and jhon-shell) |
 | `jhon validate`, `jhon check`, `jhon test` | maintainer: the contracts, the rendered artifacts, the tests |
 
 ## Read more

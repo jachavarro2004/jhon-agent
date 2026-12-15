@@ -26,9 +26,9 @@ func TestSBOM(t *testing.T) {
 	}}`)
 	created := time.Date(2026, 11, 6, 23, 40, 39, 0, time.UTC)
 	const sum = "ab12"
-	b, err := sbom(info, lock, "jhon-0.1.0-linux-amd64.tar.gz", "0.1.0", sum, created)
+	b, err := sbom("jhon", info, lock, "jhon-0.1.0-linux-amd64.tar.gz", "0.1.0", sum, created)
 	must(t, err)
-	again, err := sbom(info, lock, "jhon-0.1.0-linux-amd64.tar.gz", "0.1.0", sum, created)
+	again, err := sbom("jhon", info, lock, "jhon-0.1.0-linux-amd64.tar.gz", "0.1.0", sum, created)
 	must(t, err)
 	if !bytes.Equal(b, again) {
 		t.Fatal("the same inputs gave two SBOMs")
@@ -112,12 +112,31 @@ func TestSBOM(t *testing.T) {
 		equalS("depends", r.SpdxElementID+" "+r.RelationshipType+" "+r.RelatedSpdxElement, "SPDXRef-Package-jhon DEPENDS_ON "+doc.Packages[i+1].SPDXID)
 	}
 
-	// Without a lockfile (a release with no shell), the Go half alone.
-	b, err = sbom(info, nil, "a.tar.gz", "0.1.0", sum, created)
+	// Without a lockfile (the core, T233 S10), the Go half alone.
+	b, err = sbom("jhon", info, nil, "a.tar.gz", "0.1.0", sum, created)
 	must(t, err)
 	must(t, json.Unmarshal(b, &doc))
 	if len(doc.Packages) != 4 {
 		t.Errorf("%d packages without a lockfile; want 4", len(doc.Packages))
+	}
+
+	// The shell (T233 S10): no build info, the npm half alone, under its own root.
+	b, err = sbom("jhon-shell", nil, lock, "jhon-shell-0.1.0.tar.gz", "0.1.0", sum, created)
+	must(t, err)
+	doc.Packages, doc.Relationships = nil, nil
+	must(t, json.Unmarshal(b, &doc))
+	names = nil
+	for _, p := range doc.Packages {
+		names = append(names, p.Name+"@"+p.VersionInfo)
+	}
+	if want := []string{"jhon-shell@0.1.0", "@s/y@2.1.0", "z@0.1.0"}; !slices.Equal(names, want) {
+		t.Errorf("the shell's packages %q; want %q", names, want)
+	}
+	equalS("shell root SPDXID", doc.Packages[0].SPDXID, "SPDXRef-Package-jhon-shell")
+	equalS("shell root packageFileName", doc.Packages[0].PackageFileName, "jhon-shell-0.1.0.tar.gz")
+	equalS("shell describes", doc.Relationships[0].RelatedSpdxElement, "SPDXRef-Package-jhon-shell")
+	for _, r := range doc.Relationships[1:] {
+		equalS("shell depends", r.SpdxElementID, "SPDXRef-Package-jhon-shell")
 	}
 }
 

@@ -13,17 +13,21 @@ import (
 )
 
 // The software bill of materials of a release artifact (T52): an SPDX 2.3
-// JSON document per tarball, jhon-<version>-linux-<arch>.spdx.json beside
-// it, signed with it. Its Go half is what the binary was built from (the
-// module list go embeds in it, go.sum's hashes and the replaces included,
-// and the Go standard library), and its npm half the shell's lockfile
-// packages that are not dev-only. It is deterministic: the same artifact
-// gives the same bytes, its time the commit's.
+// JSON document per tarball, beside it and signed with it. The core's,
+// jhon-<version>-linux-<arch>.spdx.json, is the Go half: what the binary was
+// built from (the module list go embeds in it, go.sum's hashes and the
+// replaces included, and the Go standard library). The shell's,
+// jhon-shell-<version>.spdx.json (T233 S10), is the npm half: the shell's
+// lockfile packages that are not dev-only. It is deterministic: the same
+// artifact gives the same bytes, its time the commit's.
 
 // SBOMName is the SBOM of version for arch.
 func SBOMName(version, arch string) string {
 	return fmt.Sprintf("jhon-%s-linux-%s.spdx.json", version, arch)
 }
+
+// shellSBOMName is the SBOM of the shell artifact of version.
+func shellSBOMName(version string) string { return fmt.Sprintf("jhon-shell-%s.spdx.json", version) }
 
 type spdxChecksum struct {
 	Algorithm     string `json:"algorithm"`
@@ -85,9 +89,10 @@ func dependency(id, name, version, purl string) spdxPackage {
 }
 
 // sbom is the SPDX document of the artifact (its file name and sha256),
-// built from info, the binary's build info, and lock, the shell's
-// package-lock.json (none when nil).
-func sbom(info *debug.BuildInfo, lock []byte, artifact, ver, sum string, created time.Time) ([]byte, error) {
+// whose root package is named root, built from info, the binary's build
+// info (none when nil), and lock, the shell's package-lock.json (none when
+// nil).
+func sbom(root string, info *debug.BuildInfo, lock []byte, artifact, ver, sum string, created time.Time) ([]byte, error) {
 	var doc spdxDocument
 	doc.SPDXVersion, doc.DataLicense, doc.SPDXID = "SPDX-2.3", "CC0-1.0", "SPDXRef-DOCUMENT"
 	doc.Name = artifact
@@ -95,30 +100,32 @@ func sbom(info *debug.BuildInfo, lock []byte, artifact, ver, sum string, created
 	doc.CreationInfo.Created = created.UTC().Format(time.RFC3339)
 	doc.CreationInfo.Creators = []string{"Tool: jhon-release-pack"}
 	doc.Packages = []spdxPackage{{
-		SPDXID: "SPDXRef-Package-jhon", Name: "jhon", VersionInfo: ver, PackageFileName: artifact,
+		SPDXID: "SPDXRef-Package-" + root, Name: root, VersionInfo: ver, PackageFileName: artifact,
 		PrimaryPackagePurpose: "APPLICATION", DownloadLocation: noAssertion,
 		Checksums:        []spdxChecksum{{"SHA256", sum}},
 		LicenseConcluded: noAssertion, LicenseDeclared: noAssertion, CopyrightText: noAssertion,
 	}}
 
-	deps := append([]*debug.Module(nil), info.Deps...)
-	sort.Slice(deps, func(i, j int) bool { return deps[i].Path < deps[j].Path })
-	for i, m := range deps {
-		p := dependency(fmt.Sprintf("SPDXRef-Package-go-%d", i+1), m.Path, m.Version, "pkg:golang/"+m.Path+"@"+m.Version)
-		if r := m.Replace; r != nil {
-			p.Comment = "replaced by " + r.Path
-			if r.Version != "" {
-				p.Comment += "@" + r.Version
+	if info != nil {
+		deps := append([]*debug.Module(nil), info.Deps...)
+		sort.Slice(deps, func(i, j int) bool { return deps[i].Path < deps[j].Path })
+		for i, m := range deps {
+			p := dependency(fmt.Sprintf("SPDXRef-Package-go-%d", i+1), m.Path, m.Version, "pkg:golang/"+m.Path+"@"+m.Version)
+			if r := m.Replace; r != nil {
+				p.Comment = "replaced by " + r.Path
+				if r.Version != "" {
+					p.Comment += "@" + r.Version
+				}
+				if r.Sum != "" {
+					p.Comment += ", go.sum " + r.Sum
+				}
+			} else if m.Sum != "" {
+				p.Comment = "go.sum " + m.Sum
 			}
-			if r.Sum != "" {
-				p.Comment += ", go.sum " + r.Sum
-			}
-		} else if m.Sum != "" {
-			p.Comment = "go.sum " + m.Sum
+			doc.Packages = append(doc.Packages, p)
 		}
-		doc.Packages = append(doc.Packages, p)
+		doc.Packages = append(doc.Packages, dependency("SPDXRef-Package-go-stdlib", "stdlib", info.GoVersion, "pkg:golang/stdlib@"+info.GoVersion))
 	}
-	doc.Packages = append(doc.Packages, dependency("SPDXRef-Package-go-stdlib", "stdlib", info.GoVersion, "pkg:golang/stdlib@"+info.GoVersion))
 
 	if lock != nil {
 		npm, err := npmPackages(lock)
@@ -128,9 +135,10 @@ func sbom(info *debug.BuildInfo, lock []byte, artifact, ver, sum string, created
 		doc.Packages = append(doc.Packages, npm...)
 	}
 
-	doc.Relationships = []spdxRelationship{{"SPDXRef-DOCUMENT", "DESCRIBES", "SPDXRef-Package-jhon"}}
+	top := doc.Packages[0].SPDXID
+	doc.Relationships = []spdxRelationship{{"SPDXRef-DOCUMENT", "DESCRIBES", top}}
 	for _, p := range doc.Packages[1:] {
-		doc.Relationships = append(doc.Relationships, spdxRelationship{"SPDXRef-Package-jhon", "DEPENDS_ON", p.SPDXID})
+		doc.Relationships = append(doc.Relationships, spdxRelationship{top, "DEPENDS_ON", p.SPDXID})
 	}
 	b, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
