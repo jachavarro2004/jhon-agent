@@ -516,8 +516,11 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            verify it against the .sha256 beside it, unpack it
                            into ~/.local/share/jhon/releases/<commit>, then
                            preflight, switch current and install as sync does;
-                           no checkout or toolchain needed; a failed check
-                           changes nothing, and earlier releases stay
+                           jhon-shell-<v>.tar.gz of the same version beside
+                           it, verified the same way, is the release's shell/,
+                           refused unless stamped <v>; with none, the core
+                           alone; no checkout or toolchain needed; a failed
+                           check changes nothing, and earlier releases stay
   jhon init [dir] [--json] read-only project discovery for /jhon-ldd init
   jhon context [<change>] --phase <phase|none> [--json] [--root <project>]
                            the launch context of one delegation as one JSON
@@ -1768,11 +1771,13 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            unless the tree is clean and HEAD is the active
                            release; it takes no argument
   jhon release pack [--version <v>] [--out <dir>]
-                           the artifact of the committed HEAD, Go tests passed:
-                           jhon-<v>-linux-<arch>.tar.gz (the archived HEAD and
-                           build/jhon stamped <v>, by default
-                           0.0.0-dev+<commit>) and its .sha256, in --out
-                           (default .)
+                           the artifacts of the committed HEAD, Go tests
+                           passed, stamped <v> (by default 0.0.0-dev+<commit>):
+                           jhon-<v>-linux-<arch>.tar.gz (the archived HEAD but
+                           shell/, and build/jhon) and jhon-shell-<v>.tar.gz
+                           (shell/), each with its .sha256 and its SBOM
+                           (.spdx.json), in --out (default
+                           ~/.cache/jhon/artifacts)
   jhon test [filter]       unit tests, then the rule coverage matrix
 
 {B}notes{Z}

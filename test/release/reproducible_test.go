@@ -25,21 +25,31 @@ func TestReleasePackIsReproducible(t *testing.T) {
 		return support.Run(t, support.Cmd{Args: []string{script, cliOf(src), "0.1.0", out}, Dir: src, Env: support.Env(merge(env, offlineGo(t))...)})
 	}
 
+	// Each artifact, the core and the shell (T233 S10), and each SBOM.
+	all := []string{artifactName("0.1.0"), sbomName("0.1.0"), shellArtifactName("0.1.0"), shellSBOMName("0.1.0")}
 	r := repro()
 	wantCode(t, r, 0)
-	match(t, r.Stdout, `(?m)^reproducible: `+regexp.QuoteMeta(artifactName("0.1.0"))+` [0-9a-f]{64}$`)
+	for _, name := range all {
+		match(t, r.Stdout, `(?m)^reproducible: `+regexp.QuoteMeta(name)+` [0-9a-f]{64}$`)
+	}
 
 	// A reference that differs by one byte is reported, and the check fails.
-	tarball := filepath.Join(out, artifactName("0.1.0"))
-	b, err := os.ReadFile(tarball)
-	if err != nil {
-		t.Fatal(err)
+	for _, name := range []string{artifactName("0.1.0"), shellArtifactName("0.1.0")} {
+		tarball := filepath.Join(out, name)
+		b, err := os.ReadFile(tarball)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b[len(b)-1] ^= 0xff
+		if err := os.WriteFile(tarball, b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		r = repro()
+		wantFail(t, r)
+		match(t, r.Stdout, `(?m)^::error::`+regexp.QuoteMeta(name)+` is not reproducible: `)
+		b[len(b)-1] ^= 0xff
+		if err := os.WriteFile(tarball, b, 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
-	b[len(b)-1] ^= 0xff
-	if err := os.WriteFile(tarball, b, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	r = repro()
-	wantFail(t, r)
-	match(t, r.Stdout, `(?m)^::error::`+regexp.QuoteMeta(artifactName("0.1.0"))+` is not reproducible: `)
 }

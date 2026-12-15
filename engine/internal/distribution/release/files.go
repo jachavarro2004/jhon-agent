@@ -14,6 +14,11 @@ func stageFile(src, dst string, mode os.FileMode) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return stageBytes(b, dst, mode)
+}
+
+// stageBytes is stageFile of the bytes b.
+func stageBytes(b []byte, dst string, mode os.FileMode) (string, error) {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return "", err
 	}
@@ -23,6 +28,25 @@ func stageFile(src, dst string, mode os.FileMode) (string, error) {
 		return "", err
 	}
 	return tmp, nil
+}
+
+// renameStaged renames each staged file (stageFile's, with its target) over
+// its target, in order; on an error the ones not yet renamed are removed.
+func renameStaged(staged [][2]string) error {
+	for i, s := range staged {
+		if err := os.Rename(s[0], s[1]); err != nil {
+			removeStaged(staged[i:])
+			return err
+		}
+	}
+	return nil
+}
+
+// removeStaged removes the staged files.
+func removeStaged(staged [][2]string) {
+	for _, s := range staged {
+		os.Remove(s[0])
+	}
 }
 
 // cacheDir is XDG_CACHE_HOME when absolute, ~/.cache otherwise.

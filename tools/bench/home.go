@@ -117,7 +117,8 @@ func (ri releaseInstaller) Install(home string, env []string, out io.Writer) err
 	if err := step(ri.checkout, cli, "release", "pack", "--out", tmp); err != nil {
 		return err
 	}
-	artifacts, _ := filepath.Glob(filepath.Join(tmp, "jhon-*.tar.gz"))
+	// The core; release install takes the shell artifact beside it (T233 S11).
+	artifacts, _ := filepath.Glob(filepath.Join(tmp, "jhon-*-linux-*.tar.gz"))
 	if len(artifacts) != 1 {
 		return fmt.Errorf("release pack left %d artifacts in %s", len(artifacts), tmp)
 	}

@@ -63,12 +63,13 @@ func TestReleaseArtifact(t *testing.T) {
 	wantCode(t, r, 0)
 	artifact := filepath.Join(out, artifactName("0.1.0"))
 
-	t.Run("pack writes the tarball and a sha256sum -c .sha256; it holds the archived HEAD and build/, and its build/jhon is the given version", func(t *testing.T) {
+	t.Run("pack writes the tarball and a sha256sum -c .sha256, and the shell's beside them; it holds the archived HEAD but shell/ and build/, and its build/jhon is the given version", func(t *testing.T) {
 		match(t, r.Stdout, `(?m)^  ok    `+regexp.QuoteMeta(artifact)+`$`)
-		equal(t, names(t, out), []string{sbomName("0.1.0"), artifactName("0.1.0"), artifactName("0.1.0") + ".sha256"})
+		equal(t, names(t, out), []string{sbomName("0.1.0"), artifactName("0.1.0"), artifactName("0.1.0") + ".sha256", shellSBOMName("0.1.0"), shellArtifactName("0.1.0"), shellArtifactName("0.1.0") + ".sha256"})
 		match(t, sh(t, out, "sha256sum", "-c", artifactName("0.1.0")+".sha256"), `: OK`)
 		archived := sh(t, src, "sh", "-c", "git archive --format=tar HEAD | tar -t")
-		want := append(topLevel(archived), "build")
+		// The shell is its own artifact (T233 S10).
+		want := append(slices.DeleteFunc(topLevel(archived), func(s string) bool { return s == "shell" }), "build")
 		slices.Sort(want)
 		listing := sh(t, out, "tar", "-tzf", artifact)
 		equal(t, topLevel(listing), want)
@@ -117,7 +118,8 @@ func TestReleaseArtifact(t *testing.T) {
 	t.Run("pack without --version is 0.0.0-dev+<short commit>; an unsafe --version is a usage error", func(t *testing.T) {
 		dev := temp(t)
 		wantCode(t, run(t, packer, cliOf(src), []string{"release", "pack", "--out", dev}), 0)
-		equal(t, names(t, dev), []string{sbomName("0.0.0-dev+" + first[:7]), artifactName("0.0.0-dev+" + first[:7]), artifactName("0.0.0-dev+"+first[:7]) + ".sha256"})
+		v := "0.0.0-dev+" + first[:7]
+		equal(t, names(t, dev), []string{sbomName(v), artifactName(v), artifactName(v) + ".sha256", shellSBOMName(v), shellArtifactName(v), shellArtifactName(v) + ".sha256"})
 		bad := run(t, packer, cliOf(src), []string{"release", "pack", "--version", "../x", "--out", dev})
 		wantCode(t, bad, 2)
 		match(t, bad.Stderr, `--version`)
@@ -196,7 +198,8 @@ func TestReleaseArtifactPackAndInstallBoundaries(t *testing.T) {
 		wantCode(t, two, 0)
 		name := artifactName("0.0.0-dev+" + first[:7])
 		match(t, two.Stdout, `(?m)^  ok    ~/\.cache/jhon/artifacts/`+regexp.QuoteMeta(name)+`$`)
-		equal(t, names(t, filepath.Join(packer.home, ".cache", "jhon", "artifacts")), []string{sbomName("0.0.0-dev+" + first[:7]), name, name + ".sha256"})
+		v := "0.0.0-dev+" + first[:7]
+		equal(t, names(t, filepath.Join(packer.home, ".cache", "jhon", "artifacts")), []string{sbomName(v), name, name + ".sha256", shellSBOMName(v), shellArtifactName(v), shellArtifactName(v) + ".sha256"})
 		equal(t, strings.TrimSpace(support.Git(t, src, "status", "--porcelain")), "")
 	})
 
@@ -309,10 +312,12 @@ func TestReleaseArtifactLeavesOutDevelopment(t *testing.T) {
 	out := temp(t)
 	wantCode(t, run(t, packer, cliOf(src), []string{"release", "pack", "--version", "0.1.0", "--out", out}), 0)
 	artifact := filepath.Join(out, artifactName("0.1.0"))
+	shell := filepath.Join(out, shellArtifactName("0.1.0"))
 
-	t.Run("the artifact holds none of the development paths and no maintainer's home path", func(t *testing.T) {
+	t.Run("the artifacts hold none of the development paths and no maintainer's home path", func(t *testing.T) {
 		listing := strings.Split(strings.TrimSpace(sh(t, out, "tar", "-tzf", artifact)), "\n")
-		for _, l := range listing {
+		shellListing := strings.Split(strings.TrimSpace(sh(t, out, "tar", "-tzf", shell)), "\n")
+		for _, l := range append(slices.Clone(listing), shellListing...) {
 			l = strings.TrimPrefix(l, "./")
 			if slices.Contains(shippedDocs, l) {
 				continue
@@ -333,6 +338,7 @@ func TestReleaseArtifactLeavesOutDevelopment(t *testing.T) {
 		}
 		unpacked := temp(t)
 		sh(t, unpacked, "tar", "-xzf", artifact)
+		sh(t, unpacked, "tar", "-xzf", shell)
 		g := exec.Command("grep", "-rlF", "/home/"+"jchavarro", ".")
 		g.Dir = unpacked
 		b, _ := g.Output()

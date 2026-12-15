@@ -62,7 +62,8 @@ func TestReleaseShellVersionIsTheBinarys(t *testing.T) {
 
 	t.Run("pack stamps the version into the packed shell/package.json and changes no other byte of it", func(t *testing.T) {
 		unpacked := temp(t)
-		sh(t, unpacked, "tar", "-xzf", artifact, "shell/package.json")
+		// The shell is its own artifact (T233 S10).
+		sh(t, unpacked, "tar", "-xzf", filepath.Join(out, shellArtifactName("0.3.0")), "shell/package.json")
 		packed := support.Read(t, filepath.Join(unpacked, "shell", "package.json"))
 		archived := support.Read(t, filepath.Join(src, "shell", "package.json"))
 		v := `"version": "` + shellVersion(t, src) + `"`
