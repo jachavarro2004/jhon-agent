@@ -45,7 +45,13 @@ stamped X.Y.Z), its `.sha256`, and its SBOM `jhon-shell-X.Y.Z.spdx.json`
 (`shell/package-lock.json`'s packages that are not dev-only, none today).
 `jhon release install` makes it the release's `shell/` when it lies beside
 the core, and refuses one whose checksum or version does not match the
-core's. The workflow does not publish it yet, and the installers do not
+core's, or that another user than the core's owner owns (another user may
+have put it there: remove it to install the core alone, or install the pair
+from a folder of your own); a refusal changes nothing. Over a release
+already there, its shell and binary are replaced as one step: when one
+replacement fails, the other is put back. `jhon release pack` refuses a
+commit with no `shell/` folder before it builds, and packs nothing. The
+workflow does not publish the shell artifact yet, and the installers do not
 fetch it: a release installed from the assets above has no `shell/`.
 
 ## Reproducible builds

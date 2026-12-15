@@ -541,8 +541,9 @@ const shellPackage = "shell/package.json"
 // shellLock is the shell's package-lock.json, relative to a release.
 const shellLock = "shell/package-lock.json"
 
-// shellVersion is the top-level version field of the shell's package.json,
-// as npm writes it: two spaces in, on its own line.
+// shellVersion is the top-level version field of the shell's package.json
+// and of its package-lock.json, as npm writes it: two spaces in, on its own
+// line.
 var shellVersion = regexp.MustCompile(`(?m)^  "version": "[^"\\]*"`)
 
 // lockRoot is the root package of the shell's package-lock.json
@@ -555,8 +556,9 @@ var lockRootVersion = regexp.MustCompile(`(?m)^      "version": "[^"\\]*"`)
 // stampShell sets the version field of the release's shell/package.json to
 // ver, and the top-level and packages[""] version fields of its
 // package-lock.json when it has one (T233 S13), each through a file beside
-// it renamed into place once both are written; every other byte stays as
-// archived. The repository's own is 0.0.0-dev, the unstamped binary's. A
+// it renamed into place once both are written, as one step (replaceAll: a
+// failed rename puts back the one already stamped); every other byte stays
+// as archived. The repository's own is 0.0.0-dev, the unstamped binary's. A
 // release with no shell has none to stamp; a file npm did not write so is
 // refused, and nothing is stamped.
 func stampShell(release, ver string) error {
@@ -564,7 +566,7 @@ func stampShell(release, ver string) error {
 	if err != nil {
 		return err
 	}
-	return renameStaged(staged)
+	return replaceAll(staged)
 }
 
 // stageShellStamp writes the release's shell files stamped ver (stampShell)

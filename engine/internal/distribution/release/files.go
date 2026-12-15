@@ -1,7 +1,9 @@
 package release
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 )
@@ -30,22 +32,106 @@ func stageBytes(b []byte, dst string, mode os.FileMode) (string, error) {
 	return tmp, nil
 }
 
-// renameStaged renames each staged file (stageFile's, with its target) over
-// its target, in order; on an error the ones not yet renamed are removed.
-func renameStaged(staged [][2]string) error {
+// rename is os.Rename, by which replaceAll renames: a test fails one
+// replacement through it.
+var rename = os.Rename
+
+// kept is what a target held before replaceAll replaced it: none (old is
+// ""), a copy at old of the file it held, or what it held moved aside to old.
+type kept struct {
+	target, old string
+	moved       bool
+}
+
+// replaceAll renames each staged entry (a file stageFile or stageBytes
+// wrote, or a folder on its target's filesystem; each with its target) over
+// its target, in order, as one step (T233 S15). Before each rename what the
+// target holds is kept beside it, at <target>.<pid>.old: a regular file as a
+// copy with its mode, so the rename still replaces the target at once and a
+// running program keeps the binary it started from; anything else (a folder)
+// moved aside. When a rename fails, every target already replaced gets back
+// what it held (one that held nothing is removed), the staged entries not
+// renamed are removed, and the error is returned, with every put-back that
+// failed, its target and where what it held lies. On success the kept
+// copies are removed.
+func replaceAll(staged [][2]string) error {
+	var held []kept
 	for i, s := range staged {
-		if err := os.Rename(s[0], s[1]); err != nil {
+		k, err := keep(s[1])
+		if err == nil {
+			held = append(held, k)
+			err = rename(s[0], s[1])
+		}
+		if err != nil {
 			removeStaged(staged[i:])
-			return err
+			return putBack(held, err)
+		}
+	}
+	for _, k := range held {
+		if k.old != "" {
+			os.RemoveAll(k.old)
 		}
 	}
 	return nil
 }
 
-// removeStaged removes the staged files.
+// keep keeps what target holds at <target>.<pid>.old, for replaceAll: a
+// regular file copied with its mode, anything else moved aside; nothing for
+// a target that is not there. On an error nothing is left at old.
+func keep(target string) (kept, error) {
+	fi, err := os.Lstat(target)
+	if errors.Is(err, fs.ErrNotExist) {
+		return kept{target: target}, nil
+	}
+	if err != nil {
+		return kept{}, err
+	}
+	old := fmt.Sprintf("%s.%d.old", target, os.Getpid())
+	if err := os.RemoveAll(old); err != nil {
+		return kept{}, err
+	}
+	if !fi.Mode().IsRegular() {
+		return kept{target, old, true}, rename(target, old)
+	}
+	b, err := os.ReadFile(target)
+	if err == nil {
+		err = os.WriteFile(old, b, fi.Mode().Perm())
+	}
+	if err == nil {
+		err = os.Chmod(old, fi.Mode().Perm())
+	}
+	if err != nil {
+		os.Remove(old)
+		return kept{}, err
+	}
+	return kept{target: target, old: old}, nil
+}
+
+// putBack gives each target in held, last first, what it held, and returns
+// err with every put-back that failed.
+func putBack(held []kept, err error) error {
+	for i := len(held) - 1; i >= 0; i-- {
+		k := held[i]
+		if k.old == "" {
+			if rerr := os.RemoveAll(k.target); rerr != nil {
+				err = fmt.Errorf("%w; cannot remove %s, which held nothing: %v", err, k.target, rerr)
+			}
+			continue
+		}
+		if k.moved {
+			os.RemoveAll(k.target)
+		}
+		if rerr := rename(k.old, k.target); rerr != nil {
+			err = fmt.Errorf("%w; cannot put back %s, what it held lies at %s: %v", err, k.target, k.old, rerr)
+		}
+	}
+	return err
+}
+
+// removeStaged removes the staged entries.
 func removeStaged(staged [][2]string) {
 	for _, s := range staged {
-		os.Remove(s[0])
+		os.RemoveAll(s[0])
 	}
 }
 

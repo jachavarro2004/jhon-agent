@@ -518,9 +518,10 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            preflight, switch current and install as sync does;
                            jhon-shell-<v>.tar.gz of the same version beside
                            it, verified the same way, is the release's shell/,
-                           refused unless stamped <v>; with none, the core
-                           alone; no checkout or toolchain needed; a failed
-                           check changes nothing, and earlier releases stay
+                           refused unless stamped <v> and owned by the
+                           artifact's owner; with none, the core alone; no
+                           checkout or toolchain needed; a failed check
+                           changes nothing, and earlier releases stay
   jhon init [dir] [--json] read-only project discovery for /jhon-ldd init
   jhon context [<change>] --phase <phase|none> [--json] [--root <project>]
                            the launch context of one delegation as one JSON
@@ -1777,7 +1778,8 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            shell/, and build/jhon) and jhon-shell-<v>.tar.gz
                            (shell/), each with its .sha256 and its SBOM
                            (.spdx.json), in --out (default
-                           ~/.cache/jhon/artifacts)
+                           ~/.cache/jhon/artifacts); a commit with no shell/
+                           is refused before the build
   jhon test [filter]       unit tests, then the rule coverage matrix
 
 {B}notes{Z}

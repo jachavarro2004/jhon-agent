@@ -331,3 +331,22 @@ func TestReleasePackRefusesAnUnexpectedShellLockfile(t *testing.T) {
 	match(t, r.Stderr, `(?m)^jhon: release [0-9a-f]{40} failed to build build/jhon; nothing was packed$`)
 	equal(t, names(t, out), []string{})
 }
+
+// T233 S17: a commit with no shell/ folder is refused before the build, and
+// nothing is packed. The same commit breaks the Go build, so only a refusal
+// before the build gives its message (the CLI run is the scratch source's
+// build/jhon, built already).
+func TestReleasePackRefusesACommitWithNoShell(t *testing.T) {
+	parallel(t)
+	src := scratchSource(t)
+	support.Git(t, src, "rm", "-r", "-q", "shell")
+	support.Write(t, filepath.Join(src, "engine", "cmd", "jhon"), map[string]string{"broken.go": "package main\n\nvar _ = notDefinedAnywhere\n"})
+	support.Git(t, src, "add", filepath.Join("engine", "cmd", "jhon", "broken.go"))
+	support.Git(t, src, "commit", "-q", "--no-verify", "-m", "no shell, and a Go build that fails")
+	out := temp(t)
+	r := run(t, scratchHome(t), cliOf(src), []string{"release", "pack", "--version", "0.3.0", "--out", out})
+	wantCode(t, r, 1)
+	noMatch(t, r.Stderr, `failed to build`)
+	equal(t, r.Stderr, "jhon: release "+head(t, src)+" has no shell/ folder, which jhon-shell is packed from; nothing was packed\n")
+	equal(t, names(t, out), []string{})
+}

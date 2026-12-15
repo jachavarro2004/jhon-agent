@@ -18,6 +18,7 @@ import (
 	"runtime/debug"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -29,11 +30,12 @@ import (
 // version) into two artifacts (T233 S10), each with a sha256sum-compatible
 // .sha256 and its SBOM (sbom.go) beside it: the core,
 // jhon-<version>-linux-<arch>.tar.gz, all of it but shell/, and the shell,
-// jhon-shell-<version>.tar.gz, the one folder shell/. InstallArtifact
-// verifies a core, unpacks it into releases/<commit> (the commit its binary
-// carries: the one naming scheme, which the renderer and publish read) with
-// the shell of its version beside it as its shell/, and activates it as
-// sync does.
+// jhon-shell-<version>.tar.gz, the one folder shell/; a commit with no
+// shell/ is refused before the build (S17). InstallArtifact verifies a core,
+// unpacks it into releases/<commit> (the commit its binary carries: the one
+// naming scheme, which the renderer and publish read) with the shell of its
+// version beside it, when the core's owner owns it (S16), as its shell/, and
+// activates it as sync does.
 
 // VersionPattern is what a packed version may be: it names the artifact.
 var VersionPattern = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+_-]*$`)
@@ -50,8 +52,9 @@ func shellArtifactName(version string) string { return fmt.Sprintf("jhon-shell-%
 
 // Pack is `jhon release pack`: the artifacts of the source's committed HEAD,
 // at ver (DevVersion when empty), in outDir (ArtifactsDir when empty: never
-// the checkout, which the next pack needs clean), its Go tests passed. It
-// writes nothing under the share directory.
+// the checkout, which the next pack needs clean), its Go tests passed. A
+// HEAD with no shell/ folder is refused before the build, nothing packed
+// (T233 S17). It writes nothing under the share directory.
 func Pack(r Roots, o *Out, ver, outDir string) int {
 	if code, ok := r.NeedRepo(o, "release pack"); !ok {
 		return code
@@ -81,6 +84,9 @@ func Pack(r Roots, o *Out, ver, outDir string) int {
 	defer os.RemoveAll(stage)
 	if !archive(r.Source, commit, stage) {
 		return o.Die(fmt.Sprintf("git archive of %s failed; nothing was packed", commit))
+	}
+	if fi, err := os.Lstat(filepath.Join(stage, "shell")); err != nil || !fi.IsDir() {
+		return o.Die(fmt.Sprintf("release %s has no shell/ folder, which jhon-shell is packed from; nothing was packed", commit))
 	}
 	if out, ok := buildBinary(stage, r.Source, commit, ver); !ok {
 		fmt.Fprintf(o.E, "%s\n", out)
@@ -117,11 +123,11 @@ func Pack(r Roots, o *Out, ver, outDir string) int {
 	if err != nil {
 		return o.Die("cannot read " + shellLock + ": " + err.Error())
 	}
-	core, err := writeArtifact(stage, filepath.Join(outDir, ArtifactName(ver, arch)), SBOMName(ver, arch), "jhon", info, nil, ver, epoch)
+	core, err := writeArtifact(stage, filepath.Join(outDir, ArtifactName(ver, arch)), SBOMName(ver, arch), "jhon", sbomHalf{goInfo: info}, ver, epoch)
 	if err != nil {
 		return o.Die(err.Error())
 	}
-	shell, err := writeArtifact(shellStage, filepath.Join(outDir, shellArtifactName(ver)), shellSBOMName(ver), "jhon-shell", nil, lock, ver, epoch)
+	shell, err := writeArtifact(shellStage, filepath.Join(outDir, shellArtifactName(ver)), shellSBOMName(ver), "jhon-shell", sbomHalf{npmLock: lock}, ver, epoch)
 	if err != nil {
 		for _, p := range core {
 			os.Remove(p)
@@ -134,11 +140,19 @@ func Pack(r Roots, o *Out, ver, outDir string) int {
 	return 0
 }
 
+// sbomHalf is what an artifact's SBOM lists below its root package: the Go
+// half, from the binary's build info, or the npm half, from the shell's
+// package-lock.json; each is left out when nil.
+type sbomHalf struct {
+	goInfo  *debug.BuildInfo
+	npmLock []byte
+}
+
 // writeArtifact packs dir into the tarball dst with a sha256sum-compatible
-// .sha256 and the SBOM bom beside it (sbom: its root package root, its Go
-// half from info, its npm half from lock), and returns the three files. On
-// an error it leaves none of them.
-func writeArtifact(dir, dst, bom, root string, info *debug.BuildInfo, lock []byte, ver string, epoch time.Time) ([]string, error) {
+// .sha256 and the SBOM named bom beside it (sbom: its root package root,
+// then half), and returns the three files. On an error it leaves none of
+// them.
+func writeArtifact(dir, dst, bom, root string, half sbomHalf, ver string, epoch time.Time) ([]string, error) {
 	dst, _ = filepath.Abs(dst)
 	if err := tarball(dir, dst, epoch); err != nil {
 		return nil, fmt.Errorf("cannot write %s: %v", dst, err)
@@ -151,17 +165,17 @@ func writeArtifact(dir, dst, bom, root string, info *debug.BuildInfo, lock []byt
 		os.Remove(dst)
 		return nil, fmt.Errorf("cannot write %s.sha256: %v", dst, err)
 	}
-	bom = filepath.Join(filepath.Dir(dst), bom)
-	b, err := sbom(root, info, lock, filepath.Base(dst), ver, sum, epoch)
+	bomPath := filepath.Join(filepath.Dir(dst), bom)
+	b, err := sbom(root, half.goInfo, half.npmLock, filepath.Base(dst), ver, sum, epoch)
 	if err == nil {
-		err = os.WriteFile(bom, b, 0o644)
+		err = os.WriteFile(bomPath, b, 0o644)
 	}
 	if err != nil {
 		os.Remove(dst)
 		os.Remove(dst + ".sha256")
-		return nil, fmt.Errorf("cannot write %s: %v", bom, err)
+		return nil, fmt.Errorf("cannot write %s: %v", bomPath, err)
 	}
-	return []string{dst, dst + ".sha256", bom}, nil
+	return []string{dst, dst + ".sha256", bomPath}, nil
 }
 
 // ArtifactsDir is where pack writes without --out: under the user's cache.
@@ -278,11 +292,12 @@ func sha256File(p string) (string, error) {
 // another version, as a synced dev build of the same commit does), and activate it as sync does (the renderer's
 // preflight, current, the runtime projections). The shell artifact of the
 // version the artifact's binary reports, jhon-shell-<version>.tar.gz, when
-// it lies beside it, is verified the same way, unpacked apart, refused
-// unless its shell/package.json is stamped that version, and placed as the
-// release's shell/ before the release is activated (T233 S11, S12); with
-// none the core is installed alone. A failed check or unpack changes
-// nothing; earlier releases stay for a rollback.
+// it lies beside it, is refused unless the artifact's owner owns it (its own
+// entry, a link not followed: T233 S16), verified the same way, unpacked
+// apart, refused unless its shell/package.json is stamped that version, and
+// placed as the release's shell/ before the release is activated (T233 S11,
+// S12); with none the core is installed alone. A failed check or unpack
+// changes nothing; earlier releases stay for a rollback.
 func InstallArtifact(r Roots, o *Out, artifact string) int {
 	name := filepath.Base(artifact)
 	if why := verify(artifact); why != "" {
@@ -305,6 +320,10 @@ func InstallArtifact(r Roots, o *Out, artifact string) int {
 	// it holds stays in its own unpacking folder, removed with it.
 	shell := ""
 	if s := filepath.Join(filepath.Dir(artifact), shellArtifactName(ver)); Exists(s) {
+		if !sameOwner(artifact, s) {
+			os.RemoveAll(tmp)
+			return o.Die(Tilde(s) + " does not belong to the owner of " + Tilde(artifact) + ": another user may have put it there; remove it to install the core alone, or install the pair from a folder of your own; nothing was changed")
+		}
 		unpacked := filepath.Join(releases, fmt.Sprintf(".unpacking-shell-%d", os.Getpid()))
 		defer os.RemoveAll(unpacked)
 		shell = filepath.Join(unpacked, "shell")
@@ -341,13 +360,19 @@ func InstallArtifact(r Roots, o *Out, artifact string) int {
 		if err != nil {
 			return o.Die("cannot re-stamp " + release + ": " + err.Error())
 		}
-	} else if err := placeShell(shell, tmp); err != nil {
-		os.RemoveAll(tmp)
-		return o.Die("cannot place the shell in " + tmp + ": " + err.Error() + "; nothing was changed")
-	} else if err := os.Rename(tmp, release); err != nil {
-		os.RemoveAll(tmp)
-		return o.Die("cannot place the release at " + release + ": " + err.Error())
 	} else {
+		var staged [][2]string
+		if shell != "" {
+			staged = [][2]string{{shell, filepath.Join(tmp, "shell")}}
+		}
+		if err := replaceAll(staged); err != nil {
+			os.RemoveAll(tmp)
+			return o.Die("cannot place the shell in " + tmp + ": " + err.Error() + "; nothing was changed")
+		}
+		if err := os.Rename(tmp, release); err != nil {
+			os.RemoveAll(tmp)
+			return o.Die("cannot place the release at " + release + ": " + err.Error())
+		}
 		built = true
 	}
 	if code, ok := activate(r, o, commit, release, built, false); !ok {
@@ -365,8 +390,10 @@ func InstallArtifact(r Roots, o *Out, artifact string) int {
 // is one, or else, when the binary is replaced, stamped ver in place
 // (stampShell). The binary and the stamped shell files are written beside
 // their targets first, and the shell artifact's is unpacked under
-// releases/; the shell is renamed into place, then the binary, so a failed
-// write leaves the release's pair as it was.
+// releases/; then the shell and the binary replace their targets as one
+// step (replaceAll, T233 S15): when a replacement fails, what was already
+// replaced is put back, so the release's pair is as it was, and a put-back
+// that fails is said in the error with where the old one lies.
 func restamp(unpacked, release, ver, shell string) error {
 	_, have := stamp(release)
 	dst := filepath.Join(release, Binary)
@@ -377,53 +404,48 @@ func restamp(unpacked, release, ver, shell string) error {
 			return err
 		}
 	}
+	var staged [][2]string
 	switch {
 	case shell != "":
-		if err := placeShell(shell, release); err != nil {
-			os.Remove(bin)
-			return err
-		}
+		staged = [][2]string{{shell, filepath.Join(release, "shell")}}
 	case bin != "":
-		staged, err := stageShellStamp(release, ver)
-		if err == nil {
-			err = renameStaged(staged)
-		}
-		if err != nil {
+		var err error
+		if staged, err = stageShellStamp(release, ver); err != nil {
 			os.Remove(bin)
 			return err
 		}
 	}
-	if bin == "" {
-		return nil
+	if bin != "" {
+		staged = append(staged, [2]string{bin, dst})
 	}
-	if err := os.Rename(bin, dst); err != nil {
-		os.Remove(bin)
-		return err
-	}
-	return nil
+	return replaceAll(staged)
 }
 
-// placeShell renames the folder shell, unpacked on release's filesystem,
-// into release as its shell/; a shell/ already there is moved aside first
-// and removed once the new one is in place (a leftover is harmless), or put
-// back when the new one cannot be placed. With no shell there is nothing to
-// place.
-func placeShell(shell, release string) error {
-	if shell == "" {
-		return nil
+// sameOwner is whether the user who owns the file core names owns the entry
+// shell names (a link not followed); an owner that cannot be read is
+// another.
+func sameOwner(core, shell string) bool {
+	cfi, err := os.Stat(core)
+	if err != nil {
+		return false
 	}
-	target := filepath.Join(release, "shell")
-	old := fmt.Sprintf("%s.%d.old", target, os.Getpid())
-	os.RemoveAll(old)
-	if err := os.Rename(target, old); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
+	sfi, err := os.Lstat(shell)
+	if err != nil {
+		return false
 	}
-	if err := os.Rename(shell, target); err != nil {
-		os.Rename(old, target)
-		return err
+	c, cok := owner(cfi)
+	s, sok := owner(sfi)
+	return cok && sok && c == s
+}
+
+// owner is the user id that owns the file fi describes, and whether it
+// could be read: a variable, as no test can make a file of another user.
+var owner = func(fi os.FileInfo) (uint32, bool) {
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	if !ok {
+		return 0, false
 	}
-	os.RemoveAll(old)
-	return nil
+	return st.Uid, true
 }
 
 // verify is why artifact does not match the sha256 the .sha256 beside it
