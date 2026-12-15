@@ -266,9 +266,15 @@ func releaseWorkflow(t *testing.T, wf, issuer, identityPattern, prefix string) {
 		sums, at := step(wf, `> "jhon-shell-$VERSION.arm64.sums"`)
 		repro := strings.Index(wf, `run: tools/release/repro.sh build/jhon "$VERSION" "$OUT"`)
 		upload := strings.Index(wf, "uses: actions/upload-artifact@")
-		if at < 0 || !(repro < at && at < upload) {
+		if repro < 0 || at < 0 || upload < 0 || !(repro < at && at < upload) {
 			t.Fatalf("want the arm64 sums step after tools/release/repro.sh and before the upload; at %d, %d, %d", repro, at, upload)
 		}
+		// The sums file is written in $OUT, which is the folder the build
+		// job uploads, so it reaches publish (T233 S36).
+		build, _, _ := strings.Cut(wf[strings.Index(wf, "\n  build:"):], "\n  publish:")
+		match(t, build, `(?m)^      OUT: \$\{\{ github\.workspace \}\}/dist-out$`)
+		up, _ := step(build, "uses: actions/upload-artifact@")
+		match(t, up, `(?m)^          path: dist-out/$`)
 		for _, s := range []string{
 			"if: matrix.arch == 'arm64'",
 			`cd "$OUT"`,
@@ -282,7 +288,7 @@ func releaseWorkflow(t *testing.T, wf, issuer, identityPattern, prefix string) {
 		check, at := step(wf, `sha256sum -c "$sums"`)
 		download := strings.Index(wf, "uses: actions/download-artifact@")
 		create := strings.Index(wf, `gh release create "$TAG"`)
-		if at < 0 || !(download < at && at < create) {
+		if download < 0 || at < 0 || create < 0 || !(download < at && at < create) {
 			t.Fatalf("want the publish job's sums check after the download and before gh release create; at %d, %d, %d", download, at, create)
 		}
 		for _, s := range []string{

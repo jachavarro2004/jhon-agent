@@ -253,7 +253,7 @@ func startPi(argv []string, approve bool) (int, error) {
 		fmt.Fprintf(o.E, "%sjhon:%s %s has no settings.json; %s\n", o.R, o.Z, typed.Shown(dir), typed.Prose(fix))
 		return 1, nil
 	}
-	if !release.IsFile(r.Runtime + "/" + render.ShellDir + "/package.json") {
+	if !release.HasShell(r.Runtime) {
 		o := out()
 		fmt.Fprintf(o.E, "%sjhon:%s %s has no %s/package.json, so pi has no jhon-shell to load; %s\n", o.R, o.Z, typed.Shown(r.Runtime), render.ShellDir, typed.Prose("run `"+shellFix(r)+"` first"))
 		return 1, nil

@@ -34,9 +34,11 @@ func artifactPair(t *testing.T) string {
 	return filepath.Join(dir, ArtifactName("0.3.0", "amd64"))
 }
 
-func TestReleaseInstallRefusesAShellArtifactOfAnotherOwner(t *testing.T) {
-	core := artifactPair(t)
-	shell := filepath.Join(filepath.Dir(core), ShellArtifactName("0.3.0"))
+// shellOfAnotherOwner makes the shell artifact beside core another user's
+// (owner, until the test ends), and returns the refusal InstallArtifact
+// says of it on stderr.
+func shellOfAnotherOwner(t *testing.T, core string) (refusal string) {
+	t.Helper()
 	was := owner
 	t.Cleanup(func() { owner = was })
 	owner = func(fi os.FileInfo) (uint32, bool) {
@@ -46,6 +48,13 @@ func TestReleaseInstallRefusesAShellArtifactOfAnotherOwner(t *testing.T) {
 		}
 		return uid, ok
 	}
+	shell := filepath.Join(filepath.Dir(core), ShellArtifactName("0.3.0"))
+	return "jhon: " + shell + " does not belong to the owner of " + core + ": another user may have put it there; remove it to install the core alone, or install the pair from a folder of your own; nothing was changed\n"
+}
+
+func TestReleaseInstallRefusesAShellArtifactOfAnotherOwner(t *testing.T) {
+	core := artifactPair(t)
+	want := shellOfAnotherOwner(t, core)
 	share := t.TempDir()
 	var w, e bytes.Buffer
 
@@ -53,7 +62,6 @@ func TestReleaseInstallRefusesAShellArtifactOfAnotherOwner(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("InstallArtifact = %d; want 1\nstdout:\n%s\nstderr:\n%s", code, w.String(), e.String())
 	}
-	want := "jhon: " + shell + " does not belong to the owner of " + core + ": another user may have put it there; remove it to install the core alone, or install the pair from a folder of your own; nothing was changed\n"
 	if e.String() != want {
 		t.Errorf("stderr:\n%s\nwant:\n%s", e.String(), want)
 	}
@@ -91,27 +99,67 @@ func TestReleaseInstallTakesAShellArtifactOfTheCoresOwner(t *testing.T) {
 	}
 }
 
-// The shell artifact's own entry is judged: a link, not what it points at.
-func TestSameOwnerJudgesTheLinkItself(t *testing.T) {
-	dir := t.TempDir()
-	core, link := filepath.Join(dir, ArtifactName("0.3.0", "amd64")), filepath.Join(dir, ShellArtifactName("0.3.0"))
-	must(t, os.WriteFile(core, []byte("core"), 0o644))
-	must(t, os.WriteFile(filepath.Join(dir, "target"), []byte("shell"), 0o644))
-	must(t, os.Symlink("target", link))
-	if !sameOwner(core, link) {
-		t.Fatalf("sameOwner(core, a link of the core's owner) = false; want true")
+// T233 S33: the shell artifact is opened once, a link not followed: a
+// link is refused, even to a file of the core's owner, and nothing is
+// unpacked.
+func TestReleaseInstallRefusesAShellArtifactThatIsALink(t *testing.T) {
+	core := artifactPair(t)
+	shell := filepath.Join(filepath.Dir(core), ShellArtifactName("0.3.0"))
+	must(t, os.Rename(shell, filepath.Join(filepath.Dir(core), "real.tar.gz")))
+	must(t, os.Symlink("real.tar.gz", shell))
+	share := t.TempDir()
+	var w, e bytes.Buffer
+
+	code := InstallArtifact(Roots{Share: share, Source: t.TempDir()}, &Out{W: &w, E: &e}, core)
+	if code != 1 {
+		t.Fatalf("InstallArtifact = %d; want 1\nstdout:\n%s\nstderr:\n%s", code, w.String(), e.String())
 	}
+	want := "jhon: " + shell + " is a link: put the file itself beside the core artifact; nothing was changed\n"
+	if e.String() != want {
+		t.Errorf("stderr:\n%s\nwant:\n%s", e.String(), want)
+	}
+	if es := entries(t, filepath.Join(share, "releases")); len(es) != 0 {
+		t.Errorf("releases/ holds %q; want nothing placed or unpacked", es)
+	}
+	if _, err := os.Lstat(filepath.Join(share, "current")); !os.IsNotExist(err) {
+		t.Errorf("current: %v; want no link", err)
+	}
+}
+
+// T233 S33: the bytes whose checksum is checked are the bytes unpacked: a
+// file put in the shell artifact's place once it is open (here when its
+// owner is read) is neither checked nor unpacked; the open one is.
+func TestReleaseInstallUnpacksTheShellArtifactItOpened(t *testing.T) {
+	core := artifactPair(t)
+	shell := filepath.Join(filepath.Dir(core), ShellArtifactName("0.3.0"))
+	other := t.TempDir()
+	must(t, os.MkdirAll(filepath.Join(other, "shell"), 0o755))
+	must(t, os.WriteFile(filepath.Join(other, shellPackage), []byte("{\n  \"name\": \"jhon-shell\",\n  \"version\": \"0.3.0\"\n}\n"), 0o644))
+	must(t, os.WriteFile(filepath.Join(other, "shell", "swapped.ts"), []byte("swapped\n"), 0o644))
+	swapped := filepath.Join(t.TempDir(), "swapped.tar.gz")
+	must(t, tarball(other, swapped, time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC)))
 	was := owner
 	t.Cleanup(func() { owner = was })
 	owner = func(fi os.FileInfo) (uint32, bool) {
-		uid, ok := was(fi)
-		if fi.Mode()&os.ModeSymlink != 0 {
-			uid++
+		if fi.Name() == filepath.Base(shell) && swapped != "" {
+			must(t, os.Rename(swapped, shell))
+			swapped = ""
 		}
-		return uid, ok
+		return was(fi)
 	}
-	if sameOwner(core, link) {
-		t.Errorf("sameOwner(core, a link of another user) = true; want false: the link itself is judged")
+	share := t.TempDir()
+	var w, e bytes.Buffer
+
+	code := InstallArtifact(Roots{Share: share, Source: t.TempDir()}, &Out{W: &w, E: &e}, core)
+	if code != 0 {
+		t.Fatalf("InstallArtifact = %d; want 0\nstdout:\n%s\nstderr:\n%s", code, w.String(), e.String())
+	}
+	if swapped != "" {
+		t.Fatal("the shell artifact's owner was never read")
+	}
+	release := filepath.Join(share, "releases", strings.Repeat("a", 40))
+	if es := entries(t, filepath.Join(release, "shell")); !slices.Equal(es, []string{"package.json"}) {
+		t.Errorf("the release's shell/ holds %q; want the opened artifact's [package.json]", es)
 	}
 }
 
@@ -121,15 +169,7 @@ func TestReleaseInstallJudgesTheOwnerBeforeTheChecksum(t *testing.T) {
 	core := artifactPair(t)
 	shell := filepath.Join(filepath.Dir(core), ShellArtifactName("0.3.0"))
 	must(t, os.WriteFile(shell+".sha256", []byte(strings.Repeat("0", 64)+"  "+filepath.Base(shell)+"\n"), 0o644))
-	was := owner
-	t.Cleanup(func() { owner = was })
-	owner = func(fi os.FileInfo) (uint32, bool) {
-		uid, ok := was(fi)
-		if strings.HasPrefix(fi.Name(), "jhon-shell-") {
-			uid++
-		}
-		return uid, ok
-	}
+	want := shellOfAnotherOwner(t, core)
 	share := t.TempDir()
 	prev := filepath.Join(share, "releases", "prev")
 	must(t, os.MkdirAll(prev, 0o755))
@@ -141,7 +181,6 @@ func TestReleaseInstallJudgesTheOwnerBeforeTheChecksum(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("InstallArtifact = %d; want 1\nstdout:\n%s\nstderr:\n%s", code, w.String(), e.String())
 	}
-	want := "jhon: " + shell + " does not belong to the owner of " + core + ": another user may have put it there; remove it to install the core alone, or install the pair from a folder of your own; nothing was changed\n"
 	if e.String() != want {
 		t.Errorf("stderr:\n%s\nwant:\n%s", e.String(), want)
 	}

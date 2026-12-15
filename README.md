@@ -812,7 +812,7 @@ node for it; a CI job installs and runs it with neither on PATH, and
 | Set up | `jhon setup`: pick the runtimes (Claude Code only, pi only, or both) and the opt-in integrations, check what they need, write the settings, install (with pi on, a release with no `jhon-shell` fetches its own, verified) |
 | Start | `jhon start` (Claude Code) or `jhon start pi` (pi), inside your project |
 | Check | `jhon doctor`: every health check, no network call (`--remote` adds the remote ones) |
-| Update | `jhon update` (verified: sha256 and the release's cosign keyless signature), `jhon update --check`, `jhon update --rollback` |
+| Update | `jhon update` (verified: sha256 and the release's cosign keyless signature; with pi on, the core and its `jhon-shell` are installed together, or nothing is), `jhon update --check`, `jhon update --rollback` |
 | From source | `jhon sync` in a checkout: builds a release from the committed HEAD and installs it |
 
 **Turning off or removing.** A runtime turned off in `[runtimes]` is

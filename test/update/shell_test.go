@@ -135,10 +135,10 @@ func TestInstallStepFetchesTheShell(t *testing.T) {
 	wantCode(t, e.run(t, jhon, []string{"release", "install", filepath.Join(lone, core)}, url), 0)
 	equal(t, len(rel.requests()), 0)
 	current := filepath.Join(share(e.home), "current")
-	release := installedBinary(t, current)
-	commit := filepath.Base(release)
-	releases := filepath.Dir(release)
-	shellDir := filepath.Join(release, "shell")
+	releaseDir := installedBinary(t, current)
+	commit := filepath.Base(releaseDir)
+	releasesDir := filepath.Dir(releaseDir)
+	shellDir := filepath.Join(releaseDir, "shell")
 	installed := filepath.Join(e.home, ".local", "bin", "jhon")
 	orchestrator := filepath.Join(e.home, ".claude", "agents", "jhon-orchestrator.md")
 	if _, err := os.Stat(shellDir); !os.IsNotExist(err) {
@@ -149,7 +149,7 @@ func TestInstallStepFetchesTheShell(t *testing.T) {
 	// temporary files in tmp.
 	step := func(t *testing.T, bin, tmp string, extra ...string) support.Result {
 		t.Helper()
-		return e.run(t, bin, []string{"render-engine", "--install", "--source", release}, append([]string{"JHON_ROOT=" + current, "TMPDIR=" + tmp, url}, extra...)...)
+		return e.run(t, bin, []string{"render-engine", "--install", "--source", releaseDir}, append([]string{"JHON_ROOT=" + current, "TMPDIR=" + tmp, url}, extra...)...)
 	}
 	// fakePi is a pi that records that it ran.
 	fakePi := func(t *testing.T) (pi, seen string) {
@@ -184,6 +184,12 @@ func TestInstallStepFetchesTheShell(t *testing.T) {
 		r := e.run(t, installed, []string{"start", "pi", "--approve-hooks"}, "JHON_PI="+pi, "JHON_ROOT=", "JHON_SOURCE=")
 		wantCode(t, r, 1)
 		equal(t, r.Stderr, "jhon: "+current+" has no shell/package.json, so pi has no jhon-shell to load; run `jhon setup` first\n")
+		equal(t, exists(seen), false)
+		// From a source checkout the fix is jhon sync, whose release holds
+		// the checkout's shell/ (T233 S37).
+		r = e.run(t, installed, []string{"start", "pi", "--approve-hooks"}, "JHON_PI="+pi, "JHON_ROOT=", "JHON_SOURCE="+src)
+		wantCode(t, r, 1)
+		equal(t, r.Stderr, "jhon: "+current+" has no shell/package.json, so pi has no jhon-shell to load; run `jhon sync` first\n")
 		equal(t, exists(seen), false)
 	})
 
@@ -241,7 +247,7 @@ func TestInstallStepFetchesTheShell(t *testing.T) {
 			equal(t, exists(orchestrator), true)
 			equal(t, exists(shellDir), false)
 			sameSnapshot(t, snapshot(t, e.home), before)
-			equal(t, strings.Join(entryNames(t, releases), " "), commit)
+			equal(t, strings.Join(entryNames(t, releasesDir), " "), commit)
 			equal(t, strings.Join(entryNames(t, tmp), " "), "")
 		})
 	}
@@ -251,9 +257,28 @@ func TestInstallStepFetchesTheShell(t *testing.T) {
 		if err := os.Remove(orchestrator); err != nil {
 			t.Fatal(err)
 		}
+		// The render runs first: when the shell is first asked for, the
+		// Claude Code projection is already written (T233 S37).
+		first := ""
+		rel.mu.Lock()
+		rel.seen = func(p string) {
+			if first == "" {
+				first = fmt.Sprintf("%s, orchestrator written: %t", p, exists(orchestrator))
+			}
+		}
+		rel.mu.Unlock()
+		defer func() {
+			rel.mu.Lock()
+			rel.seen = nil
+			rel.mu.Unlock()
+		}()
 		tmp := temp(t)
 		r := step(t, jhon, tmp)
 		wantCode(t, r, 0)
+		rel.mu.Lock()
+		got := first
+		rel.mu.Unlock()
+		equal(t, got, "/tags/v0.1.0, orchestrator written: true")
 		equal(t, strings.Join(rel.requests(), " "), "/tags/v0.1.0 /dl/"+shell+" /dl/"+shell+".sha256 /dl/"+shell+".sigstore.json")
 		match(t, r.Stdout, `(?m)^  ok    fetched `+regexp.QuoteMeta(shell+", sha256 and signature verified (signed by "+signer+"), and placed it at ~/.local/share/jhon/releases/"+commit+"/shell")+`$`)
 		equal(t, exists(orchestrator), true)
@@ -266,7 +291,7 @@ func TestInstallStepFetchesTheShell(t *testing.T) {
 		}
 		match(t, support.Read(t, filepath.Join(shellDir, "package.json")), `(?m)^  "version": "0\.1\.0",$`)
 		match(t, e.run(t, installed, []string{"doctor"}).Stdout, `(?m)^  ok    pi \(jhon-shell\) 0\.1\.0 speaks `)
-		equal(t, strings.Join(entryNames(t, releases), " "), commit)
+		equal(t, strings.Join(entryNames(t, releasesDir), " "), commit)
 		equal(t, strings.Join(entryNames(t, tmp), " "), "")
 	})
 
@@ -300,7 +325,7 @@ func TestInstallStepFetchesTheShell(t *testing.T) {
 		}
 		match(t, lastLine(r.Stderr), "^jhon: cannot install "+regexp.QuoteMeta(shell)+`, the jhon-shell pi loads: cannot reach http://127\.0\.0\.1:1/tags/v0\.1\.0: .*connection refused`+regexp.QuoteMeta(fix)+"$")
 		equal(t, fmt.Sprint(files(t, shellDir)), fmt.Sprint(stray))
-		equal(t, strings.Join(entryNames(t, releases), " "), commit)
+		equal(t, strings.Join(entryNames(t, releasesDir), " "), commit)
 		equal(t, strings.Join(entryNames(t, tmp), " "), "")
 
 		rel.requests()
@@ -308,9 +333,9 @@ func TestInstallStepFetchesTheShell(t *testing.T) {
 		wantCode(t, r, 0)
 		equal(t, strings.Join(rel.requests(), " "), "/tags/v0.1.0 /dl/"+shell+" /dl/"+shell+".sha256 /dl/"+shell+".sigstore.json")
 		equal(t, fmt.Sprint(files(t, shellDir)), fmt.Sprint(files(t, filepath.Join(want, "shell"))))
-		equal(t, strings.Join(entryNames(t, releases), " "), commit)
+		equal(t, strings.Join(entryNames(t, releasesDir), " "), commit)
 		// The stray shell/ replaceAll moved aside is gone too.
-		for _, n := range entryNames(t, release) {
+		for _, n := range entryNames(t, releaseDir) {
 			if strings.HasSuffix(n, ".old") {
 				t.Errorf("%s is left in the release", n)
 			}

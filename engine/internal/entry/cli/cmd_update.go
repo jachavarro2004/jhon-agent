@@ -144,6 +144,9 @@ func updatePlain(r release.Roots, c *update.Client, check, asJSON bool) int {
 		return done("available", l.Version, c.Current)
 	}
 	verified := func(signer string) { o.OK("sha256 and signature verified: signed by " + signer) }
+	// With pi on the fetch brings the shell beside a core that has none,
+	// and the pair is installed or nothing is (T233 S31).
+	c.Pi, _ = settings.RuntimeOn("pi")
 	if _, err := c.Install(ctx, r, o, l, verified); err != nil {
 		return failed(l.Version, err)
 	}
@@ -299,6 +302,7 @@ func (u *tuiUpdater) Latest() (setupui.Release, error) {
 	if u.dir, err = os.MkdirTemp("", "jhon-update-"); err != nil {
 		return rel, err
 	}
+	u.c.Pi, _ = settings.RuntimeOn("pi")
 	artifact, signer, err := u.c.Fetch(context.Background(), l, u.dir)
 	u.artifact, u.fetchErr = artifact, err
 	if err == nil {

@@ -141,12 +141,14 @@ func snapshot(t *testing.T, home string) map[string]string {
 
 // releases is a fake GitHub: /latest is the latest release's JSON, naming
 // the assets it holds, served under /dl/; /tags/<its tag> is the same JSON,
-// as GitHub answers a release by its tag. asked is every path requested.
+// as GitHub answers a release by its tag. asked is every path requested;
+// seen, when set, hears each as it is asked.
 type releases struct {
 	mu     sync.Mutex
 	tag    string
 	assets map[string][]byte
 	asked  []string
+	seen   func(path string)
 }
 
 // requests is every path asked since the last call, and forgets them.
@@ -169,6 +171,9 @@ func (r *releases) handler(base *string) http.Handler {
 		r.mu.Lock()
 		defer r.mu.Unlock()
 		r.asked = append(r.asked, req.URL.Path)
+		if r.seen != nil {
+			r.seen(req.URL.Path)
+		}
 		if req.URL.Path == "/latest" || req.URL.Path == "/tags/"+r.tag {
 			var assets []map[string]string
 			for n := range r.assets {

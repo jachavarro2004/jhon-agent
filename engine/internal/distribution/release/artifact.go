@@ -50,6 +50,11 @@ func ArtifactName(version, arch string) string {
 // ShellArtifactName is the shell artifact of version, for every arch.
 func ShellArtifactName(version string) string { return fmt.Sprintf("jhon-shell-%s.tar.gz", version) }
 
+// HasShell is whether the release directory release has its jhon-shell:
+// a shell/package.json, the file doctor and `jhon start pi` read and
+// without which the install step fetches the shell (T233 S25, S29).
+func HasShell(release string) bool { return IsFile(filepath.Join(release, shellPackage)) }
+
 // Pack is `jhon release pack`: the artifacts of the source's committed HEAD,
 // at ver (DevVersion when empty), in outDir (ArtifactsDir when empty: never
 // the checkout, which the next pack needs clean), its Go tests passed. A
@@ -279,8 +284,13 @@ func sha256File(p string) (string, error) {
 		return "", err
 	}
 	defer f.Close()
+	return sha256Of(f)
+}
+
+// sha256Of is the sha256 of what r holds, in hex.
+func sha256Of(r io.Reader) (string, error) {
 	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
+	if _, err := io.Copy(h, r); err != nil {
 		return "", err
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
@@ -292,15 +302,16 @@ func sha256File(p string) (string, error) {
 // another version, as a synced dev build of the same commit does), and activate it as sync does (the renderer's
 // preflight, current, the runtime projections). The shell artifact of the
 // version the artifact's binary reports, jhon-shell-<version>.tar.gz, when
-// it lies beside it, is refused unless the artifact's owner owns it (its own
-// entry, a link not followed: T233 S16), verified the same way, unpacked
-// apart, refused unless its shell/package.json is stamped that version, and
-// placed as the release's shell/ before the release is activated (T233 S11,
-// S12); with none the core is installed alone. A failed check or unpack
+// it lies beside it, is opened once without waiting, a link refused, and
+// refused unless the artifact's owner owns the open file and it is a
+// regular file (T233 S16, S33); verified the same
+// way and unpacked apart from that open file, refused unless its
+// shell/package.json is stamped that version, and placed as the release's
+// shell/ before the release is activated (T233 S11, S12); with none the core is installed alone. A failed check or unpack
 // changes nothing; earlier releases stay for a rollback.
 func InstallArtifact(r Roots, o *Out, artifact string) int {
 	name := filepath.Base(artifact)
-	if why := verify(artifact); why != "" {
+	if why := verify(artifact, nil); why != "" {
 		return o.Die(why + "; nothing was changed")
 	}
 	releases := filepath.Join(r.Share, "releases")
@@ -308,7 +319,7 @@ func InstallArtifact(r Roots, o *Out, artifact string) int {
 		return o.Die("cannot create " + releases + ": " + err.Error())
 	}
 	tmp := filepath.Join(releases, fmt.Sprintf(".unpacking-%d", os.Getpid()))
-	if why := unpack(o, artifact, tmp); why != "" {
+	if why := unpack(o, artifact, nil, tmp); why != "" {
 		return o.Die(why + "; nothing was changed")
 	}
 	commit, ver := stamp(tmp)
@@ -320,14 +331,10 @@ func InstallArtifact(r Roots, o *Out, artifact string) int {
 	// it holds stays in its own unpacking folder, removed with it.
 	shell := ""
 	if s := filepath.Join(filepath.Dir(artifact), ShellArtifactName(ver)); Exists(s) {
-		if !sameOwner(artifact, s) {
-			os.RemoveAll(tmp)
-			return o.Die(Tilde(s) + " does not belong to the owner of " + Tilde(artifact) + ": another user may have put it there; remove it to install the core alone, or install the pair from a folder of your own; nothing was changed")
-		}
 		unpacked := filepath.Join(releases, fmt.Sprintf(".unpacking-shell-%d", os.Getpid()))
 		defer os.RemoveAll(unpacked)
 		var why string
-		if shell, why = unpackShell(o, s, unpacked, ver); why != "" {
+		if shell, why = unpackShell(o, artifact, s, unpacked, ver); why != "" {
 			os.RemoveAll(tmp)
 			return o.Die(why + "; nothing was changed")
 		}
@@ -364,17 +371,39 @@ func InstallArtifact(r Roots, o *Out, artifact string) int {
 	return 0
 }
 
-// unpackShell verifies the shell artifact s against the .sha256 beside it,
-// unpacks it apart into dir (made anew) and returns dir's shell/, refused
-// unless it is a folder whose package.json is stamped ver, the core's (T233
-// S3, S11): why says what failed, "" when it is the shell of ver. Both the
-// shell artifact beside a core (InstallArtifact) and the one a release's
-// binary fetched (PlaceShell) are judged here.
-func unpackShell(o *Out, s, dir, ver string) (shell, why string) {
+// unpackShell opens the shell artifact s once, without waiting (a FIFO
+// does not block it) and a link not followed but refused (T233 S33); when
+// core is given, refuses it unless the owner of core owns the open file
+// (S16); refuses an open file that is not a regular file; verifies it
+// against the .sha256 beside s, unpacks the same open file apart into dir
+// (made anew) and returns dir's shell/, refused unless it is a folder whose
+// package.json is stamped ver, the core's (S3, S11): why says what failed,
+// "" when it is the shell of ver. Both the shell artifact beside a core
+// (InstallArtifact) and the one a release's binary fetched (PlaceShell, no
+// core) are judged here.
+func unpackShell(o *Out, core, s, dir, ver string) (shell, why string) {
 	shell = filepath.Join(dir, "shell")
-	why = verify(s)
+	f, err := os.OpenFile(s, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if errors.Is(err, syscall.ELOOP) {
+		return shell, Tilde(s) + " is a link: put the file itself beside the core artifact"
+	}
+	if err != nil {
+		return shell, "cannot read " + Tilde(s) + ": " + err.Error()
+	}
+	defer f.Close()
+	if core != "" && !sameOwner(core, f) {
+		return shell, Tilde(s) + " does not belong to the owner of " + Tilde(core) + ": another user may have put it there; remove it to install the core alone, or install the pair from a folder of your own"
+	}
+	fi, err := f.Stat()
+	if err != nil {
+		return shell, "cannot read " + Tilde(s) + ": " + err.Error()
+	}
+	if !fi.Mode().IsRegular() {
+		return shell, Tilde(s) + " is not a regular file: put the file itself beside the core artifact"
+	}
+	why = verify(s, f)
 	if why == "" {
-		why = unpack(o, s, dir)
+		why = unpack(o, s, f, dir)
 	}
 	if fi, err := os.Lstat(shell); why == "" && (err != nil || !fi.IsDir()) {
 		why = filepath.Base(s) + " holds no shell/ folder"
@@ -403,7 +432,7 @@ func unpackShell(o *Out, s, dir, ver string) (shell, why string) {
 func PlaceShell(o *Out, release, s, ver string) error {
 	unpacked := filepath.Join(filepath.Dir(release), fmt.Sprintf(".unpacking-shell-%d", os.Getpid()))
 	defer os.RemoveAll(unpacked)
-	shell, why := unpackShell(o, s, unpacked, ver)
+	shell, why := unpackShell(o, "", s, unpacked, ver)
 	if why != "" {
 		return errors.New(why)
 	}
@@ -447,15 +476,14 @@ func restamp(unpacked, release, ver, shell string) error {
 	return replaceAll(staged)
 }
 
-// sameOwner is whether the user who owns the file core names owns the entry
-// shell names (a link not followed); an owner that cannot be read is
-// another.
-func sameOwner(core, shell string) bool {
+// sameOwner is whether the user who owns the file core names owns the open
+// file shell (T233 S33); an owner that cannot be read is another.
+func sameOwner(core string, shell *os.File) bool {
 	cfi, err := os.Stat(core)
 	if err != nil {
 		return false
 	}
-	sfi, err := os.Lstat(shell)
+	sfi, err := shell.Stat()
 	if err != nil {
 		return false
 	}
@@ -474,15 +502,20 @@ var owner = func(fi os.FileInfo) (uint32, bool) {
 	return st.Uid, true
 }
 
-// verify is why artifact does not match the sha256 the .sha256 beside it
-// names; "" when it does.
-func verify(artifact string) string {
+// verify is why artifact, read from the open file f when given (T233 S33),
+// does not match the sha256 the .sha256 beside it names; "" when it does.
+func verify(artifact string, f *os.File) string {
 	b, err := os.ReadFile(artifact + ".sha256")
 	if err != nil {
 		return "no checksum beside the artifact: " + Tilde(artifact) + ".sha256"
 	}
 	want, _, _ := strings.Cut(strings.TrimSpace(string(b)), " ")
-	got, err := sha256File(artifact)
+	var got string
+	if f == nil {
+		got, err = sha256File(artifact)
+	} else {
+		got, err = sha256Of(f)
+	}
 	if err != nil {
 		return "cannot read " + Tilde(artifact) + ": " + err.Error()
 	}
@@ -492,15 +525,25 @@ func verify(artifact string) string {
 	return ""
 }
 
-// unpack is why the gzipped tar artifact cannot be unpacked into dir, made
-// anew, by the system tar (its output to o.E, and dir removed); "" when it
-// is unpacked.
-func unpack(o *Out, artifact, dir string) string {
+// unpack is why the gzipped tar artifact, read from the open file f from
+// its start when given (T233 S33), cannot be unpacked into dir, made anew,
+// by the system tar (its output to o.E, and dir removed); "" when it is
+// unpacked.
+func unpack(o *Out, artifact string, f *os.File, dir string) string {
 	os.RemoveAll(dir)
 	if err := os.Mkdir(dir, 0o777); err != nil {
 		return "cannot create " + dir + ": " + err.Error()
 	}
-	if b, err := exec.Command("tar", "-xzf", artifact, "-C", dir).CombinedOutput(); err != nil {
+	cmd := exec.Command("tar", "-xzf", artifact, "-C", dir)
+	if f != nil {
+		if _, err := f.Seek(0, io.SeekStart); err != nil {
+			os.RemoveAll(dir)
+			return "cannot read " + Tilde(artifact) + ": " + err.Error()
+		}
+		cmd = exec.Command("tar", "-xzf", "-", "-C", dir)
+		cmd.Stdin = f
+	}
+	if b, err := cmd.CombinedOutput(); err != nil {
 		fmt.Fprintf(o.E, "%s\n", Substituted(b))
 		os.RemoveAll(dir)
 		return "cannot unpack " + filepath.Base(artifact)

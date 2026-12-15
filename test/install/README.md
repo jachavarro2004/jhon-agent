@@ -51,8 +51,9 @@ bytes on every arch: `jhon-shell-X.Y.Z.tar.gz` (the folder `shell/`, its
 stamped X.Y.Z), its `.sha256`, and its SBOM `jhon-shell-X.Y.Z.spdx.json`
 (`shell/package-lock.json`'s packages that are not dev-only, none today).
 `jhon release install` makes it the release's `shell/` when it lies beside
-the core, and refuses one whose checksum or version does not match the
-core's, or that another user than the core's owner owns (another user may
+the core, and refuses one that is a link or not a regular file (put the file
+itself there), whose checksum or version does not match the core's, or that
+another user than the core's owner owns (another user may
 have put it there: remove it to install the core alone, or install the pair
 from a folder of your own); a refusal changes nothing. Over a release
 already there, its shell and binary are replaced as one step: when one
@@ -60,10 +61,17 @@ replacement fails, the other is put back. `jhon release pack` refuses a
 commit with no `shell/` folder before it builds, and packs nothing. The
 workflow publishes the amd64 build's shell artifact; the arm64 build packs
 it too and hands on only its sha256 sums, and the release is not created
-unless the two are the same bytes. The installers do not fetch it yet: a
-release installed with them has no `shell/` until, with pi on, its own binary
-fetches the shell of its version in its install step
-(`prose/contracts/components.md`).
+unless the two are the same bytes.
+
+The installers download only the core. `install.sh` checks a signature only
+when cosign is installed, so it leaves the shell to the binary it installs:
+with pi on, that binary's install step fetches `jhon-shell-X.Y.Z.tar.gz` of
+its version and always checks its sha256 and its signature
+(`prose/contracts/components.md`); `install.ps1` gets the same through
+`install.sh`. When that fetch fails, jhon is installed and active with every
+other runtime, and the step fails naming the artifact and why: run
+`jhon setup` once the cause is fixed, and it fetches the shell. `jhon update`
+downloads the shell beside the core and installs the pair, or nothing.
 
 ## Reproducible builds
 

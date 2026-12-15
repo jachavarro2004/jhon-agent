@@ -128,10 +128,12 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            open), then
                            write the settings and install the runtimes from the
                            active release; with pi on, a released version's
-                           install step first fetches the jhon-shell of its
-                           version when the release has no
-                           shell/package.json (a core installed alone; a
-                           shell/ without it is replaced), its sha256 and
+                           install step, once the runtimes are installed,
+                           fetches the jhon-shell of its version when the
+                           release has no shell/package.json (a core
+                           installed alone by an older updater, release
+                           install or the installer; a shell/ without it
+                           is replaced), its sha256 and
                            its cosign keyless signature (the release
                            workflow) checked; when it cannot (no
                            network, no such asset, a check or the version
@@ -231,13 +233,18 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            the latest release of jachavarro2004/jhon-agent
                            and install it when newer, after its sha256 and its
                            cosign keyless signature (the release workflow)
-                           verify; a failure up to the switch of current
-                           changes nothing; with pi on, the new release's
-                           binary then fetches its jhon-shell in its install
-                           step, as jhon setup does, and when that fails it
-                           exits 1 with the new release active and no
-                           jhon-shell: run jhon setup once the cause is
-                           fixed; --check only
+                           verify; with pi on and a core artifact that
+                           holds no shell/, jhon-shell-<v>.tar.gz, its
+                           .sha256 and .sigstore.json, found by name in the
+                           same release, are downloaded beside it, verified
+                           the same way, and the pair is installed before
+                           current is switched (a core that holds shell/, a
+                           release from before the two artifacts, installs
+                           as it did; with pi off no shell is downloaded);
+                           any failure (a missing asset, the checksum, the
+                           signature, the shell's version) changes nothing,
+                           exit 1, and what was active stays active; --check
+                           only
                            reports; exit 0 up to date, updated, or no stable
                            release yet (--json status no-release), 1 failed;
                            a development build (0.0.0-dev, from jhon sync)
@@ -544,8 +551,12 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            preflight, switch current and install as sync does;
                            jhon-shell-<v>.tar.gz of the same version beside
                            it, verified the same way, is the release's shell/,
-                           refused unless stamped <v> and owned by the
-                           artifact's owner; with none, the core alone, and
+                           opened once and refused when it is a link or
+                           not a regular file (put the file itself beside
+                           the core) or unless owned by the artifact's
+                           owner and stamped <v>, its
+                           owner, checksum and unpack all of that one open
+                           file; with none, the core alone, and
                            then, with pi on, the release's binary (a
                            released version) fetches jhon-shell-<v>.tar.gz,
                            its .sha256 and .sigstore.json from release <v>
