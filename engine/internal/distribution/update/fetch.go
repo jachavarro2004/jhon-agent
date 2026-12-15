@@ -1,6 +1,8 @@
 package update
 
 import (
+	"archive/tar"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -150,4 +153,33 @@ func stamped(artifact, dir string) (string, error) {
 		return "", fmt.Errorf("%s's %s reports no version", name, release.Binary)
 	}
 	return v.Version, nil
+}
+
+// holdsShell is whether the tarball artifact holds shell/package.json, as a
+// core of a release from before the two artifacts does (T233 S31): its
+// entries are read, nothing is unpacked.
+func holdsShell(artifact string) (bool, error) {
+	name := filepath.Base(artifact)
+	f, err := os.Open(artifact)
+	if err != nil {
+		return false, err
+	}
+	defer f.Close()
+	zr, err := gzip.NewReader(f)
+	if err != nil {
+		return false, fmt.Errorf("cannot read %s: %v", name, err)
+	}
+	tr := tar.NewReader(zr)
+	for {
+		h, err := tr.Next()
+		if err == io.EOF {
+			return false, nil
+		}
+		if err != nil {
+			return false, fmt.Errorf("cannot read %s: %v", name, err)
+		}
+		if path.Clean(h.Name) == "shell/package.json" {
+			return true, nil
+		}
+	}
 }

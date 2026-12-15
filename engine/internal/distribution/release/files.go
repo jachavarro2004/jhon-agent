@@ -37,10 +37,11 @@ func stageBytes(b []byte, dst string, mode os.FileMode) (string, error) {
 var rename = os.Rename
 
 // kept is what a target held before replaceAll replaced it: none (old is
-// ""), a copy at old of the file it held, or what it held moved aside to old.
+// ""), a copy at old of the file it held, or what it held moved aside to old;
+// replaced, once the staged entry was renamed over it.
 type kept struct {
-	target, old string
-	moved       bool
+	target, old     string
+	moved, replaced bool
 }
 
 // replaceAll renames each staged entry (a file stageFile or stageBytes
@@ -54,6 +55,10 @@ type kept struct {
 // renamed are removed, and the error is returned, with every put-back that
 // failed, its target and where what it held lies. On success the kept
 // copies are removed.
+//
+// The entry whose rename failed is in held on purpose, appended before its
+// rename: a folder keep moved aside is put back that way; a regular file
+// was never replaced, and putBack only removes its copy (T233 S34).
 func replaceAll(staged [][2]string) error {
 	var held []kept
 	for i, s := range staged {
@@ -66,6 +71,7 @@ func replaceAll(staged [][2]string) error {
 			removeStaged(staged[i:])
 			return putBack(held, err)
 		}
+		held[len(held)-1].replaced = true
 	}
 	for _, k := range held {
 		if k.old != "" {
@@ -91,7 +97,7 @@ func keep(target string) (kept, error) {
 		return kept{}, err
 	}
 	if !fi.Mode().IsRegular() {
-		return kept{target, old, true}, rename(target, old)
+		return kept{target: target, old: old, moved: true}, rename(target, old)
 	}
 	b, err := os.ReadFile(target)
 	if err == nil {
@@ -108,10 +114,17 @@ func keep(target string) (kept, error) {
 }
 
 // putBack gives each target in held, last first, what it held, and returns
-// err with every put-back that failed.
+// err with every put-back that failed. A target that still holds it, never
+// replaced and not moved aside, keeps it: only its copy, if any, is removed.
 func putBack(held []kept, err error) error {
 	for i := len(held) - 1; i >= 0; i-- {
 		k := held[i]
+		if !k.replaced && !k.moved {
+			if k.old != "" {
+				os.Remove(k.old)
+			}
+			continue
+		}
 		if k.old == "" {
 			if rerr := os.RemoveAll(k.target); rerr != nil {
 				err = fmt.Errorf("%w; cannot remove %s, which held nothing: %v", err, k.target, rerr)

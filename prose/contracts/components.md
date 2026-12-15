@@ -38,17 +38,29 @@ runtimes off. `jhon setup` picks the runtimes and jhon-studio;
 The shell lives in the release's `shell/`, so the one `current` link
 activates the pair. `jhon sync` takes the checkout's `shell/`;
 `jhon release install` takes `jhon-shell-<version>.tar.gz` lying beside the
-core. A core
-installed alone (`jhon update` and the installers download only the core)
-gets it from its own binary: with pi on, a released version, in the step
-that installs the runtimes from the release (`jhon render-engine --install`,
-which activation and `jhon setup`'s Install step run), fetches
+core, opened once without waiting (a link, or what is not a regular file
+such as a FIFO, is refused), its owner, checksum and unpack all
+of that one open file. `jhon update` (plain, `--json`, the update screens
+and setup's), with pi on and a core artifact that holds no `shell/`,
+downloads the shell's three assets, found by name in the same release,
+beside the core, verifies them as it verifies the core (the sha256, then the
+cosign keyless signature of the release workflow), and installs the pair
+before `current` is switched: any failure (a missing asset, the checksum,
+the signature, the version stamped in the shell) changes nothing, and what
+was active stays active. A core that holds `shell/` (a release from before
+the two artifacts) installs as it did; with pi off no shell is downloaded.
+A core installed alone (by an updater that knows one artifact, by
+`jhon release install` of a core alone, or by the installers, which
+download only the core) gets it from its own binary: with pi on, a released
+version, in the step that installs the runtimes from the release
+(`jhon render-engine --install`, which activation and `jhon setup`'s Install
+step run), once the runtimes are installed, fetches
 `jhon-shell-<version>.tar.gz` with its sha256 file and its cosign bundle
 from release `<version>`, checks the sha256, the cosign keyless signature (the
 release workflow, as for the core) and the version stamped in it, and places
 it as the release's `shell/` (a `shell/` with no `shell/package.json` is
-replaced). When it cannot, the other runtimes are still
-installed, then the step fails naming the artifact, why, and the fix (run
+replaced). When it cannot, the other runtimes are installed already, and
+the step fails naming the artifact, why, and the fix (run
 `jhon setup` again); nothing of the fetch is left, and a `shell/` it would
 have replaced is as it was. With pi off, a `shell/package.json` already
 there, or a development build, nothing is fetched. While the active release

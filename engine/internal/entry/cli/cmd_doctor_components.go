@@ -118,7 +118,7 @@ func (d doctor) shellComponent() {
 		// A missing file is what the install step fetches (T233 S25,
 		// S29); one there that cannot be read is not replaced by it.
 		fix := "jhon sync"
-		if !release.IsFile(file) {
+		if !release.HasShell(d.r.Runtime) {
 			fix = shellFix(d.r)
 		}
 		o.Warn(fmt.Sprintf("pi (jhon-shell): %s cannot be read (%v), so pi has no jhon-shell to load — run '%s'", file, err, fix))

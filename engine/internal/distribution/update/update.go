@@ -3,7 +3,10 @@
 // with the version stamped into this binary, downloads the tarball, its
 // .sha256 and its .sigstore.json, verifies the sha256 and then the cosign
 // keyless signature with sigstore-go against the expected signer, and hands
-// the verified artifact to release.InstallArtifact, which activates it.
+// the verified artifact to release.InstallArtifact, which activates it;
+// with pi on, the shell artifact of the same release comes beside a core
+// that has no shell/, verified the same way, and the pair is installed
+// (T233 S31).
 // Rollback re-activates an earlier release kept on disk.
 //
 // Any failure before the install (the network, a missing asset, the
@@ -45,11 +48,15 @@ type Asset struct{ Name, URL string }
 
 // Latest is the latest release: its version (the tag without its v), the
 // date it was published, the bullet lines of its notes, and this machine's
-// tarball with its checksum and its signature bundle.
+// tarball with its checksum and its signature bundle; and the shell
+// artifact's three assets, found by their exact names in the same release,
+// or why they are not there (T233 S31), which only Fetch with Pi on reads.
 type Latest struct {
 	Version, Date        string
 	Notes                []string
 	Tarball, Sum, Bundle Asset
+	shell                []Asset
+	shellErr             error
 }
 
 // Client finds, downloads and verifies releases.
@@ -62,6 +69,11 @@ type Client struct {
 	// https, and a release marked pre-release: the default;
 	// JHON_RELEASES_URL (the tests', an rc's) lifts both.
 	HTTPSOnly bool
+	// Pi is whether the pi runtime is on (settings.RuntimeOn, as the install
+	// step reads it), set by the caller before Fetch: Fetch then brings the
+	// shell artifact beside a core that holds no shell/package.json (T233
+	// S31).
+	Pi bool
 	// trust is the verifier's trusted material and policy: the Sigstore
 	// public-good instance in production; tests inject a virtual one.
 	trust func() (Trust, error)
@@ -133,6 +145,7 @@ func (c *Client) Latest(ctx context.Context) (Latest, error) {
 		return l, err
 	}
 	l.Tarball, l.Sum, l.Bundle = as[0], as[1], as[2]
+	l.shell, l.shellErr = c.find(v, gh, release.ShellArtifactName(v))
 	return l, nil
 }
 
@@ -175,6 +188,13 @@ func (c *Client) find(v string, gh ghRelease, name string) ([]Asset, error) {
 // its size limit, verifies the sha256, then the signature, then that the
 // tarball's jhon is stamped l's version, and returns the tarball's path (its
 // .sha256 beside it, as release.InstallArtifact reads it) and who signed it.
+// With Pi on and a tarball that holds no shell/package.json (a release from
+// before the two artifacts holds it, and installs as it did), the shell
+// artifact of release l and its .sha256 and .sigstore.json are downloaded
+// and verified the same way into dir, beside the tarball, where
+// release.InstallArtifact takes them and installs the pair, its stamped
+// version checked, before anything is activated (T233 S31); one missing or
+// failing fails Fetch.
 func (c *Client) Fetch(ctx context.Context, l Latest, dir string) (artifact, signer string, err error) {
 	artifact, signer, err = c.verified(ctx, l.Tarball, l.Sum, l.Bundle, dir)
 	if err != nil {
@@ -186,6 +206,18 @@ func (c *Client) Fetch(ctx context.Context, l Latest, dir string) (artifact, sig
 	}
 	if v != l.Version {
 		return "", "", fmt.Errorf("%s holds jhon %s, not the release's %s", l.Tarball.Name, v, l.Version)
+	}
+	if !c.Pi {
+		return artifact, signer, nil
+	}
+	if has, err := holdsShell(artifact); err != nil || has {
+		return artifact, signer, err
+	}
+	if l.shellErr != nil {
+		return "", "", l.shellErr
+	}
+	if _, _, err := c.verified(ctx, l.shell[0], l.shell[1], l.shell[2], dir); err != nil {
+		return "", "", err
 	}
 	return artifact, signer, nil
 }

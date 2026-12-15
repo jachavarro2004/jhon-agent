@@ -24,19 +24,21 @@ import (
 // `jhon release install` and `jhon sync`, and `jhon setup`'s Install step),
 // and there the binary makes its release a pair (T233 S25-S28): with pi on,
 // a released version and no shell/package.json in the release (the file
-// doctor and `jhon start pi` read), it first fetches its own
-// version's jhon-shell, verified, into the release (fetchShell). The render
-// then runs as before, for every runtime; a fetch that failed fails the
-// step after it, with the fix.
+// doctor and `jhon start pi` read), it fetches its own version's
+// jhon-shell, verified, into the release (fetchShell). The render runs
+// first, as before, for every runtime (pi's names the release's shell/ by
+// its path and reads nothing in it), so a fetch that hangs or is
+// interrupted leaves every runtime installed (T233 S37); a fetch that
+// failed then fails the step, with the fix.
 func init() {
 	register("render-engine", func(argv []string) (int, error) {
 		root := release.Locate().Runtime
 		o := out()
+		code := render.Run(root, argv, os.Stdout, os.Stderr)
 		var fetched error
 		if needsShell(root, argv) {
 			fetched = fetchShell(o, root)
 		}
-		code := render.Run(root, argv, os.Stdout, os.Stderr)
 		if fetched != nil {
 			o.Die("cannot install " + release.ShellArtifactName(version.Version) + ", the jhon-shell pi loads: " + fetched.Error() + "; run 'jhon setup' again once that is fixed")
 			code = max(code, 1)
@@ -48,10 +50,12 @@ func init() {
 // needsShell is whether the install from the release at root fetches its
 // shell first: an --install, with pi on, by a released version (a
 // development build has no published release, as for `jhon update`), into a
-// release with no shell/package.json: no shell/, or one without it, which
-// the fetched shell replaces.
+// release with no shell/package.json (release.HasShell): no shell/, or one
+// without it, which the fetched shell replaces. Settings that cannot be
+// read leave pi at its default, settings.RuntimeOn's detection (~/.pi or
+// pi on PATH), so the step then fetches when pi is there.
 func needsShell(root string, argv []string) bool {
-	if !slices.Contains(argv, "--install") || release.IsFile(filepath.Join(root, render.ShellDir, "package.json")) || update.IsDev(version.Version) {
+	if !slices.Contains(argv, "--install") || release.HasShell(root) || update.IsDev(version.Version) {
 		return false
 	}
 	on, _ := settings.RuntimeOn("pi")

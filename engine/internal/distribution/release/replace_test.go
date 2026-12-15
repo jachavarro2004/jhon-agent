@@ -242,3 +242,16 @@ func TestReplaceAllRemovesATargetThatHeldNothingWhenALaterOneFails(t *testing.T)
 	}
 	wantABCAsBefore(t, dir)
 }
+
+// T233 S34: a regular file whose replacement failed was never replaced: its
+// kept copy is removed, not renamed over it, so no put-back of it can fail
+// or be reported.
+func TestReplaceAllDropsTheCopyOfAFileItNeverReplaced(t *testing.T) {
+	dir, staged := abc(t)
+	a := staged["a"][1]
+	failRename(t, func(from, to string) bool { return to == a })
+	if err := replaceAll([][2]string{staged["a"], staged["b"], staged["c"]}); err != errInjected {
+		t.Fatalf("replaceAll = %v; want %v and nothing more", err, errInjected)
+	}
+	wantABCAsBefore(t, dir)
+}

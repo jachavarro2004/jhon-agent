@@ -190,8 +190,19 @@ func TestUpdate(t *testing.T) {
 		state := "XDG_STATE_HOME=" + filepath.Join(e.home, ".local", "state")
 		port, from, stop := dashboardOf(t, installed, support.Env("HOME="+e.home, state, "XDG_CACHE_HOME="+filepath.Join(e.home, ".cache")))
 		defer stop()
+		// The release serves its shell too: with pi off none of it is asked
+		// for (T233 S31).
+		a := assets("0.2.0")
+		for _, n := range []string{shellName("0.2.0"), shellName("0.2.0") + ".sha256"} {
+			a[n] = read(n)
+		}
+		a[shellName("0.2.0")+".sigstore.json"] = signBundle(t, vs, workflow, read(shellName("0.2.0")))
+		rel.set("v0.2.0", a)
+		defer rel.set("v0.2.0", assets("0.2.0"))
+		rel.requests()
 		r := e.run(t, jhon, []string{"update"}, url, state)
 		wantCode(t, r, 0)
+		equal(t, strings.Join(rel.requests(), " "), "/latest /dl/"+name("0.2.0")+" /dl/"+name("0.2.0")+".sha256 /dl/"+name("0.2.0")+".sigstore.json")
 		lines := strings.Split(strings.TrimSuffix(r.Stdout, "\n"), "\n")
 		equal(t, strings.Join(lines[:2], "\n"), "update available: jhon 0.1.0 -> 0.2.0 (released 2026-11-01)\n"+
 			"  ok    sha256 and signature verified: signed by "+workflow)
