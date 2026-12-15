@@ -124,8 +124,48 @@ func TestDoctorNotesAnAbsentPiWithTheFix(t *testing.T) {
 	}
 }
 
+// T233 S29: with pi on and no shell/package.json in the release (a core
+// installed alone), the row's fix fits the install: jhon setup, whose
+// install step fetches the release's shell, on an install with no source
+// checkout; jhon sync from a checkout. Never a failure.
+func TestDoctorNamesTheFixThatFitsTheInstallWhenTheReleaseHasNoShell(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		checkout bool
+		fix      string
+	}{
+		{"an install with no source checkout", false, "run 'jhon setup'"},
+		{"a source checkout", true, "run 'jhon sync'"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			root, source := t.TempDir(), t.TempDir()
+			if c.checkout {
+				marker := filepath.Join(source, release.SourceMarker)
+				must(t, os.MkdirAll(filepath.Dir(marker), 0o755))
+				must(t, os.WriteFile(marker, []byte("package main\n"), 0o644))
+			}
+			t.Setenv("HOME", t.TempDir())
+			t.Setenv("PATH", t.TempDir())
+			file := filepath.Join(t.TempDir(), "settings.toml")
+			must(t, os.WriteFile(file, []byte("schema = 1\n\n[runtimes]\npi = true\n"), 0o644))
+			t.Setenv("JHON_SETTINGS", file)
+			var b strings.Builder
+			o := &release.Out{W: &b, E: &b}
+			doctor{o: o, r: release.Roots{Runtime: root, Source: source}}.shellComponent()
+			pkg := filepath.Join(root, "shell", "package.json")
+			want := "  warn  pi (jhon-shell): " + pkg + " cannot be read (open " + pkg + ": no such file or directory), so pi has no jhon-shell to load — " + c.fix + "\n"
+			if b.String() != want || o.Failed != 0 {
+				t.Errorf("got (failed %d):\n%s\nwant:\n%s", o.Failed, b.String(), want)
+			}
+		})
+	}
+}
+
 // T231 S6: a package.json that cannot be read is the row of pi (jhon-shell)
-// too: one warning naming the file and the fix, never a failure.
+// too: one warning naming the file and the fix, never a failure. A file
+// that is there but not valid JSON keeps jhon sync, also on an install
+// with no source checkout: jhon setup fetches only a missing one (T233
+// S25, S29).
 func TestDoctorWarnsWhenTheShellPackageCannotBeRead(t *testing.T) {
 	got, failed := componentsDoctor(t, "jhon.shell/v1", `bad"}`, "schema = 1\n\n[runtimes]\npi = true\n")
 	want := regexp.MustCompile(`(?m)^  warn  pi \(jhon-shell\): \S+package\.json cannot be read \(.+\), so pi has no jhon-shell to load — run 'jhon sync'$`)

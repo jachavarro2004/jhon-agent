@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/integrations"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/release"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/render"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/settings"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/version"
@@ -76,6 +77,17 @@ func installedProfile() string {
 	return fmt.Sprintf("%s; optional tools on: %s; off: %s", profile, named(on), named(off))
 }
 
+// shellFix is the command that gives the release its shell (T233 S29): on
+// an install with no source checkout jhon setup, whose install step fetches
+// the shell of the release's version (S25); from a checkout jhon sync,
+// whose release holds the checkout's shell/.
+func shellFix(r release.Roots) string {
+	if r.HasSource() {
+		return "jhon sync"
+	}
+	return "jhon setup"
+}
+
 // shellComponent is pi (jhon-shell)'s row: the release's shell/package.json
 // (its version, and jhon.contract, the contract it speaks) against this
 // jhon's shell_contract; with pi off, a note that nothing loads it.
@@ -103,7 +115,13 @@ func (d doctor) shellComponent() {
 		o.Note(fmt.Sprintf("%s is not loaded: pi is off (%s = false) — run 'jhon setup' and pick pi to load it", name, key))
 		return
 	case err != nil:
-		o.Warn(fmt.Sprintf("pi (jhon-shell): %s cannot be read (%v), so pi has no jhon-shell to load — run 'jhon sync'", file, err))
+		// A missing file is what the install step fetches (T233 S25,
+		// S29); one there that cannot be read is not replaced by it.
+		fix := "jhon sync"
+		if !release.IsFile(file) {
+			fix = shellFix(d.r)
+		}
+		o.Warn(fmt.Sprintf("pi (jhon-shell): %s cannot be read (%v), so pi has no jhon-shell to load — run '%s'", file, err, fix))
 		return
 	}
 	want, vocabErr := contract.Vocabulary("shell_contract", 1)

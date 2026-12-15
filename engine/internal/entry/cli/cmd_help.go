@@ -127,7 +127,19 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            found with one note and is off; Install stays
                            open), then
                            write the settings and install the runtimes from the
-                           active release; with jhon-studio chosen, setup
+                           active release; with pi on, a released version's
+                           install step first fetches the jhon-shell of its
+                           version when the release has no
+                           shell/package.json (a core installed alone; a
+                           shell/ without it is replaced), its sha256 and
+                           its cosign keyless signature (the release
+                           workflow) checked; when it cannot (no
+                           network, no such asset, a check or the version
+                           failing) the other runtimes are still installed,
+                           then the step fails naming the artifact, why, and
+                           to run jhon setup again, nothing of it left; a
+                           development build fetches nothing; with
+                           jhon-studio chosen, setup
                            installs jhon-studio from its newest signed
                            release that supports this jhon (its Install
                            step: sha256 and cosign checked, unpacked into
@@ -180,6 +192,10 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            runs nothing, exit 1, and names the fix (on a
                            release install, jhon setup with pi among its
                            runtimes; from a source checkout, jhon sync);
+                           nor while the release has no shell/package.json
+                           (a core installed alone): exit 1, and the fix
+                           jhon doctor names (jhon setup, which fetches it;
+                           from a source checkout, jhon sync);
                            the same check of what runs here, and the same
                            --approve-hooks, as jhon start
                            both, when their program (claude, pi, or the one
@@ -215,7 +231,13 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            the latest release of jachavarro2004/jhon-agent
                            and install it when newer, after its sha256 and its
                            cosign keyless signature (the release workflow)
-                           verify; a failure changes nothing; --check only
+                           verify; a failure up to the switch of current
+                           changes nothing; with pi on, the new release's
+                           binary then fetches its jhon-shell in its install
+                           step, as jhon setup does, and when that fails it
+                           exits 1 with the new release active and no
+                           jhon-shell: run jhon setup once the cause is
+                           fixed; --check only
                            reports; exit 0 up to date, updated, or no stable
                            release yet (--json status no-release), 1 failed;
                            a development build (0.0.0-dev, from jhon sync)
@@ -306,7 +328,11 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            version, jhon-shell's contract against this
                            jhon's (a warning with the fix when they differ,
                            never a failure), and a component not loaded as
-                           a note with its fix
+                           a note with its fix; with pi on and no readable
+                           shell/package.json in the release, a warning whose
+                           fix, when the file is missing, is jhon setup,
+                           which fetches the shell (from a source checkout,
+                           or for a file there that cannot be read, jhon sync)
   jhon hook merge-gate --install
                            write the merge gate into the local git
                            configuration of the repository under LDD it
@@ -519,9 +545,18 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            jhon-shell-<v>.tar.gz of the same version beside
                            it, verified the same way, is the release's shell/,
                            refused unless stamped <v> and owned by the
-                           artifact's owner; with none, the core alone; no
-                           checkout or toolchain needed; a failed check
-                           changes nothing, and earlier releases stay
+                           artifact's owner; with none, the core alone, and
+                           then, with pi on, the release's binary (a
+                           released version) fetches jhon-shell-<v>.tar.gz,
+                           its .sha256 and .sigstore.json from release <v>
+                           in its install step, its sha256 and its cosign
+                           keyless signature (the release workflow) checked;
+                           no checkout or toolchain needed; a failed check
+                           before current is switched changes nothing, and
+                           earlier releases stay; a failed fetch of the
+                           shell comes after: the other runtimes installed,
+                           exit 1, the new release active with no
+                           jhon-shell, run jhon setup once the cause is fixed
   jhon init [dir] [--json] read-only project discovery for /jhon-ldd init
   jhon context [<change>] --phase <phase|none> [--json] [--root <project>]
                            the launch context of one delegation as one JSON

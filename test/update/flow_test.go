@@ -26,14 +26,22 @@ import (
 // of this tree, with their .sha256, in one directory.
 func packed(t *testing.T, e env) string {
 	t.Helper()
-	src := filepath.Join(temp(t), "jhon")
+	_, out := packedSource(t, e)
+	return out
+}
+
+// packedSource is packed and the scratch copy it packed, a checkout at the
+// second commit.
+func packedSource(t *testing.T, e env) (src, out string) {
+	t.Helper()
+	src = filepath.Join(temp(t), "jhon")
 	if err := os.Rename(support.CopyRepo(t), src); err != nil {
 		t.Fatal(err)
 	}
 	support.Git(t, src, "init", "-q")
 	support.Git(t, src, "add", "-A")
 	support.Git(t, src, "commit", "-q", "--no-verify", "-m", "first")
-	out := temp(t)
+	out = temp(t)
 	for i, v := range []string{"0.1.0", "0.2.0"} {
 		if i > 0 {
 			support.Write(t, src, map[string]string{"update-fixture.txt": v + "\n"})
@@ -42,7 +50,7 @@ func packed(t *testing.T, e env) string {
 		}
 		wantCode(t, e.run(t, filepath.Join(src, "build", "jhon"), []string{"release", "pack", "--version", v, "--out", out}), 0)
 	}
-	return out
+	return src, out
 }
 
 func TestUpdate(t *testing.T) {
@@ -51,6 +59,10 @@ func TestUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := scratch(t, trustedRoot(t, vs))
+	// pi off: `jhon update` installs the core alone (T233 S11), and with pi
+	// on the new release's binary would fetch its shell (S25), which this
+	// fake release does not serve.
+	piSetting(t, e, false)
 	art := packed(t, e)
 	read := func(n string) []byte { return []byte(support.Read(t, filepath.Join(art, n))) }
 	assets := func(v string) map[string][]byte {

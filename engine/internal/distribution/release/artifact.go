@@ -47,8 +47,8 @@ func ArtifactName(version, arch string) string {
 	return fmt.Sprintf("jhon-%s-linux-%s.tar.gz", version, arch)
 }
 
-// shellArtifactName is the shell artifact of version, for every arch.
-func shellArtifactName(version string) string { return fmt.Sprintf("jhon-shell-%s.tar.gz", version) }
+// ShellArtifactName is the shell artifact of version, for every arch.
+func ShellArtifactName(version string) string { return fmt.Sprintf("jhon-shell-%s.tar.gz", version) }
 
 // Pack is `jhon release pack`: the artifacts of the source's committed HEAD,
 // at ver (DevVersion when empty), in outDir (ArtifactsDir when empty: never
@@ -127,7 +127,7 @@ func Pack(r Roots, o *Out, ver, outDir string) int {
 	if err != nil {
 		return o.Die(err.Error())
 	}
-	shell, err := writeArtifact(shellStage, filepath.Join(outDir, shellArtifactName(ver)), shellSBOMName(ver), "jhon-shell", sbomHalf{npmLock: lock}, ver, epoch)
+	shell, err := writeArtifact(shellStage, filepath.Join(outDir, ShellArtifactName(ver)), shellSBOMName(ver), "jhon-shell", sbomHalf{npmLock: lock}, ver, epoch)
 	if err != nil {
 		for _, p := range core {
 			os.Remove(p)
@@ -319,35 +319,15 @@ func InstallArtifact(r Roots, o *Out, artifact string) int {
 	// Only the shell/ folder of the shell artifact is taken: whatever else
 	// it holds stays in its own unpacking folder, removed with it.
 	shell := ""
-	if s := filepath.Join(filepath.Dir(artifact), shellArtifactName(ver)); Exists(s) {
+	if s := filepath.Join(filepath.Dir(artifact), ShellArtifactName(ver)); Exists(s) {
 		if !sameOwner(artifact, s) {
 			os.RemoveAll(tmp)
 			return o.Die(Tilde(s) + " does not belong to the owner of " + Tilde(artifact) + ": another user may have put it there; remove it to install the core alone, or install the pair from a folder of your own; nothing was changed")
 		}
 		unpacked := filepath.Join(releases, fmt.Sprintf(".unpacking-shell-%d", os.Getpid()))
 		defer os.RemoveAll(unpacked)
-		shell = filepath.Join(unpacked, "shell")
-		why := verify(s)
-		if why == "" {
-			why = unpack(o, s, unpacked)
-		}
-		if fi, err := os.Lstat(shell); why == "" && (err != nil || !fi.IsDir()) {
-			why = filepath.Base(s) + " holds no shell/ folder"
-		}
-		if why == "" {
-			var pkg struct{ Version string }
-			b, err := os.ReadFile(filepath.Join(unpacked, shellPackage))
-			if err == nil {
-				err = json.Unmarshal(b, &pkg)
-			}
-			switch {
-			case err != nil:
-				why = filepath.Base(s) + " holds no readable " + shellPackage + ": " + err.Error()
-			case pkg.Version != ver:
-				why = fmt.Sprintf("%s holds jhon-shell %s, not the core's %s (a mismatched pair never runs)", filepath.Base(s), pkg.Version, ver)
-			}
-		}
-		if why != "" {
+		var why string
+		if shell, why = unpackShell(o, s, unpacked, ver); why != "" {
 			os.RemoveAll(tmp)
 			return o.Die(why + "; nothing was changed")
 		}
@@ -382,6 +362,52 @@ func InstallArtifact(r Roots, o *Out, artifact string) int {
 	_, active := stamp(release)
 	fmt.Fprintf(o.W, "\nactivated jhon %s from %s\n", active, name)
 	return 0
+}
+
+// unpackShell verifies the shell artifact s against the .sha256 beside it,
+// unpacks it apart into dir (made anew) and returns dir's shell/, refused
+// unless it is a folder whose package.json is stamped ver, the core's (T233
+// S3, S11): why says what failed, "" when it is the shell of ver. Both the
+// shell artifact beside a core (InstallArtifact) and the one a release's
+// binary fetched (PlaceShell) are judged here.
+func unpackShell(o *Out, s, dir, ver string) (shell, why string) {
+	shell = filepath.Join(dir, "shell")
+	why = verify(s)
+	if why == "" {
+		why = unpack(o, s, dir)
+	}
+	if fi, err := os.Lstat(shell); why == "" && (err != nil || !fi.IsDir()) {
+		why = filepath.Base(s) + " holds no shell/ folder"
+	}
+	if why == "" {
+		var pkg struct{ Version string }
+		b, err := os.ReadFile(filepath.Join(dir, shellPackage))
+		if err == nil {
+			err = json.Unmarshal(b, &pkg)
+		}
+		switch {
+		case err != nil:
+			why = filepath.Base(s) + " holds no readable " + shellPackage + ": " + err.Error()
+		case pkg.Version != ver:
+			why = fmt.Sprintf("%s holds jhon-shell %s, not the core's %s (a mismatched pair never runs)", filepath.Base(s), pkg.Version, ver)
+		}
+	}
+	return shell, why
+}
+
+// PlaceShell makes the shell artifact s, verified against the .sha256
+// beside it and stamped ver (unpackShell), the shell/ of release, an
+// installed release directory with none (T233 S25): unpacked apart beside
+// the release, then renamed into it (replaceAll). Nothing of it is left
+// when it fails, and the release is as it was.
+func PlaceShell(o *Out, release, s, ver string) error {
+	unpacked := filepath.Join(filepath.Dir(release), fmt.Sprintf(".unpacking-shell-%d", os.Getpid()))
+	defer os.RemoveAll(unpacked)
+	shell, why := unpackShell(o, s, unpacked, ver)
+	if why != "" {
+		return errors.New(why)
+	}
+	return replaceAll([][2]string{{shell, filepath.Join(release, "shell")}})
 }
 
 // restamp makes the existing release's pair the artifact's (T233 S12): its

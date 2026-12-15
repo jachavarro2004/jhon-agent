@@ -110,16 +110,7 @@ func (c *Client) Latest(ctx context.Context) (Latest, error) {
 		return Latest{}, err
 	}
 	b := buf.Bytes()
-	var gh struct {
-		Tag       string `json:"tag_name"`
-		Published string `json:"published_at"`
-		Body      string `json:"body"`
-		Pre       bool   `json:"prerelease"`
-		Assets    []struct {
-			Name string `json:"name"`
-			URL  string `json:"browser_download_url"`
-		} `json:"assets"`
-	}
+	var gh ghRelease
 	if err := json.Unmarshal(b, &gh); err != nil {
 		return Latest{}, fmt.Errorf("the latest release at %s is not a GitHub release: %v", c.URL, err)
 	}
@@ -137,23 +128,47 @@ func (c *Client) Latest(ctx context.Context) (Latest, error) {
 		}
 	}
 	name := release.ArtifactName(v, c.Arch)
-	for _, want := range []struct {
-		name string
-		to   *Asset
-	}{{name, &l.Tarball}, {name + ".sha256", &l.Sum}, {name + ".sigstore.json", &l.Bundle}} {
+	as, err := c.find(v, gh, name)
+	if err != nil {
+		return l, err
+	}
+	l.Tarball, l.Sum, l.Bundle = as[0], as[1], as[2]
+	return l, nil
+}
+
+// ghRelease is a release as GitHub's API answers it.
+type ghRelease struct {
+	Tag       string `json:"tag_name"`
+	Published string `json:"published_at"`
+	Body      string `json:"body"`
+	Pre       bool   `json:"prerelease"`
+	Assets    []struct {
+		Name string `json:"name"`
+		URL  string `json:"browser_download_url"`
+	} `json:"assets"`
+}
+
+// find is the assets of gh, release v, named name, name.sha256 and
+// name.sigstore.json exactly, in that order; one missing, or not at an
+// https URL when the client is https only, is refused.
+func (c *Client) find(v string, gh ghRelease, name string) ([]Asset, error) {
+	var out []Asset
+	for _, n := range []string{name, name + ".sha256", name + ".sigstore.json"} {
+		var found Asset
 		for _, a := range gh.Assets {
-			if a.Name == want.name {
-				*want.to = Asset{a.Name, a.URL}
+			if a.Name == n {
+				found = Asset{a.Name, a.URL}
 			}
 		}
-		if want.to.URL == "" {
-			return l, fmt.Errorf("release %s has no %s", v, want.name)
+		if found.URL == "" {
+			return nil, fmt.Errorf("release %s has no %s", v, n)
 		}
-		if u, err := url.Parse(want.to.URL); c.HTTPSOnly && (err != nil || u.Scheme != "https") {
-			return l, fmt.Errorf("release %s's %s is not at an https URL: %s", v, want.name, want.to.URL)
+		if u, err := url.Parse(found.URL); c.HTTPSOnly && (err != nil || u.Scheme != "https") {
+			return nil, fmt.Errorf("release %s's %s is not at an https URL: %s", v, n, found.URL)
 		}
+		out = append(out, found)
 	}
-	return l, nil
+	return out, nil
 }
 
 // Fetch downloads l's tarball, checksum and signature into dir, each within
@@ -161,23 +176,8 @@ func (c *Client) Latest(ctx context.Context) (Latest, error) {
 // tarball's jhon is stamped l's version, and returns the tarball's path (its
 // .sha256 beside it, as release.InstallArtifact reads it) and who signed it.
 func (c *Client) Fetch(ctx context.Context, l Latest, dir string) (artifact, signer string, err error) {
-	for _, a := range []struct {
-		Asset
-		limit int64
-	}{{l.Tarball, maxTarball}, {l.Sum, maxSum}, {l.Bundle, maxBundle}} {
-		if err := c.download(ctx, a.Asset, dir, a.limit); err != nil {
-			return "", "", err
-		}
-	}
-	artifact = filepath.Join(dir, l.Tarball.Name)
-	if err := checkSum(artifact, artifact+".sha256"); err != nil {
-		return "", "", err
-	}
-	trust, err := c.trust()
+	artifact, signer, err = c.verified(ctx, l.Tarball, l.Sum, l.Bundle, dir)
 	if err != nil {
-		return "", "", fmt.Errorf("cannot load Sigstore's trusted root: %v", err)
-	}
-	if signer, err = Verify(artifact, filepath.Join(dir, l.Bundle.Name), trust); err != nil {
 		return "", "", err
 	}
 	v, err := stamped(artifact, dir)
@@ -188,4 +188,61 @@ func (c *Client) Fetch(ctx context.Context, l Latest, dir string) (artifact, sig
 		return "", "", fmt.Errorf("%s holds jhon %s, not the release's %s", l.Tarball.Name, v, l.Version)
 	}
 	return artifact, signer, nil
+}
+
+// verified downloads a tarball, its checksum and its signature bundle into
+// dir, each within its size limit, verifies the sha256, then the signature
+// (the release workflow's, Verify), and returns the tarball's path and who
+// signed it.
+func (c *Client) verified(ctx context.Context, tarball, sum, bundle Asset, dir string) (artifact, signer string, err error) {
+	for _, a := range []struct {
+		Asset
+		limit int64
+	}{{tarball, maxTarball}, {sum, maxSum}, {bundle, maxBundle}} {
+		if err := c.download(ctx, a.Asset, dir, a.limit); err != nil {
+			return "", "", err
+		}
+	}
+	artifact = filepath.Join(dir, tarball.Name)
+	if err := checkSum(artifact, artifact+".sha256"); err != nil {
+		return "", "", err
+	}
+	trust, err := c.trust()
+	if err != nil {
+		return "", "", fmt.Errorf("cannot load Sigstore's trusted root: %v", err)
+	}
+	if signer, err = Verify(artifact, filepath.Join(dir, bundle.Name), trust); err != nil {
+		return "", "", err
+	}
+	return artifact, signer, nil
+}
+
+// FetchShell downloads jhon-shell-<v>.tar.gz, its .sha256 and its
+// .sigstore.json, found by their exact names in release v, into dir and
+// verifies them as Fetch does (T233 S25); it returns the tarball's path, its
+// .sha256 beside it as release.PlaceShell reads it, and who signed it. The
+// shell's stamped version is release.PlaceShell's to check. Release v is
+// read where the client's URL names the latest release, its /latest
+// replaced by /tags/v<v>, as GitHub's API answers a release by its tag; a
+// URL that names a release already (a JHON_RELEASES_URL naming a tag) is
+// read as it is, and a shell of another version in it is refused by
+// release.PlaceShell.
+func (c *Client) FetchShell(ctx context.Context, v, dir string) (artifact, signer string, err error) {
+	u := strings.TrimRight(c.URL, "/")
+	if latest, ok := strings.CutSuffix(u, "/latest"); ok {
+		u = latest + "/tags/v" + v
+	}
+	var buf bytes.Buffer
+	if err := c.get(ctx, u, u, &buf, maxAPI); err != nil {
+		return "", "", err
+	}
+	var gh ghRelease
+	if err := json.Unmarshal(buf.Bytes(), &gh); err != nil {
+		return "", "", fmt.Errorf("the release at %s is not a GitHub release: %v", u, err)
+	}
+	as, err := c.find(v, gh, release.ShellArtifactName(v))
+	if err != nil {
+		return "", "", err
+	}
+	return c.verified(ctx, as[0], as[1], as[2], dir)
 }

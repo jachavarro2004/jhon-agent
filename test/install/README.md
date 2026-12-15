@@ -60,8 +60,10 @@ replacement fails, the other is put back. `jhon release pack` refuses a
 commit with no `shell/` folder before it builds, and packs nothing. The
 workflow publishes the amd64 build's shell artifact; the arm64 build packs
 it too and hands on only its sha256 sums, and the release is not created
-unless the two are the same bytes. The installers do not fetch it yet: a release
-installed with them has no `shell/`.
+unless the two are the same bytes. The installers do not fetch it yet: a
+release installed with them has no `shell/` until, with pi on, its own binary
+fetches the shell of its version in its install step
+(`prose/contracts/components.md`).
 
 ## Reproducible builds
 
