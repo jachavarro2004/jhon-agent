@@ -25,7 +25,7 @@ runtimes off. `jhon setup` picks the runtimes and jhon-studio;
 | Component | Version today | Declared in |
 |---|---|---|
 | core: the `jhon` binary (guards, sandbox, LDD, audit, delivery, renderer) | the release version (`jhon version`; 0.0.0-dev in a development build) | `engine/internal/distribution/version/version.go`, stamped at build |
-| shell: jhon-shell, the pi package | its package version, and the contract it speaks, `jhon.shell/v1` | shell/package.json (`version`, `jhon.contract`); the binary's side is `shell_contract` in `contracts/vocabulary.yaml` |
+| shell: jhon-shell, the pi package | the release version, the binary's (0.0.0-dev in the repository), and the contract it speaks, `jhon.shell/v1` | shell/package.json (`version`, stamped at packaging with the binary's version by `jhon release pack` and `jhon sync`; `jhon.contract`); test/release/shell_version_test.go in the source holds the version equal to the binary's; the binary's side of the contract is `shell_contract` in `contracts/vocabulary.yaml` |
 | dashboard: the browser page `jhon dashboard` serves | no declared version | dashboard/CONTRACT.md lists its surface |
 | Engram (required for now) | pins the version its manifest's `doctor.version` names | integrations/engram/manifest.yaml |
 | CodeGraph (required for now) | pins the version its manifest's `doctor.version` names | integrations/codegraph/manifest.yaml |

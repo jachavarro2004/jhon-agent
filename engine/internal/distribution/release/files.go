@@ -6,21 +6,23 @@ import (
 	"path/filepath"
 )
 
-// installFile copies src over dst through a file beside it renamed into
-// place, so a running program keeps the binary it started from.
-func installFile(src, dst string, mode os.FileMode) error {
+// stageFile copies src into a file beside dst and returns its path, for the
+// caller to rename over dst (so a running program keeps the binary it
+// started from) or remove. On an error nothing is left beside dst.
+func stageFile(src, dst string, mode os.FileMode) (string, error) {
 	b, err := os.ReadFile(src)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-		return err
+		return "", err
 	}
 	tmp := fmt.Sprintf("%s.%d.tmp", dst, os.Getpid())
 	if err := os.WriteFile(tmp, b, mode); err != nil {
-		return err
+		os.Remove(tmp)
+		return "", err
 	}
-	return os.Rename(tmp, dst)
+	return tmp, nil
 }
 
 // cacheDir is XDG_CACHE_HOME when absolute, ~/.cache otherwise.

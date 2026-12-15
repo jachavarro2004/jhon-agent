@@ -303,9 +303,11 @@ func InstallArtifact(r Roots, o *Out, artifact string) int {
 	return 0
 }
 
-// restamp replaces the existing release's build/jhon with the unpacked
-// artifact's, written beside and renamed into place, when the existing
-// binary is not stamped ver.
+// restamp replaces the existing release's build/jhon and shell/package.json
+// (stamped with it, stampShell) with the unpacked artifact's, when the
+// existing binary is not stamped ver. Both are written beside their targets
+// first and renamed into place only once both are written, so a failed
+// write leaves the release's pair as it was.
 func restamp(unpacked, release, ver string) error {
 	if _, have := stamp(release); have == ver {
 		return nil
@@ -314,7 +316,29 @@ func restamp(unpacked, release, ver string) error {
 	if !IsFile(src) {
 		return nil
 	}
-	return installFile(src, filepath.Join(release, Binary), 0o755)
+	dst := filepath.Join(release, Binary)
+	bin, err := stageFile(src, dst, 0o755)
+	if err != nil {
+		return err
+	}
+	if shell := filepath.Join(unpacked, shellPackage); IsFile(shell) {
+		pkg := filepath.Join(release, shellPackage)
+		tmp, err := stageFile(shell, pkg, 0o644)
+		if err != nil {
+			os.Remove(bin)
+			return err
+		}
+		if err := os.Rename(tmp, pkg); err != nil {
+			os.Remove(tmp)
+			os.Remove(bin)
+			return err
+		}
+	}
+	if err := os.Rename(bin, dst); err != nil {
+		os.Remove(bin)
+		return err
+	}
+	return nil
 }
 
 // stamp is the commit and version the release's binary carries.
