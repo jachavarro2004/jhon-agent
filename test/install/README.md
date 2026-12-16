@@ -55,8 +55,10 @@ the core, and refuses one that is a link or not a regular file (put the file
 itself there), whose checksum or version does not match the core's, or that
 another user than the core's owner owns (another user may
 have put it there: remove it to install the core alone, or install the pair
-from a folder of your own); a refusal changes nothing. Over a release
-already there, its shell and binary are replaced as one step: when one
+from a folder of your own); a `.sha256` beside either artifact that is a
+link, a FIFO, a directory, a file over 4 KiB or one that cannot be opened
+is refused too; a refusal changes nothing. Over a release already there,
+its shell and binary are replaced as one step: when one
 replacement fails, the other is put back. `jhon release pack` refuses a
 commit with no `shell/` folder before it builds, and packs nothing. The
 workflow publishes the amd64 build's shell artifact; the arm64 build packs

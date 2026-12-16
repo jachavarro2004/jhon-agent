@@ -23,7 +23,7 @@ func artifactPair(t *testing.T) string {
 	stampedRelease(t, core, "0.3.0", "")
 	must(t, os.RemoveAll(filepath.Join(core, "shell")))
 	must(t, os.MkdirAll(filepath.Join(shell, "shell"), 0o755))
-	must(t, os.WriteFile(filepath.Join(shell, shellPackage), []byte("{\n  \"name\": \"jhon-shell\",\n  \"version\": \"0.3.0\"\n}\n"), 0o644))
+	must(t, os.WriteFile(filepath.Join(shell, ShellPackage), []byte("{\n  \"name\": \"jhon-shell\",\n  \"version\": \"0.3.0\"\n}\n"), 0o644))
 	for src, name := range map[string]string{core: ArtifactName("0.3.0", "amd64"), shell: ShellArtifactName("0.3.0")} {
 		dst := filepath.Join(dir, name)
 		must(t, tarball(src, dst, epoch))
@@ -94,7 +94,7 @@ func TestReleaseInstallTakesAShellArtifactOfTheCoresOwner(t *testing.T) {
 	if got, err := os.Readlink(filepath.Join(share, "current")); err != nil || got != release {
 		t.Errorf("current -> %q (%v); want %s", got, err, release)
 	}
-	if b, err := os.ReadFile(filepath.Join(release, shellPackage)); err != nil || !strings.Contains(string(b), `"version": "0.3.0"`) {
+	if b, err := os.ReadFile(filepath.Join(release, ShellPackage)); err != nil || !strings.Contains(string(b), `"version": "0.3.0"`) {
 		t.Errorf("the release's shell/package.json is %q (%v); want the shell artifact's", b, err)
 	}
 }
@@ -134,7 +134,7 @@ func TestReleaseInstallUnpacksTheShellArtifactItOpened(t *testing.T) {
 	shell := filepath.Join(filepath.Dir(core), ShellArtifactName("0.3.0"))
 	other := t.TempDir()
 	must(t, os.MkdirAll(filepath.Join(other, "shell"), 0o755))
-	must(t, os.WriteFile(filepath.Join(other, shellPackage), []byte("{\n  \"name\": \"jhon-shell\",\n  \"version\": \"0.3.0\"\n}\n"), 0o644))
+	must(t, os.WriteFile(filepath.Join(other, ShellPackage), []byte("{\n  \"name\": \"jhon-shell\",\n  \"version\": \"0.3.0\"\n}\n"), 0o644))
 	must(t, os.WriteFile(filepath.Join(other, "shell", "swapped.ts"), []byte("swapped\n"), 0o644))
 	swapped := filepath.Join(t.TempDir(), "swapped.tar.gz")
 	must(t, tarball(other, swapped, time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC)))
@@ -189,5 +189,90 @@ func TestReleaseInstallJudgesTheOwnerBeforeTheChecksum(t *testing.T) {
 	}
 	if es := entries(t, filepath.Join(share, "releases")); !slices.Equal(es, []string{"prev"}) {
 		t.Errorf("releases/ holds %q; want only prev", es)
+	}
+}
+
+// T233 S40: the .sha256 beside the core or the shell artifact is read by
+// Jhon's bounded reader, a link not followed: a link (even to a file
+// holding the right checksum), a directory, a file over the limit (even one
+// whose first line is right) and one that cannot be opened are refused with
+// the reader's words, and nothing is installed.
+func TestReleaseInstallRefusesAChecksumTheReaderRefuses(t *testing.T) {
+	const only = ", which Jhon does not read: only a regular file of at most 4 KiB"
+	for _, c := range []struct {
+		name  string
+		root  bool // whether root sees the refusal too
+		plant func(t *testing.T, sum string)
+		want  func(sum string) string
+	}{
+		{"a link", true, func(t *testing.T, sum string) {
+			must(t, os.Rename(sum, filepath.Join(filepath.Dir(sum), "real.sha256")))
+			must(t, os.Symlink("real.sha256", sum))
+		}, func(sum string) string {
+			return sum + " is a symbolic link" + only + "; fix: put the file itself at " + sum + " in place of the link (it points to real.sha256)"
+		}},
+		{"a directory", true, func(t *testing.T, sum string) {
+			must(t, os.Remove(sum))
+			must(t, os.Mkdir(sum, 0o755))
+		}, func(sum string) string { return sum + " is a directory" + only }},
+		{"over the limit", true, func(t *testing.T, sum string) {
+			b, err := os.ReadFile(sum)
+			must(t, err)
+			must(t, os.WriteFile(sum, append(b, strings.Repeat("#", 4<<10)...), 0o644))
+		}, func(sum string) string { return sum + " is a file of more than 4 KiB" + only }},
+		{"of mode 0000", false, func(t *testing.T, sum string) {
+			must(t, os.Chmod(sum, 0))
+		}, func(sum string) string { return sum + " is a file that cannot be opened (permission denied)" + only }},
+	} {
+		for name, artifact := range map[string]func(core string) string{
+			"the core's":  func(core string) string { return core },
+			"the shell's": func(core string) string { return filepath.Join(filepath.Dir(core), ShellArtifactName("0.3.0")) },
+		} {
+			t.Run(name+" "+c.name, func(t *testing.T) {
+				if !c.root && os.Geteuid() == 0 {
+					t.Skip("root opens a file of mode 0000")
+				}
+				core := artifactPair(t)
+				sum := artifact(core) + ".sha256"
+				c.plant(t, sum)
+				share := t.TempDir()
+				var w, e bytes.Buffer
+
+				code := InstallArtifact(Roots{Share: share, Source: t.TempDir()}, &Out{W: &w, E: &e}, core)
+				want := "jhon: " + c.want(sum) + "; nothing was changed\n"
+				if code != 1 || e.String() != want {
+					t.Errorf("InstallArtifact = %d, stderr:\n%s\nwant 1 and:\n%s", code, e.String(), want)
+				}
+				noRelease(t, share)
+			})
+		}
+	}
+}
+
+// T233 S41: a shell artifact the core's owner cannot open is judged by its
+// owner: another user's gets the owner refusal, the core's owner's
+// "cannot read".
+func TestReleaseInstallJudgesTheOwnerOfAShellArtifactItCannotOpen(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root opens a file of mode 0000")
+	}
+	for name, another := range map[string]bool{"another user's": true, "the core's owner's": false} {
+		t.Run(name, func(t *testing.T) {
+			core := artifactPair(t)
+			shell := filepath.Join(filepath.Dir(core), ShellArtifactName("0.3.0"))
+			must(t, os.Chmod(shell, 0))
+			want := "jhon: cannot read " + shell + ": open " + shell + ": permission denied; nothing was changed\n"
+			if another {
+				want = shellOfAnotherOwner(t, core)
+			}
+			share := t.TempDir()
+			var w, e bytes.Buffer
+
+			code := InstallArtifact(Roots{Share: share, Source: t.TempDir()}, &Out{W: &w, E: &e}, core)
+			if code != 1 || e.String() != want {
+				t.Errorf("InstallArtifact = %d, stderr:\n%s\nwant 1 and:\n%s", code, e.String(), want)
+			}
+			noRelease(t, share)
+		})
 	}
 }

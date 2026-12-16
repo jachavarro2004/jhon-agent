@@ -210,8 +210,12 @@ func (c *Client) Fetch(ctx context.Context, l Latest, dir string) (artifact, sig
 	if !c.Pi {
 		return artifact, signer, nil
 	}
-	if has, err := holdsShell(artifact); err != nil || has {
-		return artifact, signer, err
+	has, err := holdsShell(artifact)
+	if err != nil {
+		return "", "", err
+	}
+	if has {
+		return artifact, signer, nil
 	}
 	if l.shellErr != nil {
 		return "", "", l.shellErr

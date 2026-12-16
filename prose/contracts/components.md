@@ -39,8 +39,11 @@ The shell lives in the release's `shell/`, so the one `current` link
 activates the pair. `jhon sync` takes the checkout's `shell/`;
 `jhon release install` takes `jhon-shell-<version>.tar.gz` lying beside the
 core, opened once without waiting (a link, or what is not a regular file
-such as a FIFO, is refused), its owner, checksum and unpack all
-of that one open file. `jhon update` (plain, `--json`, the update screens
+such as a FIFO, is refused), its checksum and unpack of that one open file
+and its owner judged on it, or on its entry when it cannot be opened. The
+`.sha256` beside the core or the shell is read only when it is a regular
+file of at most 4 KiB: a link, a FIFO, a directory, a larger file or one
+that cannot be opened is refused. `jhon update` (plain, `--json`, the update screens
 and setup's), with pi on and a core artifact that holds no `shell/`,
 downloads the shell's three assets, found by name in the same release,
 beside the core, verifies them as it verifies the core (the sha256, then the

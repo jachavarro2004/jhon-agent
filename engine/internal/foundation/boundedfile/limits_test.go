@@ -26,6 +26,7 @@ func TestTheTableHoldsEachCallersLimit(t *testing.T) {
 		{"PytestEntryPointsLimit (execution progress, 1<<10)", PytestEntryPointsLimit, 1 << 10},
 		{"TestmonRecordLimit (execution, T312)", TestmonRecordLimit, 1 << 30},
 		{"CutMarkerLimit (execution FirstRunCut, T312)", CutMarkerLimit, 4 << 10},
+		{"ChecksumLimit (release verify, T233 S40)", ChecksumLimit, 4 << 10},
 		{"ConfigLimit (sandbox configLimit)", ConfigLimit, 1 << 20},
 		{"CopyFileLimit (sandbox copyFileLimit)", CopyFileLimit, 256 << 10},
 		{"ClaudeSettingsLimit (cli claudeSettingsLimit)", ClaudeSettingsLimit, 1 << 20},

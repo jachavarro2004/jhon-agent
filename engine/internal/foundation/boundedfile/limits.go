@@ -66,6 +66,11 @@ const (
 	// CutMarkerLimit: a first run's cut marker (execution), one line Jhon
 	// writes ("hit its 20 min deadline"); a larger file is none of Jhon's.
 	CutMarkerLimit = 4 << 10
+	// ChecksumLimit: the .sha256 beside a release artifact `jhon release
+	// install` reads (release, T233 S40), one sha256sum line: 64 hex digits,
+	// two spaces and the artifact's name, under 330 bytes with the longest
+	// file name; a larger file is no checksum line.
+	ChecksumLimit = 4 << 10
 	// ConfigLimit: a configuration file a bridged call depends on (sandbox:
 	// cdk.json, .cdk.json, samconfig, the owner's AWS config and
 	// credentials file).

@@ -20,6 +20,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/boundedfile"
 )
 
 // The release artifact (T3): the two halves `jhon sync` composes, apart, so
@@ -53,7 +55,7 @@ func ShellArtifactName(version string) string { return fmt.Sprintf("jhon-shell-%
 // HasShell is whether the release directory release has its jhon-shell:
 // a shell/package.json, the file doctor and `jhon start pi` read and
 // without which the install step fetches the shell (T233 S25, S29).
-func HasShell(release string) bool { return IsFile(filepath.Join(release, shellPackage)) }
+func HasShell(release string) bool { return IsFile(filepath.Join(release, ShellPackage)) }
 
 // Pack is `jhon release pack`: the artifacts of the source's committed HEAD,
 // at ver (DevVersion when empty), in outDir (ArtifactsDir when empty: never
@@ -374,7 +376,8 @@ func InstallArtifact(r Roots, o *Out, artifact string) int {
 // unpackShell opens the shell artifact s once, without waiting (a FIFO
 // does not block it) and a link not followed but refused (T233 S33); when
 // core is given, refuses it unless the owner of core owns the open file
-// (S16); refuses an open file that is not a regular file; verifies it
+// (S16), or its entry when the open is denied (S41); refuses an open file
+// that is not a regular file; verifies it
 // against the .sha256 beside s, unpacks the same open file apart into dir
 // (made anew) and returns dir's shell/, refused unless it is a folder whose
 // package.json is stamped ver, the core's (S3, S11): why says what failed,
@@ -383,18 +386,26 @@ func InstallArtifact(r Roots, o *Out, artifact string) int {
 // core) are judged here.
 func unpackShell(o *Out, core, s, dir, ver string) (shell, why string) {
 	shell = filepath.Join(dir, "shell")
+	notOwned := Tilde(s) + " does not belong to the owner of " + Tilde(core) + ": another user may have put it there; remove it to install the core alone, or install the pair from a folder of your own"
 	f, err := os.OpenFile(s, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if errors.Is(err, syscall.ELOOP) {
 		return shell, Tilde(s) + " is a link: put the file itself beside the core artifact"
 	}
 	if err != nil {
+		// A file the core's owner may not open is judged by its entry's
+		// owner, so another user's gets the owner refusal (S41).
+		if core != "" && errors.Is(err, fs.ErrPermission) {
+			if fi, lerr := os.Lstat(s); lerr == nil && !sameOwner(core, fi) {
+				return shell, notOwned
+			}
+		}
 		return shell, "cannot read " + Tilde(s) + ": " + err.Error()
 	}
 	defer f.Close()
-	if core != "" && !sameOwner(core, f) {
-		return shell, Tilde(s) + " does not belong to the owner of " + Tilde(core) + ": another user may have put it there; remove it to install the core alone, or install the pair from a folder of your own"
-	}
 	fi, err := f.Stat()
+	if core != "" && (err != nil || !sameOwner(core, fi)) {
+		return shell, notOwned
+	}
 	if err != nil {
 		return shell, "cannot read " + Tilde(s) + ": " + err.Error()
 	}
@@ -410,13 +421,13 @@ func unpackShell(o *Out, core, s, dir, ver string) (shell, why string) {
 	}
 	if why == "" {
 		var pkg struct{ Version string }
-		b, err := os.ReadFile(filepath.Join(dir, shellPackage))
+		b, err := os.ReadFile(filepath.Join(dir, ShellPackage))
 		if err == nil {
 			err = json.Unmarshal(b, &pkg)
 		}
 		switch {
 		case err != nil:
-			why = filepath.Base(s) + " holds no readable " + shellPackage + ": " + err.Error()
+			why = filepath.Base(s) + " holds no readable " + ShellPackage + ": " + err.Error()
 		case pkg.Version != ver:
 			why = fmt.Sprintf("%s holds jhon-shell %s, not the core's %s (a mismatched pair never runs)", filepath.Base(s), pkg.Version, ver)
 		}
@@ -476,19 +487,17 @@ func restamp(unpacked, release, ver, shell string) error {
 	return replaceAll(staged)
 }
 
-// sameOwner is whether the user who owns the file core names owns the open
-// file shell (T233 S33); an owner that cannot be read is another.
-func sameOwner(core string, shell *os.File) bool {
+// sameOwner is whether the user who owns the file core names owns the
+// shell artifact shell describes: the open file's (T233 S33), or its
+// entry's when it cannot be opened (S41); an owner that cannot be read is
+// another.
+func sameOwner(core string, shell os.FileInfo) bool {
 	cfi, err := os.Stat(core)
 	if err != nil {
 		return false
 	}
-	sfi, err := shell.Stat()
-	if err != nil {
-		return false
-	}
 	c, cok := owner(cfi)
-	s, sok := owner(sfi)
+	s, sok := owner(shell)
 	return cok && sok && c == s
 }
 
@@ -504,10 +513,19 @@ var owner = func(fi os.FileInfo) (uint32, bool) {
 
 // verify is why artifact, read from the open file f when given (T233 S33),
 // does not match the sha256 the .sha256 beside it names; "" when it does.
+// The .sha256, the core's or the shell's, is read by Jhon's bounded reader
+// (T233 S40), a link not followed: what it refuses (a link, a FIFO, a
+// directory, a file over boundedfile.ChecksumLimit, one that cannot be
+// opened or read) is said in its words; only a file that is not there is
+// no checksum.
 func verify(artifact string, f *os.File) string {
-	b, err := os.ReadFile(artifact + ".sha256")
+	sum := artifact + ".sha256"
+	b, err := boundedfile.Read(sum, boundedfile.ChecksumLimit, boundedfile.NoFollow)
+	if errors.Is(err, boundedfile.ErrNotRead) {
+		return err.Error()
+	}
 	if err != nil {
-		return "no checksum beside the artifact: " + Tilde(artifact) + ".sha256"
+		return "no checksum beside the artifact: " + Tilde(sum)
 	}
 	want, _, _ := strings.Cut(strings.TrimSpace(string(b)), " ")
 	var got string

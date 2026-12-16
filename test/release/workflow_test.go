@@ -279,12 +279,15 @@ func releaseWorkflow(t *testing.T, wf, issuer, identityPattern, prefix string) {
 			"if: matrix.arch == 'arm64'",
 			`cd "$OUT"`,
 			`sha256sum "jhon-shell-$VERSION.tar.gz" "jhon-shell-$VERSION.spdx.json" > "jhon-shell-$VERSION.arm64.sums"`,
-			`rm "jhon-shell-$VERSION.tar.gz" "jhon-shell-$VERSION.tar.gz.sha256" "jhon-shell-$VERSION.spdx.json"`,
 		} {
 			if !strings.Contains(sums, s) {
 				t.Errorf("the arm64 sums step lacks %q", s)
 			}
 		}
+		// The rm line removes exactly the three files pack writes for the
+		// shell (TestReleaseTwoArtifacts' six files), no more on that line
+		// (T233 S43).
+		match(t, sums, `(?m)^\s*rm "jhon-shell-\$VERSION\.tar\.gz" "jhon-shell-\$VERSION\.tar\.gz\.sha256" "jhon-shell-\$VERSION\.spdx\.json"$`)
 		check, at := step(wf, `sha256sum -c "$sums"`)
 		download := strings.Index(wf, "uses: actions/download-artifact@")
 		create := strings.Index(wf, `gh release create "$TAG"`)

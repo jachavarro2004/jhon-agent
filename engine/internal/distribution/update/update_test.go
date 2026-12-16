@@ -28,12 +28,16 @@ func TestLatest(t *testing.T) {
 		l, err := c.Latest(context.Background())
 		want := Latest{Version: "0.2.0", Date: "2026-11-01", Notes: []string{"faster", "smaller"},
 			Tarball: Asset{"jhon-0.2.0-linux-arm64.tar.gz", "u/t"}, Sum: Asset{"jhon-0.2.0-linux-arm64.tar.gz.sha256", "u/s"},
-			Bundle: Asset{"jhon-0.2.0-linux-arm64.tar.gz.sigstore.json", "u/b"},
-			// No shell artifact in the release: Latest does not fail for it
-			// (T233 S31); only Fetch with pi on does.
-			shellErr: errors.New("release 0.2.0 has no jhon-shell-0.2.0.tar.gz")}
+			Bundle: Asset{"jhon-0.2.0-linux-arm64.tar.gz.sigstore.json", "u/b"}}
+		// No shell artifact in the release: Latest does not fail for it
+		// (T233 S31); only Fetch with pi on does, with the message recorded.
+		shellErr := l.shellErr
+		l.shellErr = nil
 		if err != nil || !reflect.DeepEqual(l, want) {
 			t.Fatalf("Latest = %+v, %v", l, err)
+		}
+		if shellErr == nil || shellErr.Error() != "release 0.2.0 has no jhon-shell-0.2.0.tar.gz" {
+			t.Fatalf("Latest's shell error = %v; want release 0.2.0 has no jhon-shell-0.2.0.tar.gz", shellErr)
 		}
 	})
 	for _, c := range []struct{ name, body, want string }{

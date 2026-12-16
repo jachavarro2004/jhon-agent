@@ -13,6 +13,7 @@ internal/distribution/profiles -> internal/foundation/lazyregexp
 internal/distribution/release -> internal/distribution/render
 internal/distribution/release -> internal/distribution/session
 internal/distribution/release -> internal/distribution/version
+internal/distribution/release -> internal/foundation/boundedfile
 internal/distribution/release -> internal/foundation/project
 internal/distribution/release -> internal/foundation/suitepriority
 internal/distribution/release -> internal/foundation/typed
