@@ -100,7 +100,7 @@ func TestRestampWithStampedFilesPutsThemBackWhenTheBinaryCannotBeReplaced(t *tes
 	if err := restamp(unpacked, release, "0.3.0", ""); err != errInjected {
 		t.Fatalf("restamp = %v; want %v and nothing more", err, errInjected)
 	}
-	for file, was := range map[string]string{shellPackage: devPkg, shellLock: devLock, Binary: string(binBefore)} {
+	for file, was := range map[string]string{ShellPackage: devPkg, shellLock: devLock, Binary: string(binBefore)} {
 		got, err := os.ReadFile(filepath.Join(release, file))
 		must(t, err)
 		if string(got) != was {
@@ -124,7 +124,7 @@ func TestStampShellPutsThePackageBackWhenTheLockfileCannotBeReplaced(t *testing.
 	if err := stampShell(release, "0.3.0"); err != errInjected {
 		t.Fatalf("stampShell = %v; want %v and nothing more", err, errInjected)
 	}
-	for file, was := range map[string]string{shellPackage: devPkg, shellLock: devLock} {
+	for file, was := range map[string]string{ShellPackage: devPkg, shellLock: devLock} {
 		got, err := os.ReadFile(filepath.Join(release, file))
 		must(t, err)
 		if string(got) != was {
@@ -138,7 +138,7 @@ func TestStampShellPutsThePackageBackWhenTheLockfileCannotBeReplaced(t *testing.
 
 func TestAPutBackThatFailsIsSaidWithWhereTheOldOneLies(t *testing.T) {
 	release := shellFiles(t, devPkg, devLock)
-	pkg := filepath.Join(release, shellPackage)
+	pkg := filepath.Join(release, ShellPackage)
 	old := fmt.Sprintf("%s.%d.old", pkg, os.Getpid())
 	lockReplaced := replacing(filepath.Join(release, shellLock))
 	failRename(t, func(from, to string) bool { return lockReplaced(from, to) || (from == old && to == pkg) })

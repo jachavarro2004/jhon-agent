@@ -36,7 +36,7 @@ func TestStampShellRefusesAVersionFieldNpmDidNotWrite(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			release := t.TempDir()
-			p := filepath.Join(release, shellPackage)
+			p := filepath.Join(release, ShellPackage)
 			must(t, os.MkdirAll(filepath.Dir(p), 0o755))
 			must(t, os.WriteFile(p, []byte(pkg), 0o644))
 			n := strings.Count(pkg, "\n  \"version\": ")
@@ -68,7 +68,7 @@ func TestStampShellWithNoShellCreatesNothing(t *testing.T) {
 }
 
 func TestStampShellChangesOnlyTheVersion(t *testing.T) {
-	repo, err := os.ReadFile(filepath.Join("..", "..", "..", "..", shellPackage))
+	repo, err := os.ReadFile(filepath.Join("..", "..", "..", "..", ShellPackage))
 	must(t, err)
 	field := func(v string) string { return `"version": "` + v + `"` }
 	var pkg struct{ Version string }
@@ -77,7 +77,7 @@ func TestStampShellChangesOnlyTheVersion(t *testing.T) {
 		t.Fatalf("the repository's shell/package.json holds %s %d times", field(pkg.Version), c)
 	}
 	release := t.TempDir()
-	p := filepath.Join(release, shellPackage)
+	p := filepath.Join(release, ShellPackage)
 	must(t, os.MkdirAll(filepath.Dir(p), 0o755))
 	must(t, os.WriteFile(p, repo, 0o644))
 	// Stamped once, then again over the stamped file with another version.
@@ -107,7 +107,7 @@ func shellFiles(t *testing.T, pkg, lock string) string {
 	t.Helper()
 	release := t.TempDir()
 	must(t, os.MkdirAll(filepath.Join(release, "shell"), 0o755))
-	must(t, os.WriteFile(filepath.Join(release, shellPackage), []byte(pkg), 0o644))
+	must(t, os.WriteFile(filepath.Join(release, ShellPackage), []byte(pkg), 0o644))
 	if lock != "" {
 		must(t, os.WriteFile(filepath.Join(release, shellLock), []byte(lock), 0o644))
 	}
@@ -116,7 +116,7 @@ func shellFiles(t *testing.T, pkg, lock string) string {
 
 func TestStampShellStampsTheLockfilesRootVersions(t *testing.T) {
 	repo := filepath.Join("..", "..", "..", "..")
-	pkg, err := os.ReadFile(filepath.Join(repo, shellPackage))
+	pkg, err := os.ReadFile(filepath.Join(repo, ShellPackage))
 	must(t, err)
 	lock, err := os.ReadFile(filepath.Join(repo, shellLock))
 	must(t, err)
@@ -176,7 +176,7 @@ func TestStampShellRefusesALockfileNpmDidNotWrite(t *testing.T) {
 				t.Fatalf("stampShell = %v; want %q", err, want)
 			}
 			// Neither file changed: the package.json is not stamped alone.
-			for file, was := range map[string]string{shellPackage: pkg, shellLock: c.lock} {
+			for file, was := range map[string]string{ShellPackage: pkg, shellLock: c.lock} {
 				got, err := os.ReadFile(filepath.Join(release, file))
 				must(t, err)
 				if string(got) != was {
@@ -198,7 +198,7 @@ func stampedRelease(t *testing.T, dir, ver, pkg string) {
 	must(t, os.MkdirAll(filepath.Join(dir, "shell"), 0o755))
 	bin := fmt.Sprintf("#!/bin/sh\necho '{\"version\":\"%s\",\"commit\":\"%s\"}'\n", ver, strings.Repeat("a", 40))
 	must(t, os.WriteFile(filepath.Join(dir, Binary), []byte(bin), 0o755))
-	must(t, os.WriteFile(filepath.Join(dir, shellPackage), []byte(pkg), 0o644))
+	must(t, os.WriteFile(filepath.Join(dir, ShellPackage), []byte(pkg), 0o644))
 }
 
 func TestRestampThatCannotWriteTheBinaryChangesNothing(t *testing.T) {
@@ -219,7 +219,7 @@ func TestRestampThatCannotWriteTheBinaryChangesNothing(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "permission denied") {
 		t.Fatalf("restamp = %v; want a permission denied error", err)
 	}
-	shell, err := os.ReadFile(filepath.Join(release, shellPackage))
+	shell, err := os.ReadFile(filepath.Join(release, ShellPackage))
 	must(t, err)
 	if string(shell) != devPkg {
 		t.Errorf("the release's shell changed though its binary was not replaced:\n%s", shell)

@@ -144,9 +144,7 @@ func updatePlain(r release.Roots, c *update.Client, check, asJSON bool) int {
 		return done("available", l.Version, c.Current)
 	}
 	verified := func(signer string) { o.OK("sha256 and signature verified: signed by " + signer) }
-	// With pi on the fetch brings the shell beside a core that has none,
-	// and the pair is installed or nothing is (T233 S31).
-	c.Pi, _ = settings.RuntimeOn("pi")
+	piFromSettings(c)
 	if _, err := c.Install(ctx, r, o, l, verified); err != nil {
 		return failed(l.Version, err)
 	}
@@ -154,6 +152,15 @@ func updatePlain(r release.Roots, c *update.Client, check, asJSON bool) int {
 	restartDashboards(o.W)
 	return done("updated", l.Version, l.Version)
 }
+
+// piFromSettings sets c.Pi as the settings say, right before every
+// updater's fetch (the plain update, --json, the update screens and
+// setup's, T233 S39): with pi on the fetch brings the shell beside a core
+// that has none, and the pair is installed or nothing is (S31). Settings
+// that cannot be read leave pi at its default, settings.RuntimeOn's
+// detection (~/.pi or pi on PATH), so the shell is then fetched when pi is
+// there.
+func piFromSettings(c *update.Client) { c.Pi, _ = settings.RuntimeOn("pi") }
 
 // devBuild is `jhon update` on a development build: no release is read,
 // nothing is installed.
@@ -302,7 +309,7 @@ func (u *tuiUpdater) Latest() (setupui.Release, error) {
 	if u.dir, err = os.MkdirTemp("", "jhon-update-"); err != nil {
 		return rel, err
 	}
-	u.c.Pi, _ = settings.RuntimeOn("pi")
+	piFromSettings(u.c)
 	artifact, signer, err := u.c.Fetch(context.Background(), l, u.dir)
 	u.artifact, u.fetchErr = artifact, err
 	if err == nil {

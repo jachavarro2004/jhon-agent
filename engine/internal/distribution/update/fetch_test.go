@@ -37,6 +37,33 @@ func tarball(t *testing.T, ver string) []byte {
 	return buf.Bytes()
 }
 
+// unreadableEnd is a release tarball whose build/jhon reports ver and
+// whose entries cannot be read to their end: a lone zero block, then a
+// block that is no header. GNU tar ends the archive at the zero block (a
+// warning, exit 0), so the stamp is read; Go's tar reader refuses the next
+// block.
+func unreadableEnd(t *testing.T, ver string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	script := "#!/bin/sh\necho '{\"version\":\"" + ver + "\",\"commit\":\"0123456789abcdef0123456789abcdef01234567\"}'\n"
+	for _, h := range []*tar.Header{
+		{Name: "build/", Typeflag: tar.TypeDir, Mode: 0o755},
+		{Name: "build/jhon", Typeflag: tar.TypeReg, Mode: 0o755, Size: int64(len(script))},
+	} {
+		if err := tw.WriteHeader(h); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tw.Write([]byte(script))
+	tw.Flush()
+	gz.Write(make([]byte, 512))
+	gz.Write(bytes.Repeat([]byte("x"), 512))
+	gz.Close()
+	return buf.Bytes()
+}
+
 // published is a release vtag, its assets served by a TLS httptest server
 // whose client the returned Client uses, https only, as in production.
 type published struct {
@@ -156,6 +183,21 @@ func TestFetch(t *testing.T) {
 		c, _ := p.serve(t)
 		p.assets = signed(t, c, "0.2.0", tarball(t, "0.2.0"))
 		refused(t, c, regexp.QuoteMeta(n)+` is larger than 64 bytes$`)
+	})
+	t.Run("with pi on, a core whose entries cannot be read returns no artifact and no signer (T233 S38)", func(t *testing.T) {
+		p := &published{tag: "v0.2.0"}
+		c, _ := p.serve(t)
+		c.Pi = true
+		p.assets = signed(t, c, "0.2.0", unreadableEnd(t, "0.2.0"))
+		l, err := c.Latest(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, signer, err := c.Fetch(context.Background(), l, t.TempDir())
+		want := "cannot read " + n + ": archive/tar: invalid tar header"
+		if a != "" || signer != "" || err == nil || err.Error() != want {
+			t.Fatalf("Fetch = %q, %q, %v; want \"\", \"\", %s", a, signer, err, want)
+		}
 	})
 	t.Run("an oversized answer from the API is refused", func(t *testing.T) {
 		srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -550,13 +550,17 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            into ~/.local/share/jhon/releases/<commit>, then
                            preflight, switch current and install as sync does;
                            jhon-shell-<v>.tar.gz of the same version beside
-                           it, verified the same way, is the release's shell/,
-                           opened once and refused when it is a link or
-                           not a regular file (put the file itself beside
-                           the core) or unless owned by the artifact's
-                           owner and stamped <v>, its
-                           owner, checksum and unpack all of that one open
-                           file; with none, the core alone, and
+                           it is the release's shell/, opened once, its
+                           checksum and unpack of that one open file and
+                           its owner judged on it (on its entry when it
+                           cannot be opened), and refused when it is a
+                           link, is not a regular file (put the file itself
+                           beside the core), belongs to another user than
+                           the artifact's owner, does not match its .sha256
+                           or is not stamped <v>; a .sha256, the core's or
+                           the shell's, is refused when it is a link, a
+                           FIFO, a directory, over 4 KiB or cannot be
+                           opened; with none, the core alone, and
                            then, with pi on, the release's binary (a
                            released version) fetches jhon-shell-<v>.tar.gz,
                            its .sha256 and .sigstore.json from release <v>

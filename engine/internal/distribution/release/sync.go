@@ -535,8 +535,10 @@ func buildBinary(release, source, commit, ver string) (string, bool) {
 	return "", true
 }
 
-// shellPackage is the shell's package.json, relative to a release.
-const shellPackage = "shell/package.json"
+// ShellPackage is the shell's package.json, relative to a release, and its
+// entry in a tarball: the file that marks a release or a core artifact as
+// holding its shell (HasShell; update's holdsShell, T233 S42).
+const ShellPackage = "shell/package.json"
 
 // shellLock is the shell's package-lock.json, relative to a release.
 const shellLock = "shell/package-lock.json"
@@ -574,7 +576,7 @@ func stampShell(release, ver string) error {
 // to rename them.
 func stageShellStamp(release, ver string) ([][2]string, error) {
 	quoted, _ := json.Marshal(ver)
-	p := filepath.Join(release, shellPackage)
+	p := filepath.Join(release, ShellPackage)
 	pkg, err := os.ReadFile(p)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil

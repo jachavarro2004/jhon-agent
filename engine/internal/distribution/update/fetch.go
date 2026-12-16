@@ -178,7 +178,7 @@ func holdsShell(artifact string) (bool, error) {
 		if err != nil {
 			return false, fmt.Errorf("cannot read %s: %v", name, err)
 		}
-		if path.Clean(h.Name) == "shell/package.json" {
+		if path.Clean(h.Name) == release.ShellPackage {
 			return true, nil
 		}
 	}
