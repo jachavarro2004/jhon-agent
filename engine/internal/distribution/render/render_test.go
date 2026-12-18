@@ -110,12 +110,16 @@ func TestWithoutClaudeMdBlock(t *testing.T) {
 		if got, ok := withoutClaudeMdBlock(src); !ok || got != want {
 			t.Errorf("withoutClaudeMdBlock(%q) = %q", src, got)
 		}
+		if got := ClaudeMdNeedsWrite([]byte(src)); got != (src != want) {
+			t.Errorf("ClaudeMdNeedsWrite(%q) = %t", src, got)
+		}
 	}
 	if _, _, _, why := claudeMdBlock("<!-- jhon:end --> <!-- jhon:start -->"); why != "<!-- jhon:end --> comes before <!-- jhon:start -->. Nothing was written: reorder the markers by hand" {
 		t.Errorf("reversed: %q", why)
 	}
-	if _, ok := withoutClaudeMdBlock("<!-- jhon:start --><!-- jhon:start -->"); ok {
-		t.Error("duplicated markers were repaired")
+	const duplicated = "<!-- jhon:start --><!-- jhon:start -->"
+	if _, ok := withoutClaudeMdBlock(duplicated); ok || ClaudeMdNeedsWrite([]byte(duplicated)) {
+		t.Error("duplicated markers were selected for repair")
 	}
 }
 

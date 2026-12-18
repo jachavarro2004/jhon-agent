@@ -131,6 +131,7 @@ func (e *engine) installSettings(check bool) (bool, string) {
 	changed := text != prev
 	if changed && !check {
 		tmp := fmt.Sprintf("%s.jhon-%d.tmp", e.settings(), os.Getpid())
+		defer os.Remove(tmp)
 		writeText(tmp, text)
 		if err := os.Rename(tmp, e.settings()); err != nil {
 			panic(jscompat.FSError(err).Error())
@@ -165,6 +166,18 @@ func claudeMdBlock(src string) (from, to int, found bool, problem string) {
 		return 0, 0, false, fmt.Sprintf("%s comes before %s. Nothing was written: reorder the markers by hand", claudeMdEnd, claudeMdStart)
 	}
 	return from, to, true, ""
+}
+
+// ClaudeMdNeedsWrite is the same write decision used by the installer,
+// evaluated on bounded bytes already read by activation recovery.
+func ClaudeMdNeedsWrite(data []byte) bool {
+	_, changed := claudeMdUpdate(jscompat.DecodeUTF8(data))
+	return changed
+}
+
+func claudeMdUpdate(prev string) (string, bool) {
+	next, valid := withoutClaudeMdBlock(prev)
+	return next, valid && prev != next
 }
 
 var (
