@@ -23,6 +23,7 @@ internal/distribution/render -> internal/distribution/manifest
 internal/distribution/render -> internal/distribution/profiles
 internal/distribution/render -> internal/distribution/session
 internal/distribution/render -> internal/distribution/settings
+internal/distribution/render -> internal/foundation/boundedfile
 internal/distribution/render -> internal/foundation/contract
 internal/distribution/render -> internal/foundation/isodate
 internal/distribution/render -> internal/foundation/jscompat
