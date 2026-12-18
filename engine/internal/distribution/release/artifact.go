@@ -344,8 +344,12 @@ func InstallArtifact(r Roots, o *Out, artifact string) (code int) {
 	}
 	release := filepath.Join(releases, commit)
 	built := false
+	var held []kept
 	if IsDir(release) {
-		err := restamp(tmp, release, ver, shell)
+		staged, err := stageRestamp(tmp, release, ver, shell)
+		if err == nil {
+			held, err = replaceKeeping(staged)
+		}
 		os.RemoveAll(tmp)
 		if err != nil {
 			return o.Die("cannot re-stamp " + release + ": " + err.Error())
@@ -366,8 +370,12 @@ func InstallArtifact(r Roots, o *Out, artifact string) (code int) {
 		built = true
 	}
 	if code, ok := activate(r, o, commit, release, built, false, nil); !ok {
+		if err := putBack(held, nil); err != nil {
+			recoveryError(o, release, err)
+		}
 		return code
 	}
+	discardKept(held)
 	sessions(o)
 	_, active := stamp(release)
 	fmt.Fprintf(o.W, "\nactivated jhon %s from %s\n", active, name)
@@ -462,13 +470,21 @@ func PlaceShell(o *Out, release, s, ver string) error {
 // replaced is put back, so the release's pair is as it was, and a put-back
 // that fails is said in the error with where the old one lies.
 func restamp(unpacked, release, ver, shell string) error {
+	staged, err := stageRestamp(unpacked, release, ver, shell)
+	if err != nil {
+		return err
+	}
+	return replaceAll(staged)
+}
+
+func stageRestamp(unpacked, release, ver, shell string) ([][2]string, error) {
 	_, have := stamp(release)
 	dst := filepath.Join(release, Binary)
 	bin := ""
 	if src := filepath.Join(unpacked, Binary); have != ver && IsFile(src) {
 		var err error
 		if bin, err = stageFile(src, dst, 0o755); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	var staged [][2]string
@@ -479,13 +495,13 @@ func restamp(unpacked, release, ver, shell string) error {
 		var err error
 		if staged, err = stageShellStamp(release, ver); err != nil {
 			os.Remove(bin)
-			return err
+			return nil, err
 		}
 	}
 	if bin != "" {
 		staged = append(staged, [2]string{bin, dst})
 	}
-	return replaceAll(staged)
+	return staged, nil
 }
 
 // sameOwner is whether the user who owns the file core names owns the
