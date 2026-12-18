@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/session"
 )
@@ -195,5 +196,43 @@ esac
 	}
 	if _, err := os.Lstat(filepath.Join(home, ".local/bin")); !os.IsNotExist(err) {
 		t.Errorf("first CLI projection: %v, want absent", err)
+	}
+}
+
+func TestActivationRestoresSameCommitArtifactOnFailure(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	share := filepath.Join(home, ".local/share/jhon")
+	commit := strings.Repeat("a", 40)
+	dir := filepath.Join(share, "releases", commit)
+	stampedRelease(t, dir, "0.0.0-dev+aaaaaaa", strings.ReplaceAll(devPkg, "abc", "aaaaaaa"))
+	current := filepath.Join(share, "current")
+	must(t, os.Symlink(dir, current))
+	before, err := os.ReadFile(filepath.Join(dir, ShellPackage))
+	must(t, err)
+	unpacked := t.TempDir()
+	stampedRelease(t, unpacked, "0.3.0", "")
+	must(t, os.RemoveAll(filepath.Join(unpacked, "shell")))
+	must(t, os.WriteFile(filepath.Join(unpacked, Binary), []byte(fmt.Sprintf(`#!/bin/sh
+case "$1:$2" in
+version:--json) echo '{"version":"0.3.0","commit":"%s"}';;
+render-engine:--preflight) echo ready;;
+*) echo 'artifact refused install' >&2; exit 1;;
+esac
+`, commit)), 0o755))
+	artifact := filepath.Join(t.TempDir(), "core.tar.gz")
+	must(t, tarball(unpacked, artifact, time.Unix(0, 0)))
+	sum, err := sha256File(artifact)
+	must(t, err)
+	must(t, os.WriteFile(artifact+".sha256", []byte(sum+"\n"), 0o644))
+	var out, errOut bytes.Buffer
+	if code := InstallArtifact(Roots{Share: share, Source: home}, &Out{W: &out, E: &errOut}, artifact); code != 1 || out.String() != "release "+Tilde(dir)+":\n  ready\n  ok    current -> "+Tilde(dir)+"\n" || errOut.String() != "artifact refused install\njhon: install from the release failed\n" {
+		t.Errorf("install: code %d, stdout %q, stderr %q", code, out.String(), errOut.String())
+	}
+	if got, ver := stamp(current); got != commit || ver != "0.0.0-dev+aaaaaaa" {
+		t.Errorf("active stamp: %s %s", got, ver)
+	}
+	if after, err := os.ReadFile(filepath.Join(dir, ShellPackage)); err != nil || !bytes.Equal(after, before) {
+		t.Errorf("active shell: %q (%v), want %q", after, err, before)
 	}
 }
