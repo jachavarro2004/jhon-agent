@@ -25,6 +25,8 @@ func TestMain(m *testing.M) {
 	}
 	os.Setenv("HOME", home)
 	os.Unsetenv("XDG_STATE_HOME")
+	os.Unsetenv("XDG_CONFIG_HOME")
+	os.Unsetenv("JHON_SETTINGS")
 	// A sync or pack that runs these tests names its own Go cache folder
 	// (JHON_GO_CACHE) and works in that folder's work folder: the tests use
 	// their own, and remove only theirs.
