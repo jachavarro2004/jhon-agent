@@ -34,20 +34,31 @@ func init() {
 }
 
 func runSync(argv []string) (int, error) {
+	return runSyncRelease(argv, release.Sync)
+}
+
+func runSyncRelease(argv []string, syncRelease func(release.Roots, *release.Out) int) (int, error) {
 	compare := len(argv) == 0
 	if len(argv) > 1 || len(argv) == 1 && argv[0] != "--no-guard-compare" {
 		return usageError("sync takes no argument but --no-guard-compare: " + strings.Join(argv, " "))
 	}
+	previous := release.BeforeSwitch
+	defer func() { release.BeforeSwitch = previous }()
+	release.BeforeSwitch = nil
 	if compare {
 		release.BeforeSwitch = compareGuards
 	}
+
 	// Sync reads the integrations from settings.toml: migrate the old
 	// settings first, or a first sync would read telemetry as off.
 	autoMigrate(settings.Path())
 	o := out()
-	seedHooks(o)
-	code := release.Sync(release.Locate(), o)
+	seed := seedHooks(o)
+	code := syncRelease(release.Locate(), o)
 	if code == 0 {
+		if seed != nil {
+			seed()
+		}
 		restartDashboards(o.W)
 	}
 	return code, nil
