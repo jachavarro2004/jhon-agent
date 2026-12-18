@@ -30,6 +30,9 @@ import (
 // ~/.agents/jhon when only that one exists.
 type Roots struct {
 	Runtime, Source, Share string
+	// A release command must undo a migration made while resolving its
+	// source if the command subsequently fails.
+	locateMigration *projectionBackup
 }
 
 // Locate resolves the roots of this process. The binary is <root>/build/jhon,
@@ -55,24 +58,37 @@ func roots(runtime, jhonSource, home string) Roots {
 		r.Source = runtime
 	case jhonSource != "":
 		r.Source = jhonSource
-	case recordedSource(home) != "":
-		r.Source = recordedSource(home)
-	case !Exists(home+"/dev/jhon") && Exists(home+"/.agents/jhon"):
-		// A checkout from before L207 still found (T56c).
-		r.Source = home + "/.agents/jhon"
 	default:
-		r.Source = home + "/dev/jhon"
+		r.Source, r.locateMigration = recordedSource(home)
+		if r.Source == "" {
+			r.Source = home + "/dev/jhon"
+			if !Exists(r.Source) && Exists(home+"/.agents/jhon") {
+				// A checkout from before L207 still found (T56c).
+				r.Source = home + "/.agents/jhon"
+			}
+		}
 	}
 	return r
 }
 
 // recordedSource is the checkout the install record under home names, the
 // one `jhon sync` last installed from, when it still exists; "" otherwise.
-func recordedSource(home string) string {
-	if rec, ok := session.ReadInstall(home); ok && rec.Source != "" && Exists(rec.Source) {
-		return rec.Source
+func recordedSource(home string) (string, *projectionBackup) {
+	before := beforeInstallMigration(home)
+	rec, ok := session.ReadInstall(home)
+	if _, err := os.Lstat(session.InstallPath(home)); os.IsNotExist(err) {
+		before = nil // nothing migrated
 	}
-	return ""
+	if ok && rec.Source != "" && Exists(rec.Source) {
+		return rec.Source, before
+	}
+	return "", before
+}
+
+func (r Roots) recoverLocate(o *Out, code *int) {
+	if r.locateMigration != nil && *code != 0 {
+		r.locateMigration.restore(o)
+	}
 }
 
 // Invoked is the path this process was started by, a shell's $0: argv[0] when

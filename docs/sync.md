@@ -5,6 +5,21 @@ installs from it (`jhon sync --help`). Once the new release passes its preflight
 guards of the installed release with the new release's guards over your own recent calls, and lists every verdict that
 changed (T345). This is a notice, not a gate: the install goes on whatever it finds, and the exit code is the same.
 
+If activation reports a failure after switching, sync puts back the previous `current` link and the generated files
+it may have changed. It also restores the modern and legacy install records if activation fails, including during
+preflight. A first install removes the projections it created. When Claude Code is enabled, activation refuses a
+non-regular target at `~/.claude/CLAUDE.md`, even through a symlink. It checks before running the incoming release's
+preflight (including older releases), and checks again when saving the runtime projections. A missing file or dangling
+link is still skipped, and a disabled Claude Code runtime leaves this path alone.
+
+Recovery saves `CLAUDE.md` only when the renderer would remove a Jhon block. A readable regular target that needs no
+write is left alone, even if it has another owner, no Markdown extension, or exceeds the backup size limit. A write
+still requires a user-owned Markdown file within `HOME` that is not hard-linked and fits the backup limit. Malformed
+markers are still reported by the renderer. Recovery preserves a legacy install-record symlink without copying its
+target. It reports a detected write through that link if activation fails. It does not copy pi credential files and
+removes only matching credential links that were absent before activation. If recovery itself fails, sync reports the
+original failure and names what it could not restore. This does not cover abrupt termination.
+
 ## What it reads, and what it does not touch
 
 - **Your calls.** The tool calls of your sessions changed in the last 7 days: Claude Code's under

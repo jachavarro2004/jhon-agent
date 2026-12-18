@@ -311,7 +311,8 @@ func sha256Of(r io.Reader) (string, error) {
 // shell/package.json is stamped that version, and placed as the release's
 // shell/ before the release is activated (T233 S11, S12); with none the core is installed alone. A failed check or unpack
 // changes nothing; earlier releases stay for a rollback.
-func InstallArtifact(r Roots, o *Out, artifact string) int {
+func InstallArtifact(r Roots, o *Out, artifact string) (code int) {
+	defer r.recoverLocate(o, &code)
 	name := filepath.Base(artifact)
 	if why := verify(artifact, nil); why != "" {
 		return o.Die(why + "; nothing was changed")
@@ -364,7 +365,7 @@ func InstallArtifact(r Roots, o *Out, artifact string) int {
 		}
 		built = true
 	}
-	if code, ok := activate(r, o, commit, release, built, false); !ok {
+	if code, ok := activate(r, o, commit, release, built, false, nil); !ok {
 		return code
 	}
 	sessions(o)

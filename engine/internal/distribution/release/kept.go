@@ -48,10 +48,11 @@ func KeptReleases(r Roots) []Kept {
 
 // Reactivate switches current back to the kept release k through the same
 // activation an install uses (the renderer's preflight, current, the
-// runtime projections). A failed preflight leaves current where it was;
-// the release is never removed.
-func Reactivate(r Roots, o *Out, k Kept) int {
-	if code, ok := activate(r, o, k.Commit, k.Dir, false, false); !ok {
+// runtime projections). On reported failure activation recovers the prior
+// install; the kept release is never removed.
+func Reactivate(r Roots, o *Out, k Kept) (code int) {
+	defer r.recoverLocate(o, &code)
+	if code, ok := activate(r, o, k.Commit, k.Dir, false, false, nil); !ok {
 		return code
 	}
 	sessions(o)
