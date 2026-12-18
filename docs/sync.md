@@ -20,6 +20,8 @@ target. It reports a detected write through that link if activation fails. It do
 removes only matching credential links that were absent before activation. If recovery itself fails, sync reports the
 original failure and names what it could not restore. This does not cover abrupt termination.
 
+Sync can ask for hook approvals before building, but only records them after success.
+
 ## What it reads, and what it does not touch
 
 - **Your calls.** The tool calls of your sessions changed in the last 7 days: Claude Code's under
