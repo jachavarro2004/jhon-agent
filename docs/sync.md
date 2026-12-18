@@ -20,7 +20,14 @@ target. It reports a detected write through that link if activation fails. It do
 removes only matching credential links that were absent before activation. If recovery itself fails, sync reports the
 original failure and names what it could not restore. This does not cover abrupt termination.
 
-Sync can ask for hook approvals before building, but only records them after success.
+Sync may migrate old settings so the renderer can read them. If sync reports failure, it removes the settings,
+backup, and install-record migration created during preparation, along with newly created parent directories that are
+still empty. The legacy files and unrelated entries are left in place. Sync can remove the migrated install record after
+an in-place installer update, but never removes a replacement at that path as part of preparation cleanup. If an
+artifact cannot be restored, the command names it. Sync can ask for hook
+approvals before building, but only records them after success. This preparation cleanup does not cover abrupt exits.
+If the migrated settings opted in to telemetry, sync can still record its own failure after cleanup, without keeping
+those settings or opting future commands in.
 
 ## What it reads, and what it does not touch
 

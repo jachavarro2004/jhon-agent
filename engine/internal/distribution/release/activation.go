@@ -54,14 +54,22 @@ type installRecordBackup struct {
 	legacyErr    error
 }
 
-func saveInstallRecords() (*installRecordBackup, error) {
+func saveInstallRecords(prepared *preparedInstallRecord) (*installRecordBackup, error) {
 	home := profiles.HomeDir()
+	modern := session.InstallPath(home)
 	legacy := filepath.Join(home, session.LegacyInstallRecord)
 	link, err := os.Readlink(legacy)
-	b, saveErr := saveTargets([]render.RecoveryTarget{
-		{Path: session.InstallPath(home)},
-		{Path: legacy, ReplaceLink: err == nil},
-	})
+	var targets []render.RecoveryTarget
+	if prepared == nil {
+		targets = append(targets, render.RecoveryTarget{Path: modern})
+	} else if prepared.path != modern {
+		return nil, fmt.Errorf("prepared install record %s does not match %s", prepared.path, modern)
+	}
+	// A prepared modern record was absent before sync. Restoring its
+	// migrated bytes here would replace the inode that preparation owns,
+	// and could overwrite an unrelated replacement at that path.
+	targets = append(targets, render.RecoveryTarget{Path: legacy, ReplaceLink: err == nil})
+	b, saveErr := saveTargets(targets)
 	if saveErr != nil {
 		return nil, saveErr
 	}
@@ -77,6 +85,11 @@ func saveInstallRecords() (*installRecordBackup, error) {
 		}
 		records.legacyTarget = link
 		records.legacyBefore, records.legacyErr = os.Stat(link)
+	}
+	if prepared != nil {
+		if err := prepared.begin(); err != nil {
+			return nil, fmt.Errorf("%s: %w", modern, err)
+		}
 	}
 	return records, nil
 }
