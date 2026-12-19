@@ -85,6 +85,7 @@ var syncPruneWork = pruneWork
 // release this sync built that fails the build or the preflight is removed,
 // and current stays where it was. It pushes nothing.
 func Sync(r Roots, o *Out) (code int) {
+	r.transaction = nil
 	defer r.recoverLocate(o, &code)
 	if code, ok := r.NeedRepo(o, "sync"); !ok {
 		return code
@@ -183,20 +184,33 @@ var BeforeSwitch func(current, release string, o *Out)
 // placed (built) is removed on failure once it is safe to do so. after
 // checks sync's final condition while the previous install can still be restored.
 func activate(r Roots, o *Out, commit, release string, built, tests bool, after func() string) (code int, ok bool) {
-	removeBuilt := func() {
+	report := r.recoveryReporter(o)
+	removeBuilt := func(report recoveryReporter) {
 		if built {
 			if err := os.RemoveAll(release); err != nil {
-				recoveryError(o, release, err)
+				report(release, err)
 			}
 		}
 	}
 	failed := func(out, why string) (int, bool) {
 		fmt.Fprintf(o.E, "%s\n", out)
 		code := o.Die(fmt.Sprintf("release %s %s; nothing was activated", commit, why))
-		removeBuilt()
+		removeBuilt(report)
 		return code, false
 	}
 	fmt.Fprintf(o.W, "release %s:\n", Tilde(release))
+	var placed, entry os.FileInfo
+	if r.transaction != nil {
+		info, err := os.Stat(release)
+		if err != nil {
+			return failed(err.Error(), "cannot identify the placed release")
+		}
+		placed = info
+		entry, err = os.Lstat(release)
+		if err != nil {
+			return failed(err.Error(), "cannot identify the placed release")
+		}
+	}
 	// A release's own preflight can read and migrate an unprepared install record.
 	records, err := saveInstallRecords(r.preparedInstall)
 	if err != nil {
@@ -204,7 +218,7 @@ func activate(r Roots, o *Out, commit, release string, built, tests bool, after 
 	}
 	defer func() {
 		if !ok {
-			records.restore(o)
+			records.restoreWith(report)
 		}
 	}()
 	if tests {
@@ -232,12 +246,20 @@ func activate(r Roots, o *Out, commit, release string, built, tests bool, after 
 	if BeforeSwitch != nil {
 		BeforeSwitch(current, release, o)
 	}
-	if err := Activate(release, current); err != nil {
+	pin, err := activateLink(release, current, r.transaction != nil)
+	if err != nil {
 		fmt.Fprintln(o.E, err)
 		code := o.Die("cannot switch " + current)
-		removeBuilt()
+		removeBuilt(report)
 		return code, false
 	}
+	defer func() {
+		if pin != nil {
+			if err := pin.Close(); err != nil {
+				report(current, err)
+			}
+		}
+	}()
 	o.OK("current -> " + Tilde(release))
 	why := ""
 	if !InstallTo(current, r.Source, o.W, o.E) {
@@ -245,21 +267,71 @@ func activate(r Roots, o *Out, commit, release string, built, tests bool, after 
 	} else if after != nil {
 		why = after()
 	}
+	undo := func(published *os.File, report recoveryReporter) {
+		var err error
+		skip := ""
+		if published != nil {
+			err = expectCurrent(current, published)
+			if r.transaction.preserveRelease {
+				skip = filepath.Clean(release)
+			} else if releaseErr := expectRelease(release, placed); releaseErr != nil {
+				report(release, releaseErr)
+				skip = filepath.Clean(release)
+			}
+		}
+		if err == nil {
+			if previous == "" {
+				err = removeAbsent(current, false)
+			} else {
+				err = Activate(previous, current)
+			}
+		}
+		if err != nil {
+			report(current, err)
+			if t := r.transaction; t != nil {
+				// Current may still select this release. Do not remove or
+				// rewrite anything in it, including a replaced core/shell pair.
+				t.preserveRelease = true
+				skip = filepath.Clean(release)
+			}
+		}
+		if backup.restoreOutside(skip, report) && err == nil && skip == "" {
+			removeBuilt(report)
+		}
+	}
 	if why == "" {
+		if t := r.transaction; t != nil {
+			// A managed release can itself be a link. Verify the entry and
+			// its destination separately before inspecting retained children.
+			t.checkRelease = func(report recoveryReporter) {
+				now, err := os.Lstat(release)
+				if err == nil && !os.SameFile(entry, now) {
+					err = errors.New("release directory changed after placement")
+				}
+				if err == nil {
+					err = expectRelease(release, placed)
+				}
+				if err != nil {
+					report(release, err)
+					t.preserveRelease = true
+				}
+			}
+			published := pin
+			t.closeCurrent = func(report recoveryReporter) {
+				if err := published.Close(); err != nil {
+					report(current, err)
+				}
+			}
+			pin = nil // settlement now owns the pin
+			t.undo = func(report recoveryReporter) {
+				undo(published, report)
+				records.restoreWith(report)
+			}
+		}
 		return 0, true
 	}
 	code = o.Die(why)
-	if previous == "" {
-		err = removeAbsent(current, false)
-	} else {
-		err = Activate(previous, current)
-	}
-	if err != nil {
-		recoveryError(o, current, err)
-	}
-	if backup.restore(o) && err == nil {
-		removeBuilt()
-	}
+	undo(pin, report)
 	return code, false
 }
 
@@ -824,18 +896,37 @@ func archive(source, commit, dir string) bool {
 // Activate points link at target atomically: a new link beside it renamed
 // over it, so a reader sees the old release or the new one, never neither.
 func Activate(target, link string) error {
+	_, err := activateLink(target, link, false)
+	return err
+}
+
+func activateLink(target, link string, tracked bool) (*os.File, error) {
 	tmp := fmt.Sprintf("%s.%d.tmp", link, os.Getpid())
 	if err := os.RemoveAll(tmp); err != nil {
-		return err
+		return nil, err
 	}
 	if err := os.Symlink(target, tmp); err != nil {
-		return err
+		return nil, err
+	}
+	var pin *os.File
+	if tracked {
+		// Pin the staged symlink before publishing it. Opening current
+		// after the rename could capture somebody else's replacement.
+		var err error
+		pin, err = pinCurrentLink(tmp)
+		if err != nil {
+			os.Remove(tmp)
+			return nil, err
+		}
 	}
 	if err := os.Rename(tmp, link); err != nil {
+		if pin != nil {
+			pin.Close()
+		}
 		os.Remove(tmp)
-		return err
+		return nil, err
 	}
-	return nil
+	return pin, nil
 }
 
 // Publish is `jhon publish` after its argument check: push the current

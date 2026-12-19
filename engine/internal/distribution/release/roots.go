@@ -34,6 +34,7 @@ type Roots struct {
 	// source if the command subsequently fails.
 	locateMigration *projectionBackup
 	preparedInstall *preparedInstallRecord
+	transaction     *ActivationTransaction
 }
 
 type preparedInstallRecord struct {
