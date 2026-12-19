@@ -83,6 +83,10 @@ func syncWithPreparation(argv []string, syncRelease func(release.Roots, *release
 	// calling into release, but retain the receipts until sync returns.
 	path, sources := settings.Path(), migrationSources()
 	if settings.Pending(path, sources) {
+		if err := preparation.takeDanglingSettingsLink(path); err != nil {
+			fmt.Fprintf(wordsErr, "jhon settings: the migration of the old settings failed: %v\n", err)
+			return 1, nil
+		}
 		var err error
 		migration, err = settings.MigrateTracked(path, sources, integrationEvidence(), time.Now(), preparation.mkdirAll, preparation.created)
 		if err != nil {
@@ -111,6 +115,7 @@ func syncWithPreparation(argv []string, syncRelease func(release.Roots, *release
 }
 
 type syncArtifact struct {
+	linkTarget          string
 	path                string
 	info                os.FileInfo
 	err                 error
@@ -119,6 +124,39 @@ type syncArtifact struct {
 }
 
 type syncPreparation []syncArtifact
+
+// Legacy migration replaced a dangling settings link, never its target.
+// Record it first so rollback recreates it after removing our settings.
+func (p *syncPreparation) takeDanglingSettingsLink(path string) error {
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if info.Mode()&os.ModeSymlink == 0 {
+		return os.ErrExist
+	}
+	target, err := os.Readlink(path)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		if err != nil {
+			return err
+		}
+		return os.ErrExist
+	}
+	if current, err := os.Lstat(path); err != nil || !os.SameFile(info, current) {
+		return errors.New("settings link changed during sync")
+	}
+	if err := os.Remove(path); err != nil {
+		return err
+	}
+	*p = append(*p, syncArtifact{path: path, linkTarget: target})
+	return nil
+}
 
 func (p *syncPreparation) created(path string) {
 	info, err := os.Lstat(path)
@@ -243,6 +281,9 @@ func (p syncPreparation) restore(o *release.Out) {
 }
 
 func (a syncArtifact) remove() error {
+	if a.linkTarget != "" {
+		return os.Symlink(a.linkTarget, a.path)
+	}
 	info, err := os.Lstat(a.path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil

@@ -107,6 +107,64 @@ func TestSyncIgnoresInstallRecordWhenSourceIsExplicit(t *testing.T) {
 	syncAbsent(t, filepath.Join(filepath.Dir(path), target))
 }
 
+func TestSyncMigratesDanglingSettingsLink(t *testing.T) {
+	for _, outcome := range []string{"success", "failure"} {
+		t.Run(outcome, func(t *testing.T) {
+			syncHome(t)
+			const profile = `{"active":"fast"}`
+			syncPut(t, profiles.Path(), profile)
+			path := settings.Path()
+			dir := filepath.Dir(path)
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink("relocated.toml", path); err != nil {
+				t.Fatal(err)
+			}
+			code, stdout, stderr, err := captureSync(t, func() (int, error) {
+				return runSyncRelease([]string{"--no-guard-compare"}, func(_ release.Roots, o *release.Out) int {
+					if got := settings.Str("pi.profile"); got != "fast" {
+						t.Errorf("profile = %q, want fast", got)
+					}
+					if outcome == "failure" {
+						return o.Die("synthetic release failure")
+					}
+					return 0
+				})
+			})
+			if err != nil || stdout != "" {
+				t.Fatalf("stdout %q, err %v", stdout, err)
+			}
+			syncAbsent(t, filepath.Join(dir, "relocated.toml"))
+			syncContents(t, profiles.Path(), profile)
+			backups, err := filepath.Glob(filepath.Join(dir, "settings-backup-*"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if outcome == "failure" {
+				if code != 1 || stderr != "jhon: synthetic release failure\n" || len(backups) != 0 {
+					t.Errorf("exit %d, stderr %q, backups %v", code, stderr, backups)
+				}
+				if got, err := os.Readlink(path); err != nil || got != "relocated.toml" {
+					t.Errorf("link %q: %v", got, err)
+				}
+				return
+			}
+			if code != 0 || len(backups) != 1 {
+				t.Fatalf("exit %d, stderr %q, backups %v", code, stderr, backups)
+			}
+			syncContents(t, filepath.Join(backups[0], "profiles.json"), profile)
+			if fi, err := os.Lstat(path); err != nil || !fi.Mode().IsRegular() || settings.Str("pi.profile") != "fast" {
+				t.Errorf("settings: %v, %v", fi, err)
+			}
+			want := "jhon settings: migrated 1 value(s) from the old settings into " + release.Tilde(path) + " (backup: " + release.Tilde(backups[0]) + "); jhon settings migrate --json lists them\n"
+			if stderr != want {
+				t.Errorf("stderr %q, want %q", stderr, want)
+			}
+		})
+	}
+}
+
 func TestSyncRestoresLegacyPreparation(t *testing.T) {
 	t.Run("no source", func(t *testing.T) {
 		testSyncRestoresLegacyPreparation(t, false, false)
