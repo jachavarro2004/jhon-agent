@@ -2,11 +2,13 @@ package setupui
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/muesli/termenv"
 
@@ -42,6 +44,14 @@ type System struct {
 	// internal/distribution/update's. Nil, setup installs no tool, and a missing one's
 	// check says how to install it by hand.
 	InstallTool func(manifests.Manifest) error
+	// PrepareTools performs fallible receipt cleanup while retaining the
+	// ability to restore, so a failure can still be shown on the Retry screen.
+	PrepareTools func() error
+	// FinishTools settles the attempt's tool receipts before the settings
+	// are committed or restored. It reports all tool recovery problems.
+	FinishTools  func(restore bool) []error
+	installMu    sync.Mutex
+	settingsEdit *settings.SetupEdit
 }
 
 // Pins are the versions setup installs (T50g): the CLI passes render's
@@ -310,19 +320,94 @@ func (s *System) Steps(c Choices) []Step {
 }
 
 func (s *System) RunStep(c Choices, i int) error {
-	switch i {
-	case 0:
-		return s.writeSettings(c)
-	case 1:
-		if s.Install == nil {
-			return errors.New("this build has no installer")
+	return s.runStep(c, i, nil)
+}
+
+func (s *System) runStep(c Choices, i int, stopping func() bool) error {
+	s.installMu.Lock()
+	defer s.installMu.Unlock()
+	tools := s.released(c)
+	var err error
+	switch {
+	case i == 0:
+		if s.settingsEdit != nil {
+			// A standalone settings step may be run again without an install.
+			s.settingsEdit.Close()
 		}
-		return s.Install(c)
+		s.settingsEdit, err = settings.EditForSetup(s.SettingsPath, func(path string) error {
+			return writeSettings(path, c)
+		})
+	case i == 1:
+		if s.Install == nil {
+			err = errors.New("this build has no installer")
+		} else {
+			err = s.Install(c)
+		}
+	case i >= 2 && i-2 < len(tools):
+		err = s.InstallTool(tools[i-2])
+	default:
+		return errors.New("no install step " + strconv.Itoa(i))
 	}
-	if tools := s.released(c); i >= 2 && i-2 < len(tools) {
-		return s.InstallTool(tools[i-2])
+	if err != nil {
+		return s.finishInstall(err)
 	}
-	return errors.New("no install step " + strconv.Itoa(i))
+	if i == 1+len(tools) {
+		if stopping == nil {
+			return s.finishInstall(nil)
+		}
+		if !stopping() && s.PrepareTools != nil {
+			if err := s.PrepareTools(); err != nil {
+				return s.finishInstall(err)
+			}
+		}
+		// Only the wizard knows whether its terminal finished successfully.
+		// Keep both recovery receipts until the wizard exits.
+	}
+	return nil
+}
+
+// AbortInstall settles an interrupted attempt after the wizard has stopped
+// and any in-flight step has finished. Step failures are already settled
+// by RunStep.
+func (s *System) AbortInstall(err error) error {
+	if err == nil {
+		return nil
+	}
+	return s.endWizard(false, false, err)
+}
+
+func (s *System) endWizard(completed, running bool, err error) error {
+	s.installMu.Lock()
+	defer s.installMu.Unlock()
+	if err == nil && !completed && (running || s.settingsEdit != nil) {
+		// SIGTERM may make Bubble Tea return QuitMsg and no program error,
+		// even though a settings or runtime step is unfinished.
+		err = fmt.Errorf("setup stopped: %w", errCancelled)
+	}
+	if s.settingsEdit == nil {
+		return err
+	}
+	return s.finishInstall(err)
+}
+
+func (s *System) finishInstall(operationErr error) error {
+	var problems []error
+	if s.FinishTools != nil {
+		problems = s.FinishTools(operationErr != nil)
+	}
+	if r := s.settingsEdit; r != nil {
+		s.settingsEdit = nil
+		if operationErr != nil || len(problems) != 0 {
+			if err := r.Restore(); err != nil {
+				problems = append(problems, err)
+			}
+		}
+		r.Close()
+	}
+	if len(problems) == 0 {
+		return operationErr
+	}
+	return errors.Join(append([]error{operationErr}, problems...)...)
 }
 
 // SetupKeys are the settings `jhon setup` shows and writes (T15.7, L96): the
@@ -365,7 +450,7 @@ var Elsewhere = func() map[string]string {
 // writeSettings sets every choice. A runtime turned on is written before
 // one turned off, so the file never holds two runtimes off in between. An
 // offered optional integration at its default is left out of the file.
-func (s *System) writeSettings(c Choices) error {
+func writeSettings(path string, c Choices) error {
 	type kv struct {
 		key string
 		on  bool
@@ -379,7 +464,7 @@ func (s *System) writeSettings(c Choices) error {
 		vals[0], vals[1] = vals[1], vals[0]
 	}
 	for _, v := range vals {
-		if _, err := settings.Set(s.SettingsPath, v.key, strconv.FormatBool(v.on)); err != nil {
+		if _, err := settings.Set(path, v.key, strconv.FormatBool(v.on)); err != nil {
 			return err
 		}
 	}
@@ -389,10 +474,10 @@ func (s *System) writeSettings(c Choices) error {
 	// the file (odd/tasks/jhon-studio.md L11).
 	for _, m := range offered() {
 		if on := c.Optional.On(m.Setting); on != m.Default {
-			if _, err := settings.Set(s.SettingsPath, m.Setting, strconv.FormatBool(on)); err != nil {
+			if _, err := settings.Set(path, m.Setting, strconv.FormatBool(on)); err != nil {
 				return err
 			}
-		} else if _, err := settings.Unset(s.SettingsPath, m.Setting); err != nil {
+		} else if _, err := settings.Unset(path, m.Setting); err != nil {
 			return err
 		}
 	}
@@ -400,7 +485,7 @@ func (s *System) writeSettings(c Choices) error {
 	if palette == "" {
 		palette = "rose-ink"
 	}
-	_, err := settings.Set(s.SettingsPath, "integrations.theme.palette", palette)
+	_, err := settings.Set(path, "integrations.theme.palette", palette)
 	return err
 }
 
