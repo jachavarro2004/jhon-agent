@@ -60,7 +60,8 @@ func TestInteractiveUpdateSettlement(t *testing.T) {
 	core.set("v0.2.0", map[string][]byte{n: body, n + ".sha256": fmt.Appendf(nil, "%x  %s\n", sha256.Sum256(body), n), n + ".sigstore.json": signBundle(t, vs, workflow, body)})
 	studio.add(t, vs, base, "0.1.0", ">=0.2.0", "https://github.com/jachavarro2004/jhon-studio/.github/workflows/release.yml@refs/tags/v0.1.0")
 	const staleExecutable = "Roll back with different executable and active versions"
-	for _, end := range []string{"Done", "terminal SIGTERM", "Roll back from Update", staleExecutable, "irreversible core settlement failure"} {
+	const failedCheck = "Quit after failed check"
+	for _, end := range []string{"Done", "terminal SIGTERM", "Roll back from Update", staleExecutable, "irreversible core settlement failure", failedCheck} {
 		t.Run(end, func(t *testing.T) {
 			e := scratch(t, trusted)
 			pi := end == "terminal SIGTERM"
@@ -105,6 +106,13 @@ func TestInteractiveUpdateSettlement(t *testing.T) {
 				"JHON_TEST_TRUSTED_ROOT="+e.root, "XDG_CACHE_HOME="+filepath.Join(e.home, ".cache"), "XDG_STATE_HOME="+filepath.Join(e.home, ".local/state"),
 				"JHON_SETTINGS="+filepath.Join(e.home, "settings.toml"), "JHON_RELEASES_URL="+base+"/latest", "JHON_TOOL_RELEASES_URL="+base,
 				"HTTPS_PROXY=http://127.0.0.1:1", "HTTP_PROXY=http://127.0.0.1:1", "https_proxy=http://127.0.0.1:1", "http_proxy=http://127.0.0.1:1")
+			var stderr strings.Builder
+			if end == failedCheck {
+				unavailable := httptest.NewServer(http.NotFoundHandler())
+				defer unavailable.Close()
+				cmd.Env = append(cmd.Env, "JHON_RELEASES_URL="+unavailable.URL+"/latest")
+				cmd.Stderr = &stderr
+			}
 			if err := cmd.Start(); err != nil {
 				t.Fatal(err)
 			}
@@ -128,6 +136,28 @@ func TestInteractiveUpdateSettlement(t *testing.T) {
 				if _, err := terminal.WriteString(s); err != nil {
 					t.Fatal(err)
 				}
+			}
+			if end == failedCheck {
+				readThrough("Could not reach GitHub")
+				write("q")
+				if err := cmd.Wait(); err != nil {
+					t.Errorf("quit after failed check: %v", err)
+				}
+				equal(t, stderr.String(), "")
+				equal(t, lookups.Load(), 0)
+				got, err := os.Readlink(current)
+				if err != nil {
+					t.Fatal(err)
+				}
+				equal(t, got, prior)
+				equal(t, support.Read(t, filepath.Join(e.home, legacyFile)), oldRecord)
+				equal(t, support.Read(t, filepath.Join(e.home, "settings.toml")), settings)
+				for _, path := range []string{filepath.Join(root, "releases", nextCommit), tool, filepath.Join(e.home, modernFile)} {
+					if _, err := os.Lstat(path); !os.IsNotExist(err) {
+						t.Errorf("failed check left %s (%v)", path, err)
+					}
+				}
+				return
 			}
 			readThrough("Update available")
 			write("\r")

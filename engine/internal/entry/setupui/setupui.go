@@ -236,9 +236,8 @@ func (w *wizardBackend) Latest() (Release, error) {
 		return Release{}, errUpdateCancelled
 	}
 	defer w.leave()
-	r, err := w.Backend.Latest()
-	w.updateErr = err
-	return r, err
+	// Check errors belong to the screen, not to settlement of an apply or rollback.
+	return w.Backend.Latest()
 }
 
 func (w *wizardBackend) apply(run func() error) error {
