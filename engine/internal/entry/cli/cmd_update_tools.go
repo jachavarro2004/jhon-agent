@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/integrations"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/release"
@@ -180,6 +182,12 @@ batchTools:
 	for _, t := range updateToolList() {
 		p := t.PlaceIn(home)
 		receipt, err := batch.capture(t, p)
+		// A non-directory parent cannot contain a managed link to roll back.
+		// Keep the no-tool result without masking errors from publication.
+		var pathErr *os.PathError
+		if errors.As(err, &pathErr) && pathErr.Path == p.Link && errors.Is(err, syscall.ENOTDIR) {
+			continue
+		}
 		var from, to string
 		if err == nil {
 			from, to, err = receipt.RollbackTool()
