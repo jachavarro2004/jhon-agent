@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 )
@@ -43,10 +44,21 @@ func EditForSetup(path string, edit func(string) error) (*SetupEdit, error) {
 	if info, err := os.Stat(path); err == nil && info.IsDir() {
 		return nil, &os.PathError{Op: "read", Path: path, Err: syscall.EISDIR}
 	} else if name == "" || name == "." || name == ".." {
+		// A trailing separator can hide a regular file from Windows Stat.
+		if runtime.GOOS == "windows" && name == "" {
+			if entry, statErr := os.Stat(filepath.Clean(path)); statErr == nil && !entry.IsDir() {
+				return nil, &os.PathError{Op: "open", Path: path, Err: syscall.ENOTDIR}
+			}
+		}
 		if errors.Is(err, syscall.ENOTDIR) {
 			return nil, &os.PathError{Op: "open", Path: path, Err: syscall.ENOTDIR}
 		}
 		return nil, &os.PathError{Op: "open", Path: path, Err: syscall.ENOENT}
+	}
+	// Win32 resolves .. before traversing reparse points. Use that same
+	// parent for the rooted operations and the staging path.
+	if runtime.GOOS == "windows" {
+		dir = filepath.Clean(dir)
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err

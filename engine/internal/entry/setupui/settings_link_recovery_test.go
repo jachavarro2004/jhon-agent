@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -93,6 +94,10 @@ func TestSetupSettingsSymlinkBeforeDotDot(t *testing.T) {
 			s.SettingsPath = home + "/alias/../settings.toml"
 			other := filepath.Join(home, "settings.toml")
 			target := filepath.Join(home, "tree", "settings.toml")
+			// Win32 resolves .. before traversing the directory symlink.
+			if runtime.GOOS == "windows" {
+				target, other = other, target
+			}
 			const prior = "# selected\nschema = 1\n"
 			if err := os.WriteFile(other, []byte("# unrelated\n"), 0o600); err != nil {
 				t.Fatal(err)
@@ -149,11 +154,11 @@ func TestSetupSettingsLinkPublicationAndRecovery(t *testing.T) {
 			if err := os.MkdirAll(dir, 0o700); err != nil {
 				t.Fatal(err)
 			}
-			literal := ".././owner.toml"
+			literal := filepath.FromSlash(".././owner.toml")
 			owner := filepath.Join(dir, literal)
-			mode := os.FileMode(0o600)
+			mode := writableSettingsMode(0o600)
 			if tc.live {
-				mode = 0o640
+				mode = writableSettingsMode(0o640)
 				if err := os.WriteFile(owner, []byte(prior), mode); err != nil {
 					t.Fatal(err)
 				}

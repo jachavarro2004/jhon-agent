@@ -4,14 +4,23 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	manifests "github.com/jachavarro2004/jhon-agent/engine/internal/distribution/integrations"
 )
 
+// Windows exposes the read-only attribute rather than Unix permission bits.
+func writableSettingsMode(unix os.FileMode) os.FileMode {
+	if runtime.GOOS == "windows" {
+		return 0o666
+	}
+	return unix
+}
+
 func TestSetupRestoresSettingsOnReportedFailure(t *testing.T) {
 	const before = "# owner comment\r\nschema = 1\r\n\r\n[runtimes]\r\npi = false\r\n\r\n[pi]\r\nprofile = 'work'\r\n"
-	const mode = 0o640
+	mode := writableSettingsMode(0o640)
 	for _, tc := range []struct {
 		name      string
 		pi        bool
@@ -115,7 +124,7 @@ func TestSetupDoesNotOverwriteReplacementSettingsOnFailure(t *testing.T) {
 			failure := errors.New("synthetic runtime failure")
 			var replacement []byte
 			var linkTarget string
-			wantMode := os.FileMode(0o600)
+			wantMode := writableSettingsMode(0o600)
 			s.Install = func(Choices) error {
 				var err error
 				replacement, err = os.ReadFile(s.SettingsPath)
@@ -138,6 +147,14 @@ func TestSetupDoesNotOverwriteReplacementSettingsOnFailure(t *testing.T) {
 					}
 				case "different mode":
 					wantMode = 0o640
+					if runtime.GOOS == "windows" {
+						wantMode = 0o444
+						t.Cleanup(func() {
+							if err := os.Chmod(s.SettingsPath, 0o666); err != nil {
+								t.Error(err)
+							}
+						})
+					}
 					if err := os.Chmod(s.SettingsPath, wantMode); err != nil {
 						t.Fatal(err)
 					}
