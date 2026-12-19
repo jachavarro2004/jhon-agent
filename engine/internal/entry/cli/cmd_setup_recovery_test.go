@@ -135,6 +135,54 @@ func TestSetupLeavesUnmanagedStudioAlone(t *testing.T) {
 	}
 }
 
+func TestSetupRefreshesActiveVersionOnEveryInstall(t *testing.T) {
+	const prior = "schema = 1\n[runtimes]\nclaude_code = true\npi = false\n[integrations]\nstudio = true\n"
+	home := toolHome(t, prior, "0.5.0", "")
+	t.Setenv("JHON_SOURCE", "")
+	share := filepath.Join(home, ".local/share/jhon")
+	current := filepath.Join(share, "current")
+	selectRelease := func(v string) {
+		binary := filepath.Join(share, "releases", v, release.Binary)
+		syncPut(t, binary, `#!/bin/sh
+if [ "$1 $2" = 'version --json' ]; then
+    echo '{"version":"`+v+`","commit":"revision"}'
+    exit 0
+fi
+echo `+v+` > "$HOME/renderer"
+`)
+		must(t, os.Chmod(binary, 0o755))
+		must(t, os.Symlink("releases/"+v, current+".next"))
+		must(t, os.Rename(current+".next", current))
+	}
+	selectRelease("0.4.0")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("[]"))
+	}))
+	defer server.Close()
+	oldClient := toolClient
+	defer func() { toolClient = oldClient }()
+	toolClient = func() *update.Client { return &update.Client{URL: server.URL, HTTP: server.Client()} }
+	s := newTUISystem(&tuiUpdater{})
+	picks := setupui.Choices{ClaudeCode: true, Telemetry: true, Optional: s.Saved().Optional}
+	for _, v := range []string{"0.6.0", "0.7.0"} {
+		must(t, s.RunStep(picks, 0))
+		selectRelease(v)
+		must(t, s.RunStep(picks, 1))
+		syncContents(t, filepath.Join(home, "renderer"), v+"\n")
+		err := s.RunStep(picks, 2)
+		want := "github.com/jachavarro2004/jhon-studio publishes no jhon-studio release jhon " + v + " can install; nothing was changed"
+		if err == nil || err.Error() != want {
+			t.Errorf("setup error = %v, want %q", err, want)
+		}
+		syncContents(t, settings.Path(), prior)
+		link, err := os.Readlink(current)
+		must(t, err)
+		if link != "releases/"+v {
+			t.Errorf("current = %q, want releases/%s", link, v)
+		}
+	}
+}
+
 func TestSetupAttemptsUseActiveReleaseAndSettleToolLinks(t *testing.T) {
 	for _, failure := range []string{"none", "enable pi and keep Studio", "runtime", "tool", "cleanup", "unverified prior", "tool version", "capture refused"} {
 		t.Run(failure, func(t *testing.T) {

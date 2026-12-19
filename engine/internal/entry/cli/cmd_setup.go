@@ -55,7 +55,8 @@ func runSetup(argv []string) (int, error) {
 func newTUISystem(u *tuiUpdater) *setupui.System {
 	r := release.SetupRoots()
 	var tx *release.ActivationTransaction
-	sys := setupui.NewSystem(settings.Path(), filepath.Join(project.Home(), ".local", "bin", "jhon"), setupPins(), func(setupui.Choices) error {
+	var sys *setupui.System
+	sys = setupui.NewSystem(settings.Path(), filepath.Join(project.Home(), ".local", "bin", "jhon"), setupPins(), func(setupui.Choices) error {
 		current := r.Share + "/current"
 		if !release.Exists(current + "/" + release.Binary) {
 			return errors.New("no active release at " + release.Tilde(current) + "\nRun 'jhon sync' or install a release, then retry.")
@@ -66,6 +67,8 @@ func newTUISystem(u *tuiUpdater) *setupui.System {
 		if err != nil {
 			return err
 		}
+		// The active release may have changed since opening the wizard or retrying.
+		sys.Jhon = r.SetupVersion(version.Version)
 		var out bytes.Buffer
 		if !release.InstallTo(current, source, &out, &out) {
 			return errors.New("the install of the runtimes failed\n" + strings.TrimSpace(out.String()))
