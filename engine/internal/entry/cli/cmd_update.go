@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/release"
@@ -16,7 +15,6 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/update"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/entry/palette"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/entry/setupui"
-	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/project"
 )
 
 // `jhon update` (T6, S1, S8): on a terminal, the setup TUI's update screens;
@@ -236,10 +234,9 @@ func rollBack(r release.Roots, current string) int {
 // updateTUI opens the setup TUI's update screens on the real updater.
 func updateTUI(r release.Roots, c *update.Client) (int, error) {
 	p, desktop := palette.Current()
-	sys := setupui.NewSystem(settings.Path(), filepath.Join(project.Home(), ".local", "bin", "jhon"), setupPins(), reinstall)
 	u := &tuiUpdater{c: c, r: r}
 	defer u.close()
-	sys.Updates = u
+	sys := newTUISystem(u)
 	if err := setupui.Run(os.Stdin, os.Stdout, sys, setupui.ModeUpdate, setupui.Colors(palette.Semantic(p, desktop))); err != nil {
 		return die(err.Error())
 	}

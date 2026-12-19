@@ -12,6 +12,33 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/update"
 )
 
+func TestToolRecoveryBatchCanRestoreAfterPreparingCleanup(t *testing.T) {
+	home := toolHome(t, studioOn, "0.5.0", "")
+	tool := update.Tool{Binary: "managed"}
+	const prior = "../share/managed/0.2.0/bin/managed"
+	p := seedTool(t, tool, home, prior, "0.1.0", "0.2.0")
+	var batch toolRecoveryBatch
+	r, err := batch.capture(tool, p)
+	must(t, err)
+	t.Cleanup(func() { _ = r.Close() })
+	_, _, err = r.RollbackTool()
+	must(t, err)
+	must(t, batch.prepare())
+	entries, err := os.ReadDir(filepath.Dir(p.Link))
+	must(t, err)
+	if len(entries) != 1 || entries[0].Name() != tool.Binary {
+		t.Errorf("cleanup left witness entries: %v", entries)
+	}
+	if problems := batch.finish(true); len(problems) != 0 {
+		t.Fatalf("cannot restore after cleanup preparation: %v", problems)
+	}
+	got, err := os.Readlink(p.Link)
+	must(t, err)
+	if got != prior {
+		t.Errorf("restored link = %q, want %q", got, prior)
+	}
+}
+
 func TestToolRecoveryBatchClosesReceiptsAfterRestoreFailure(t *testing.T) {
 	t.Run("operation failure", func(t *testing.T) { testToolRecoveryCleanup(t, true) })
 	t.Run("cleanup failure after earlier receipt cleanup", func(t *testing.T) { testToolRecoveryCleanup(t, false) })

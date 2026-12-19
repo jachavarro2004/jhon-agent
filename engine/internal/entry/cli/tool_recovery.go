@@ -25,18 +25,24 @@ func (b *toolRecoveryBatch) capture(t update.Tool, p update.Place) (*update.Tool
 	return r, nil
 }
 
+// prepare does fallible cleanup without discarding the ability to restore.
+// Cleanup retains an open pin for each witness it removes, until finish.
+func (b toolRecoveryBatch) prepare() error {
+	for _, entry := range b {
+		if err := entry.receipt.Cleanup(); err != nil {
+			return fmt.Errorf("%s: cannot clean up tool recovery: %w", entry.name, err)
+		}
+	}
+	return nil
+}
+
 // finish keeps recovery errors separate from the operation error so callers
 // can report them all without implying that core activation was undone.
 func (b toolRecoveryBatch) finish(restore bool) []error {
 	var problems []error
 	var cleanupErr error
 	if !restore {
-		for _, entry := range b {
-			if err := entry.receipt.Cleanup(); err != nil {
-				cleanupErr = fmt.Errorf("%s: cannot clean up tool recovery: %w", entry.name, err)
-				break
-			}
-		}
+		cleanupErr = b.prepare()
 	}
 	if restore || cleanupErr != nil {
 		for i := len(b) - 1; i >= 0; i-- {
