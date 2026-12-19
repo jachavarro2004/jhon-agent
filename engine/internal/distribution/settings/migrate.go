@@ -66,8 +66,23 @@ func Pending(path string, src Sources) bool {
 // path and left in place. With a settings file already there, or no old
 // file, it does nothing.
 func Migrate(path string, src Sources, ev Evidence, now time.Time) (Report, error) {
+	return migrate(path, src, ev, now, os.MkdirAll, nil)
+}
+
+// MigrateTracked uses mkdir to create and track backup parents, and reports
+// other artifacts to created in creation order, even on failure. It does not
+// replace existing settings.
+func MigrateTracked(path string, src Sources, ev Evidence, now time.Time, mkdir func(string, os.FileMode) error, created func(string)) (Report, error) {
+	return migrate(path, src, ev, now, mkdir, created)
+}
+
+func migrate(path string, src Sources, ev Evidence, now time.Time, mkdir func(string, os.FileMode) error, created func(string)) (Report, error) {
 	rep := Report{Path: path, Mapped: []Mapped{}, Skipped: []string{}}
-	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+	stat := os.Stat
+	if created != nil {
+		stat = os.Lstat
+	}
+	if _, err := stat(path); !errors.Is(err, os.ErrNotExist) {
 		rep.Reason = "settings.toml exists"
 		return rep, nil
 	}
@@ -109,13 +124,30 @@ func Migrate(path string, src Sources, ev Evidence, now time.Time) (Report, erro
 		return rep, fmt.Errorf("the migrated settings would not read back: %w", err)
 	}
 	backup := filepath.Join(filepath.Dir(path), "settings-backup-"+now.UTC().Format("20060102T150405Z"))
-	for _, p := range old {
-		if err := copyFile(p, filepath.Join(backup, filepath.Base(p))); err != nil {
+	if created != nil {
+		if err := mkdir(filepath.Dir(backup), 0o700); err != nil {
+			return rep, fmt.Errorf("backup: %w", err)
+		}
+		if err := os.Mkdir(backup, 0o700); err == nil {
+			created(backup)
+		} else if fi, statErr := os.Lstat(backup); !errors.Is(err, os.ErrExist) || statErr != nil || !fi.IsDir() {
 			return rep, fmt.Errorf("backup: %w", err)
 		}
 	}
-	if err := writeAtomic(path, text); err != nil {
-		return rep, err
+	for _, p := range old {
+		if err := copyFileTracked(p, filepath.Join(backup, filepath.Base(p)), created); err != nil {
+			return rep, fmt.Errorf("backup: %w", err)
+		}
+	}
+	if created == nil {
+		if err := writeAtomic(path, text); err != nil {
+			return rep, err
+		}
+	} else {
+		if err := writeNewSettings(path, text); err != nil {
+			return rep, err
+		}
+		created(path)
 	}
 	rep.Done, rep.Backup = true, backup
 	return rep, nil
@@ -163,10 +195,33 @@ func readJSON(p string) (map[string]any, error) {
 	return doc, nil
 }
 
+// writeNewSettings uses the normal settings writer, then publishes the
+// complete file only if no other writer put settings at path in the meantime.
+func writeNewSettings(path, text string) error {
+	dir, err := os.MkdirTemp(filepath.Dir(path), ".migration-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	tmp := filepath.Join(dir, filepath.Base(path))
+	if err := writeAtomic(tmp, text); err != nil {
+		return err
+	}
+	return os.Link(tmp, path)
+}
+
 // copyFile copies src to dest, creating dest's directory, keeping the mode.
 func copyFile(src, dest string) error {
-	if err := os.MkdirAll(filepath.Dir(dest), 0o700); err != nil {
-		return err
+	return copyFileTracked(src, dest, nil)
+}
+
+func copyFileTracked(src, dest string, created func(string)) error {
+	// Tracked migrations already made and recorded the backup directory.
+	// Do not recreate it without a receipt if it has since disappeared.
+	if created == nil {
+		if err := os.MkdirAll(filepath.Dir(dest), 0o700); err != nil {
+			return err
+		}
 	}
 	in, err := os.Open(src)
 	if err != nil {
@@ -180,6 +235,9 @@ func copyFile(src, dest string) error {
 	out, err := os.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, fi.Mode().Perm())
 	if err != nil {
 		return err
+	}
+	if created != nil {
+		defer created(dest)
 	}
 	if _, err := io.Copy(out, in); err != nil {
 		out.Close()

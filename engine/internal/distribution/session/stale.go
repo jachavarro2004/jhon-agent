@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/lazyregexp"
 	"io"
 	"io/fs"
 	"math"
@@ -22,6 +21,7 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/boundedfile"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/isodate"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/jscompat"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/lazyregexp"
 )
 
 // InstallRecord is the install record, relative to HOME, with
@@ -70,9 +70,31 @@ type Install struct{ InstalledAt, Commit, Source string }
 // sandbox sets, JHON_IN_SANDBOX, says so) and only when the write succeeds.
 // Once a record is at InstallPath the legacy one is never read again.
 func ReadInstall(home string) (Install, bool) {
+	return readInstall(home, WriteInstall)
+}
+
+// ReadInstallTracked tracks any legacy migration. mkdir makes and records
+// new directories, and created records the new file even on a write error.
+// Unlike the ordinary writer, it will not replace or follow a destination
+// that appears while the migration reads the legacy record.
+func ReadInstallTracked(home string, mkdir func(string, os.FileMode) error, created func(string)) (Install, bool) {
+	return readInstall(home, func(home string, r Install) error {
+		return writeInstall(home, r, mkdir, func(path string, data []byte) error {
+			f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
+			if err != nil {
+				return err
+			}
+			defer created(path)
+			_, writeErr := f.Write(data)
+			return errors.Join(writeErr, f.Close())
+		})
+	})
+}
+
+func readInstall(home string, write func(string, Install) error) (Install, bool) {
 	data, err := boundedfile.Read(InstallPath(home), recordLimit)
 	if errors.Is(err, fs.ErrNotExist) {
-		return migrateInstall(home)
+		return migrateInstall(home, write)
 	}
 	if err != nil {
 		return Install{}, false
@@ -84,7 +106,7 @@ func ReadInstall(home string) (Install, bool) {
 // (ReadInstall), and is the record it wrote; ok is false inside the
 // sandbox, with no legacy record or a malformed one, and when the write
 // fails.
-func migrateInstall(home string) (Install, bool) {
+func migrateInstall(home string, write func(string, Install) error) (Install, bool) {
 	if os.Getenv("JHON_IN_SANDBOX") == "1" || home == "" {
 		return Install{}, false
 	}
@@ -95,7 +117,7 @@ func migrateInstall(home string) (Install, bool) {
 		return Install{}, false
 	}
 	r, ok := parseInstall(data)
-	if !ok || WriteInstall(home, r) != nil {
+	if !ok || write(home, r) != nil {
 		return Install{}, false
 	}
 	return r, true
@@ -120,8 +142,14 @@ func parseInstall(data []byte) (Install, bool) {
 // WriteInstall writes r as the install record under home (InstallPath): the
 // one writer of it, for the render's install and `jhon sync`'s source.
 func WriteInstall(home string, r Install) error {
+	return writeInstall(home, r, os.MkdirAll, func(path string, data []byte) error {
+		return os.WriteFile(path, data, 0o666)
+	})
+}
+
+func writeInstall(home string, r Install, mkdir func(string, os.FileMode) error, write func(string, []byte) error) error {
 	p := InstallPath(home)
-	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+	if err := mkdir(filepath.Dir(p), 0o777); err != nil {
 		return err
 	}
 	text, err := jscompat.Stringify(struct {
@@ -132,7 +160,7 @@ func WriteInstall(home string, r Install) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(p, []byte(jscompat.WellFormed(text+"\n")), 0o666)
+	return write(p, []byte(jscompat.WellFormed(text+"\n")))
 }
 
 const headBytes = 1 << 20

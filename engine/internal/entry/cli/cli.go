@@ -153,8 +153,7 @@ func Run(args []string) (code int, err error) {
 		if !slices.Contains(recordedCommands, name) {
 			return guarded(c, args[1:])
 		}
-		// Whether to record is decided after the command runs: a first
-		// sync's migration may turn telemetry on (T61, L208).
+		// Whether to record is decided after the command runs.
 		start := time.Now()
 		code, err := guarded(c, args[1:])
 		if telemetryOn() {
@@ -219,10 +218,10 @@ func hookRecorder() hook.Recorder {
 	return nil
 }
 
-// recordedCommands are the commands that act or decide, each recorded as a
-// jhon.command event; the reads a status bar runs every few seconds (status,
-// audit) are not.
-var recordedCommands = []string{"archive", "deliver", "executions", "grant", "init", "mutate", "profile", "publish", "release", "review", "risk", "start", "sync", "testsuite"}
+// recordedCommands are the commands the dispatcher records as jhon.command
+// events. Sync records its own event because it may restore migrated settings;
+// the reads a status bar runs every few seconds (status, audit) are not recorded.
+var recordedCommands = []string{"archive", "deliver", "executions", "grant", "init", "mutate", "profile", "publish", "release", "review", "risk", "start", "testsuite"}
 
 // recordCommand records one command's run: its verb (the first operand that
 // is not a flag), its exit code and error, its duration, and what it noted.

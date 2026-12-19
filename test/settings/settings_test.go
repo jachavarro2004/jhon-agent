@@ -375,23 +375,39 @@ func TestMigrateNoLongerReadsTheShellFiles(t *testing.T) {
 	}
 }
 
-// A sync reads the integrations from settings.toml, so on a machine with only
-// the old settings it migrates them first: otherwise telemetry would read as
-// off on the first sync (L204). A desktop palette on the machine no longer
-// writes palette = "ryoku" (T29 E6, L329).
+// Sync migrates old settings for its renderer, but a reported failure must
+// leave the legacy install and the owner's previous backup alone.
 func TestSyncMigratesTheOldSettingsFirst(t *testing.T) {
 	h := newHome(t)
+	h.env = append(h.env, "JHON_ROOT="+filepath.Join(h.dir, "missing-root"), "XDG_STATE_HOME="+filepath.Join(h.dir, "state"))
 	shellHome(t, h)
-	h.env = append(h.env, "JHON_TELEMETRY=on")
-	support.Write(t, filepath.Join(h.dir, ".cache", "ryoku"), map[string]string{"colors.json": "{}\n"})
-	r := support.Jhon(t, h.dir, h.env, "sync") // the scratch home has no release to build; only the migration matters
-	// Read the file, not `jhon settings list`, which would migrate on its own.
-	b, err := os.ReadFile(h.file())
-	if err != nil {
-		t.Fatalf("no settings.toml after a sync: %v (exit %d, stderr %q)", err, r.Code, r.Stderr)
+	const record = `{"installed_at":"2026-09-26T01:19:40.000Z","commit":"previous"}`
+	const backup = "previous backup\n"
+	const backupPath = "settings-backup-20000101T000000Z/profiles.json"
+	support.Write(t, filepath.Join(h.dir, ".cache", "jhon"), map[string]string{"install.json": record})
+	support.Write(t, filepath.Dir(h.file()), map[string]string{backupPath: backup})
+	r := support.Jhon(t, h.dir, h.env, "sync", "--no-guard-compare")
+	want := "jhon: sync needs the Jhon source checkout, not found at ~/dev/jhon (run 'jhon sync' from your checkout once, or set JHON_SOURCE); to update an installed Jhon run 'jhon update'\n"
+	if r.Code != 1 || r.Stdout != "" || r.Stderr != want {
+		t.Errorf("sync: exit %d, stdout %q, stderr %q; want exit 1 and stderr %q", r.Code, r.Stdout, r.Stderr, want)
 	}
-	if !strings.Contains(string(b), "telemetry = true") || strings.Contains(string(b), "palette") {
-		t.Fatalf("settings.toml after a sync, want telemetry and no palette:\n%s", b)
+	for _, path := range []string{h.file(), filepath.Join(h.dir, "state")} {
+		if _, err := os.Lstat(path); !os.IsNotExist(err) {
+			t.Errorf("%s: want absent, got %v", path, err)
+		}
+	}
+	for path, want := range map[string]string{
+		filepath.Join(h.dir, ".cache", "jhon", "install.json"):   record,
+		filepath.Join(h.dir, ".config", "jhon", "profiles.json"): `{"active":"default","profiles":{"default":{}}}` + "\n",
+		filepath.Join(filepath.Dir(h.file()), backupPath):        backup,
+	} {
+		if got := support.Read(t, path); got != want {
+			t.Errorf("%s changed: %q, want %q", path, got, want)
+		}
+	}
+	entries, err := os.ReadDir(filepath.Dir(h.file()))
+	if err != nil || len(entries) != 1 || entries[0].Name() != filepath.Dir(backupPath) {
+		t.Errorf("settings directory: %v (%v), want only the pre-existing backup", entries, err)
 	}
 }
 

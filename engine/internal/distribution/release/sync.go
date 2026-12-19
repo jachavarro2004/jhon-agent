@@ -197,8 +197,8 @@ func activate(r Roots, o *Out, commit, release string, built, tests bool, after 
 		return code, false
 	}
 	fmt.Fprintf(o.W, "release %s:\n", Tilde(release))
-	// A release's own preflight can read and migrate the install record.
-	records, err := saveInstallRecords()
+	// A release's own preflight can read and migrate an unprepared install record.
+	records, err := saveInstallRecords(r.preparedInstall)
 	if err != nil {
 		return failed(err.Error(), "cannot save the install records")
 	}
