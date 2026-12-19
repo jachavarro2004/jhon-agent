@@ -91,15 +91,23 @@ projections, change the active core release, or cover abrupt exits.
 
 After the core step, `jhon update` (plain, `--json`, and the update screens)
 and `jhon update --rollback` process enabled tools installed by Jhon. An
-operation error or a failure to clean up a recovery receipt fails that tool
-batch. Jhon restores the tool command links in reverse order and reports any
-link it could not restore or recovery file it could not clean up alongside
-the original error. For an older install
-whose prior release cannot be verified, Jhon reports the incomplete recovery
-rather than relinking an unverified release. This does not undo core
-activation or delete downloaded tool releases, and does not cover abrupt
-exits. External installs and development clones are left alone. `--check`
-(with or without `--json`) does not install or relink anything.
+operation error or a failure to clean up a tool recovery receipt fails that
+batch. Jhon restores tool command links in reverse order. In plain and JSON
+updates and `--rollback`, it also restores the prior core and shell, active
+release link, runtime projections and install records when activation has
+already switched. Activation succeeds only after the batch and its receipt
+cleanup succeed; dashboard restart waits until settlement succeeds. If an
+update activated a new core but the batch fails, `--json` reports `failed`,
+not `updated`. The interactive update screens still recover only the tool
+links on a tool failure after activation.
+
+Jhon reports anything it could not restore or clean up alongside the original
+error. For an older tool install whose prior release cannot be verified, it
+reports incomplete recovery rather than relinking an unverified release.
+Recovery does not delete downloaded tool releases or cover abrupt exits.
+External installs and development clones are left alone. `--json` still
+installs; `--check` (with or without `--json`) does not install, relink or
+migrate install records.
 
 ### Boundaries and their versions
 

@@ -71,23 +71,39 @@ func printToolLines(w io.Writer, lines []toolLine, restore bool) {
 	}
 }
 
-func finishToolBatch(o *release.Out, batch toolRecoveryBatch, operationErr error) (failed bool) {
-	if operationErr != nil {
-		o.Die(operationErr.Error())
+func finishToolBatch(o *release.Out, batch toolRecoveryBatch, operationErr error, tx *release.ActivationTransaction) error {
+	// Do fallible tool cleanup while both sides can still roll back. Keep
+	// the link pins until the activation has committed; if that settlement
+	// reports a problem, the tool links can still be put back.
+	if tx != nil && operationErr == nil {
+		operationErr = batch.prepare()
+		if operationErr == nil {
+			if err := tx.Finish(true); err != nil {
+				// Finish is terminal, even if discarding a backup fails.
+				operationErr = fmt.Errorf("the previous core activation was not restored: %w", err)
+			}
+			tx = nil
+		}
 	}
 	problems := batch.finish(operationErr != nil)
-	for _, problem := range problems {
-		o.Die(problem.Error())
+	if tx != nil {
+		problems = append(problems, tx.Finish(false))
 	}
-	return operationErr != nil || len(problems) != 0
+	all := append([]error{operationErr}, problems...)
+	for _, problem := range all {
+		if problem != nil {
+			o.Die(problem.Error())
+		}
+	}
+	return errors.Join(all...)
 }
 
 // updateTools uses the jhon version that runs after the core step. Check
 // mode keeps looking at every tool without capturing receipts or publishing.
-func updateTools(o *release.Out, jhon string, check bool) (reports []toolReport, failed bool) {
+func updateTools(o *release.Out, jhon string, check bool, tx *release.ActivationTransaction) (reports []toolReport, errOut error) {
 	tools := updateToolList()
 	if len(tools) == 0 {
-		return nil, false
+		return nil, finishToolBatch(o, nil, nil, tx)
 	}
 	c, home, ctx := toolClient(), project.Home(), context.Background()
 	var batch toolRecoveryBatch
@@ -107,7 +123,7 @@ func updateTools(o *release.Out, jhon string, check bool) (reports []toolReport,
 		}
 		rep := toolReport{Name: t.Binary, Current: res.From, Latest: res.To, Status: string(res.Status)}
 		if err != nil {
-			rep.Status, rep.Error, failed = "failed", err.Error(), true
+			rep.Status, rep.Error = "failed", err.Error()
 			reports = append(reports, rep)
 			err = fmt.Errorf("%s: %w", t.Binary, err)
 			if !check {
@@ -115,6 +131,7 @@ func updateTools(o *release.Out, jhon string, check bool) (reports []toolReport,
 				break
 			}
 			o.Die(err.Error())
+			errOut = errors.Join(errOut, err)
 			continue
 		}
 		reports = append(reports, rep)
@@ -128,8 +145,8 @@ func updateTools(o *release.Out, jhon string, check bool) (reports []toolReport,
 		published := printToolResult(&bufOut, t, p, jhon, res)
 		lines = append(lines, toolLine{b.String(), published})
 	}
-	batchFailed := finishToolBatch(o, batch, operationErr)
-	if batchFailed {
+	batchErr := finishToolBatch(o, batch, operationErr, tx)
+	if batchErr != nil {
 		// Mutating reports correspond to lines in order, up to an operation
 		// failure if there was one. Do not report failed publications as successes.
 		for i, line := range lines {
@@ -138,8 +155,8 @@ func updateTools(o *release.Out, jhon string, check bool) (reports []toolReport,
 			}
 		}
 	}
-	printToolLines(o.W, lines, batchFailed)
-	return reports, failed || batchFailed
+	printToolLines(o.W, lines, batchErr != nil)
+	return reports, errors.Join(errOut, batchErr)
 }
 
 func printToolResult(o *release.Out, t update.Tool, p update.Place, jhon string, res update.ToolResult) (published bool) {
@@ -173,7 +190,7 @@ func printToolResult(o *release.Out, t update.Tool, p update.Place, jhon string,
 
 // rollBackTools links each released tool's previous version again, writing
 // its line to w and errors to o's stderr.
-func rollBackTools(w io.Writer, o *release.Out) (rolled int, ok bool) {
+func rollBackTools(w io.Writer, o *release.Out, tx *release.ActivationTransaction) (rolled int, ok bool) {
 	home := project.Home()
 	var batch toolRecoveryBatch
 	var lines []toolLine
@@ -209,9 +226,9 @@ batchTools:
 			rolled++
 		}
 	}
-	failed := finishToolBatch(o, batch, operationErr)
-	printToolLines(w, lines, failed)
-	if failed {
+	err := finishToolBatch(o, batch, operationErr, tx)
+	printToolLines(w, lines, err != nil)
+	if err != nil {
 		return 0, false
 	}
 	return rolled, true
