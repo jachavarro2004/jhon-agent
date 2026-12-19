@@ -73,19 +73,26 @@ refuses, both naming `jhon setup` (`jhon sync` from a source checkout).
 ### Recovery during setup
 
 `jhon setup` and **Change setup** on the update screen apply component
-choices using the active release. They publish settings only after all
-settings edits validate. Publishing replaces a settings symlink, including
-a dangling one, without writing through it. A runtime or managed tool
-failure, receipt cleanup failure, or terminal exit during an unfinished
-install restores the prior settings bytes and mode, the literal symlink,
-or the prior absence. Setup also tries to restore the managed tool links
-it changed. It retains that ability during cleanup until the wizard exits
-successfully. Setup reports recovery failures alongside the install or
-terminal error and leaves settings that another process has replaced or edited alone when
-it detects the change. As with update, an unverified older tool release
-is not relinked. Downloaded tool releases, external installs, and
-development clones are not removed. This recovery does not undo runtime
-projections, change the active core release, or cover abrupt exits.
+choices using the active release, including its version for tool
+compatibility. They publish settings only after all settings edits
+validate. Publishing replaces a settings symlink, including a dangling
+one, without writing through it. A runtime or managed tool failure,
+receipt cleanup failure, or terminal exit during an unfinished install
+restores the prior settings, managed tool links, generated runtime files,
+and install records. That includes undoing a legacy install-record
+migration or a shell added to the active release during the attempt.
+Recovery keeps prior settings bytes and mode, a literal settings symlink,
+or the prior absence. Nothing is reinstalled to restore that state.
+
+The attempt stays provisional until the wizard finishes successfully;
+**Retry** starts another attempt with the selected choices. Setup reports
+anything it could not restore alongside the install or terminal error.
+It leaves settings that another process has replaced or edited alone
+when it detects the change, refuses to write through an unsafe linked
+`CLAUDE.md`, and does not relink an unverified older tool release. A file
+that needs no `CLAUDE.md` update is left alone. Downloaded tool releases,
+external installs, and development clones are not removed. Setup does
+not switch the active core release or cover abrupt exits.
 
 ### Recovery of managed tool links
 
