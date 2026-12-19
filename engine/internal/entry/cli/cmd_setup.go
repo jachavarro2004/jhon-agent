@@ -39,11 +39,9 @@ func runSetup(argv []string) (int, error) {
 		return 2, nil
 	}
 	p, desktop := palette.Current()
-	sys := setupui.NewSystem(settings.Path(), filepath.Join(project.Home(), ".local", "bin", "jhon"), setupPins(), reinstall)
 	u := &tuiUpdater{c: update.New(), r: release.Locate()}
 	defer u.close()
-	sys.Updates = u
-	sys.InstallTool = installTool
+	sys := newTUISystem(u)
 	if err := setupui.Run(os.Stdin, os.Stdout, sys, setupui.ModeSetup, setupui.Colors(palette.Semantic(p, desktop))); err != nil {
 		if errors.Is(err, setupui.ErrNoTerminal) {
 			fmt.Fprintln(wordsErr, err)
@@ -52,6 +50,24 @@ func runSetup(argv []string) (int, error) {
 		return die(err.Error())
 	}
 	return 0, nil
+}
+
+func newTUISystem(u *tuiUpdater) *setupui.System {
+	sys := setupui.NewSystem(settings.Path(), filepath.Join(project.Home(), ".local", "bin", "jhon"), setupPins(), reinstall)
+	sys.Updates = u
+	var tools toolRecoveryBatch
+	tools.bindSetup(sys)
+	finish := sys.FinishTools
+	sys.FinishTools = func(restore bool) []error {
+		attempted := len(tools) != 0
+		problems := finish(restore)
+		if attempted && !restore && len(problems) == 0 && u.then == "update" {
+			// Change setup already ran the selected tool installs in the wizard.
+			u.then = ""
+		}
+		return problems
+	}
+	return sys
 }
 
 // reinstall is setup's install step: the active release installs every
@@ -71,16 +87,39 @@ func reinstall(setupui.Choices) error {
 	return nil
 }
 
-// installTool is setup's Install step for a chosen tool released on
-// GitHub (T242, cmd_update_tools.go): its newest signed release that
-// supports this jhon, verified, at ~/.local/share/<binary>/<version>, linked
-// from ~/.local/bin/<binary>; a development clone is left alone.
+// bindSetup gives each wizard attempt its own batch; Retry starts fresh.
+func (b *toolRecoveryBatch) bindSetup(sys *setupui.System) {
+	sys.InstallTool = b.installSetupTool
+	sys.PrepareTools = func() error { return b.prepare() }
+	sys.FinishTools = func(restore bool) []error {
+		problems := b.finish(restore)
+		*b = nil
+		return problems
+	}
+}
+
+// installTool runs the setup tool installer as a standalone operation.
 func installTool(m integrations.Manifest) error {
+	var tools toolRecoveryBatch
+	err := tools.installSetupTool(m)
+	if problems := tools.finish(err != nil); len(problems) != 0 {
+		return errors.Join(append([]error{err}, problems...)...)
+	}
+	return err
+}
+
+// installSetupTool installs the signed release supporting this Jhon; a
+// development clone is left alone. Its link receipt belongs to the attempt.
+func (b *toolRecoveryBatch) installSetupTool(m integrations.Manifest) error {
 	t, ok := update.ToolOf(m)
 	if !ok {
 		return errors.New(m.Doctor.Binary + " is not released where jhon installs from")
 	}
-	res, err := toolClient().InstallTool(context.Background(), t, t.PlaceIn(project.Home()), version.Version, false)
+	receipt, err := b.capture(t, t.PlaceIn(project.Home()))
+	if err != nil {
+		return err
+	}
+	res, err := receipt.InstallTool(context.Background(), toolClient(), version.Version)
 	if err == nil && res.Status == update.ToolForeign {
 		// Asked for this tool alone, a place jhon did not make is a refusal.
 		return errors.New(res.Note + "; move it away for jhon to install " + t.Binary + " there; nothing was changed")

@@ -60,6 +60,14 @@ type kept struct {
 // rename: a folder keep moved aside is put back that way; a regular file
 // was never replaced, and putBack only removes its copy (T233 S34).
 func replaceAll(staged [][2]string) error {
+	held, err := replaceKeeping(staged)
+	discardKept(held)
+	return err
+}
+
+// replaceKeeping keeps the previous set until its caller commits or puts it
+// back. A failure during replacement already restores that set.
+func replaceKeeping(staged [][2]string) ([]kept, error) {
 	var held []kept
 	for i, s := range staged {
 		k, err := keep(s[1])
@@ -69,16 +77,19 @@ func replaceAll(staged [][2]string) error {
 		}
 		if err != nil {
 			removeStaged(staged[i:])
-			return putBack(held, err)
+			return nil, putBack(held, err)
 		}
 		held[len(held)-1].replaced = true
 	}
+	return held, nil
+}
+
+func discardKept(held []kept) {
 	for _, k := range held {
 		if k.old != "" {
 			os.RemoveAll(k.old)
 		}
 	}
-	return nil
 }
 
 // keep keeps what target holds at <target>.<pid>.old, for replaceAll: a
@@ -127,7 +138,7 @@ func putBack(held []kept, err error) error {
 		}
 		if k.old == "" {
 			if rerr := os.RemoveAll(k.target); rerr != nil {
-				err = fmt.Errorf("%w; cannot remove %s, which held nothing: %v", err, k.target, rerr)
+				err = withRecoveryError(err, fmt.Errorf("cannot remove %s, which held nothing: %w", k.target, rerr))
 			}
 			continue
 		}
@@ -135,10 +146,17 @@ func putBack(held []kept, err error) error {
 			os.RemoveAll(k.target)
 		}
 		if rerr := rename(k.old, k.target); rerr != nil {
-			err = fmt.Errorf("%w; cannot put back %s, what it held lies at %s: %v", err, k.target, k.old, rerr)
+			err = withRecoveryError(err, fmt.Errorf("cannot put back %s, what it held lies at %s: %w", k.target, k.old, rerr))
 		}
 	}
 	return err
+}
+
+func withRecoveryError(original, recovery error) error {
+	if original == nil {
+		return recovery
+	}
+	return fmt.Errorf("%w; %v", original, recovery)
 }
 
 // removeStaged removes the staged entries.

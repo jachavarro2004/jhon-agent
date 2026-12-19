@@ -5,8 +5,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/integrations"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/release"
@@ -38,8 +41,11 @@ func releasedTools() []update.Tool {
 	return out
 }
 
-// toolClient reads tool releases; a variable for the tests.
-var toolClient = update.NewTools
+// Test seams for the release source and batches with multiple tools.
+var (
+	toolClient     = update.NewTools
+	updateToolList = releasedTools
+)
 
 // toolReport is one tool's entry in `jhon update --json`'s "tools".
 type toolReport struct {
@@ -50,79 +56,182 @@ type toolReport struct {
 	Error   string `json:"error,omitempty"`
 }
 
-// updateTools installs each released tool's newest release that supports
-// jhon (the jhon that runs after this update), or with check only looks
-// for it, saying one line or two each on o; failed when one failed, which
-// changed nothing of it.
-func updateTools(o *release.Out, jhon string, check bool) (reports []toolReport, failed bool) {
-	tools := releasedTools()
-	if len(tools) == 0 {
-		return nil, false
+// Buffer tool lines until their batch outcome is known. A failed batch
+// still reports skips and observations, but not successful publications.
+type toolLine struct {
+	text      string
+	published bool
+}
+
+func printToolLines(w io.Writer, lines []toolLine, restore bool) {
+	for _, line := range lines {
+		if !restore || !line.published {
+			fmt.Fprint(w, line.text)
+		}
 	}
-	c, home := toolClient(), project.Home()
+}
+
+func finishToolBatch(o *release.Out, batch toolRecoveryBatch, operationErr error, tx *release.ActivationTransaction) error {
+	// Do fallible tool cleanup while both sides can still roll back. Keep
+	// the link pins until the activation has committed; if that settlement
+	// reports a problem, the tool links can still be put back.
+	if tx != nil && operationErr == nil {
+		operationErr = batch.prepare()
+		if operationErr == nil {
+			if err := tx.Finish(true); err != nil {
+				// Finish is terminal, even if discarding a backup fails.
+				operationErr = fmt.Errorf("the previous core activation was not restored: %w", err)
+			}
+			tx = nil
+		}
+	}
+	problems := batch.finish(operationErr != nil)
+	if tx != nil {
+		problems = append(problems, tx.Finish(false))
+	}
+	all := append([]error{operationErr}, problems...)
+	for _, problem := range all {
+		if problem != nil {
+			o.Die(problem.Error())
+		}
+	}
+	return errors.Join(all...)
+}
+
+// updateTools uses the jhon version that runs after the core step. Check
+// mode keeps looking at every tool without capturing receipts or publishing.
+func updateTools(o *release.Out, jhon string, check bool, tx *release.ActivationTransaction) (reports []toolReport, errOut error) {
+	tools := updateToolList()
+	if len(tools) == 0 {
+		return nil, finishToolBatch(o, nil, nil, tx)
+	}
+	c, home, ctx := toolClient(), project.Home(), context.Background()
+	var batch toolRecoveryBatch
+	var lines []toolLine
+	var operationErr error
 	for _, t := range tools {
 		p := t.PlaceIn(home)
-		res, err := c.InstallTool(context.Background(), t, p, jhon, check)
-		rep := toolReport{Name: t.Binary, Current: res.From, Latest: res.To, Status: string(res.Status)}
-		switch {
-		case err != nil:
-			rep.Status, rep.Error, failed = "failed", err.Error(), true
-			o.Die(t.Binary + ": " + err.Error())
-		case res.Status == update.ToolDevelopment:
-			fmt.Fprintf(o.W, "%s is a development clone at %s: jhon update leaves it alone\n", t.Binary, release.Tilde(p.Dir))
-		case res.Status == update.ToolForeign:
-			fmt.Fprintf(o.W, "%s: jhon update leaves it alone\n", res.Note)
-		case res.Status == update.ToolAvailable && res.From == res.To:
-			fmt.Fprintf(o.W, "%s %s needs reinstalling (its folder is missing, or is not the one jhon verified): run 'jhon update'\n", t.Binary, res.To)
-		case res.Status == update.ToolUpToDate:
-			fmt.Fprintf(o.W, "%s %s is up to date (the newest release of %s that supports jhon %s)\n", t.Binary, res.To, t.Source(), jhon)
-		case res.Status == update.ToolAvailable && res.From == "":
-			fmt.Fprintf(o.W, "%s is not installed; its release %s supports jhon %s: run 'jhon update' to install it\n", t.Binary, res.To, jhon)
-		case res.Status == update.ToolAvailable:
-			fmt.Fprintf(o.W, "update available: %s %s -> %s\nrun 'jhon update' to install it\n", t.Binary, res.From, res.To)
-		default:
-			o.OK(t.Binary + " " + res.To + ": sha256 and signature verified: signed by " + res.Signer)
-			switch res.Status {
-			case update.ToolInstalled:
-				fmt.Fprintf(o.W, "installed %s %s at %s\n", t.Binary, res.To, release.Tilde(filepath.Join(p.Dir, res.To)))
-			case update.ToolRepaired:
-				fmt.Fprintf(o.W, "reinstalled %s %s at %s (its folder was missing, or was not the one jhon verified)\n", t.Binary, res.To, release.Tilde(filepath.Join(p.Dir, res.To)))
-			default:
-				fmt.Fprintf(o.W, "updated %s %s -> %s\n", t.Binary, res.From, res.To)
+		var res update.ToolResult
+		var err error
+		if check {
+			res, err = c.InstallTool(ctx, t, p, jhon, true)
+		} else {
+			var receipt *update.ToolRecovery
+			if receipt, err = batch.capture(t, p); err == nil {
+				res, err = receipt.InstallTool(ctx, c, jhon)
 			}
 		}
+		rep := toolReport{Name: t.Binary, Current: res.From, Latest: res.To, Status: string(res.Status)}
+		if err != nil {
+			rep.Status, rep.Error = "failed", err.Error()
+			reports = append(reports, rep)
+			err = fmt.Errorf("%s: %w", t.Binary, err)
+			if !check {
+				operationErr = err
+				break
+			}
+			o.Die(err.Error())
+			errOut = errors.Join(errOut, err)
+			continue
+		}
 		reports = append(reports, rep)
+		if check {
+			printToolResult(o, t, p, jhon, res)
+			continue
+		}
+		var b bytes.Buffer
+		bufOut := *o
+		bufOut.W = &b
+		published := printToolResult(&bufOut, t, p, jhon, res)
+		lines = append(lines, toolLine{b.String(), published})
 	}
-	return reports, failed
+	batchErr := finishToolBatch(o, batch, operationErr, tx)
+	if batchErr != nil {
+		// Mutating reports correspond to lines in order, up to an operation
+		// failure if there was one. Do not report failed publications as successes.
+		for i, line := range lines {
+			if line.published {
+				reports[i].Status, reports[i].Error = "failed", "tool batch failed; link recovery was attempted"
+			}
+		}
+	}
+	printToolLines(o.W, lines, batchErr != nil)
+	return reports, errors.Join(errOut, batchErr)
+}
+
+func printToolResult(o *release.Out, t update.Tool, p update.Place, jhon string, res update.ToolResult) (published bool) {
+	switch {
+	case res.Status == update.ToolDevelopment:
+		fmt.Fprintf(o.W, "%s is a development clone at %s: jhon update leaves it alone\n", t.Binary, release.Tilde(p.Dir))
+	case res.Status == update.ToolForeign:
+		fmt.Fprintf(o.W, "%s: jhon update leaves it alone\n", res.Note)
+	case res.Status == update.ToolAvailable && res.From == res.To:
+		fmt.Fprintf(o.W, "%s %s needs reinstalling (its folder is missing, or is not the one jhon verified): run 'jhon update'\n", t.Binary, res.To)
+	case res.Status == update.ToolUpToDate:
+		fmt.Fprintf(o.W, "%s %s is up to date (the newest release of %s that supports jhon %s)\n", t.Binary, res.To, t.Source(), jhon)
+	case res.Status == update.ToolAvailable && res.From == "":
+		fmt.Fprintf(o.W, "%s is not installed; its release %s supports jhon %s: run 'jhon update' to install it\n", t.Binary, res.To, jhon)
+	case res.Status == update.ToolAvailable:
+		fmt.Fprintf(o.W, "update available: %s %s -> %s\nrun 'jhon update' to install it\n", t.Binary, res.From, res.To)
+	default:
+		o.OK(t.Binary + " " + res.To + ": sha256 and signature verified: signed by " + res.Signer)
+		switch res.Status {
+		case update.ToolInstalled:
+			fmt.Fprintf(o.W, "installed %s %s at %s\n", t.Binary, res.To, release.Tilde(filepath.Join(p.Dir, res.To)))
+		case update.ToolRepaired:
+			fmt.Fprintf(o.W, "reinstalled %s %s at %s (its folder was missing, or was not the one jhon verified)\n", t.Binary, res.To, release.Tilde(filepath.Join(p.Dir, res.To)))
+		default:
+			fmt.Fprintf(o.W, "updated %s %s -> %s\n", t.Binary, res.From, res.To)
+		}
+		return true
+	}
+	return false
 }
 
 // rollBackTools links each released tool's previous version again, writing
-// its line to w (a failure's to o's stderr): how many rolled back, and
-// false when one failed.
-func rollBackTools(w *bytes.Buffer, o *release.Out) (rolled int, ok bool) {
-	ok = true
+// its line to w and errors to o's stderr.
+func rollBackTools(w io.Writer, o *release.Out, tx *release.ActivationTransaction) (rolled int, ok bool) {
 	home := project.Home()
-	for _, t := range releasedTools() {
+	var batch toolRecoveryBatch
+	var lines []toolLine
+	var operationErr error
+batchTools:
+	for _, t := range updateToolList() {
 		p := t.PlaceIn(home)
-		from, to, err := update.RollbackTool(t, p)
+		receipt, err := batch.capture(t, p)
+		// A non-directory parent cannot contain a managed link to roll back.
+		// Keep the no-tool result without masking errors from publication.
+		var pathErr *os.PathError
+		if errors.As(err, &pathErr) && pathErr.Path == p.Link && errors.Is(err, syscall.ENOTDIR) {
+			continue
+		}
+		var from, to string
+		if err == nil {
+			from, to, err = receipt.RollbackTool()
+		}
 		var foreign *update.ForeignError
 		switch {
 		case errors.Is(err, update.ErrDevelopmentTool):
-			fmt.Fprintf(w, "%s is a development clone at %s: left alone\n", t.Binary, release.Tilde(p.Dir))
+			lines = append(lines, toolLine{text: fmt.Sprintf("%s is a development clone at %s: left alone\n", t.Binary, release.Tilde(p.Dir))})
 		case errors.As(err, &foreign):
-			fmt.Fprintf(w, "%s: left alone\n", foreign.Note)
+			lines = append(lines, toolLine{text: fmt.Sprintf("%s: left alone\n", foreign.Note)})
 		case errors.Is(err, update.ErrNoOlderTool) && from == "":
 		case errors.Is(err, update.ErrNoOlderTool):
-			fmt.Fprintf(w, "no %s release older than %s is kept; it stays at %s\n", t.Binary, from, from)
+			lines = append(lines, toolLine{text: fmt.Sprintf("no %s release older than %s is kept; it stays at %s\n", t.Binary, from, from)})
 		case err != nil:
-			o.Die(t.Binary + ": " + err.Error())
-			ok = false
+			operationErr = fmt.Errorf("%s: %w", t.Binary, err)
+			break batchTools
 		default:
-			fmt.Fprintf(w, "rolled back %s %s -> %s\n", t.Binary, from, to)
+			lines = append(lines, toolLine{fmt.Sprintf("rolled back %s %s -> %s\n", t.Binary, from, to), true})
 			rolled++
 		}
 	}
-	return rolled, ok
+	err := finishToolBatch(o, batch, operationErr, tx)
+	printToolLines(w, lines, err != nil)
+	if err != nil {
+		return 0, false
+	}
+	return rolled, true
 }
 
 // trimUnchanged is a check's error without "; nothing was changed", which

@@ -30,6 +30,25 @@ import (
 // ~/.agents/jhon when only that one exists.
 type Roots struct {
 	Runtime, Source, Share string
+	// A release command must undo a migration made while resolving its
+	// source if the command subsequently fails.
+	locateMigration *projectionBackup
+	preparedInstall *preparedInstallRecord
+	transaction     *ActivationTransaction
+}
+
+type preparedInstallRecord struct {
+	path  string
+	begin func() error
+}
+
+// WithPreparedInstallRecord tells activation that preparation owns cleanup of
+// the modern record it just created. Before running incoming code, activation
+// calls begin to verify that the record is still the caller's unchanged file.
+// Neither Locate nor activation restores a backup over this prepared record.
+func (r Roots) WithPreparedInstallRecord(path string, begin func() error) Roots {
+	r.preparedInstall = &preparedInstallRecord{path, begin}
+	return r
 }
 
 // Locate resolves the roots of this process. The binary is <root>/build/jhon,
@@ -41,38 +60,74 @@ type Roots struct {
 // JHON_SOURCE or the checkout sync recorded. JHON_ROOT, when set, is the runtime (the
 // override the conformance suite runs a checkout with).
 func Locate() Roots {
-	runtime := os.Getenv("JHON_ROOT")
-	if runtime == "" {
-		runtime = Here(Invoked())
+	return roots(runtimeRoot(), os.Getenv("JHON_SOURCE"), os.Getenv("HOME"))
+}
+
+// LocateWithInstallReader resolves the same roots as Locate. It calls read
+// only when source discovery needs the install record. The caller owns
+// recovery of any migration performed by read.
+func LocateWithInstallReader(read func(string) (session.Install, bool)) Roots {
+	return resolveRoots(runtimeRoot(), os.Getenv("JHON_SOURCE"), os.Getenv("HOME"), func(home string) (string, *projectionBackup) {
+		return recordedSource(home, read), nil
+	})
+}
+
+func runtimeRoot() string {
+	if runtime := os.Getenv("JHON_ROOT"); runtime != "" {
+		return runtime
 	}
-	return roots(runtime, os.Getenv("JHON_SOURCE"), os.Getenv("HOME"))
+	return Here(Invoked())
 }
 
 func roots(runtime, jhonSource, home string) Roots {
+	return resolveRoots(runtime, jhonSource, home, recordedSourceWithRecovery)
+}
+
+func resolveRoots(runtime, jhonSource, home string, fromRecord func(string) (string, *projectionBackup)) Roots {
 	r := Roots{Runtime: runtime, Share: home + "/.local/share/jhon"}
 	switch {
 	case Exists(filepath.Join(runtime, ".git")):
 		r.Source = runtime
+		return r
 	case jhonSource != "":
 		r.Source = jhonSource
-	case recordedSource(home) != "":
-		r.Source = recordedSource(home)
-	case !Exists(home+"/dev/jhon") && Exists(home+"/.agents/jhon"):
-		// A checkout from before L207 still found (T56c).
-		r.Source = home + "/.agents/jhon"
-	default:
+		return r
+	}
+	r.Source, r.locateMigration = fromRecord(home)
+	if r.Source == "" {
 		r.Source = home + "/dev/jhon"
+		if !Exists(r.Source) && Exists(home+"/.agents/jhon") {
+			// A checkout from before L207 still found (T56c).
+			r.Source = home + "/.agents/jhon"
+		}
 	}
 	return r
 }
 
+// recordedSourceWithRecovery is the default reader: release commands can
+// undo the migration on failure when there is no preparation tracking it.
+func recordedSourceWithRecovery(home string) (string, *projectionBackup) {
+	before := beforeInstallMigration(home)
+	source := recordedSource(home, session.ReadInstall)
+	if _, err := os.Lstat(session.InstallPath(home)); os.IsNotExist(err) {
+		before = nil // nothing migrated
+	}
+	return source, before
+}
+
 // recordedSource is the checkout the install record under home names, the
 // one `jhon sync` last installed from, when it still exists; "" otherwise.
-func recordedSource(home string) string {
-	if rec, ok := session.ReadInstall(home); ok && rec.Source != "" && Exists(rec.Source) {
+func recordedSource(home string, read func(string) (session.Install, bool)) string {
+	if rec, ok := read(home); ok && rec.Source != "" && Exists(rec.Source) {
 		return rec.Source
 	}
 	return ""
+}
+
+func (r Roots) recoverLocate(o *Out, code *int) {
+	if r.locateMigration != nil && *code != 0 {
+		r.locateMigration.restore(o)
+	}
 }
 
 // Invoked is the path this process was started by, a shell's $0: argv[0] when

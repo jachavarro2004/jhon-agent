@@ -469,8 +469,8 @@ func (e *engine) obsoleteCommands() []string {
 // stale names and whether the record changed. --check touches nothing.
 func (e *engine) pruneSkills() (removed []string, recordChanged bool) {
 	prev := readText(e.ownedRecord())
-	for _, l := range strings.Split(prev, "\n") {
-		if name := jscompat.Trim(l); namePattern.MatchString(name) && lexists(filepath.Join(e.skillsRoot(), name)) {
+	for _, name := range recordedNames(prev) {
+		if lexists(filepath.Join(e.skillsRoot(), name)) {
 			removed = append(removed, name)
 		}
 	}

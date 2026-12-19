@@ -26,6 +26,13 @@ func scratch(t *testing.T, onPath ...string) (*System, *[]Choices) {
 		installed = append(installed, c)
 		return nil
 	})
+	// Some tests exercise only the settings step, without a wizard exit.
+	t.Cleanup(func() {
+		if s.settingsEdit != nil {
+			s.settingsEdit.Close()
+			s.settingsEdit = nil
+		}
+	})
 	s.Home = dir
 	s.Ask = func(manifests.Manifest) (manifests.Answer, error) {
 		return manifests.Answer{}, errors.New("not asked in this test")

@@ -123,6 +123,10 @@ type Installed struct {
 
 // Installed reads t's place p, never through a link at p.Dir.
 func (t Tool) Installed(p Place) Installed {
+	return t.installed(p, t.verified)
+}
+
+func (t Tool) installed(p Place, verify func(Place, string) bool) Installed {
 	var in Installed
 	if why := t.shareNotOurs(p); why != "" {
 		in.Foreign = why
@@ -142,7 +146,7 @@ func (t Tool) Installed(p Place) Installed {
 	slices.SortFunc(in.Kept, func(a, b string) int { return semver.Compare("v"+a, "v"+b) })
 	in.Active, in.Foreign = t.linkState(p)
 	if in.Active != "" {
-		in.Verified = t.verified(p, in.Active)
+		in.Verified = verify(p, in.Active)
 	}
 	return in
 }
@@ -462,8 +466,12 @@ func unchanged(err error) error { return fmt.Errorf("%w; nothing was changed", e
 // was changed. The newest release that verifies but needs another jhon is
 // passed over for the next older, at most maxCandidates downloads.
 func (c *Client) InstallTool(ctx context.Context, t Tool, p Place, jhon string, check bool) (ToolResult, error) {
+	return c.installTool(ctx, t, p, jhon, check, t.verified, t.link)
+}
+
+func (c *Client) installTool(ctx context.Context, t Tool, p Place, jhon string, check bool, verify func(Place, string) bool, link func(Place, string) error) (ToolResult, error) {
 	parent := lookDir(filepath.Dir(p.Dir))
-	in := t.Installed(p)
+	in := t.installed(p, verify)
 	res := ToolResult{From: in.Active}
 	if in.Dev {
 		res.Status = ToolDevelopment
@@ -534,7 +542,7 @@ func (c *Client) InstallTool(ctx context.Context, t Tool, p Place, jhon string, 
 			res.Status = ToolAvailable
 			return res, nil
 		}
-		if err := t.place(p, parent, artifact, r.Version, want); err != nil {
+		if err := t.place(p, parent, artifact, r.Version, want, link); err != nil {
 			return res, err
 		}
 		switch {
@@ -666,7 +674,7 @@ func (t Tool) unlike(p Place, version, want string) error {
 // (VerifiedRecord, writeRecord); one already there is linked only when its
 // digest is want. The link moves atomically, and never over what is not
 // jhon's (link.go). A refusal leaves no p.Dir it made (T247).
-func (t Tool) place(p Place, parent dirAt, artifact, version, want string) (err error) {
+func (t Tool) place(p Place, parent dirAt, artifact, version, want string, link func(Place, string) error) (err error) {
 	up, name := filepath.Dir(p.Dir), filepath.Base(p.Dir)
 	if why := parent.swapped(up); why != "" {
 		return errors.New(became(why) + "; nothing was changed")
@@ -754,7 +762,7 @@ func (t Tool) place(p Place, parent dirAt, artifact, version, want string) (err 
 	if why := t.notOpened(p, parent, r); why != "" {
 		return errors.New(placed + became(why))
 	}
-	if err := t.link(p, version); err != nil {
+	if err := link(p, version); err != nil {
 		return errors.New(placed + err.Error())
 	}
 	return nil
@@ -964,7 +972,11 @@ func (e *ForeignError) Error() string { return e.Note }
 // the newest older than the active one, when its folder is still the one
 // jhon verified (VerifiedRecord). Nothing is removed.
 func RollbackTool(t Tool, p Place) (from, to string, err error) {
-	in := t.Installed(p)
+	return rollbackTool(t, p, t.verified, t.link)
+}
+
+func rollbackTool(t Tool, p Place, verify func(Place, string) bool, link func(Place, string) error) (from, to string, err error) {
+	in := t.installed(p, verify)
 	switch {
 	case in.Dev:
 		return "", "", ErrDevelopmentTool
@@ -977,10 +989,14 @@ func RollbackTool(t Tool, p Place) (from, to string, err error) {
 		if semver.Compare("v"+v, "v"+in.Active) >= 0 {
 			continue
 		}
-		if !t.verified(p, v) {
+		if !verify(p, v) {
 			return in.Active, "", fmt.Errorf("%s is not the %s %s jhon installed (its files differ, or jhon did not install it); nothing was changed", release.Tilde(filepath.Join(p.Dir, v)), t.Binary, v)
 		}
-		if err := t.link(p, v); err != nil {
+		if err := link(p, v); err != nil {
+			var tracked *trackedLinkError
+			if errors.As(err, &tracked) {
+				return in.Active, "", fmt.Errorf("cannot link %s to %s %s: %w", release.Tilde(p.Link), t.Binary, v, err)
+			}
 			return in.Active, "", fmt.Errorf("cannot link %s to %s %s: %v; nothing was changed", release.Tilde(p.Link), t.Binary, v, err)
 		}
 		return in.Active, v, nil

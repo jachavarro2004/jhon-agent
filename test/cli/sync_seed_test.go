@@ -4,11 +4,8 @@
 // worktrees, the folder itself) and every project with Jhon state. It shows
 // the roots where something runs, a count per root and no line of theirs,
 // and asks once; with no terminal it skips in one line; inside the sandbox
-// it never seeds; a root already recorded is not asked again.
-//
-// Each sync here runs with JHON_ROOT on a folder that is no checkout, so
-// after the seed the sync proper stops at once (no source checkout), and
-// no test builds a release.
+// it never seeds. Each sync here runs with JHON_ROOT on a folder that
+// is no checkout, so it can ask, but it must leave no approval on failure.
 package cli
 
 import (
@@ -113,28 +110,22 @@ func firstStarts(t *testing.T, m machine, what string, ask bool) {
 	quiet(t, what+": nothing runs", m.try(t, filepath.Join(m.home, "work", "b")))
 }
 
-func TestSyncSeedsTheHookRecordsOnceFromTheOwnersTerminal(t *testing.T) {
+func TestSyncDiscardsTerminalApprovalWhenTheReleaseFails(t *testing.T) {
 	t.Parallel()
 	m, env := seedMachine(t)
 	code, stderr := syncOnTerminal(t, env, m.home, "y\n")
-	want := seedSummary(m) + "jhon: recorded 5 folders\n" + noSource
+	want := seedSummary(m) + noSource
 	if code != 1 || stderr != want {
 		t.Errorf("sync answered y: exit %d, stderr:\n%s\nwant exit 1 (no checkout), stderr:\n%s", code, stderr, want)
 	}
 	if strings.Contains(stderr, "s3cr3t") || strings.Contains(stderr, "pwned") {
 		t.Errorf("the seed shows a line of a file: %q", stderr)
 	}
-	firstStarts(t, m, "after the seed", false)
-
-	// Idempotent: every root is recorded, so the next sync asks nothing,
-	// and a root already recorded is not asked again even when it changed
-	// since (its next start asks instead).
-	support.Write(t, m.proj, map[string]string{".claude/hooks/x.sh": "#!/bin/sh\n"})
 	code, stderr = syncOnTerminal(t, env, m.home, "y\n")
-	if code != 1 || stderr != noSource {
-		t.Errorf("the second sync: exit %d, stderr:\n%s\nwant only:\n%s", code, stderr, noSource)
+	if code != 1 || stderr != want {
+		t.Errorf("the second failed sync: exit %d, stderr:\n%s\nwant:\n%s", code, stderr, want)
 	}
-	asked(t, "a change after the seed", m.try(t, m.proj), "new .claude/hooks/x.sh\n")
+	firstStarts(t, m, "after failed syncs", true)
 }
 
 func TestSyncSeedRecordsNothingUnlessTheOwnerSaysYes(t *testing.T) {

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -33,10 +34,11 @@ import (
 // looked for.
 const seedDepth = 3
 
-// seedHooks is the seed, before the sync proper.
-func seedHooks(o *release.Out) {
+// seedHooks asks before the sync proper, but returns the writes to apply
+// only after success. The signatures are the ones the owner saw and approved.
+func seedHooks(o *release.Out) func() {
 	if sandbox.Inside() {
-		return
+		return nil
 	}
 	type root struct {
 		path  string
@@ -44,7 +46,7 @@ func seedHooks(o *release.Out) {
 	}
 	var runs, none []root
 	for _, r := range seedRoots() {
-		if _, err := os.Stat(hookRecordPath(r)); err == nil {
+		if _, err := os.Lstat(hookRecordPath(r)); !errors.Is(err, os.ErrNotExist) {
 			continue
 		}
 		files := hookSignature(r)
@@ -55,15 +57,16 @@ func seedHooks(o *release.Out) {
 		}
 	}
 	if len(runs) == 0 {
-		for _, r := range none {
-			_ = writeHookRecord(newHookRecord(r.path, r.files))
+		return func() {
+			for _, r := range none {
+				_ = seedHookRecord(newHookRecord(r.path, r.files))
+			}
 		}
-		return
 	}
 	if !isTerminal(os.Stdin) {
 		fmt.Fprintf(o.E, "%sjhon:%s the hook seed was skipped: no terminal to ask on; %s where something runs will ask at the first `jhon start` there\n",
 			o.R, o.Z, plural(len(runs), "folder"))
-		return
+		return nil
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "%sjhon:%s what runs outside the sandbox in %s you never started in, to record as approved:\n",
@@ -82,14 +85,34 @@ func seedHooks(o *release.Out) {
 	fmt.Fprint(o.E, b.String())
 	if !yes(readAnswer(os.Stdin)) {
 		fmt.Fprintf(o.E, "%sjhon:%s nothing was recorded\n", o.R, o.Z)
-		return
+		return nil
 	}
+	var records []hookRecord
 	for _, r := range append(runs, none...) {
-		if err := writeHookRecord(newHookRecord(r.path, masked(r.files))); err != nil {
-			fmt.Fprintf(o.E, "%sjhon:%s %s was not recorded: %v\n", o.R, o.Z, r.path, err)
-		}
+		records = append(records, newHookRecord(r.path, masked(r.files)))
 	}
-	fmt.Fprintf(o.E, "%sjhon:%s recorded %s\n", o.R, o.Z, plural(len(runs)+len(none), "folder"))
+	return func() {
+		n := 0
+		for _, r := range records {
+			if err := seedHookRecord(r); err != nil {
+				fmt.Fprintf(o.E, "%sjhon:%s %s was not recorded: %v\n", o.R, o.Z, typed.Shown(r.Root), err)
+			} else {
+				n++
+			}
+		}
+		fmt.Fprintf(o.E, "%sjhon:%s recorded %s\n", o.R, o.Z, plural(n, "folder"))
+	}
+}
+
+// Do not replace an approval made while sync ran.
+func seedHookRecord(r hookRecord) error {
+	if _, err := os.Lstat(hookRecordPath(r.Root)); !errors.Is(err, os.ErrNotExist) {
+		if err != nil {
+			return err
+		}
+		return errors.New("an approval already exists")
+	}
+	return writeHookRecord(r)
 }
 
 // seedRoots are the roots the seed records, each once, sorted: the

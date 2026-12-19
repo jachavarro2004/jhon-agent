@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/release"
@@ -16,7 +15,6 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/update"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/entry/palette"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/entry/setupui"
-	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/project"
 )
 
 // `jhon update` (T6, S1, S8): on a terminal, the setup TUI's update screens;
@@ -26,9 +24,9 @@ import (
 // published yet (only pre-releases, S11: --json status "no-release"), 1
 // failed, 2 on a usage error. --check only reports; --json prints one
 // object. --rollback
-// re-activates the previous release kept on disk. Once current is switched,
-// a dashboard proven Jhon's from another release is restarted (T15.16; the
-// TUI's screens print nothing of it). A development build (installed by
+// re-activates the previous release kept on disk. After a successful
+// activation and tool batch (outside the TUI), a dashboard proven Jhon's
+// from another release is restarted (T15.16). A development build (installed by
 // `jhon sync` from a source checkout) is never replaced by a release, a
 // downgrade: update, --check, --json and the screens install nothing and
 // say so in one line, exit 2 for an install, 0 for --check and --json.
@@ -37,8 +35,9 @@ import (
 // is on and released on GitHub (jhon-studio) is updated to its newest
 // release that supports the jhon that now runs, verified the same way, or
 // with --check only looked for (cmd_update_tools.go, T242); --json lists
-// them under "tools"; one that fails exits 1, changing nothing of it.
-// --rollback links each one's previous version again too.
+// them under "tools". --rollback links each one's previous version again.
+// Plain and JSON updates and --rollback recover activation and tool links
+// together on a tool failure. Incomplete recovery or cleanup is reported.
 func init() { register("update", runUpdate) }
 
 const updateUsage = "usage: jhon update [--check] [--json] | jhon update --rollback\n"
@@ -62,17 +61,22 @@ func runUpdate(argv []string) (int, error) {
 		fmt.Fprintf(wordsErr, "jhon update: --rollback takes no other option\n%s", updateUsage)
 		return 2, nil
 	}
-	r, c := release.Locate(), update.New()
+	c := update.New()
 	if rollback {
-		return rollBack(r, c.Current), nil
+		return rollBack(release.Locate(), c.Current), nil
 	}
 	if update.IsDev(c.Current) {
 		return devBuild(c.Current, check, asJSON), nil
 	}
-	if !check && !asJSON && isTerminal(os.Stdin) && isTerminal(os.Stdout) {
+	if check {
+		// Locate can migrate a legacy install record. A check needs no roots.
+		return updatePlain(release.Roots{}, c, true, asJSON), nil
+	}
+	r := release.Locate()
+	if !asJSON && isTerminal(os.Stdin) && isTerminal(os.Stdout) {
 		return updateTUI(r, c)
 	}
-	return updatePlain(r, c, check, asJSON), nil
+	return updatePlain(r, c, false, asJSON), nil
 }
 
 func updatePlain(r release.Roots, c *update.Client, check, asJSON bool) int {
@@ -80,6 +84,10 @@ func updatePlain(r release.Roots, c *update.Client, check, asJSON bool) int {
 	if asJSON {
 		// stdout is the one object; the install's lines go to stderr.
 		o.W = os.Stderr
+	}
+	var tx *release.ActivationTransaction
+	if !check {
+		r, tx = r.BeginActivation()
 	}
 	var tools []toolReport
 	report := func(status, latest string, err error) {
@@ -100,19 +108,28 @@ func updatePlain(r release.Roots, c *update.Client, check, asJSON bool) int {
 		fmt.Println(string(b))
 	}
 	failed := func(latest string, err error) int {
-		report("failed", latest, err)
+		var recoveryErr error
+		if tx != nil {
+			recoveryErr = tx.Finish(false)
+		}
+		report("failed", latest, errors.Join(err, recoveryErr))
 		if errors.Is(err, update.ErrInstall) {
+			// InstallArtifact already reported its recovery errors.
 			return o.Die("update failed: the install of " + latest + " stopped (above)")
+		}
+		if recoveryErr != nil {
+			o.Die("update failed: " + err.Error())
+			return o.Die(recoveryErr.Error())
 		}
 		return o.Die("update failed: " + err.Error() + "; nothing was changed")
 	}
-	// done is the tools' step, against running (the jhon that runs once
-	// this update is over), then jhon's report: exit 1 when a tool failed.
-	done := func(status, latest, running string) int {
-		var toolFailed bool
-		tools, toolFailed = updateTools(o, running, check)
+	// With no incoming activation, keep the core observation separate
+	// from the tools' outcome (including in check mode).
+	done := func(status, latest string) int {
+		var err error
+		tools, err = updateTools(o, c.Current, check, tx)
 		report(status, latest, nil)
-		if toolFailed {
+		if err != nil {
 			return 1
 		}
 		return 0
@@ -123,7 +140,7 @@ func updatePlain(r release.Roots, c *update.Client, check, asJSON bool) int {
 		if !asJSON {
 			fmt.Fprintf(o.W, "no stable release is published yet; jhon %s is installed\n", c.Current)
 		}
-		return done("no-release", "", c.Current)
+		return done("no-release", "")
 	}
 	if err != nil {
 		return failed(l.Version, err)
@@ -132,7 +149,7 @@ func updatePlain(r release.Roots, c *update.Client, check, asJSON bool) int {
 		if !asJSON {
 			fmt.Fprintf(o.W, "jhon %s is up to date (latest release %s)\n", c.Current, l.Version)
 		}
-		return done("up-to-date", l.Version, c.Current)
+		return done("up-to-date", l.Version)
 	}
 	if !asJSON {
 		fmt.Fprintf(o.W, "update available: jhon %s -> %s (released %s)\n", c.Current, l.Version, l.Date)
@@ -141,16 +158,30 @@ func updatePlain(r release.Roots, c *update.Client, check, asJSON bool) int {
 		if !asJSON {
 			fmt.Fprintln(o.W, "run 'jhon update' to install it")
 		}
-		return done("available", l.Version, c.Current)
+		return done("available", l.Version)
 	}
 	verified := func(signer string) { o.OK("sha256 and signature verified: signed by " + signer) }
 	piFromSettings(c)
-	if _, err := c.Install(ctx, r, o, l, verified); err != nil {
+	var activationLines, toolLines bytes.Buffer
+	buffered := *o
+	buffered.W = &activationLines
+	if _, err := c.Install(ctx, r, &buffered, l, verified); err != nil {
+		o.W.Write(activationLines.Bytes())
 		return failed(l.Version, err)
 	}
+	buffered.W = &toolLines
+	tools, err = updateTools(&buffered, l.Version, false, tx)
+	if err != nil {
+		o.W.Write(toolLines.Bytes())
+		report("failed", l.Version, err)
+		return 1
+	}
+	o.W.Write(activationLines.Bytes())
 	fmt.Fprintf(o.W, "updated jhon %s -> %s\n", c.Current, l.Version)
 	restartDashboards(o.W)
-	return done("updated", l.Version, l.Version)
+	o.W.Write(toolLines.Bytes())
+	report("updated", l.Version, nil)
+	return 0
 }
 
 // piFromSettings sets c.Pi as the settings say, right before every
@@ -190,6 +221,7 @@ func devBuild(current string, check, asJSON bool) int {
 // all, it says so and exits 1, as before.
 func rollBack(r release.Roots, current string) int {
 	o := out()
+	r, tx := r.BeginActivation()
 	k, ok := update.Previous(r, current)
 	if !ok {
 		active := current
@@ -199,7 +231,11 @@ func rollBack(r release.Roots, current string) int {
 			}
 		}
 		var lines bytes.Buffer
-		rolled, toolsOK := rollBackTools(&lines, o)
+		rolled, toolsOK := rollBackTools(&lines, o, nil)
+		if err := tx.Finish(rolled > 0 && toolsOK); err != nil {
+			o.W.Write(lines.Bytes())
+			return o.Die(err.Error())
+		}
 		if rolled == 0 && toolsOK {
 			o.W.Write(lines.Bytes())
 			return o.Die("no release older than jhon " + active + " is kept; nothing was changed")
@@ -218,48 +254,52 @@ func rollBack(r release.Roots, current string) int {
 		}
 	}
 	fmt.Fprintf(o.W, "rolling back jhon %s -> %s\n", from, k.Version)
-	if code := release.Reactivate(r, o, k); code != 0 {
+	var activationLines, toolLines bytes.Buffer
+	buffered := *o
+	buffered.W = &activationLines
+	if code := release.Reactivate(r, &buffered, k); code != 0 {
+		_ = tx.Finish(false) // Reactivate already reported its recovery errors.
+		o.W.Write(activationLines.Bytes())
 		return code
 	}
-	fmt.Fprintf(o.W, "rolled back to jhon %s\n", k.Version)
-	restartDashboards(o.W)
-	var lines bytes.Buffer
-	_, toolsOK := rollBackTools(&lines, o)
-	o.W.Write(lines.Bytes())
-	if !toolsOK {
+	if _, ok := rollBackTools(&toolLines, o, tx); !ok {
+		o.W.Write(toolLines.Bytes())
 		return 1
 	}
+	o.W.Write(activationLines.Bytes())
+	fmt.Fprintf(o.W, "rolled back to jhon %s\n", k.Version)
+	restartDashboards(o.W)
+	o.W.Write(toolLines.Bytes())
 	return 0
 }
 
 // updateTUI opens the setup TUI's update screens on the real updater.
 func updateTUI(r release.Roots, c *update.Client) (int, error) {
 	p, desktop := palette.Current()
-	sys := setupui.NewSystem(settings.Path(), filepath.Join(project.Home(), ".local", "bin", "jhon"), setupPins(), reinstall)
 	u := &tuiUpdater{c: c, r: r}
 	defer u.close()
-	sys.Updates = u
+	sys := newTUISystem(u)
 	if err := setupui.Run(os.Stdin, os.Stdout, sys, setupui.ModeUpdate, setupui.Colors(palette.Semantic(p, desktop))); err != nil {
 		return die(err.Error())
 	}
-	// The tools follow jhon once the screens are closed, in plain lines:
-	// updated after jhon is current or updated, rolled back after a
-	// roll-back; nothing when the check failed or the owner left.
-	o := out()
+	return u.finishTools(out()), nil
+}
+
+// The tools follow jhon once the screens are closed, in plain lines:
+// updated after jhon is current or updated, rolled back after a
+// roll-back; nothing when the check failed or the owner left.
+func (u *tuiUpdater) finishTools(o *release.Out) int {
 	switch u.then {
 	case "update":
-		if _, failed := updateTools(o, u.running, false); failed {
-			return 1, nil
+		if _, err := updateTools(o, u.running, false, nil); err != nil {
+			return 1
 		}
 	case "rollback":
-		var lines bytes.Buffer
-		_, ok := rollBackTools(&lines, o)
-		o.W.Write(lines.Bytes())
-		if !ok {
-			return 1, nil
+		if _, ok := rollBackTools(o.W, o, nil); !ok {
+			return 1
 		}
 	}
-	return 0, nil
+	return 0
 }
 
 // tuiUpdater is setupui's Updater on internal/distribution/update: Latest also downloads

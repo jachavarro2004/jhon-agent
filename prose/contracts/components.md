@@ -70,6 +70,45 @@ there, or a development build, nothing is fetched. While the active release
 has no `shell/package.json`, `jhon doctor` warns and `jhon start pi`
 refuses, both naming `jhon setup` (`jhon sync` from a source checkout).
 
+### Recovery during setup
+
+`jhon setup` and **Change setup** on the update screen apply component
+choices using the active release. They publish settings only after all
+settings edits validate. Publishing replaces a settings symlink, including
+a dangling one, without writing through it. A runtime or managed tool
+failure, receipt cleanup failure, or terminal exit during an unfinished
+install restores the prior settings bytes and mode, the literal symlink,
+or the prior absence. Setup also tries to restore the managed tool links
+it changed. It retains that ability during cleanup until the wizard exits
+successfully. Setup reports recovery failures alongside the install or
+terminal error and leaves settings that another process has replaced or edited alone when
+it detects the change. As with update, an unverified older tool release
+is not relinked. Downloaded tool releases, external installs, and
+development clones are not removed. This recovery does not undo runtime
+projections, change the active core release, or cover abrupt exits.
+
+### Recovery of managed tool links
+
+After the core step, `jhon update` (plain, `--json`, and the update screens)
+and `jhon update --rollback` process enabled tools installed by Jhon. An
+operation error or a failure to clean up a tool recovery receipt fails that
+batch. Jhon restores tool command links in reverse order. In plain and JSON
+updates and `--rollback`, it also restores the prior core and shell, active
+release link, runtime projections and install records when activation has
+already switched. Activation succeeds only after the batch and its receipt
+cleanup succeed; dashboard restart waits until settlement succeeds. If an
+update activated a new core but the batch fails, `--json` reports `failed`,
+not `updated`. The interactive update screens still recover only the tool
+links on a tool failure after activation.
+
+Jhon reports anything it could not restore or clean up alongside the original
+error. For an older tool install whose prior release cannot be verified, it
+reports incomplete recovery rather than relinking an unverified release.
+Recovery does not delete downloaded tool releases or cover abrupt exits.
+External installs and development clones are left alone. `--json` still
+installs; `--check` (with or without `--json`) does not install, relink or
+migrate install records.
+
 ### Boundaries and their versions
 
 | Boundary | Version | Declared in | Checked |

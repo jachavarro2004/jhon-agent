@@ -21,6 +21,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/render"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/boundedfile"
 )
 
@@ -311,12 +312,26 @@ func sha256Of(r io.Reader) (string, error) {
 // shell/package.json is stamped that version, and placed as the release's
 // shell/ before the release is activated (T233 S11, S12); with none the core is installed alone. A failed check or unpack
 // changes nothing; earlier releases stay for a rollback.
-func InstallArtifact(r Roots, o *Out, artifact string) int {
+func InstallArtifact(r Roots, o *Out, artifact string) (code int) {
+	if !r.beginTrackedAttempt(o) {
+		return 1
+	}
+	defer r.endTrackedAttempt(o, &code)
 	name := filepath.Base(artifact)
 	if why := verify(artifact, nil); why != "" {
 		return o.Die(why + "; nothing was changed")
 	}
 	releases := filepath.Join(r.Share, "releases")
+	if t := r.transaction; t != nil {
+		if _, err := os.Lstat(releases); os.IsNotExist(err) {
+			// The same absent-path backup used for projections removes
+			// only empty directories, not unrelated files created in them.
+			t.dirs, err = saveTargets([]render.RecoveryTarget{{Path: releases}})
+			if err != nil {
+				return o.Die("cannot save the releases directory: " + err.Error())
+			}
+		}
+	}
 	if err := os.MkdirAll(releases, 0o777); err != nil {
 		return o.Die("cannot create " + releases + ": " + err.Error())
 	}
@@ -343,8 +358,12 @@ func InstallArtifact(r Roots, o *Out, artifact string) int {
 	}
 	release := filepath.Join(releases, commit)
 	built := false
+	var held []kept
 	if IsDir(release) {
-		err := restamp(tmp, release, ver, shell)
+		staged, err := stageRestamp(tmp, release, ver, shell)
+		if err == nil {
+			held, err = replaceKeeping(staged)
+		}
 		os.RemoveAll(tmp)
 		if err != nil {
 			return o.Die("cannot re-stamp " + release + ": " + err.Error())
@@ -364,8 +383,67 @@ func InstallArtifact(r Roots, o *Out, artifact string) int {
 		}
 		built = true
 	}
-	if code, ok := activate(r, o, commit, release, built, false); !ok {
+	report := r.recoveryReporter(o)
+	restorePair := func(report recoveryReporter) {
+		if err := putBack(held, nil); err != nil {
+			report(release, err)
+		}
+	}
+	var placed os.FileInfo
+	if r.transaction != nil && len(held) > 0 {
+		var err error
+		placed, err = os.Stat(release)
+		if err != nil {
+			restorePair(report)
+			return o.Die("cannot identify " + release + ": " + err.Error())
+		}
+	}
+	if code, ok := activate(r, o, commit, release, built, false, nil); !ok {
+		if t := r.transaction; t == nil || !t.preserveRelease {
+			restorePair(report)
+		}
 		return code
+	}
+	if placed != nil {
+		r.transaction.settlePair = func(success bool, report recoveryReporter) {
+			if err := expectRelease(release, placed); err != nil {
+				report(release, err)
+				return
+			}
+			if !success {
+				restorePair(report)
+				return
+			}
+			discardKept(held)
+			for _, k := range held {
+				if k.old != "" {
+					if _, err := os.Lstat(k.old); !os.IsNotExist(err) {
+						report(k.old, errors.New("could not discard retained backup"))
+					}
+				}
+			}
+		}
+	} else {
+		discardKept(held)
+	}
+	if t := r.transaction; t != nil {
+		var paths []string
+		if built {
+			paths = append(paths, release)
+		}
+		for _, k := range held {
+			paths = append(paths, k.target)
+			if k.old != "" {
+				paths = append(paths, k.old)
+			}
+		}
+		for _, path := range paths {
+			if err := t.retain(path); err != nil {
+				t.preserveRelease = true
+				report(path, err)
+				return o.Die("cannot retain activation state for " + path)
+			}
+		}
 	}
 	sessions(o)
 	_, active := stamp(release)
@@ -461,13 +539,21 @@ func PlaceShell(o *Out, release, s, ver string) error {
 // replaced is put back, so the release's pair is as it was, and a put-back
 // that fails is said in the error with where the old one lies.
 func restamp(unpacked, release, ver, shell string) error {
+	staged, err := stageRestamp(unpacked, release, ver, shell)
+	if err != nil {
+		return err
+	}
+	return replaceAll(staged)
+}
+
+func stageRestamp(unpacked, release, ver, shell string) ([][2]string, error) {
 	_, have := stamp(release)
 	dst := filepath.Join(release, Binary)
 	bin := ""
 	if src := filepath.Join(unpacked, Binary); have != ver && IsFile(src) {
 		var err error
 		if bin, err = stageFile(src, dst, 0o755); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	var staged [][2]string
@@ -478,13 +564,13 @@ func restamp(unpacked, release, ver, shell string) error {
 		var err error
 		if staged, err = stageShellStamp(release, ver); err != nil {
 			os.Remove(bin)
-			return err
+			return nil, err
 		}
 	}
 	if bin != "" {
 		staged = append(staged, [2]string{bin, dst})
 	}
-	return replaceAll(staged)
+	return staged, nil
 }
 
 // sameOwner is whether the user who owns the file core names owns the
