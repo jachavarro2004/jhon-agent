@@ -35,7 +35,19 @@ func (s settingsSnapshot) close() {
 // EditForSetup runs the ordinary settings editors on a private copy. A
 // rejected edit (even late in a sequence) never publishes partial settings.
 func EditForSetup(path string, edit func(string) error) (*SetupEdit, error) {
-	dir := filepath.Dir(path)
+	// Split without cleaning: a symlink before .. changes its meaning.
+	dir, name := filepath.Split(path)
+	if dir == "" {
+		dir = "."
+	}
+	if info, err := os.Stat(path); err == nil && info.IsDir() {
+		return nil, &os.PathError{Op: "read", Path: path, Err: syscall.EISDIR}
+	} else if name == "" || name == "." || name == ".." {
+		if errors.Is(err, syscall.ENOTDIR) {
+			return nil, &os.PathError{Op: "open", Path: path, Err: syscall.ENOTDIR}
+		}
+		return nil, &os.PathError{Op: "open", Path: path, Err: syscall.ENOENT}
+	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
@@ -43,7 +55,7 @@ func EditForSetup(path string, edit func(string) error) (*SetupEdit, error) {
 	if err != nil {
 		return nil, err
 	}
-	r := &SetupEdit{path: path, dir: dir, name: filepath.Base(path), root: root}
+	r := &SetupEdit{path: path, dir: dir, name: name, root: root}
 	r.before, err = r.read(r.name)
 	if err != nil {
 		r.Close()
@@ -251,7 +263,18 @@ func (r *SetupEdit) stage(edit func(staged, relative string) error) (err error) 
 	if err := r.checkDir(); err != nil {
 		return err
 	}
-	dir, err := os.MkdirTemp(r.dir, ".setup-settings-")
+	// The editor joins paths inside the staging directory. Resolve the
+	// parent first so those joins cannot redirect writes by cleaning "..".
+	parent, err := filepath.EvalSymlinks(r.dir)
+	if err != nil {
+		return err
+	}
+	info, err := os.Stat(parent)
+	opened, rootErr := r.root.Stat(".")
+	if err != nil || rootErr != nil || !os.SameFile(info, opened) {
+		return errSettingsChanged
+	}
+	dir, err := os.MkdirTemp(parent, ".setup-settings-")
 	if err != nil {
 		return err
 	}
