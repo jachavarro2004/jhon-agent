@@ -49,9 +49,13 @@ type System struct {
 	PrepareTools func() error
 	// FinishTools settles the attempt's tool receipts before the settings
 	// are committed or restored. It reports all tool recovery problems.
-	FinishTools  func(restore bool) []error
-	installMu    sync.Mutex
-	settingsEdit *settings.SetupEdit
+	FinishTools func(restore bool) []error
+	// FinishRuntime settles the active release's projections and install records
+	// after the tool outcome is known, but before settings are settled.
+	FinishRuntime  func(restore bool) error
+	installMu      sync.Mutex
+	settingsEdit   *settings.SetupEdit
+	runtimePending bool
 }
 
 // Pins are the versions setup installs (T50g): the CLI passes render's
@@ -341,6 +345,7 @@ func (s *System) runStep(c Choices, i int, stopping func() bool) error {
 		if s.Install == nil {
 			err = errors.New("this build has no installer")
 		} else {
+			s.runtimePending = true
 			err = s.Install(c)
 		}
 	case i >= 2 && i-2 < len(tools):
@@ -361,7 +366,7 @@ func (s *System) runStep(c Choices, i int, stopping func() bool) error {
 			}
 		}
 		// Only the wizard knows whether its terminal finished successfully.
-		// Keep both recovery receipts until the wizard exits.
+		// Keep the recovery receipts until the wizard exits.
 	}
 	return nil
 }
@@ -379,12 +384,13 @@ func (s *System) AbortInstall(err error) error {
 func (s *System) endWizard(completed, running bool, err error) error {
 	s.installMu.Lock()
 	defer s.installMu.Unlock()
-	if err == nil && !completed && (running || s.settingsEdit != nil) {
+	pending := s.settingsEdit != nil || s.runtimePending
+	if err == nil && !completed && (running || pending) {
 		// SIGTERM may make Bubble Tea return QuitMsg and no program error,
 		// even though a settings or runtime step is unfinished.
 		err = fmt.Errorf("setup stopped: %w", errCancelled)
 	}
-	if s.settingsEdit == nil {
+	if !pending {
 		return err
 	}
 	return s.finishInstall(err)
@@ -394,6 +400,14 @@ func (s *System) finishInstall(operationErr error) error {
 	var problems []error
 	if s.FinishTools != nil {
 		problems = s.FinishTools(operationErr != nil)
+	}
+	if s.runtimePending {
+		s.runtimePending = false
+		if s.FinishRuntime != nil {
+			if err := s.FinishRuntime(operationErr != nil || len(problems) != 0); err != nil {
+				problems = append(problems, err)
+			}
+		}
 	}
 	if r := s.settingsEdit; r != nil {
 		s.settingsEdit = nil

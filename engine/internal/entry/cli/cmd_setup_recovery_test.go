@@ -3,13 +3,16 @@ package cli
 import (
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/integrations"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/release"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/session"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/settings"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/update"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/entry/setupui"
@@ -17,12 +20,27 @@ import (
 
 func TestUpdateChangeSetupSettlesSelectedToolsOnlyOnce(t *testing.T) {
 	for _, chosen := range []bool{true, false} {
-		name, prior := "selected tool", studioOn
+		name := "keep Studio"
 		if !chosen {
-			name, prior = "no selected tool", "schema = 1\n"
+			name = "turn off Studio"
 		}
 		t.Run(name, func(t *testing.T) {
-			home := toolHome(t, prior, "0.5.0", "")
+			home := toolHome(t, studioOn, "0.5.0", "")
+			t.Setenv("JHON_SOURCE", "")
+			t.Setenv("XDG_STATE_HOME", filepath.Join(home, "state"))
+			share := filepath.Join(home, ".local/share/jhon")
+			activeTarget := filepath.Join("releases", "active")
+			binary := filepath.Join(share, activeTarget, release.Binary)
+			syncPut(t, binary, `#!/bin/sh
+if [ "$1 $2" = 'version --json' ]; then
+    printf '{"version":"0.4.0","commit":"older"}\n'
+    exit 0
+fi
+[ "$1 $2 $3" = 'render-engine --install --source' ] || exit 90
+printf x >> "$HOME/installs"
+`)
+			must(t, os.Chmod(binary, 0o700))
+			must(t, os.Symlink(activeTarget, filepath.Join(share, "current")))
 			m, _ := integrations.Get("studio")
 			tool, _ := update.ToolOf(m)
 			place := tool.PlaceIn(home)
@@ -36,11 +54,11 @@ func TestUpdateChangeSetupSettlesSelectedToolsOnlyOnce(t *testing.T) {
 			}
 			u := &tuiUpdater{then: "update", running: "0.5.0"}
 			s := newTUISystem(u)
-			s.Install = func(setupui.Choices) error { return nil }
-			choices := setupui.Choices{ClaudeCode: true, Optional: s.Saved().Optional}
-			wantCalls, wantThen := 0, "update"
+			choices := setupui.Choices{ClaudeCode: true}
+			wantCalls := 0
 			if chosen {
-				wantCalls, wantThen = 1, ""
+				choices.Optional = s.Saved().Optional
+				wantCalls = 1
 			}
 			if steps := s.Steps(choices); len(steps) != 2+wantCalls {
 				t.Errorf("Change setup steps = %+v", steps)
@@ -48,8 +66,19 @@ func TestUpdateChangeSetupSettlesSelectedToolsOnlyOnce(t *testing.T) {
 			for i := range s.Steps(choices) {
 				must(t, s.RunStep(choices, i))
 			}
-			if calls != wantCalls || u.then != wantThen {
-				t.Errorf("tool attempts = %d and post-wizard action = %q, want %d and %q", calls, u.then, wantCalls, wantThen)
+			if calls != wantCalls || u.then != "" {
+				t.Errorf("tool attempts = %d and post-wizard action = %q, want %d and no queued action", calls, u.then, wantCalls)
+			}
+			must(t, u.FinishUpdate(true))
+			if calls != wantCalls {
+				t.Errorf("update settlement added tool attempts: got %d total, want %d", calls, wantCalls)
+			}
+			syncContents(t, filepath.Join(home, "installs"), "x")
+			if on := s.Saved().Optional.On("integrations.studio"); on != chosen {
+				t.Errorf("saved Studio setting = %v, want %v", on, chosen)
+			}
+			if _, err := os.Stat(filepath.Join(place.Dir, ".git")); err != nil {
+				t.Errorf("setup touched the development clone: %v", err)
 			}
 		})
 	}
@@ -107,8 +136,10 @@ func TestSetupLeavesUnmanagedStudioAlone(t *testing.T) {
 }
 
 func TestSetupAttemptsUseActiveReleaseAndSettleToolLinks(t *testing.T) {
-	for _, failure := range []string{"none", "runtime", "tool", "cleanup", "unverified prior"} {
+	for _, failure := range []string{"none", "enable pi and keep Studio", "runtime", "tool", "cleanup", "unverified prior", "tool version", "capture refused"} {
 		t.Run(failure, func(t *testing.T) {
+			added := failure == "enable pi and keep Studio"
+			success := failure == "none" || added
 			prior := "# local preferences\nschema = 1\n\n[runtimes]\npi = false\n\n[integrations]\nstudio = true\n"
 			if failure == "none" {
 				prior = strings.Replace(prior, "pi = false", "pi = true", 1)
@@ -117,7 +148,8 @@ func TestSetupAttemptsUseActiveReleaseAndSettleToolLinks(t *testing.T) {
 			path := settings.Path()
 			must(t, os.Chmod(path, 0o640))
 			marker := filepath.Join(home, "active-runtime-called")
-			share := release.Locate().Share
+			share := filepath.Join(home, ".local/share/jhon")
+			t.Setenv("JHON_SOURCE", "")
 			const activeTarget = "releases/older-release"
 			binary := filepath.Join(share, activeTarget, release.Binary)
 			must(t, os.MkdirAll(filepath.Dir(binary), 0o755))
@@ -125,7 +157,46 @@ func TestSetupAttemptsUseActiveReleaseAndSettleToolLinks(t *testing.T) {
 			if failure == "runtime" {
 				status = "1"
 			}
-			must(t, os.WriteFile(binary, []byte("#!/bin/sh\n[ \"$1 $2 $3\" = 'render-engine --install --source' ] || exit 90\nprintf '%s\\n' \"$JHON_ROOT\" > \"$HOME/active-runtime-called\"\nprintf 'synthetic renderer\\n'\nexit "+status+"\n"), 0o755))
+			legacy := filepath.Join(home, session.LegacyInstallRecord)
+			legacyText := `{"installed_at":"2026-01-02T00:00:00Z","commit":"legacy"}` + "\n"
+			syncPut(t, legacy, legacyText)
+			t.Setenv("XDG_STATE_HOME", filepath.Join(home, ".local/state"))
+			t.Setenv("JHON_IN_SANDBOX", "")
+			modern := session.InstallPath(home)
+			modernBefore := ""
+			if failure == "runtime" {
+				modernBefore = legacyText
+				syncPut(t, modern, modernBefore)
+			}
+			claude := filepath.Join(home, ".claude/settings.json")
+			syncPut(t, claude, "{}\n")
+			must(t, os.Chmod(claude, 0o640))
+			must(t, os.WriteFile(binary, []byte(`#!/bin/sh
+if [ "$1 $2" = 'version --json' ]; then
+    printf '{"version":"0.4.0","commit":"legacy"}\n'
+    exit 0
+fi
+[ "$1 $2 $3" = 'render-engine --install --source' ] || exit 90
+printf '%s\n' "$JHON_ROOT" > "$HOME/active-runtime-called"
+printf '{"synthetic":true}\n' > "$HOME/.claude/settings.json"
+printf 'changed\n' > "$HOME/.cache/jhon/install.json"
+mkdir -p "$XDG_STATE_HOME/jhon"
+printf 'modern\n' > "$XDG_STATE_HOME/jhon/install.json"
+if [ "$SETUP_TEST_PI" = 1 ]; then
+    mkdir -p "$HOME/.pi/jhon" "$JHON_ROOT/shell"
+    printf 'new pi projection\n' > "$HOME/.pi/jhon/jhon.json"
+    printf '{}\n' > "$JHON_ROOT/shell/package.json"
+fi
+printf 'synthetic renderer\n'
+exit `+status+"\n"), 0o755))
+			t.Setenv("SETUP_TEST_PI", "1")
+			if failure == "none" {
+				t.Setenv("SETUP_TEST_PI", "0")
+			}
+			pi := filepath.Join(home, ".pi/jhon/jhon.json")
+			if failure == "none" {
+				syncPut(t, pi, "disabled pi remains\n")
+			}
 			current := filepath.Join(share, "current")
 			must(t, os.Symlink(activeTarget, current))
 			data := filepath.Join(home, "owner-data")
@@ -142,38 +213,67 @@ func TestSetupAttemptsUseActiveReleaseAndSettleToolLinks(t *testing.T) {
 			foreign := update.Tool{Binary: "foreign"}.PlaceIn(home)
 			must(t, os.WriteFile(foreign.Link, []byte("external program"), 0o755))
 
-			s := setupui.NewSystem(path, "", setupPins(), reinstall)
+			guide := filepath.Join(home, ".claude", "CLAUDE.md")
+			outside := filepath.Join(t.TempDir(), "owner.md")
+			guideBefore := "# Owner notes\n"
+			if failure == "capture refused" {
+				guideBefore += "<!-- jhon:start -->\nold\n<!-- jhon:end -->\n"
+			}
+			syncPut(t, outside, guideBefore)
+			must(t, os.Symlink(outside, guide))
+			s := newTUISystem(&tuiUpdater{})
+			if s.Jhon != "0.4.0" {
+				t.Errorf("tool compatibility version = %q, want the active 0.4.0", s.Jhon)
+			}
+			if modernBefore == "" {
+				syncAbsent(t, modern) // Opening setup must not migrate the record.
+			}
 			var batch toolRecoveryBatch
-			batch.bindSetup(s)
 			wantErr := ""
-			s.InstallTool = func(integrations.Manifest) error {
-				if failure == "runtime" || failure == "none" {
-					t.Fatal("setup should not have run the tool step")
+			if failure == "tool version" {
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					_, _ = w.Write([]byte("[]"))
+				}))
+				t.Cleanup(server.Close)
+				oldClient := toolClient
+				t.Cleanup(func() { toolClient = oldClient })
+				toolClient = func() *update.Client {
+					return &update.Client{URL: server.URL, HTTP: server.Client()}
 				}
-				r, err := batch.capture(first, firstPlace)
-				must(t, err)
-				_, _, err = r.RollbackTool()
-				must(t, err)
-				if failure != "cleanup" {
-					wantErr = "synthetic tool failure after publication"
-					return errors.New(wantErr)
-				}
-				// Leave the command link in place, but make its receipt
-				// cleanup fail. The settings must still be rolled back.
-				bin := filepath.Dir(firstPlace.Link)
-				entries, err := os.ReadDir(bin)
-				must(t, err)
-				for _, entry := range entries {
-					if strings.HasSuffix(entry.Name(), ".held") {
-						receipt := filepath.Join(bin, entry.Name())
-						must(t, os.Rename(receipt, filepath.Join(home, "displaced-receipt")))
-						wantErr = "managed: cannot restore " + firstPlace.Link + ": link changed; it was left as it is\n" +
-							"managed: cannot clean up tool recovery: tool recovery receipt changed: " + receipt
+			} else {
+				batch.bindSetup(s)
+				s.InstallTool = func(integrations.Manifest) error {
+					if failure == "runtime" || failure == "none" || failure == "capture refused" {
+						t.Fatal("setup should not have run the tool step")
+					}
+					r, err := batch.capture(first, firstPlace)
+					must(t, err)
+					_, _, err = r.RollbackTool()
+					must(t, err)
+					if added {
 						return nil
 					}
+					if failure != "cleanup" {
+						wantErr = "synthetic tool failure after publication"
+						return errors.New(wantErr)
+					}
+					// Leave the command link in place, but make its receipt
+					// cleanup fail. The settings must still be rolled back.
+					bin := filepath.Dir(firstPlace.Link)
+					entries, err := os.ReadDir(bin)
+					must(t, err)
+					for _, entry := range entries {
+						if strings.HasSuffix(entry.Name(), ".held") {
+							receipt := filepath.Join(bin, entry.Name())
+							must(t, os.Rename(receipt, filepath.Join(home, "displaced-receipt")))
+							wantErr = "managed: cannot restore " + firstPlace.Link + ": link changed; it was left as it is\n" +
+								"managed: cannot clean up tool recovery: tool recovery receipt changed: " + receipt
+							return nil
+						}
+					}
+					t.Fatal("no receipt published")
+					return nil
 				}
-				t.Fatal("no receipt published")
-				return nil
 			}
 			choices := setupui.Choices{ClaudeCode: true, Pi: failure != "none", Telemetry: true}
 			if failure != "none" {
@@ -189,7 +289,11 @@ func TestSetupAttemptsUseActiveReleaseAndSettleToolLinks(t *testing.T) {
 			switch failure {
 			case "runtime":
 				wantErr = "the install of the runtimes failed\nsynthetic renderer"
-			case "cleanup", "unverified prior":
+			case "capture refused":
+				wantErr = "cannot save runtime projections: " + guide + ": linked CLAUDE.md must point to a Markdown file within HOME"
+			case "tool version":
+				wantErr = "github.com/jachavarro2004/jhon-studio publishes no jhon-studio release jhon 0.4.0 can install; nothing was changed"
+			case "enable pi and keep Studio", "cleanup", "unverified prior":
 				firstWant = filepath.Join(firstPlace.Dir, "0.1.0", "bin", first.Binary)
 				if failure == "unverified prior" {
 					wantErr += "\nmanaged: cannot restore " + firstPlace.Link + ": prior release is not verified: 0.2.0"
@@ -202,25 +306,56 @@ func TestSetupAttemptsUseActiveReleaseAndSettleToolLinks(t *testing.T) {
 			must(t, err)
 			fi, err := os.Stat(path)
 			must(t, err)
-			if fi.Mode().Perm() != 0o640 || failure != "none" && string(settingsBytes) != prior {
+			if fi.Mode().Perm() != 0o640 || !success && string(settingsBytes) != prior {
 				t.Errorf("settings = %q, mode %v", settingsBytes, fi.Mode().Perm())
 			}
-			if failure == "none" && (strings.Contains(string(settingsBytes), "studio") || !strings.Contains(string(settingsBytes), "pi = false") || !strings.Contains(string(settingsBytes), "telemetry = true")) {
-				t.Errorf("setup did not commit removal and new settings: %s", settingsBytes)
+			if success && (!strings.Contains(string(settingsBytes), "pi = "+strconv.FormatBool(added)) || strings.Contains(string(settingsBytes), "studio = true") != added || !strings.Contains(string(settingsBytes), "telemetry = true")) {
+				t.Errorf("setup did not commit the chosen settings: %s", settingsBytes)
 			}
-			for p, want := range map[string]string{current: activeTarget, firstPlace.Link: firstWant} {
+			for p, want := range map[string]string{current: activeTarget, firstPlace.Link: firstWant, guide: outside} {
 				link, err := os.Readlink(p)
 				must(t, err)
 				if link != want {
 					t.Errorf("%s -> %q, want %q", p, link, want)
 				}
 			}
-			for p, want := range map[string]string{data: "keep me", foreign.Link: "external program", marker: current + "\n"} {
+			if failure == "capture refused" {
+				syncAbsent(t, marker)
+			} else {
+				syncContents(t, marker, current+"\n")
+			}
+			for p, want := range map[string]string{data: "keep me", foreign.Link: "external program", outside: guideBefore} {
 				got, err := os.ReadFile(p)
 				must(t, err)
 				if string(got) != want {
 					t.Errorf("%s = %q, want %q", p, got, want)
 				}
+			}
+			if success {
+				syncContents(t, claude, "{\"synthetic\":true}\n")
+				syncContents(t, modern, "modern\n")
+				syncContents(t, legacy, "changed\n")
+				if added {
+					syncContents(t, pi, "new pi projection\n")
+					syncContents(t, filepath.Join(share, activeTarget, "shell/package.json"), "{}\n")
+				} else {
+					syncContents(t, pi, "disabled pi remains\n")
+				}
+			} else {
+				syncContents(t, claude, "{}\n")
+				fi, err := os.Stat(claude)
+				must(t, err)
+				if fi.Mode().Perm() != 0o640 {
+					t.Errorf("Claude settings mode = %v", fi.Mode().Perm())
+				}
+				syncContents(t, legacy, legacyText)
+				if modernBefore == "" {
+					syncAbsent(t, modern)
+				} else {
+					syncContents(t, modern, modernBefore)
+				}
+				syncAbsent(t, filepath.Join(home, ".pi"))
+				syncAbsent(t, filepath.Join(share, activeTarget, "shell"))
 			}
 			entries, err := os.ReadDir(filepath.Dir(firstPlace.Link))
 			must(t, err)
