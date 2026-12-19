@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bytes"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -206,11 +205,9 @@ func TestRollbackToolBatchRestoresEarlierLinks(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		legacy bool
-		tui    bool
 	}{
 		{name: "verified relative link"},
 		{name: "unverified prior release", legacy: true},
-		{name: "tool batch after rollback screens", tui: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home := toolHome(t, studioOn, "0.5.0", "")
@@ -227,17 +224,8 @@ func TestRollbackToolBatchRestoresEarlierLinks(t *testing.T) {
 			t.Cleanup(func() { updateToolList = saved })
 			updateToolList = func() []update.Tool { return []update.Tool{first, last} }
 
-			var code int
-			var out, errOut string
+			code, out, errOut := captureAll(t, []string{"update", "--rollback"})
 			wantOut := "no release older than jhon 0.5.0 is kept; jhon stays at 0.5.0\n"
-			if tc.tui {
-				var stdout, stderr bytes.Buffer
-				u := tuiUpdater{then: "rollback"}
-				code = u.finishTools(&release.Out{W: &stdout, E: &stderr})
-				out, errOut, wantOut = stdout.String(), stderr.String(), ""
-			} else {
-				code, out, errOut = captureAll(t, []string{"update", "--rollback"})
-			}
 			wantErr := "jhon: last: ~/.local/share/last/0.1.0 is not the last 0.1.0 jhon installed (its files differ, or jhon did not install it); nothing was changed\n"
 			wantLink := prior
 			if tc.legacy {

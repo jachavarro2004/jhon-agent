@@ -98,12 +98,19 @@ func finishToolBatch(o *release.Out, batch toolRecoveryBatch, operationErr error
 	return errors.Join(all...)
 }
 
-// updateTools uses the jhon version that runs after the core step. Check
+func updateTools(o *release.Out, jhon string, check bool, tx *release.ActivationTransaction) ([]toolReport, error) {
+	return applyToolUpdates(o, jhon, check, func(batch toolRecoveryBatch, err error) error {
+		return finishToolBatch(o, batch, err, tx)
+	})
+}
+
+// applyToolUpdates uses the release that has just been activated. Check
 // mode keeps looking at every tool without capturing receipts or publishing.
-func updateTools(o *release.Out, jhon string, check bool, tx *release.ActivationTransaction) (reports []toolReport, errOut error) {
+// The caller decides whether to settle the batch now or keep its receipts.
+func applyToolUpdates(o *release.Out, jhon string, check bool, settle func(toolRecoveryBatch, error) error) (reports []toolReport, errOut error) {
 	tools := updateToolList()
 	if len(tools) == 0 {
-		return nil, finishToolBatch(o, nil, nil, tx)
+		return nil, settle(nil, nil)
 	}
 	c, home, ctx := toolClient(), project.Home(), context.Background()
 	var batch toolRecoveryBatch
@@ -145,7 +152,7 @@ func updateTools(o *release.Out, jhon string, check bool, tx *release.Activation
 		published := printToolResult(&bufOut, t, p, jhon, res)
 		lines = append(lines, toolLine{b.String(), published})
 	}
-	batchErr := finishToolBatch(o, batch, operationErr, tx)
+	batchErr := settle(batch, operationErr)
 	if batchErr != nil {
 		// Mutating reports correspond to lines in order, up to an operation
 		// failure if there was one. Do not report failed publications as successes.
@@ -190,7 +197,14 @@ func printToolResult(o *release.Out, t update.Tool, p update.Place, jhon string,
 
 // rollBackTools links each released tool's previous version again, writing
 // its line to w and errors to o's stderr.
-func rollBackTools(w io.Writer, o *release.Out, tx *release.ActivationTransaction) (rolled int, ok bool) {
+func rollBackTools(w io.Writer, o *release.Out, tx *release.ActivationTransaction) (int, bool) {
+	rolled, err := applyToolRollbacks(w, func(batch toolRecoveryBatch, err error) error {
+		return finishToolBatch(o, batch, err, tx)
+	})
+	return rolled, err == nil
+}
+
+func applyToolRollbacks(w io.Writer, settle func(toolRecoveryBatch, error) error) (rolled int, errOut error) {
 	home := project.Home()
 	var batch toolRecoveryBatch
 	var lines []toolLine
@@ -226,12 +240,12 @@ batchTools:
 			rolled++
 		}
 	}
-	err := finishToolBatch(o, batch, operationErr, tx)
+	err := settle(batch, operationErr)
 	printToolLines(w, lines, err != nil)
 	if err != nil {
-		return 0, false
+		return 0, err
 	}
-	return rolled, true
+	return rolled, nil
 }
 
 // trimUnchanged is a check's error without "; nothing was changed", which
