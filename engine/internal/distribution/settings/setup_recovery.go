@@ -203,7 +203,7 @@ func readRegularSettings(info os.FileInfo, open func(int) (*os.File, error)) (se
 	if !info.Mode().IsRegular() {
 		return settingsSnapshot{}, errors.New("settings path is not a regular file")
 	}
-	f, err := open(os.O_RDONLY | syscall.O_NOFOLLOW | syscall.O_NONBLOCK)
+	f, err := open(os.O_RDONLY | setupReadFlags)
 	if err != nil {
 		return settingsSnapshot{}, err
 	}
