@@ -40,11 +40,12 @@ func TestToolRecoveryBatchCanRestoreAfterPreparingCleanup(t *testing.T) {
 }
 
 func TestToolRecoveryBatchClosesReceiptsAfterRestoreFailure(t *testing.T) {
-	t.Run("operation failure", func(t *testing.T) { testToolRecoveryCleanup(t, true) })
-	t.Run("cleanup failure after earlier receipt cleanup", func(t *testing.T) { testToolRecoveryCleanup(t, false) })
+	t.Run("operation failure", func(t *testing.T) { testToolRecoveryCleanup(t, true, false) })
+	t.Run("cleanup failure after earlier receipt cleanup", func(t *testing.T) { testToolRecoveryCleanup(t, false, false) })
+	t.Run("cleanup failure aborts activation too", func(t *testing.T) { testToolRecoveryCleanup(t, false, true) })
 }
 
-func testToolRecoveryCleanup(t *testing.T, operationFails bool) {
+func testToolRecoveryCleanup(t *testing.T, operationFails, activated bool) {
 	t.Helper()
 	home := toolHome(t, studioOn, "0.5.0", "")
 	var batch toolRecoveryBatch
@@ -90,9 +91,36 @@ func testToolRecoveryCleanup(t *testing.T, operationFails bool) {
 		operationErr = errors.New("last: operation failed after publication")
 		want = "jhon: last: operation failed after publication\n"
 	}
-	failed := finishToolBatch(o, batch, operationErr)
-	want += "jhon: last: cannot restore " + last.Link + ": link changed; it was left as it is\n" +
-		"jhon: last: cannot clean up tool recovery: tool recovery receipt changed: " + changed + "\n"
+	cleanup := "jhon: last: cannot clean up tool recovery: tool recovery receipt changed: " + changed + "\n"
+	restore := "jhon: last: cannot restore " + last.Link + ": link changed; it was left as it is\n"
+	var tx *release.ActivationTransaction
+	if activated {
+		t.Setenv("PATH", t.TempDir()) // The session report must not run an ambient Claude.
+		t.Setenv("XDG_STATE_HOME", filepath.Join(home, ".local/state"))
+		must(t, os.Mkdir(filepath.Join(home, ".claude"), 0o755))
+		var pending bytes.Buffer
+		share := filepath.Join(home, ".local/share/jhon")
+		current := filepath.Join(share, "current")
+		const commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+		dir := filepath.Join(share, "releases", commit)
+		binary := filepath.Join(dir, release.Binary)
+		must(t, os.MkdirAll(filepath.Dir(binary), 0o755))
+		must(t, os.WriteFile(binary, []byte("#!/bin/sh\necho ready\n"), 0o755))
+		roots, transaction := (release.Roots{Share: share}).BeginActivation()
+		tx = transaction
+		if code := release.Reactivate(roots, &release.Out{W: &pending, E: &pending}, release.Kept{Commit: commit, Dir: dir, Version: "0.4.0"}); code != 0 {
+			t.Fatalf("could not activate the synthetic release: %s", pending.String())
+		}
+		t.Cleanup(func() {
+			if _, err := os.Lstat(current); !os.IsNotExist(err) {
+				t.Errorf("cleanup failure did not undo activation: %v", err)
+			}
+		})
+		want += cleanup + restore
+	} else {
+		want += restore + cleanup
+	}
+	failed := finishToolBatch(o, batch, operationErr, tx) != nil
 	if !failed || stdout.Len() != 0 || stderr.String() != want {
 		t.Errorf("failed %v; stdout %q; stderr %q, want %q", failed, stdout.String(), stderr.String(), want)
 	}
