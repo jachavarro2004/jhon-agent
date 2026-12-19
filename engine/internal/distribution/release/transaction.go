@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"syscall"
 )
 
 type recoveryReporter func(string, error)
@@ -125,17 +124,10 @@ func (r Roots) recoveryReporter(o *Out) recoveryReporter {
 // Pin the symlink inode, not the release it names. Keeping the descriptor
 // open prevents an unlinked inode number from being reused before settlement.
 func pinCurrentLink(path string) (*os.File, error) {
-	// As in tool recovery: O_PATH on Linux, O_SYMLINK on Darwin.
-	const openLink = 0x200000
-	flags := openLink | syscall.O_NONBLOCK
-	switch runtime.GOOS {
-	case "linux":
-		flags |= syscall.O_NOFOLLOW
-	case "darwin":
-	default:
+	if currentLinkFlags == 0 {
 		return nil, errors.New("cannot pin current for activation recovery on " + runtime.GOOS)
 	}
-	pin, err := os.OpenFile(path, flags, 0)
+	pin, err := os.OpenFile(path, currentLinkFlags, 0)
 	if err != nil {
 		return nil, err
 	}
