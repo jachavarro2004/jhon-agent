@@ -21,6 +21,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/render"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/boundedfile"
 )
 
@@ -312,12 +313,25 @@ func sha256Of(r io.Reader) (string, error) {
 // shell/ before the release is activated (T233 S11, S12); with none the core is installed alone. A failed check or unpack
 // changes nothing; earlier releases stay for a rollback.
 func InstallArtifact(r Roots, o *Out, artifact string) (code int) {
-	defer r.recoverLocate(o, &code)
+	if !r.beginTrackedAttempt(o) {
+		return 1
+	}
+	defer r.endTrackedAttempt(o, &code)
 	name := filepath.Base(artifact)
 	if why := verify(artifact, nil); why != "" {
 		return o.Die(why + "; nothing was changed")
 	}
 	releases := filepath.Join(r.Share, "releases")
+	if t := r.transaction; t != nil {
+		if _, err := os.Lstat(releases); os.IsNotExist(err) {
+			// The same absent-path backup used for projections removes
+			// only empty directories, not unrelated files created in them.
+			t.dirs, err = saveTargets([]render.RecoveryTarget{{Path: releases}})
+			if err != nil {
+				return o.Die("cannot save the releases directory: " + err.Error())
+			}
+		}
+	}
 	if err := os.MkdirAll(releases, 0o777); err != nil {
 		return o.Die("cannot create " + releases + ": " + err.Error())
 	}
@@ -369,13 +383,49 @@ func InstallArtifact(r Roots, o *Out, artifact string) (code int) {
 		}
 		built = true
 	}
-	if code, ok := activate(r, o, commit, release, built, false, nil); !ok {
+	report := r.recoveryReporter(o)
+	restorePair := func(report recoveryReporter) {
 		if err := putBack(held, nil); err != nil {
-			recoveryError(o, release, err)
+			report(release, err)
+		}
+	}
+	var placed os.FileInfo
+	if r.transaction != nil && len(held) > 0 {
+		var err error
+		placed, err = os.Stat(release)
+		if err != nil {
+			restorePair(report)
+			return o.Die("cannot identify " + release + ": " + err.Error())
+		}
+	}
+	if code, ok := activate(r, o, commit, release, built, false, nil); !ok {
+		if t := r.transaction; t == nil || !t.preserveRelease {
+			restorePair(report)
 		}
 		return code
 	}
-	discardKept(held)
+	if placed != nil {
+		r.transaction.settlePair = func(success bool, report recoveryReporter) {
+			if err := expectRelease(release, placed); err != nil {
+				report(release, err)
+				return
+			}
+			if !success {
+				restorePair(report)
+				return
+			}
+			discardKept(held)
+			for _, k := range held {
+				if k.old != "" {
+					if _, err := os.Lstat(k.old); !os.IsNotExist(err) {
+						report(k.old, errors.New("could not discard retained backup"))
+					}
+				}
+			}
+		}
+	} else {
+		discardKept(held)
+	}
 	sessions(o)
 	_, active := stamp(release)
 	fmt.Fprintf(o.W, "\nactivated jhon %s from %s\n", active, name)

@@ -51,7 +51,10 @@ func KeptReleases(r Roots) []Kept {
 // runtime projections). On reported failure activation recovers the prior
 // install; the kept release is never removed.
 func Reactivate(r Roots, o *Out, k Kept) (code int) {
-	defer r.recoverLocate(o, &code)
+	if !r.beginTrackedAttempt(o) {
+		return 1
+	}
+	defer r.endTrackedAttempt(o, &code)
 	if code, ok := activate(r, o, k.Commit, k.Dir, false, false, nil); !ok {
 		return code
 	}

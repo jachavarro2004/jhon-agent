@@ -94,8 +94,8 @@ func saveInstallRecords(prepared *preparedInstallRecord) (*installRecordBackup, 
 	return records, nil
 }
 
-func (b *installRecordBackup) restore(o *Out) {
-	b.projectionBackup.restore(o)
+func (b *installRecordBackup) restoreWith(report recoveryReporter) {
+	b.projectionBackup.restoreWith(report)
 	if path := b.legacyTarget; path != "" {
 		now, err := os.Stat(path)
 		switch {
@@ -106,7 +106,7 @@ func (b *installRecordBackup) restore(o *Out) {
 			b.legacyBefore.ModTime().Equal(now.ModTime()):
 			return
 		}
-		recoveryError(o, path, errors.New("legacy install record link target changed or could not be checked; its contents were not copied"))
+		report(path, errors.New("legacy install record link target changed or could not be checked; its contents were not copied"))
 	}
 }
 
@@ -323,16 +323,32 @@ func streamedClaudeMdNeedsWrite(src io.Reader) (bool, error) {
 }
 
 func (b *projectionBackup) restore(o *Out) bool {
+	return b.restoreWith(func(path string, err error) { recoveryError(o, path, err) })
+}
+
+func (b *projectionBackup) restoreWith(report recoveryReporter) bool {
+	return b.restoreOutside("", report)
+}
+
+// If a delayed recovery finds a replacement release directory, leave its
+// contents alone while still restoring the projections outside that release.
+func (b *projectionBackup) restoreOutside(release string, report recoveryReporter) bool {
+	skip := func(path string) bool {
+		return release != "" && (path == release || strings.HasPrefix(path, release+string(os.PathSeparator)))
+	}
 	ok := true
-	failed := func(path string, err error) { recoveryError(o, path, err); ok = false }
+	failed := func(path string, err error) { report(path, err); ok = false }
 	for _, e := range b.entries {
+		if skip(e.path) {
+			continue
+		}
 		if err := e.restore(); err != nil {
 			failed(e.path, err)
 		}
 	}
 	// Only shell/ and recorded legacy skills are saved as entire trees.
 	for _, e := range b.entries {
-		if !e.tree || e.info == nil || !e.info.IsDir() {
+		if skip(e.path) || !e.tree || e.info == nil || !e.info.IsDir() {
 			continue
 		}
 		if err := filepath.WalkDir(e.path, func(path string, d os.DirEntry, err error) error {
@@ -353,6 +369,9 @@ func (b *projectionBackup) restore(o *Out) bool {
 	// The deepest missing ancestors must go before their parents.
 	slices.SortFunc(b.parents, func(a, b string) int { return len(b) - len(a) })
 	for _, path := range b.parents {
+		if skip(path) {
+			continue
+		}
 		if err := removeAbsent(path, false); err != nil {
 			failed(path, err)
 		}
