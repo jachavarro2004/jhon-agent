@@ -70,6 +70,20 @@ there, or a development build, nothing is fetched. While the active release
 has no `shell/package.json`, `jhon doctor` warns and `jhon start pi`
 refuses, both naming `jhon setup` (`jhon sync` from a source checkout).
 
+### Recovery of managed tool links
+
+After the core step, `jhon update` (plain, `--json`, and the update screens)
+and `jhon update --rollback` process enabled tools installed by Jhon. An
+operation error or a failure to clean up a recovery receipt fails that tool
+batch. Jhon restores the tool command links in reverse order and reports any
+link it could not restore or recovery file it could not clean up alongside
+the original error. For an older install
+whose prior release cannot be verified, Jhon reports the incomplete recovery
+rather than relinking an unverified release. This does not undo core
+activation or delete downloaded tool releases, and does not cover abrupt
+exits. External installs and development clones are left alone. `--check`
+(with or without `--json`) does not install or relink anything.
+
 ### Boundaries and their versions
 
 | Boundary | Version | Declared in | Checked |

@@ -37,8 +37,9 @@ import (
 // is on and released on GitHub (jhon-studio) is updated to its newest
 // release that supports the jhon that now runs, verified the same way, or
 // with --check only looked for (cmd_update_tools.go, T242); --json lists
-// them under "tools"; one that fails exits 1, changing nothing of it.
-// --rollback links each one's previous version again too.
+// them under "tools". --rollback links each one's previous version again.
+// A tool failure exits 1 and triggers tool link recovery only, not core
+// recovery; any incomplete restoration or cleanup is reported.
 func init() { register("update", runUpdate) }
 
 const updateUsage = "usage: jhon update [--check] [--json] | jhon update --rollback\n"
@@ -242,24 +243,24 @@ func updateTUI(r release.Roots, c *update.Client) (int, error) {
 	if err := setupui.Run(os.Stdin, os.Stdout, sys, setupui.ModeUpdate, setupui.Colors(palette.Semantic(p, desktop))); err != nil {
 		return die(err.Error())
 	}
-	// The tools follow jhon once the screens are closed, in plain lines:
-	// updated after jhon is current or updated, rolled back after a
-	// roll-back; nothing when the check failed or the owner left.
-	o := out()
+	return u.finishTools(out()), nil
+}
+
+// The tools follow jhon once the screens are closed, in plain lines:
+// updated after jhon is current or updated, rolled back after a
+// roll-back; nothing when the check failed or the owner left.
+func (u *tuiUpdater) finishTools(o *release.Out) int {
 	switch u.then {
 	case "update":
 		if _, failed := updateTools(o, u.running, false); failed {
-			return 1, nil
+			return 1
 		}
 	case "rollback":
-		var lines bytes.Buffer
-		_, ok := rollBackTools(&lines, o)
-		o.W.Write(lines.Bytes())
-		if !ok {
-			return 1, nil
+		if _, ok := rollBackTools(o.W, o); !ok {
+			return 1
 		}
 	}
-	return 0, nil
+	return 0
 }
 
 // tuiUpdater is setupui's Updater on internal/distribution/update: Latest also downloads

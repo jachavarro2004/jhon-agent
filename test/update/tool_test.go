@@ -181,6 +181,31 @@ func TestUpdateInstallsAToolFromItsSignedRelease(t *testing.T) {
 	sameSnapshot(t, snapshot(t, e.home), before)
 	equal(t, versions(), kept)
 	linksTo("0.1.0")
+
+	// JSON is an output format, not check mode. Check with or without JSON
+	// leaves the managed link and release directories unchanged.
+	rels.add(t, vs, srv.URL, "0.6.0", ">=0.5.0", studioAt("v0.6.0"))
+	const available = "update available: jhon-studio 0.1.0 -> 0.6.0\nrun 'jhon update' to install it\n"
+	r = e.run(t, jhon, []string{"update", "--check"}, env...)
+	wantCode(t, r, 0)
+	equal(t, r.Stdout, "no stable release is published yet; jhon 0.5.0 is installed\n"+available)
+	equal(t, r.Stderr, "")
+	r = e.run(t, jhon, []string{"update", "--check", "--json"}, env...)
+	wantCode(t, r, 0)
+	equal(t, r.Stdout, `{"current":"0.5.0","status":"no-release","tools":[{"name":"jhon-studio","current":"0.1.0","latest":"0.6.0","status":"available"}]}`+"\n")
+	equal(t, r.Stderr, available)
+	sameSnapshot(t, snapshot(t, e.home), before)
+	equal(t, versions(), kept)
+
+	r = e.run(t, jhon, []string{"update", "--json"}, env...)
+	wantCode(t, r, 0)
+	equal(t, r.Stdout, `{"current":"0.5.0","status":"no-release","tools":[{"name":"jhon-studio","current":"0.1.0","latest":"0.6.0","status":"updated"}]}`+"\n")
+	equal(t, r.Stderr, "  ok    jhon-studio 0.6.0: sha256 and signature verified: signed by "+studioAt("v0.6.0")+"\nupdated jhon-studio 0.1.0 -> 0.6.0\n")
+	linksTo("0.6.0")
+	entries, err := os.ReadDir(filepath.Dir(link))
+	if err != nil || len(entries) != 1 || entries[0].Name() != "jhon-studio" {
+		t.Fatalf("unexpected command directory entries: %v (%v)", entries, err)
+	}
 }
 
 // T8c (L45): GitHub's API refusing under its rate limit, for jhon's own

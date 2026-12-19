@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -35,24 +36,33 @@ func toolHome(t *testing.T, text, v, active string, versions ...string) string {
 	t.Setenv("JHON_SETTINGS", path)
 	t.Setenv("JHON_ROOT", t.TempDir())
 	jhonIs(t, v)
-	share := filepath.Join(home, ".local", "share", "jhon-studio")
 	m, _ := integrations.Get("studio")
 	tool, _ := update.ToolOf(m)
-	place := tool.PlaceIn(home)
-	for _, ver := range versions {
-		must(t, os.MkdirAll(filepath.Join(share, ver, "bin"), 0o755))
-		must(t, os.WriteFile(filepath.Join(share, ver, "bin", "jhon-studio"), []byte("#!/bin/sh\necho "+ver+"\n"), 0o755))
-		// As an install records it: its folder's digest (L18 A3).
-		d, err := update.TreeDigest(filepath.Join(share, ver))
-		must(t, err)
-		must(t, os.MkdirAll(filepath.Dir(update.VerifiedRecord(place, ver)), 0o755))
-		must(t, os.WriteFile(update.VerifiedRecord(place, ver), []byte(d+"\n"), 0o644))
-	}
-	if active != "" {
-		must(t, os.MkdirAll(filepath.Join(home, ".local", "bin"), 0o755))
-		must(t, os.Symlink(filepath.Join(share, active, "bin", "jhon-studio"), filepath.Join(home, ".local", "bin", "jhon-studio")))
-	}
+	seedTool(t, tool, home, active, versions...)
 	return home
+}
+
+func seedTool(t *testing.T, tool update.Tool, home, target string, versions ...string) update.Place {
+	t.Helper()
+	p := tool.PlaceIn(home)
+	for _, ver := range versions {
+		dir := filepath.Join(p.Dir, ver)
+		must(t, os.MkdirAll(filepath.Join(dir, "bin"), 0o755))
+		must(t, os.WriteFile(filepath.Join(dir, "bin", tool.Binary), []byte("#!/bin/sh\necho "+ver+"\n"), 0o755))
+		d, err := update.TreeDigest(dir)
+		must(t, err)
+		record := update.VerifiedRecord(p, ver)
+		must(t, os.MkdirAll(filepath.Dir(record), 0o755))
+		must(t, os.WriteFile(record, []byte(d+"\n"), 0o644))
+	}
+	if target != "" {
+		if !strings.ContainsRune(target, '/') {
+			target = filepath.Join(p.Dir, target, "bin", tool.Binary)
+		}
+		must(t, os.MkdirAll(filepath.Dir(p.Link), 0o755))
+		must(t, os.Symlink(target, p.Link))
+	}
+	return p
 }
 
 // releasesServed serves jhon's latest release as none yet (404) and
@@ -94,6 +104,36 @@ func TestUpdateUpdatesAnOnToolAfterJhon(t *testing.T) {
 	code, out, _ = captureAll(t, []string{"update", "--json"})
 	if want := `{"current":"0.5.0","status":"no-release","tools":[{"name":"jhon-studio","current":"0.1.0","latest":"0.1.0","status":"up-to-date"}]}` + "\n"; code != 0 || out != want {
 		t.Errorf("--json: exit %d\n got %q\nwant %q", code, out, want)
+	}
+}
+
+func TestUpdateKeepsVerifiedActiveToolWithLinkedRecord(t *testing.T) {
+	home := toolHome(t, studioOn, "0.5.0", "0.1.0", "0.1.0")
+	m, _ := integrations.Get("studio")
+	tool, _ := update.ToolOf(m)
+	p := tool.PlaceIn(home)
+	record := update.VerifiedRecord(p, "0.1.0")
+	digest := filepath.Join(p.Dir, "digest")
+	must(t, os.Rename(record, digest))
+	must(t, os.Symlink(digest, record))
+	before := linkOf(t, home)
+	releasesServed(t, http.StatusOK, `[]`)
+	for _, args := range [][]string{{"update", "--check"}, {"update"}} {
+		code, out, errOut := captureAll(t, args)
+		want := "no stable release is published yet; jhon 0.5.0 is installed\n" +
+			"jhon-studio 0.1.0 is up to date (the newest release of github.com/jachavarro2004/jhon-studio that supports jhon 0.5.0)\n"
+		if code != 0 || out != want || errOut != "" {
+			t.Errorf("%v: exit %d stdout %q; want %q; stderr %q", args, code, out, want, errOut)
+		}
+	}
+	if got := linkOf(t, home); got != before {
+		t.Errorf("active link moved: %q; want %q", got, before)
+	}
+	if got, err := os.Readlink(record); err != nil || got != digest {
+		t.Errorf("record changed: %q (%v); want %q", got, err, digest)
+	}
+	if entries, err := os.ReadDir(filepath.Dir(p.Link)); err != nil || len(entries) != 1 {
+		t.Errorf("unexpected command directory entries: %v (%v)", entries, err)
 	}
 }
 
@@ -159,6 +199,64 @@ func TestRollbackLinksAToolsPreviousVersion(t *testing.T) {
 	code, out, errOut = captureAll(t, []string{"update", "--rollback"})
 	if code != 1 || out != "no jhon-studio release older than 0.1.0 is kept; it stays at 0.1.0\n" || errOut != "jhon: no release older than jhon 0.5.0 is kept; nothing was changed\n" {
 		t.Errorf("again: exit %d\nstdout %q\nstderr %q", code, out, errOut)
+	}
+}
+
+func TestRollbackToolBatchRestoresEarlierLinks(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		legacy bool
+		tui    bool
+	}{
+		{name: "verified relative link"},
+		{name: "unverified prior release", legacy: true},
+		{name: "tool batch after rollback screens", tui: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := toolHome(t, studioOn, "0.5.0", "")
+			first := update.Tool{Binary: "first"}
+			last := update.Tool{Binary: "last"}
+			const prior = "../share/first/0.2.0/bin/first"
+			p := seedTool(t, first, home, prior, "0.1.0", "0.2.0")
+			q := seedTool(t, last, home, "0.2.0", "0.1.0", "0.2.0")
+			if tc.legacy {
+				must(t, os.WriteFile(update.VerifiedRecord(p, "0.2.0"), []byte("legacy\n"), 0o644))
+			}
+			must(t, os.WriteFile(filepath.Join(q.Dir, "0.1.0", "extra"), []byte("unverified"), 0o644))
+			saved := updateToolList
+			t.Cleanup(func() { updateToolList = saved })
+			updateToolList = func() []update.Tool { return []update.Tool{first, last} }
+
+			var code int
+			var out, errOut string
+			wantOut := "no release older than jhon 0.5.0 is kept; jhon stays at 0.5.0\n"
+			if tc.tui {
+				var stdout, stderr bytes.Buffer
+				u := tuiUpdater{then: "rollback"}
+				code = u.finishTools(&release.Out{W: &stdout, E: &stderr})
+				out, errOut, wantOut = stdout.String(), stderr.String(), ""
+			} else {
+				code, out, errOut = captureAll(t, []string{"update", "--rollback"})
+			}
+			wantErr := "jhon: last: ~/.local/share/last/0.1.0 is not the last 0.1.0 jhon installed (its files differ, or jhon did not install it); nothing was changed\n"
+			wantLink := prior
+			if tc.legacy {
+				wantLink = filepath.Join(p.Dir, "0.1.0", "bin", first.Binary)
+				wantErr += "jhon: first: cannot restore " + p.Link + ": prior release is not verified: 0.2.0\n"
+			}
+			if code != 1 || out != wantOut || errOut != wantErr {
+				t.Errorf("exit %d\nstdout %q; want %q\nstderr %q; want %q", code, out, wantOut, errOut, wantErr)
+			}
+			for link, want := range map[string]string{p.Link: wantLink, q.Link: filepath.Join(q.Dir, "0.2.0", "bin", last.Binary)} {
+				got, err := os.Readlink(link)
+				if err != nil || got != want {
+					t.Errorf("%s -> %q (%v); want %q", link, got, err, want)
+				}
+			}
+			if entries, err := os.ReadDir(filepath.Dir(p.Link)); err != nil || len(entries) != 2 {
+				t.Errorf("unexpected entries after recovery: %v (%v)", entries, err)
+			}
+		})
 	}
 }
 

@@ -22,6 +22,7 @@ func TestToolRecoveryRollback(t *testing.T) {
 		{"replaced prior record", "verified", "rewrite record", "older", "prior release is not verified"},
 		{"symlink as prior record", "verified", "link record", "older", "prior release is not verified"},
 		{"same target replacement", "verified", "same target", "older", "link changed"},
+		{"same target replacement after witness cleanup", "verified", "after cleanup", "older", "link changed"},
 		{"replacement at guarded swap", "verified", "at swap", "older", "link changed"},
 		{"ordinary rollback keeps predecessor active", "verified", "ordinary", "older", ""},
 		{"foreign replacement", "verified", "foreign", "foreign", "link changed"},
@@ -71,11 +72,14 @@ func TestToolRecoveryRollback(t *testing.T) {
 				record := VerifiedRecord(p, "2.0.0")
 				mustRecovery(t, os.Rename(record, record+".saved"))
 				mustRecovery(t, os.Symlink(record+".saved", record))
-			case "same target", "foreign":
+			case "same target", "foreign", "after cleanup":
+				if tt.change == "after cleanup" {
+					mustRecovery(t, r.Cleanup())
+				}
 				published, err := os.Lstat(p.Link)
 				mustRecovery(t, err)
 				target, attempts := "unmanaged", 1
-				if tt.change == "same target" {
+				if tt.change != "foreign" {
 					target, attempts = older, 64
 				}
 				for range attempts {
@@ -158,7 +162,7 @@ func recoveryRecord(t *testing.T, p Place, v string) {
 }
 
 func TestToolRecoveryFirstInstall(t *testing.T) {
-	for _, scenario := range []string{"restore absence", "keep success", "ordinary install", "foreign", "clone", "failure before publication", "changed at publication"} {
+	for _, scenario := range []string{"restore absence", "restore absence after cleanup", "keep success", "ordinary install", "foreign", "clone", "failure before publication", "changed at publication"} {
 		t.Run(scenario, func(t *testing.T) {
 			tool, vs := studioTool(t), virtual(t)
 			p := home(t, tool)
@@ -227,6 +231,9 @@ func TestToolRecoveryFirstInstall(t *testing.T) {
 					t.Fatalf("install status = %q, want %q", res.Status, want)
 				}
 			}
+			if scenario == "restore absence after cleanup" {
+				mustRecovery(t, r.Cleanup())
+			}
 			if scenario != "keep success" {
 				mustRecovery(t, r.Restore())
 			}
@@ -246,7 +253,7 @@ func TestToolRecoveryFirstInstall(t *testing.T) {
 				t.Fatalf("unowned tool requested %d releases/assets", hits)
 			}
 			if scenario == "clone" && !in.Dev || (scenario == "keep success" || scenario == "ordinary install") && !in.Verified ||
-				scenario == "restore absence" && (len(in.Kept) != 1 || in.Kept[0] != "1.0.0") {
+				strings.HasPrefix(scenario, "restore absence") && (len(in.Kept) != 1 || in.Kept[0] != "1.0.0") {
 				t.Fatalf("installation state = %+v", in)
 			}
 		})

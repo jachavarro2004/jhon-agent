@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 )
@@ -22,8 +23,10 @@ type ToolRecovery struct {
 	before, installed                os.FileInfo
 	prior, version, digest           string
 	root                             *os.Root
+	pin                              *os.File
 	witness                          string
 	used, published, closed, unowned bool
+	cleanupTried                     bool
 }
 
 // CaptureToolRecovery remembers the literal prior symlink and its verified
@@ -62,7 +65,9 @@ func (r *ToolRecovery) InstallTool(ctx context.Context, c *Client, jhon string) 
 	if err := r.begin(); err != nil {
 		return ToolResult{}, err
 	}
-	return c.installTool(ctx, r.t, r.p, jhon, false, r.verified, r.publish)
+	// Use the ordinary verification decision for an intact active install.
+	// Any actual link change still requires publish's stricter verification.
+	return c.installTool(ctx, r.t, r.p, jhon, false, r.t.verified, r.publish)
 }
 
 // RollbackTool selects the usual predecessor while recording the exact link
@@ -158,7 +163,7 @@ func (r *ToolRecovery) restore() error {
 	if why := r.bin.notOpened(dir, r.root); why != "" {
 		return errors.New(why)
 	}
-	if !sameLink(r.root, name, r.installed) || !sameLink(r.root, r.witness, r.installed) {
+	if !sameLink(r.root, name, r.installed) || r.checkReceipt() != nil {
 		return errors.New("link changed; it was left as it is")
 	}
 	if err := r.checkShare(); err != nil {
@@ -229,6 +234,39 @@ func (r *ToolRecovery) priorNamesProgram() bool {
 	return err == nil && perr == nil && os.SameFile(fi, program)
 }
 
+// Cleanup removes the named witness while keeping the published link's inode
+// pinned until Close. A batch can still restore this link if a later receipt
+// fails cleanup. It must call Close whether or not Cleanup succeeds.
+func (r *ToolRecovery) Cleanup() error {
+	if r.root == nil || r.cleanupTried {
+		return nil
+	}
+	if err := r.checkReceipt(); err != nil {
+		r.cleanupTried = true // the missing or foreign witness must not be removed
+		return err
+	}
+	// Open the symlink itself, not the program. This flag is O_PATH on
+	// Linux (Root adds O_NOFOLLOW), and O_SYMLINK on Darwin.
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		return errors.New("cannot pin a tool link for batch cleanup on " + runtime.GOOS)
+	}
+	const openLink = 0x200000
+	pin, err := r.root.OpenFile(r.witness, openLink|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return err
+	}
+	if info, err := pin.Stat(); err != nil || !os.SameFile(info, r.installed) {
+		pin.Close()
+		return fmt.Errorf("tool recovery receipt changed: %s", filepath.Join(filepath.Dir(r.p.Link), r.witness))
+	}
+	if err := r.removeWitness(); err != nil {
+		pin.Close()
+		return err
+	}
+	r.pin = pin
+	return nil
+}
+
 // Close discards the receipt without changing the command link. Check its
 // error as well as Restore's; a failed cleanup is reported, not hidden.
 func (r *ToolRecovery) Close() error {
@@ -240,6 +278,17 @@ func (r *ToolRecovery) Close() error {
 		return nil
 	}
 	defer r.root.Close()
+	if r.pin != nil {
+		defer r.pin.Close()
+	}
+	return r.removeWitness()
+}
+
+func (r *ToolRecovery) removeWitness() error {
+	if r.cleanupTried {
+		return nil
+	}
+	r.cleanupTried = true
 	if err := r.checkReceipt(); err != nil {
 		return err
 	}
@@ -247,7 +296,7 @@ func (r *ToolRecovery) Close() error {
 }
 
 func (r *ToolRecovery) checkReceipt() error {
-	if !sameLink(r.root, r.witness, r.installed) {
+	if r.pin == nil && !sameLink(r.root, r.witness, r.installed) {
 		return fmt.Errorf("tool recovery receipt changed: %s", filepath.Join(filepath.Dir(r.p.Link), r.witness))
 	}
 	return nil
