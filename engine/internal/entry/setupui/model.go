@@ -82,10 +82,11 @@ type Model struct {
 	showLog bool
 	cancel  bool
 
-	rel      Release
-	relErr   error
-	rolledTo string
-	stopped  error // why setup ended without installing, for Run
+	rel             Release
+	relErr          error
+	rolledTo        string // also the target to retry after a failed rollback
+	updateConfirmed bool   // the owner accepted the result, rather than terminal shutdown
+	stopped         error  // why setup ended without installing, for Run
 }
 
 type (
@@ -224,11 +225,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case rolledMsg:
-		m.button = 0
+		m.button, m.rolledTo = 0, msg.to
 		if msg.err != nil {
 			m.step, m.relErr = uApplyFailed, msg.err
 		} else {
-			m.step, m.rolledTo = uRolledBack, msg.to
+			m.step = uRolledBack
 		}
 		return m, nil
 	case tea.KeyMsg:
@@ -263,6 +264,9 @@ func (m Model) key(k string) (tea.Model, tea.Cmd) {
 		}
 		if m.mode == ModeSetup && m.step == sInstall && m.phase == iFailed {
 			m.stopped = m.failErr
+		}
+		if m.mode == ModeUpdate && k == "q" {
+			m.confirmUpdate()
 		}
 		return m, tea.Quit
 	}
@@ -484,6 +488,8 @@ func (m Model) updateKey(k string) (tea.Model, tea.Cmd) {
 	case label == "Retry" && m.step == uCheckFailed:
 		m.step = uChecking
 		return m, m.latest()
+	case label == "Retry" && m.rolledTo != "":
+		return m.rollbackTo(m.rolledTo)
 	case label == "Retry":
 		m.step = uApplying
 		return m, func() tea.Msg { return appliedMsg{b.Update(r)} }
@@ -495,11 +501,19 @@ func (m Model) updateKey(k string) (tea.Model, tea.Cmd) {
 		s.st, s.w, s.h = m.st, m.w, m.h
 		return s, s.Init()
 	case m.step == uUpdated && m.button == 1:
-		m.step = uRollingBack
-		return m, func() tea.Msg { return rolledMsg{r.Current, b.Rollback(r.Current)} }
+		return m.rollbackTo(r.Current)
 	case m.step == uCurrent && label == "Roll back to "+r.Previous:
-		m.step = uRollingBack
-		return m, func() tea.Msg { return rolledMsg{r.Previous, b.Rollback(r.Previous)} }
+		return m.rollbackTo(r.Previous)
 	}
+	m.confirmUpdate()
 	return m, tea.Quit
+}
+
+func (m Model) rollbackTo(version string) (tea.Model, tea.Cmd) {
+	m.step = uRollingBack
+	return m, func() tea.Msg { return rolledMsg{version, m.b.Rollback(version)} }
+}
+
+func (m *Model) confirmUpdate() {
+	m.updateConfirmed = m.step == uUpdated || m.step == uRolledBack || m.step == uCurrent
 }

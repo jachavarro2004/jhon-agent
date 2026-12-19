@@ -70,6 +70,63 @@ there, or a development build, nothing is fetched. While the active release
 has no `shell/package.json`, `jhon doctor` warns and `jhon start pi`
 refuses, both naming `jhon setup` (`jhon sync` from a source checkout).
 
+### Recovery during setup
+
+`jhon setup` and **Change setup** on the update screen apply component
+choices using the active release, including its version for tool
+compatibility. They publish settings only after all settings edits
+validate. Publishing replaces a settings symlink, including a dangling
+one, without writing through it. A runtime or managed tool failure,
+receipt cleanup failure, or terminal exit during an unfinished install
+restores the prior settings, managed tool links, generated runtime files,
+and install records. That includes undoing a legacy install-record
+migration or a shell added to the active release during the attempt.
+Recovery keeps prior settings bytes and mode, a literal settings symlink,
+or the prior absence. Nothing is reinstalled to restore that state.
+
+The attempt stays provisional until the wizard finishes successfully;
+**Retry** starts another attempt with the selected choices. Setup reports
+anything it could not restore alongside the install or terminal error.
+It leaves settings that another process has replaced or edited alone
+when it detects the change, refuses to write through an unsafe linked
+`CLAUDE.md`, and does not relink an unverified older tool release. A file
+that needs no `CLAUDE.md` update is left alone. Downloaded tool releases,
+external installs, and development clones are not removed. Setup does
+not switch the active core release or cover abrupt exits.
+
+### Recovery of managed tool links
+
+After the core step, `jhon update` (plain, `--json`, and the update screens)
+and `jhon update --rollback` process enabled tools installed by Jhon. An
+operation error or a failure to clean up a tool recovery receipt fails that
+batch. Jhon restores tool command links in reverse order. Plain, JSON, and
+interactive updates and rollbacks also restore the prior core and shell,
+active release link, runtime projections, and install records if activation
+already switched. Dashboard restart waits until successful settlement. If a
+JSON update switched to a new core but the batch fails, it reports `failed`,
+not `updated`.
+
+In the update screens, a ready result is still provisional: **Done** or
+`q` on that screen accepts it, while terminal shutdown or Ctrl-C stops and
+drains the current command before restoring the previous state. Choosing
+**Roll back** from a provisional update restores the exact release that was
+active before the attempt, even if the running executable reports an older
+version. It undoes that attempt's tool links without selecting another core
+or tool predecessor or restarting the dashboard. **Retry** after a failed
+standalone rollback retries the same release. **Change setup** still uses the
+active release and does not install the selected tools twice. If final cleanup
+reports an error after interactive core settlement is irreversible, Jhon keeps
+the tool links with that activation, reports the error, and does not restart
+the dashboard.
+
+Jhon reports anything it could not restore or clean up alongside the original
+error. For an older tool install whose prior release cannot be verified, it
+reports incomplete recovery rather than relinking an unverified release.
+Recovery does not delete downloaded tool releases or cover abrupt exits.
+External installs and development clones are left alone. `--json` still
+installs; `--check` (with or without `--json`) does not install, relink or
+migrate install records.
+
 ### Boundaries and their versions
 
 | Boundary | Version | Declared in | Checked |

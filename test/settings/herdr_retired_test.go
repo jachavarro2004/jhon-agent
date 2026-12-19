@@ -81,7 +81,9 @@ func TestTheHerdrVariablesAreNotRead(t *testing.T) {
 }
 
 // A machine that once ran herdr (its install state and binary present) no
-// longer gets integrations.herdr from the first-run migration, nor from sync.
+// longer gets integrations.herdr from the first-run migration. A failed
+// sync leaves no migration behind; the CLI's synthetic success test checks
+// the settings sync actually gives its renderer.
 func TestTheMigrationNoLongerWritesHerdr(t *testing.T) {
 	for _, cmd := range [][]string{{"settings", "list"}, {"settings", "migrate"}, {"sync"}} {
 		t.Run(strings.Join(cmd, " "), func(t *testing.T) {
@@ -89,7 +91,20 @@ func TestTheMigrationNoLongerWritesHerdr(t *testing.T) {
 			shellHome(t, h)
 			support.Write(t, filepath.Join(h.dir, ".local", "share", "jhon"), map[string]string{"herdr.json": "{}\n"})
 			support.Write(t, filepath.Join(h.dir, ".local", "bin"), map[string]string{"herdr-jhon": "#!/bin/sh\n"})
+			if cmd[0] == "sync" {
+				h.env = append(h.env, "JHON_SOURCE="+filepath.Join(h.dir, "missing-source"))
+			}
 			r := support.Jhon(t, h.dir, h.env, cmd...)
+			if cmd[0] == "sync" {
+				want := "jhon: sync needs the Jhon source checkout, not found at ~/missing-source (run 'jhon sync' from your checkout once, or set JHON_SOURCE); to update an installed Jhon run 'jhon update'\n"
+				if r.Code != 1 || r.Stdout != "" || r.Stderr != want {
+					t.Errorf("sync: exit %d, stdout %q, stderr %q; want exit 1 and stderr %q", r.Code, r.Stdout, r.Stderr, want)
+				}
+				if _, err := os.Lstat(h.config); !os.IsNotExist(err) {
+					t.Errorf("failed sync left a settings directory: %v", err)
+				}
+				return
+			}
 			b, err := os.ReadFile(h.file())
 			if err != nil {
 				t.Fatalf("no settings.toml after %v: %v (exit %d, %s)", cmd, err, r.Code, r.Out())

@@ -132,18 +132,142 @@ func Run(in io.Reader, out io.Writer, b Backend, mode Mode, colors Colors) error
 		return ErrNoTerminal
 	}
 	lipgloss.SetColorProfile(termenv.NewOutput(out).EnvColorProfile())
-	m := NewSetup(b, colors)
+	return runWizard(b, mode, colors, func(m Model) (tea.Model, error) {
+		return tea.NewProgram(m, tea.WithInput(in), tea.WithOutput(out), tea.WithAltScreen()).Run()
+	})
+}
+
+func runWizard(b Backend, mode Mode, colors Colors, run func(Model) (tea.Model, error)) error {
+	w := &wizardBackend{Backend: b, stopped: make(chan struct{}), step: make(chan struct{}, 1)}
+	m := NewSetup(w, colors)
 	if mode == ModeUpdate {
-		m = NewUpdate(b, colors)
+		m = NewUpdate(w, colors)
+		w.settlement, _ = b.(UpdateSettlement)
+		if s, ok := b.(*System); ok {
+			w.settlement, _ = s.updates().(UpdateSettlement)
+		}
 	}
-	final, err := tea.NewProgram(m, tea.WithInput(in), tea.WithOutput(out), tea.WithAltScreen()).Run()
+	final, err := run(m)
+	// Bubble Tea can return before a command goroutine does. Prevent new
+	// release and install work, then wait for any command already inside
+	// the gate (including a fetch that owns a temporary download).
+	close(w.stopped)
+	w.step <- struct{}{}
+	defer func() { <-w.step }()
+	fm, setup := final.(Model)
+	setup = setup && fm.mode == ModeSetup
 	if err != nil {
-		return err
+		// The model may not have received the last step's result.
+		if w.stepErr != nil && !errors.Is(err, w.stepErr) {
+			err = errors.Join(err, w.stepErr)
+		}
+	} else if setup && fm.stopped != nil {
+		err = fmt.Errorf("setup stopped: %w", fm.stopped)
+	} else if setup && fm.step == sInstall && w.stepErr != nil {
+		err = fmt.Errorf("setup stopped: %w", w.stepErr)
 	}
-	if fm, ok := final.(Model); ok && fm.stopped != nil {
-		return fmt.Errorf("setup stopped: %w", fm.stopped)
+	if s, ok := b.(*System); ok {
+		err = s.endWizard(setup && fm.step == sDone, setup && fm.step == sInstall && fm.phase == iRunning, err)
 	}
-	return nil
+	if w.settlement != nil {
+		accepted := err == nil && (setup && fm.step == sDone || !setup && fm.updateConfirmed)
+		if !setup && !accepted {
+			if w.updateErr != nil {
+				err = joinWizardError(err, w.updateErr)
+			} else if err == nil {
+				switch fm.step {
+				case uApplying, uRollingBack, uUpdated, uRolledBack:
+					err = errUpdateCancelled
+				}
+			}
+		}
+		err = joinWizardError(err, w.settlement.FinishUpdate(accepted))
+	}
+	return err
+}
+
+func joinWizardError(original, later error) error {
+	if original == nil {
+		return later
+	}
+	if later == nil || errors.Is(original, later) {
+		return original
+	}
+	return errors.Join(original, later)
+}
+
+// wizardBackend gates release and setup commands, including when NewUpdate
+// transitions to NewSetup.
+type wizardBackend struct {
+	Backend
+	stopped    chan struct{}
+	step       chan struct{} // one command at a time; held while settling
+	stepErr    error
+	updateErr  error
+	settlement UpdateSettlement
+}
+
+func (w *wizardBackend) stopping() bool {
+	select {
+	case <-w.stopped:
+		return true
+	default:
+		return false
+	}
+}
+
+func (w *wizardBackend) enter() bool {
+	select {
+	case w.step <- struct{}{}:
+		if w.stopping() {
+			w.leave()
+			return false
+		}
+		return true
+	case <-w.stopped:
+		return false
+	}
+}
+
+func (w *wizardBackend) leave() { <-w.step }
+
+func (w *wizardBackend) Latest() (Release, error) {
+	if !w.enter() {
+		return Release{}, errUpdateCancelled
+	}
+	defer w.leave()
+	// Check errors belong to the screen, not to settlement of an apply or rollback.
+	return w.Backend.Latest()
+}
+
+func (w *wizardBackend) apply(run func() error) error {
+	if !w.enter() {
+		return errUpdateCancelled
+	}
+	defer w.leave()
+	w.updateErr = run()
+	return w.updateErr
+}
+
+func (w *wizardBackend) Update(r Release) error {
+	return w.apply(func() error { return w.Backend.Update(r) })
+}
+
+func (w *wizardBackend) Rollback(v string) error {
+	return w.apply(func() error { return w.Backend.Rollback(v) })
+}
+
+func (w *wizardBackend) RunStep(c Choices, i int) error {
+	if !w.enter() {
+		return errCancelled
+	}
+	defer w.leave()
+	if s, ok := w.Backend.(*System); ok {
+		w.stepErr = s.runStep(c, i, w.stopping)
+	} else {
+		w.stepErr = w.Backend.RunStep(c, i)
+	}
+	return w.stepErr
 }
 
 // Saved is each choice as the settings file sets it, nil where the file

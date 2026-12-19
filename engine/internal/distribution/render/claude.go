@@ -315,8 +315,7 @@ func (c claude) Install(s *run) bool {
 	} else {
 		// validateRuntime has already refused bad markers.
 		prev := readText(c.claudeMd())
-		next, _ := withoutClaudeMdBlock(prev)
-		changed := prev != next
+		next, changed := claudeMdUpdate(prev)
 		if changed && !s.args.check {
 			writeText(c.claudeMd(), next)
 		}
@@ -346,14 +345,23 @@ func (c claude) pruneAgents() (removed []string, recordChanged bool) {
 	return pruneRecorded(c.claudeAgents(), c.agentsRecord(), current, current, c.args.check)
 }
 
+func recordedNames(record string) []string {
+	var names []string
+	for _, line := range strings.Split(record, "\n") {
+		if name := jscompat.Trim(line); agentName.MatchString(name) {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
 // pruneRecorded removes <dir>/<name>.md for each name the record lists that
 // current lacks, and rewrites the record as the sorted names; the record
 // is the ownership marker, so a file it never named stays.
 func pruneRecorded(dir, record string, current, sorted []string, check bool) (removed []string, recordChanged bool) {
 	prev := readText(record)
-	for _, l := range strings.Split(prev, "\n") {
-		name := jscompat.Trim(l)
-		if agentName.MatchString(name) && !slices.Contains(current, name) && lexists(filepath.Join(dir, name+".md")) {
+	for _, name := range recordedNames(prev) {
+		if !slices.Contains(current, name) && lexists(filepath.Join(dir, name+".md")) {
 			removed = append(removed, name)
 		}
 	}
