@@ -30,6 +30,15 @@ type Updater interface {
 	Rollback(version string) error
 }
 
+// UpdateSettlement is implemented by an updater that keeps recovery state
+// after applying a release. The wizard calls it after stopping and draining
+// its commands. Only intentional completion may accept the pending work.
+type UpdateSettlement interface {
+	FinishUpdate(accept bool) error
+}
+
+var errUpdateCancelled = errors.New("update cancelled before completion")
+
 // ErrUpdateNotAvailable is UpdatesNotAvailableYet's answer to everything.
 var ErrUpdateNotAvailable = errors.New("updates are not available in this build yet")
 

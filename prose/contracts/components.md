@@ -92,14 +92,25 @@ projections, change the active core release, or cover abrupt exits.
 After the core step, `jhon update` (plain, `--json`, and the update screens)
 and `jhon update --rollback` process enabled tools installed by Jhon. An
 operation error or a failure to clean up a tool recovery receipt fails that
-batch. Jhon restores tool command links in reverse order. In plain and JSON
-updates and `--rollback`, it also restores the prior core and shell, active
-release link, runtime projections and install records when activation has
-already switched. Activation succeeds only after the batch and its receipt
-cleanup succeed; dashboard restart waits until settlement succeeds. If an
-update activated a new core but the batch fails, `--json` reports `failed`,
-not `updated`. The interactive update screens still recover only the tool
-links on a tool failure after activation.
+batch. Jhon restores tool command links in reverse order. Plain, JSON, and
+interactive updates and rollbacks also restore the prior core and shell,
+active release link, runtime projections, and install records if activation
+already switched. Dashboard restart waits until successful settlement. If a
+JSON update switched to a new core but the batch fails, it reports `failed`,
+not `updated`.
+
+In the update screens, a ready result is still provisional: **Done** or
+`q` on that screen accepts it, while terminal shutdown or Ctrl-C stops and
+drains the current command before restoring the previous state. Choosing
+**Roll back** from a provisional update restores the exact release that was
+active before the attempt, even if the running executable reports an older
+version. It undoes that attempt's tool links without selecting another core
+or tool predecessor or restarting the dashboard. **Retry** after a failed
+standalone rollback retries the same release. **Change setup** still uses the
+active release and does not install the selected tools twice. If final cleanup
+reports an error after interactive core settlement is irreversible, Jhon keeps
+the tool links with that activation, reports the error, and does not restart
+the dashboard.
 
 Jhon reports anything it could not restore or clean up alongside the original
 error. For an older tool install whose prior release cannot be verified, it

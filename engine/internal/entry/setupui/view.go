@@ -104,6 +104,11 @@ type railItem struct {
 
 func (m Model) narrow() bool { return m.w < 96 }
 
+func (m Model) settlesUpdateOnExit() bool {
+	w, ok := m.b.(*wizardBackend)
+	return ok && w.settlement != nil
+}
+
 func (m Model) rail() []railItem {
 	names, cur, curState := setupRail, m.step, active
 	if m.mode == ModeUpdate {
@@ -119,6 +124,11 @@ func (m Model) rail() []railItem {
 			cur = 2
 		case uApplyFailed:
 			cur, curState = 2, failed
+		case uUpdated, uRolledBack:
+			cur = len(names)
+			if m.settlesUpdateOnExit() {
+				cur--
+			}
 		default:
 			cur = len(names)
 		}
@@ -715,14 +725,28 @@ func (m Model) updateContent() []line {
 	case uRollingBack:
 		return []line{l(m.title("Rolling back"))}
 	case uApplyFailed:
-		return []line{l(m.bad("✗ The update stopped")), l(m.dim(m.relErr.Error())), {}, still, {}, m.buttonRow(m.buttons())}
+		title := "✗ The update stopped"
+		if m.rolledTo != "" {
+			title = "✗ The rollback stopped"
+		}
+		lines := []line{l(m.bad(title))}
+		for _, detail := range strings.Split(m.relErr.Error(), "\n") {
+			lines = append(lines, l(m.dim(detail)))
+		}
+		return append(lines, line{}, m.buttonRow(m.buttons()))
 	case uUpdated:
-		return []line{l(m.good("✓ Updated to " + r.Latest)), {},
+		title, note := m.good("✓ Updated to "+r.Latest), "Roll back reinstalls "+r.Current+" as it was; restart open sessions after either."
+		if m.settlesUpdateOnExit() {
+			title, note = m.title("Update ready: "+r.Latest), "Done finishes the update; Roll back keeps the previous release."
+		}
+		return []line{l(title), {},
 			l(m.dim("previous  "), m.text(r.Current), m.dim("   kept, ready to roll back")),
 			l(m.dim("settings  "), m.text("unchanged")), {},
-			m.buttonRow(m.buttons()),
-			l(m.text("Roll back reinstalls " + r.Current + " as it was; restart open sessions after either."))}
+			m.buttonRow(m.buttons()), l(m.text(note))}
 	case uRolledBack:
+		if m.settlesUpdateOnExit() {
+			return []line{l(m.title("Rollback ready: " + m.rolledTo)), {}, l(m.text("Done finishes the rollback.")), {}, m.buttonRow(m.buttons())}
+		}
 		return []line{l(m.good("✓ Rolled back to " + m.rolledTo)), {}, l(m.text("Restart open sessions to use it.")), {}, m.buttonRow(m.buttons())}
 	}
 	if r.NoStable {

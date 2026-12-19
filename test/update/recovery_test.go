@@ -42,7 +42,7 @@ render-engine:--install)
   if [ -d "$HOME/.pi/jhon" ]; then echo incoming > "$HOME/.pi/jhon/settings.json"; fi;;
 esac
 `, version, commit),
-		"shell/package.json": fmt.Sprintf(`{"name":"jhon-shell","version":%q}`, version),
+		"shell/package.json": fmt.Sprintf("{\n  \"name\": \"jhon-shell\",\n  \"version\": %q\n}\n", version),
 	})
 	if err := os.Chmod(filepath.Join(dir, "build/jhon"), 0o755); err != nil {
 		t.Fatal(err)

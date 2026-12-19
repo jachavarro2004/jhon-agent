@@ -142,10 +142,15 @@ func runWizard(b Backend, mode Mode, colors Colors, run func(Model) (tea.Model, 
 	m := NewSetup(w, colors)
 	if mode == ModeUpdate {
 		m = NewUpdate(w, colors)
+		w.settlement, _ = b.(UpdateSettlement)
+		if s, ok := b.(*System); ok {
+			w.settlement, _ = s.updates().(UpdateSettlement)
+		}
 	}
 	final, err := run(m)
 	// Bubble Tea can return before a command goroutine does. Prevent new
-	// install work, then wait for any step that is already mutating state.
+	// release and install work, then wait for any command already inside
+	// the gate (including a fetch that owns a temporary download).
 	close(w.stopped)
 	w.step <- struct{}{}
 	defer func() { <-w.step }()
@@ -162,18 +167,44 @@ func runWizard(b Backend, mode Mode, colors Colors, run func(Model) (tea.Model, 
 		err = fmt.Errorf("setup stopped: %w", w.stepErr)
 	}
 	if s, ok := b.(*System); ok {
-		return s.endWizard(setup && fm.step == sDone, setup && fm.step == sInstall && fm.phase == iRunning, err)
+		err = s.endWizard(setup && fm.step == sDone, setup && fm.step == sInstall && fm.phase == iRunning, err)
+	}
+	if w.settlement != nil {
+		accepted := err == nil && (setup && fm.step == sDone || !setup && fm.updateConfirmed)
+		if !setup && !accepted {
+			if w.updateErr != nil {
+				err = joinWizardError(err, w.updateErr)
+			} else if err == nil {
+				switch fm.step {
+				case uApplying, uRollingBack, uUpdated, uRolledBack:
+					err = errUpdateCancelled
+				}
+			}
+		}
+		err = joinWizardError(err, w.settlement.FinishUpdate(accepted))
 	}
 	return err
 }
 
-// wizardBackend gates setup steps, including when NewUpdate transitions to
-// NewSetup. It leaves update and rollback operations on their existing paths.
+func joinWizardError(original, later error) error {
+	if original == nil {
+		return later
+	}
+	if later == nil || errors.Is(original, later) {
+		return original
+	}
+	return errors.Join(original, later)
+}
+
+// wizardBackend gates release and setup commands, including when NewUpdate
+// transitions to NewSetup.
 type wizardBackend struct {
 	Backend
-	stopped chan struct{}
-	step    chan struct{} // one install command at a time; held while settling
-	stepErr error
+	stopped    chan struct{}
+	step       chan struct{} // one command at a time; held while settling
+	stepErr    error
+	updateErr  error
+	settlement UpdateSettlement
 }
 
 func (w *wizardBackend) stopping() bool {
@@ -185,16 +216,53 @@ func (w *wizardBackend) stopping() bool {
 	}
 }
 
-func (w *wizardBackend) RunStep(c Choices, i int) error {
+func (w *wizardBackend) enter() bool {
 	select {
 	case w.step <- struct{}{}:
+		if w.stopping() {
+			w.leave()
+			return false
+		}
+		return true
 	case <-w.stopped:
+		return false
+	}
+}
+
+func (w *wizardBackend) leave() { <-w.step }
+
+func (w *wizardBackend) Latest() (Release, error) {
+	if !w.enter() {
+		return Release{}, errUpdateCancelled
+	}
+	defer w.leave()
+	r, err := w.Backend.Latest()
+	w.updateErr = err
+	return r, err
+}
+
+func (w *wizardBackend) apply(run func() error) error {
+	if !w.enter() {
+		return errUpdateCancelled
+	}
+	defer w.leave()
+	w.updateErr = run()
+	return w.updateErr
+}
+
+func (w *wizardBackend) Update(r Release) error {
+	return w.apply(func() error { return w.Backend.Update(r) })
+}
+
+func (w *wizardBackend) Rollback(v string) error {
+	return w.apply(func() error { return w.Backend.Rollback(v) })
+}
+
+func (w *wizardBackend) RunStep(c Choices, i int) error {
+	if !w.enter() {
 		return errCancelled
 	}
-	defer func() { <-w.step }()
-	if w.stopping() {
-		return errCancelled
-	}
+	defer w.leave()
 	if s, ok := w.Backend.(*System); ok {
 		w.stepErr = s.runStep(c, i, w.stopping)
 	} else {
