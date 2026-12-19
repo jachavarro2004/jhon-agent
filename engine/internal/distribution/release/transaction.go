@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
 	"syscall"
 )
@@ -16,6 +17,7 @@ type recoveryReporter func(string, error)
 type ActivationTransaction struct {
 	started, finished bool
 	preserveRelease   bool
+	retained          []retainedTree
 	undo              func(recoveryReporter)
 	closeCurrent      func(recoveryReporter)
 	settlePair        func(bool, recoveryReporter)
@@ -66,10 +68,19 @@ func (t *ActivationTransaction) report(path string, err error) {
 }
 
 func (t *ActivationTransaction) settle(success bool, report recoveryReporter) {
+	// Check before undo: restoring release projections can itself change
+	// the contents of a retained artifact. Keep the pair together on error.
+	for _, tree := range t.retained {
+		if err := tree.check(); err != nil {
+			report(err.Path, err.Err)
+			t.preserveRelease = true
+		}
+	}
+	t.retained = nil
 	if !success && t.undo != nil {
 		t.undo(report)
 	}
-	if t.settlePair != nil && (success || !t.preserveRelease) {
+	if t.settlePair != nil && !t.preserveRelease {
 		t.settlePair(success, report)
 	}
 	if !success && !t.preserveRelease && t.dirs != nil {
@@ -151,8 +162,56 @@ func expectCurrent(current string, published *os.File) error {
 	return nil
 }
 
+// A delayed RemoveAll must not consume a replacement or any new entry.
+type retainedTree struct {
+	root    string
+	entries map[string]os.FileInfo
+}
+
+func (t *ActivationTransaction) retain(path string) error {
+	tree := retainedTree{path, make(map[string]os.FileInfo)}
+	err := filepath.Walk(path, func(name string, info os.FileInfo, err error) error {
+		if err == nil {
+			tree.entries[name] = info
+		}
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	t.retained = append(t.retained, tree)
+	return nil
+}
+
+func (tree retainedTree) check() *os.PathError {
+	changed := errors.New("entry changed after activation; retained release and backups")
+	err := filepath.Walk(tree.root, func(path string, now os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		before := tree.entries[path]
+		if before == nil || !os.SameFile(before, now) || before.Mode() != now.Mode() ||
+			(!now.IsDir() && (before.Size() != now.Size() || !before.ModTime().Equal(now.ModTime()))) {
+			return &os.PathError{Op: "check", Path: path, Err: changed}
+		}
+		delete(tree.entries, path)
+		return nil
+	})
+	if err != nil {
+		var problem *os.PathError
+		if errors.As(err, &problem) {
+			return problem
+		}
+		return &os.PathError{Op: "check", Path: tree.root, Err: err}
+	}
+	for missing := range tree.entries {
+		return &os.PathError{Op: "check", Path: missing, Err: changed}
+	}
+	return nil
+}
+
 func expectRelease(path string, before os.FileInfo) error {
-	now, err := os.Stat(path)
+	now, err := os.Lstat(path)
 	if err != nil {
 		return err
 	}

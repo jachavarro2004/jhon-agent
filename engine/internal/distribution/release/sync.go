@@ -268,7 +268,9 @@ func activate(r Roots, o *Out, commit, release string, built, tests bool, after 
 		skip := ""
 		if published != nil {
 			err = expectCurrent(current, published)
-			if releaseErr := expectRelease(release, placed); releaseErr != nil {
+			if r.transaction.preserveRelease {
+				skip = filepath.Clean(release)
+			} else if releaseErr := expectRelease(release, placed); releaseErr != nil {
 				report(release, releaseErr)
 				skip = filepath.Clean(release)
 			}

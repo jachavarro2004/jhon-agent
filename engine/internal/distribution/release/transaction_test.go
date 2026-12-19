@@ -44,9 +44,14 @@ func TestActivationTransactionLateFailure(t *testing.T) {
 		name                                                                      string
 		artifact, same, pi, migrated, commit, failInstall, blockCurrent, ordinary bool
 		first, replaceCurrent                                                     bool
+		foreignPath                                                               string
 	}{
 		{name: "reactivate legacy with pi", pi: true, migrated: true},
 		{name: "artifact new release", artifact: true},
+		{name: "release replaced by link", artifact: true, first: true, foreignPath: "."},
+		{name: "owner file added to new release", artifact: true, first: true, foreignPath: "owner"},
+		{name: "published shell replaced", artifact: true, same: true, foreignPath: "shell"},
+		{name: "retained backup replaced", artifact: true, same: true, commit: true, foreignPath: fmt.Sprintf("shell.%d.old", os.Getpid())},
 		{name: "artifact first release", artifact: true, first: true},
 		{name: "artifact first release after Locate migration", artifact: true, first: true, migrated: true},
 		{name: "artifact same commit", artifact: true, same: true},
@@ -164,6 +169,32 @@ esac
 			}
 			if code != wantCode || out.String() != wantOut || errOut.String() != wantErr || o.Failed != 0 {
 				t.Fatalf("code %d, failures %d\nstdout %q; want %q\nstderr %q; want %q", code, o.Failed, out.String(), wantOut, errOut.String(), wantErr)
+			}
+			if tc.foreignPath != "" {
+				path := filepath.Join(dir, tc.foreignPath)
+				moved := filepath.Join(home, "owner-copy")
+				if tc.foreignPath != "owner" {
+					must(t, os.Rename(path, moved))
+					if tc.first {
+						must(t, os.Symlink(moved, path))
+					}
+				}
+				notes := filepath.Join(path, "notes.txt")
+				txPut(t, notes, "owner data\n", 0o640)
+				before, err := os.Lstat(path)
+				must(t, err)
+				err = tx.Finish(tc.commit)
+				if err == nil || !strings.Contains(err.Error(), "activation recovery incomplete: cannot restore "+path) {
+					t.Errorf("expected recovery diagnostic for %s, got %v", path, err)
+				}
+				if after, err := os.Lstat(path); err != nil || !os.SameFile(before, after) {
+					t.Errorf("replacement at %s changed: %v", path, err)
+				}
+				txFile(t, notes, "owner data\n", 0o640)
+				if tc.first {
+					txAbsent(t, current)
+				}
+				return
 			}
 			var foreign os.FileInfo
 			if tc.blockCurrent || tc.replaceCurrent {

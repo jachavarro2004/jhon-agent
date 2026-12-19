@@ -426,6 +426,25 @@ func InstallArtifact(r Roots, o *Out, artifact string) (code int) {
 	} else {
 		discardKept(held)
 	}
+	if t := r.transaction; t != nil {
+		var paths []string
+		if built {
+			paths = append(paths, release)
+		}
+		for _, k := range held {
+			paths = append(paths, k.target)
+			if k.old != "" {
+				paths = append(paths, k.old)
+			}
+		}
+		for _, path := range paths {
+			if err := t.retain(path); err != nil {
+				t.preserveRelease = true
+				report(path, err)
+				return o.Die("cannot retain activation state for " + path)
+			}
+		}
+	}
 	sessions(o)
 	_, active := stamp(release)
 	fmt.Fprintf(o.W, "\nactivated jhon %s from %s\n", active, name)
