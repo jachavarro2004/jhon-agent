@@ -44,10 +44,12 @@ func TestActivationTransactionLateFailure(t *testing.T) {
 		name                                                                      string
 		artifact, same, pi, migrated, commit, failInstall, blockCurrent, ordinary bool
 		first, replaceCurrent                                                     bool
+		linkedRelease, realReplacement                                            bool
 		foreignPath                                                               string
 	}{
 		{name: "reactivate legacy with pi", pi: true, migrated: true},
 		{name: "artifact new release", artifact: true},
+		{name: "release replaced by directory", artifact: true, foreignPath: ".", realReplacement: true},
 		{name: "release replaced by link", artifact: true, first: true, foreignPath: "."},
 		{name: "owner file added to new release", artifact: true, first: true, foreignPath: "owner"},
 		{name: "published shell replaced", artifact: true, same: true, foreignPath: "shell"},
@@ -55,6 +57,8 @@ func TestActivationTransactionLateFailure(t *testing.T) {
 		{name: "artifact first release", artifact: true, first: true},
 		{name: "artifact first release after Locate migration", artifact: true, first: true, migrated: true},
 		{name: "artifact same commit", artifact: true, same: true},
+		{name: "linked release abort", artifact: true, same: true, linkedRelease: true},
+		{name: "linked release commit", artifact: true, same: true, linkedRelease: true, commit: true},
 		{name: "artifact commit cleans backups", artifact: true, same: true, commit: true},
 		{name: "artifact untracked", artifact: true, same: true, ordinary: true},
 		{name: "reactivate untracked", ordinary: true},
@@ -98,6 +102,10 @@ func TestActivationTransactionLateFailure(t *testing.T) {
 			if tc.same {
 				previous = "releases/" + id
 				stampedRelease(t, dir, "0.0.0-dev+aaaaaaa", strings.ReplaceAll(devPkg, "abc", "aaaaaaa"))
+				if tc.linkedRelease {
+					must(t, os.Rename(dir, dir+".real"))
+					must(t, os.Symlink(id+".real", dir))
+				}
 			}
 			if previous != "" {
 				must(t, os.Symlink(previous, current))
@@ -187,6 +195,12 @@ esac
 				if err == nil || !strings.Contains(err.Error(), "activation recovery incomplete: cannot restore "+path) {
 					t.Errorf("expected recovery diagnostic for %s, got %v", path, err)
 				}
+				if tc.realReplacement {
+					want := "activation recovery incomplete: cannot restore " + path + ": release directory changed after placement"
+					if err == nil || err.Error() != want {
+						t.Errorf("got %v, want %q", err, want)
+					}
+				}
 				if after, err := os.Lstat(path); err != nil || !os.SameFile(before, after) {
 					t.Errorf("replacement at %s changed: %v", path, err)
 				}
@@ -226,6 +240,11 @@ esac
 					}
 				} else {
 					must(t, err)
+				}
+			}
+			if tc.linkedRelease {
+				if got, err := os.Readlink(dir); err != nil || got != id+".real" {
+					t.Errorf("original release link = %q (%v)", got, err)
 				}
 			}
 			if tc.ordinary || tc.commit {

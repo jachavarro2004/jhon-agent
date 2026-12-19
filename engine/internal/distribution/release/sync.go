@@ -199,13 +199,17 @@ func activate(r Roots, o *Out, commit, release string, built, tests bool, after 
 		return code, false
 	}
 	fmt.Fprintf(o.W, "release %s:\n", Tilde(release))
-	var placed os.FileInfo
+	var placed, entry os.FileInfo
 	if r.transaction != nil {
 		info, err := os.Stat(release)
 		if err != nil {
 			return failed(err.Error(), "cannot identify the placed release")
 		}
 		placed = info
+		entry, err = os.Lstat(release)
+		if err != nil {
+			return failed(err.Error(), "cannot identify the placed release")
+		}
 	}
 	// A release's own preflight can read and migrate an unprepared install record.
 	records, err := saveInstallRecords(r.preparedInstall)
@@ -297,6 +301,21 @@ func activate(r Roots, o *Out, commit, release string, built, tests bool, after 
 	}
 	if why == "" {
 		if t := r.transaction; t != nil {
+			// A managed release can itself be a link. Verify the entry and
+			// its destination separately before inspecting retained children.
+			t.checkRelease = func(report recoveryReporter) {
+				now, err := os.Lstat(release)
+				if err == nil && !os.SameFile(entry, now) {
+					err = errors.New("release directory changed after placement")
+				}
+				if err == nil {
+					err = expectRelease(release, placed)
+				}
+				if err != nil {
+					report(release, err)
+					t.preserveRelease = true
+				}
+			}
 			published := pin
 			t.closeCurrent = func(report recoveryReporter) {
 				if err := published.Close(); err != nil {

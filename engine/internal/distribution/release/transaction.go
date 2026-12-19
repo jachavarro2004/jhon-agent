@@ -18,6 +18,7 @@ type ActivationTransaction struct {
 	started, finished bool
 	preserveRelease   bool
 	retained          []retainedTree
+	checkRelease      func(recoveryReporter)
 	undo              func(recoveryReporter)
 	closeCurrent      func(recoveryReporter)
 	settlePair        func(bool, recoveryReporter)
@@ -68,9 +69,16 @@ func (t *ActivationTransaction) report(path string, err error) {
 }
 
 func (t *ActivationTransaction) settle(success bool, report recoveryReporter) {
+	if t.checkRelease != nil {
+		t.checkRelease(report)
+		t.checkRelease = nil
+	}
 	// Check before undo: restoring release projections can itself change
 	// the contents of a retained artifact. Keep the pair together on error.
 	for _, tree := range t.retained {
+		if t.preserveRelease {
+			break
+		}
 		if err := tree.check(); err != nil {
 			report(err.Path, err.Err)
 			t.preserveRelease = true
@@ -211,7 +219,7 @@ func (tree retainedTree) check() *os.PathError {
 }
 
 func expectRelease(path string, before os.FileInfo) error {
-	now, err := os.Lstat(path)
+	now, err := os.Stat(path)
 	if err != nil {
 		return err
 	}
