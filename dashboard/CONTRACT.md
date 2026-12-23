@@ -1,11 +1,12 @@
 # The dashboard contract
 
 What the dashboard component consumes from the framework. The component is
-the page only: `index.html`, `app.css`, and `app.js`, with no build step and
-nothing fetched from the network. It reaches Jhon only through the surface
-below and never reads transcripts, `prose/`, or the engine's files. A change
-to anything below changes the contract; `engine/internal/entry/dashboard` serves
-it, and its tests hold both sides.
+static HTML, `app.css`, and `app.js`, with no build step on the user's machine
+and no remote browser dependencies. Astro builds the HTML for maintainers;
+`app.css` and `app.js` are served unbundled. It reaches Jhon only through the
+surface below and never reads transcripts, `prose/`, or the engine's files.
+`engine/internal/entry/dashboard` serves this contract, and its tests hold
+both sides.
 
 ## What `jhon dashboard` serves (127.0.0.1, GET only)
 
@@ -20,7 +21,7 @@ rebinding names its own host). The page's own files load whatever the Host.
 
 | Path | Shape |
 |---|---|
-| `/`, `/app.css`, `/app.js` | This component's files, from the active release's `dashboard/`. A missing file answers 500, naming `jhon sync`. |
+| `/`, `/app.css`, `/app.js` | The static dashboard page and its original CSS and browser module. Today Go reads them from the active release's `dashboard/`; the static embed will preserve these URLs and bytes (see README). |
 | `/palette.css` | Rose ink (`jhon palette`): the colors as CSS variables, read on every request, after `app.css` so they win over its fallback; with the roles `--accent-soft` (section headers) and `--frame-soft` (overlay frames). |
 | `/api/sessions` | The recent Claude Code sessions, newest first: `[{id, project, name, title, modified, bytes, runtime, summary?}]`, Claude Code's sessions and Jhon's pi sessions (`~/.pi/jhon/sessions`) alike; `runtime` is `claude-code` or `pi`; `entrypoint`, for a Claude Code session, is how it was started as its transcript's head records it (`cli` the owner at its prompt, `sdk-ts` an SDK such as pi's model bridge, `sdk-cli` claude -p), absent when the head names none. `name` is the project's readable name; `title`, its first request or `null`; `summary`, the session's audit in a few numbers once one matches its transcript (`status`, `violation`, `suspect`, `look`, `relaunches`, `verify_fail`, `record_failed`, `processed`, `outside`, `active_ms`, `elapsed_ms`, `checks` (each `{check, title, violation, suspect}`, `title` in View's words), `notes`, `errors`, `change`, the change the session worked on most, `changes`, every change it worked on, and `usage`, what its transcripts record of the model's usage), for the list's states, Home and the Usage page. |
 | `/api/session/<id>` | One session, by its id or a prefix of 8 or more: `{session: {id, project, modified, runtime, title?}, view, usage}`: what the session did. `usage` is `{rows}`, one row per day and model of what each assistant message of the main transcript and its sub-agents' (`<session>/subagents/*.jsonl`) records in `message.usage`: `{day, model, input, output, cache_read, cache_write, total, cost, messages}`, `day` the machine's calendar day, `cost` the dollars pi recorded (`cost.total`), `null` where no message recorded one (every Claude Code session): never an estimate. A Claude Code response streamed as several entries counts once. Its changes' state today is the Changes pages' only (L138). `view` is `engine/internal/entry/dashboard.View` of `jhon audit --json --context`: `status`, `version`, `session`, `summary`, `changes`, `unattributed`, `agentTypes`, `agents`, `findings`, `reads`, `errors`, `notes`, `authorizations` (the owner's yeses to a guard's question the session records: `{classes, scope, at, ask}`, scope `once` or `grant`), `worked` (what the session did right, each with its evidence: `{kind, change, what, evidence}`, kind `delivery`, `tests`, `verify`, `agents`, `records`, or `guards`; change null for the session), `timing` (how the session ran, or null: `{main, agents, compactions}`; each thread `{agent, agent_type, change, turns, model_ms, tool_ms, first_response_ms, processed, cache_read, cache_hit}`, first_response_ms null for the main thread and cache_hit null with no usage; each compaction `{at, trigger, tokens_before, duration_ms}`, trigger `auto`, `manual`, `extension`, or null). |
@@ -40,9 +41,10 @@ rebinding names its own host). The page's own files load whatever the Host.
 
 The dashboard holds the history (S30, one fact, one place): sessions, their
 audits, and changes over time. A top bar leads to six pages, every one
-full width: Home (`#/`, where to go: the sessions, the telemetry, the
-changes; where the owner left off; what needs a look; the range at a
-glance; its Integrations block, each integration's state, reason and
+full width: Home (`#/`, a work journal based on each named change's newest
+owner session, with change and audit links; where the owner left off; what
+needs a look and why; the range at a glance; Sessions, Changes, Usage and
+Telemetry links; its Integrations block, each integration's state, reason and
 numbers from `/api/integrations`, where one off or unavailable reads so
 with its reason and `—` for numbers, and a failed read is a line in the
 block, never an error panel), Sessions (`#/sessions`, every session filtered by origin, state,
@@ -70,8 +72,10 @@ history` only when no session was cut, else `the 80 most recent sessions`,
 and another range adds `(of the 80 most recent sessions)` when cut; Memory's
 picker then says `Projects of the 80 most recent sessions.` A
 session opens at `#/s/<id>`; a change at `#/c/<project>/<change>`, with its
-state in the project today when known, labelled Today, and its sessions,
-newest first. Only the Changes pages show a change's state today; a
+state in the project today when known, labelled Today, with actual slice and
+last-run evidence, neighboring change links, and its sessions, newest first.
+There is no Live destination or running count without a source of live data.
+Only the Changes pages show a change's state today; a
 session's page shows what the session did (L138); its Usage tab, the
 model, money, messages and token breakdown its transcripts record, then
 who spent the tokens, by change and by agent type.
@@ -111,8 +115,8 @@ The page `jhon audit --html` writes answers `1` … `5`, `?` and `esc` only.
 
 ## The page `jhon audit --html` writes
 
-The same `index.html` with `app.css` inlined as `<style>`, `app.js` inlined as
-`<script type="module">`, and the session embedded as JSON in
+The same dashboard HTML with `app.css` inlined as `<style>`, `app.js` inlined
+as `<script type="module">`, and the session embedded as JSON in
 `<script type="application/json" id="session">` (the `/api/session/<id>`
 shape) beside the report in `id="report"`. With `#session` present, the
 script shows that session alone and fetches nothing.
