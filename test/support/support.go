@@ -319,20 +319,24 @@ func pruneBuilds(builds, keep string) {
 	_ = exec.Command("find", builds, "-mindepth", "1", "-maxdepth", "1", "-mmin", "+60", "!", "-name", keep, "-exec", "rm", "-rf", "{}", "+").Run()
 }
 
-// binInputs are what the binary's behaviour depends on: its source (with the
-// modules vendored under third_party/), and what it reads at run time from
-// the tree (prose/, through JHON_ROOT) and from the fixtures the tests hand
-// it.
-var binInputs = []string{"engine", "third_party", "prose", filepath.Join("test", "testdata"), "go.mod", "go.sum"}
+// binInputs tracks the binary's build inputs, the contracts it reads at
+// runtime (prose/, through JHON_ROOT), and fixtures the tests hand it.
+var binInputs = []string{
+	"engine", "third_party", "prose", filepath.Join("test", "testdata"), "go.mod", "go.sum",
 
-// watchInputs opens every file and directory of binInputs, and is the hash
-// of the binary's source: the paths and contents of engine/, third_party/,
-// go.mod, and go.sum. go test caches a package's result by what its own
-// process opened; the binary runs in another process, so without this a
-// change to the engine or a contract would leave every conformance test
-// passing from its cache. An opened file counts by its size and modification
-// time, an opened directory by its entries, so a changed, added, or removed
-// input reruns the tests.
+	// Match dashboard/embed.go; don't walk maintainer sources or node_modules.
+	filepath.Join("dashboard", "embed.go"),
+	filepath.Join("dashboard", "dist", "index.html"),
+	filepath.Join("dashboard", "app.css"),
+	filepath.Join("dashboard", "app.js"),
+}
+
+// watchInputs opens the files and directories in binInputs and returns a
+// hash of the paths and contents of the build inputs. go test caches a
+// package's result by what its own process opened; the binary runs in
+// another process, so without this a change to the binary or a contract
+// could leave a conformance test passing from its cache. An opened file
+// counts by its size and mtime, an opened directory by its entries.
 func watchInputs() string { return inputsHash(Root()) }
 
 // inputsHash is watchInputs over the tree at root.

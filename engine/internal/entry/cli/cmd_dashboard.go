@@ -80,7 +80,6 @@ func runDashboard(argv []string) (int, error) {
 		}
 	}
 	dashboard.Build = dashboard.BuildInfo{Version: version.String(), Release: own, Binary: exe, Pid: os.Getpid()}
-	assets := filepath.Join(release.Locate().Runtime, "dashboard")
 	projects := filepath.Join(home, ".claude", "projects")
 	// Jhon's pi sessions are listed beside Claude Code's.
 	dashboard.PiSessions = filepath.Join(home, ".pi", "jhon", "sessions")
@@ -95,7 +94,7 @@ func runDashboard(argv []string) (int, error) {
 	// The record is what lets a later sync, update or dashboard prove this
 	// server is Jhon's and restart it with the same arguments.
 	rec := dashboard.Record{Pid: os.Getpid(), Port: port, Release: own, Binary: exe, Args: append([]string{"dashboard"}, argv...)}
-	if err := dashboard.Serve(ln, dashboard.Server(projects, runAudit, assets, summaries), dashboard.StateDir(), rec, func() {
+	if err := dashboard.Serve(ln, dashboard.EmbeddedServer(projects, runAudit, summaries), dashboard.StateDir(), rec, func() {
 		fmt.Fprintf(wordsOut, "jhon dashboard: http://127.0.0.1:%s/  (Ctrl-C stops it)\n", port)
 	}); err != nil {
 		return 1, err
