@@ -66,6 +66,19 @@ func syncWithPreparation(argv []string, syncRelease func(release.Roots, *release
 	}
 
 	o := out()
+	path, sources := settings.Path(), migrationSources()
+	// A sync with nothing to migrate only reads settings. When their directory
+	// cannot host a lock file (or the file is hard-linked), it proceeds on the
+	// locks that already exist, as it did before settings were coordinated.
+	readOnly := false
+	lock, err := settings.LockForRead(path, func() bool {
+		readOnly = !settings.Pending(path, sources)
+		return readOnly
+	})
+	if err != nil {
+		return o.Die(err.Error()), nil
+	}
+	defer lock.Close()
 	var preparation syncPreparation
 	defer preparation.close()
 	var migration settings.Report
@@ -81,14 +94,22 @@ func syncWithPreparation(argv []string, syncRelease func(release.Roots, *release
 	}()
 	// Sync's renderer reads integrations from settings.toml. Migrate before
 	// calling into release, but retain the receipts until sync returns.
-	path, sources := settings.Path(), migrationSources()
 	if settings.Pending(path, sources) {
+		if readOnly {
+			return o.Die("the old settings changed while sync was starting; retry"), nil
+		}
+		if err := lock.RequireWritable(); err != nil {
+			fmt.Fprintf(wordsErr, "jhon settings: the migration of the old settings failed: %v\n", err)
+			return 1, nil
+		}
 		if err := preparation.takeDanglingSettingsLink(path); err != nil {
 			fmt.Fprintf(wordsErr, "jhon settings: the migration of the old settings failed: %v\n", err)
 			return 1, nil
 		}
-		var err error
-		migration, err = settings.MigrateTracked(path, sources, integrationEvidence(), time.Now(), preparation.mkdirAll, preparation.created)
+		migration, err = lock.MigrateTracked(sources, integrationEvidence(), time.Now(), preparation.mkdirAll, preparation.created)
+		if err == nil && migration.Done {
+			err = preparation.pinSettings(path)
+		}
 		if err != nil {
 			fmt.Fprintf(wordsErr, "jhon settings: the migration of the old settings failed: %v\n", err)
 			return 1, nil
@@ -163,6 +184,17 @@ func (p *syncPreparation) created(path string) {
 	if !errors.Is(err, os.ErrNotExist) {
 		*p = append(*p, syncArtifact{path: path, info: info, err: err})
 	}
+}
+
+func (p *syncPreparation) pinSettings(path string) error {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if len(*p) == 0 || !os.SameFile((*p)[len(*p)-1].info, info) {
+		return errors.New("migrated settings changed during sync")
+	}
+	return (*p)[len(*p)-1].pin()
 }
 
 func (p *syncPreparation) close() {

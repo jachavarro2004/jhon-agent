@@ -66,18 +66,29 @@ func Pending(path string, src Sources) bool {
 // path and left in place. With a settings file already there, or no old
 // file, it does nothing.
 func Migrate(path string, src Sources, ev Evidence, now time.Time) (Report, error) {
-	return migrate(path, src, ev, now, os.MkdirAll, nil)
+	lock, err := Lock(path)
+	if err != nil {
+		return Report{Path: path, Mapped: []Mapped{}, Skipped: []string{}}, err
+	}
+	defer lock.Close()
+	return lock.Migrate(src, ev, now)
+}
+
+// Migrate performs migration while the caller retains the settings lock.
+func (l *SettingsLock) Migrate(src Sources, ev Evidence, now time.Time) (Report, error) {
+	return l.migrate(src, ev, now, os.MkdirAll, nil)
 }
 
 // MigrateTracked uses mkdir to create and track backup parents, and reports
 // other artifacts to created in creation order, even on failure. It does not
 // replace existing settings.
-func MigrateTracked(path string, src Sources, ev Evidence, now time.Time, mkdir func(string, os.FileMode) error, created func(string)) (Report, error) {
-	return migrate(path, src, ev, now, mkdir, created)
+func (l *SettingsLock) MigrateTracked(src Sources, ev Evidence, now time.Time, mkdir func(string, os.FileMode) error, created func(string)) (Report, error) {
+	return l.migrate(src, ev, now, mkdir, created)
 }
 
-func migrate(path string, src Sources, ev Evidence, now time.Time, mkdir func(string, os.FileMode) error, created func(string)) (Report, error) {
-	rep := Report{Path: path, Mapped: []Mapped{}, Skipped: []string{}}
+func (l *SettingsLock) migrate(src Sources, ev Evidence, now time.Time, mkdir func(string, os.FileMode) error, created func(string)) (Report, error) {
+	path := l.entry
+	rep := Report{Path: l.path, Mapped: []Mapped{}, Skipped: []string{}}
 	stat := os.Stat
 	if created != nil {
 		stat = os.Lstat
@@ -119,11 +130,15 @@ func migrate(path string, src Sources, ev Evidence, now time.Time, mkdir func(st
 	if ev.Telemetry {
 		add("integrations.telemetry", true, "telemetry not off")
 	}
+	if err := l.RequireWritable(); err != nil {
+		return rep, err
+	}
 	text := render(rep.Mapped)
-	if _, _, _, err := parse(path, text); err != nil {
+	if _, _, _, err := parse(l.path, text); err != nil {
 		return rep, fmt.Errorf("the migrated settings would not read back: %w", err)
 	}
-	backup := filepath.Join(filepath.Dir(path), "settings-backup-"+now.UTC().Format("20060102T150405Z"))
+	backupName := "settings-backup-" + now.UTC().Format("20060102T150405Z")
+	backup := filepath.Join(filepath.Dir(path), backupName)
 	if created != nil {
 		if err := mkdir(filepath.Dir(backup), 0o700); err != nil {
 			return rep, fmt.Errorf("backup: %w", err)
@@ -149,7 +164,7 @@ func migrate(path string, src Sources, ev Evidence, now time.Time, mkdir func(st
 		}
 		created(path)
 	}
-	rep.Done, rep.Backup = true, backup
+	rep.Done, rep.Backup = true, filepath.Join(filepath.Dir(l.path), backupName)
 	return rep, nil
 }
 

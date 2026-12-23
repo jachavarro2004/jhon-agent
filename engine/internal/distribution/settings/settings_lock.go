@@ -262,6 +262,18 @@ func resolveSettingsDir(path string) (string, error) {
 	return entry, nil
 }
 
+func (l *SettingsLock) requireReadable() error {
+	if l.null {
+		return nil
+	}
+	if info, err := os.Stat(l.entry); err == nil && !info.Mode().IsRegular() {
+		return fmt.Errorf("%s: settings path is not a regular file", l.path)
+	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
 // RequireWritable checks the destination before making backups or changing
 // installation state. Ordinary reads and the /dev/null probe do not call it.
 func (l *SettingsLock) RequireWritable() error {

@@ -406,8 +406,15 @@ func TestSyncMigratesTheOldSettingsFirst(t *testing.T) {
 		}
 	}
 	entries, err := os.ReadDir(filepath.Dir(h.file()))
-	if err != nil || len(entries) != 1 || entries[0].Name() != filepath.Dir(backupPath) {
-		t.Errorf("settings directory: %v (%v), want only the pre-existing backup", entries, err)
+	// The migration took the settings lock: its file stays (an empty, private
+	// one, never removed by name), beside the backup and nothing else.
+	if err != nil || len(entries) != 2 || entries[1].Name() != filepath.Dir(backupPath) {
+		t.Fatalf("settings directory: %v (%v), want only the settings lock and the pre-existing backup", entries, err)
+	}
+	lock, err := entries[0].Info()
+	if name := entries[0].Name(); err != nil || !strings.HasPrefix(name, ".jhon-settings-") || !strings.HasSuffix(name, ".lock") ||
+		!lock.Mode().IsRegular() || lock.Mode().Perm() != 0o600 || lock.Size() != 0 {
+		t.Errorf("settings lock %q: %v (%v), want an empty regular file of mode 0600", name, lock, err)
 	}
 }
 
