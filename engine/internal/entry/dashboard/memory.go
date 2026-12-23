@@ -158,11 +158,13 @@ func engramGet(route string, out any) error {
 	defer res.Body.Close()
 	if res.StatusCode != 200 {
 		p, _, _ := strings.Cut(route, "?")
-		var unknown struct {
-			Projects *[]string `json:"available_projects"`
-		}
-		if res.StatusCode == 404 && json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&unknown) == nil && unknown.Projects != nil {
-			return errNoEngramProject
+		// The field is null while Engram holds no project at all, so its
+		// presence is what tells this 404 from any other.
+		var unknown map[string]json.RawMessage
+		if res.StatusCode == 404 && json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&unknown) == nil {
+			if _, lists := unknown["available_projects"]; lists {
+				return errNoEngramProject
+			}
 		}
 		return fmt.Errorf("%s answered %d", p, res.StatusCode)
 	}
