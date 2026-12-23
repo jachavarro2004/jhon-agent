@@ -72,6 +72,12 @@ func LocateWithInstallReader(read func(string) (session.Install, bool)) Roots {
 	})
 }
 
+// LocateForRollback resolves the source for read-only preflight, including a
+// legacy install record that ordinary Locate would migrate.
+func LocateForRollback() Roots {
+	return LocateWithInstallReader(session.ReadInstallReadOnly)
+}
+
 func runtimeRoot() string {
 	if runtime := os.Getenv("JHON_ROOT"); runtime != "" {
 		return runtime

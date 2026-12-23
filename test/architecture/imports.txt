@@ -10,6 +10,7 @@ internal/distribution/manifest -> internal/foundation/lazyregexp
 internal/distribution/profiles -> internal/distribution/retirednames
 internal/distribution/profiles -> internal/foundation/jscompat
 internal/distribution/profiles -> internal/foundation/lazyregexp
+internal/distribution/release -> internal/distribution/integrations
 internal/distribution/release -> internal/distribution/profiles
 internal/distribution/release -> internal/distribution/render
 internal/distribution/release -> internal/distribution/session
@@ -38,6 +39,7 @@ internal/distribution/session -> internal/foundation/jscompat
 internal/distribution/session -> internal/foundation/lazyregexp
 internal/distribution/session -> internal/foundation/project
 internal/distribution/settings -> internal/distribution/integrations
+internal/distribution/settings -> internal/foundation/boundedfile
 internal/distribution/settings -> internal/foundation/project
 internal/distribution/update -> internal/distribution/integrations
 internal/distribution/update -> internal/distribution/release

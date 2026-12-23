@@ -1,0 +1,14 @@
+{
+  "name": "jhon-dashboard",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "astro build && node scripts/check-dist.mjs"
+  },
+  "devDependencies": {
+    "astro": "6.0.0"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

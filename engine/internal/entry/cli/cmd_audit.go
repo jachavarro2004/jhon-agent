@@ -2,7 +2,6 @@ package cli
 
 import (
 	"fmt"
-	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/release"
 	"os"
 	"path/filepath"
 	"slices"
@@ -106,7 +105,7 @@ func runAuditCommand(argv []string) (int, error) {
 		}
 	case html:
 		report := r.Report()
-		page, err := dashboard.Page(filepath.Join(release.Locate().Runtime, "dashboard"), dashboard.SessionData(session(), report), report)
+		page, err := dashboard.EmbeddedPage(dashboard.SessionData(session(), report), report)
 		if err != nil {
 			return 1, err
 		}

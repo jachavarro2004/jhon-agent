@@ -17,6 +17,7 @@ import (
 type SetupEdit struct {
 	path, dir, name string
 	root            *os.Root
+	lock            *SettingsLock
 	before, after   settingsSnapshot
 }
 
@@ -60,6 +61,19 @@ func EditForSetup(path string, edit func(string) error) (*SetupEdit, error) {
 	if runtime.GOOS == "windows" {
 		dir = filepath.Clean(dir)
 	}
+	lock, err := Lock(path)
+	if err != nil {
+		return nil, err
+	}
+	keep := false
+	defer func() {
+		if !keep {
+			lock.Close()
+		}
+	}()
+	if err := lock.RequireWritable(); err != nil {
+		return nil, err
+	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
@@ -67,7 +81,7 @@ func EditForSetup(path string, edit func(string) error) (*SetupEdit, error) {
 	if err != nil {
 		return nil, err
 	}
-	r := &SetupEdit{path: path, dir: dir, name: name, root: root}
+	r := &SetupEdit{path: path, dir: dir, name: name, root: root, lock: lock}
 	r.before, err = r.read(r.name)
 	if err != nil {
 		r.Close()
@@ -89,6 +103,8 @@ func EditForSetup(path string, edit func(string) error) (*SetupEdit, error) {
 				return err
 			}
 		}
+		privateSettings.Store(staged, struct{}{})
+		defer privateSettings.Delete(staged)
 		if err := edit(staged); err != nil {
 			return err
 		}
@@ -125,6 +141,7 @@ func EditForSetup(path string, edit func(string) error) (*SetupEdit, error) {
 		r.Close()
 		return nil, err
 	}
+	keep = true
 	return r, err
 }
 
@@ -162,6 +179,7 @@ func (r *SetupEdit) Restore() error {
 func (r *SetupEdit) Close() {
 	r.after.close()
 	_ = r.root.Close()
+	r.lock.Close()
 }
 
 func (r *SetupEdit) read(name string) (settingsSnapshot, error) {

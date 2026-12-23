@@ -3,8 +3,6 @@ package cli
 import (
 	"bytes"
 	"fmt"
-	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/release"
-	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/lazyregexp"
 	"io"
 	"net"
 	"os"
@@ -13,9 +11,12 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/release"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/settings"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/version"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/entry/dashboard"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/jscompat"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/lazyregexp"
 )
 
 // `jhon dashboard [--port <n>]` (plan item 14): the read-only
@@ -41,6 +42,9 @@ func runDashboard(argv []string) (int, error) {
 	}
 	if n, err := strconv.Atoi(port); err != nil || n > 65535 {
 		return 1, fmt.Errorf("dashboard: the port should be >= 0 and < 65536, not %s", port)
+	}
+	if err := dashboardLaunchError(); err != nil {
+		return 1, err
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -76,7 +80,6 @@ func runDashboard(argv []string) (int, error) {
 		}
 	}
 	dashboard.Build = dashboard.BuildInfo{Version: version.String(), Release: own, Binary: exe, Pid: os.Getpid()}
-	assets := filepath.Join(release.Locate().Runtime, "dashboard")
 	projects := filepath.Join(home, ".claude", "projects")
 	// Jhon's pi sessions are listed beside Claude Code's.
 	dashboard.PiSessions = filepath.Join(home, ".pi", "jhon", "sessions")
@@ -91,7 +94,7 @@ func runDashboard(argv []string) (int, error) {
 	// The record is what lets a later sync, update or dashboard prove this
 	// server is Jhon's and restart it with the same arguments.
 	rec := dashboard.Record{Pid: os.Getpid(), Port: port, Release: own, Binary: exe, Args: append([]string{"dashboard"}, argv...)}
-	if err := dashboard.Serve(ln, dashboard.Server(projects, runAudit, assets, summaries), dashboard.StateDir(), rec, func() {
+	if err := dashboard.Serve(ln, dashboard.EmbeddedServer(projects, runAudit, summaries), dashboard.StateDir(), rec, func() {
 		fmt.Fprintf(wordsOut, "jhon dashboard: http://127.0.0.1:%s/  (Ctrl-C stops it)\n", port)
 	}); err != nil {
 		return 1, err
@@ -99,10 +102,26 @@ func runDashboard(argv []string) (int, error) {
 	return 0, nil
 }
 
-// restartDashboards is what `jhon sync` and `jhon update` run once current
-// is switched: a dashboard proven Jhon's from another release is restarted
-// from the new current on its port (dashboard.RestartOlder).
+// dashboardLaunchError checks the owner's effective setting before any
+// listener or running dashboard is touched. Unreadable TOML or an invalid
+// dashboard setting is an error, not an opt-out.
+func dashboardLaunchError() error {
+	on, err := settings.DashboardEnabled(settings.Path())
+	if err != nil {
+		return fmt.Errorf("dashboard: %w", err)
+	}
+	if !on {
+		return fmt.Errorf("dashboard is disabled by %s; enable it with 'jhon settings set %s true'", settings.Dashboard, settings.Dashboard)
+	}
+	return nil
+}
+
+// restartDashboards runs after a successful sync, update or rollback. Check
+// before stopping anything: the target release may predate the switch.
 func restartDashboards(w io.Writer) {
+	if dashboardLaunchError() != nil {
+		return
+	}
 	share := release.Locate().Share
 	cur, err := filepath.EvalSymlinks(filepath.Join(share, "current"))
 	if err != nil {

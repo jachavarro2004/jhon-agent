@@ -35,8 +35,16 @@ func Set(path, key, raw string) (Value, error) {
 	if err != nil {
 		return Value{}, err
 	}
+	lock, err := Lock(path)
+	if err != nil {
+		return Value{}, err
+	}
+	defer lock.Close()
+	if err := lock.RequireWritable(); err != nil {
+		return Value{}, err
+	}
 	text := header
-	if b, err := os.ReadFile(path); err == nil {
+	if b, err := os.ReadFile(lock.entry); err == nil {
 		text = string(b)
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return Value{}, err
@@ -67,7 +75,7 @@ func Set(path, key, raw string) (Value, error) {
 	if got, ok := vals[key]; !ok || !same(got, v) {
 		return Value{}, fmt.Errorf("%s: %s is set elsewhere in a form this edit cannot place; edit the file by hand", path, key)
 	}
-	if err := writeAtomic(path, next); err != nil {
+	if err := writeAtomic(lock.entry, next); err != nil {
 		return Value{}, err
 	}
 	return Value{Key: key, Value: v, Source: SourceFile}, nil
@@ -113,7 +121,15 @@ func Unset(path, key string) (bool, error) {
 	if _, ok := lookup(joinKey(segs)); !ok {
 		return false, &InvalidError{key, "unknown key"}
 	}
-	b, err := os.ReadFile(path)
+	lock, err := Lock(path)
+	if err != nil {
+		return false, err
+	}
+	defer lock.Close()
+	if err := lock.requireReadable(); err != nil {
+		return false, err
+	}
+	b, err := os.ReadFile(lock.entry)
 	if errors.Is(err, os.ErrNotExist) {
 		return false, nil
 	}
@@ -136,7 +152,10 @@ func Unset(path, key string) (bool, error) {
 	if _, still := vals[joinKey(segs)]; still {
 		return false, fmt.Errorf("%s: %s is set elsewhere in a form this edit cannot drop; edit the file by hand", path, key)
 	}
-	return true, writeAtomic(path, next)
+	if err := lock.RequireWritable(); err != nil {
+		return false, err
+	}
+	return true, writeAtomic(lock.entry, next)
 }
 
 // fromCommandLine is raw typed for the key: a bool or a whole number when

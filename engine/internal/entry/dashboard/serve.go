@@ -4,7 +4,6 @@ package dashboard
 
 import (
 	"encoding/json"
-	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/lazyregexp"
 	"io"
 	"math"
 	"net"
@@ -20,15 +19,16 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	dashboardassets "github.com/jachavarro2004/jhon-agent/dashboard"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/isodate"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/jscompat"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/lazyregexp"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/record/telemetry"
 )
 
-// `jhon dashboard`: a read-only dashboard on a local server. The page is the
-// dashboard component (the release's dashboard/, its CONTRACT.md), served
-// as files; this serves its data. `/api/sessions` lists the recent Claude
-// Code sessions of every project under ~/.claude/projects, newest first,
+// `jhon dashboard`: a read-only dashboard on a local server. It serves the
+// compiled-in dashboard component and its data. `/api/sessions` lists the
+// recent Claude Code sessions of every project under ~/.claude/projects, newest first,
 // each by its project's readable name and its first request;
 // `/api/session/<id>` is that session's metadata and its view (View) of
 // `jhon audit --json --context`; `/api/changes`, every change those
@@ -304,10 +304,18 @@ type Auditor func(path string) any
 
 var sessionRoute = lazyregexp.New(`^/api/session/(` + jscompat.Dot + `+)$`)
 
-// Server is the dashboard's handler over the sessions under projects,
-// auditing each with audit, serving the component's files from assets; the
-// caller listens.
+// EmbeddedServer serves the compiled-in dashboard and its read-only API.
+func EmbeddedServer(projects string, audit Auditor, summaries *Summaries) http.Handler {
+	return server(projects, audit, dashboardassets.ReadFile, summaries)
+}
+
+// Server serves dashboard assets from a directory, with the same API and
+// asset allowlist as EmbeddedServer.
 func Server(projects string, audit Auditor, assets string, summaries *Summaries) http.Handler {
+	return server(projects, audit, directoryAssets(assets), summaries)
+}
+
+func server(projects string, audit Auditor, readFile readAsset, summaries *Summaries) http.Handler {
 	type cached struct {
 		key    string
 		report any
@@ -355,7 +363,7 @@ func Server(projects string, audit Auditor, assets string, summaries *Summaries)
 			}
 		}
 		if f, ok := assetFiles[path]; ok {
-			b, err := os.ReadFile(filepath.Join(assets, f.name))
+			b, err := readFile(f.name)
 			if err != nil {
 				send(500, "text/plain", "the dashboard component is missing: "+f.name+"; run `jhon sync`\n")
 				return

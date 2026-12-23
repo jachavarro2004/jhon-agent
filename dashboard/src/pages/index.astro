@@ -1,0 +1,39 @@
+---
+const pages = [
+  ["#/", "home", "Home", "全体"],
+  ["#/sessions", "sessions", "Sessions", "履歴"],
+  ["#/changes", "changes", "Changes", "変更"],
+  ["#/usage", "usage", "Usage", "使用"],
+  ["#/memory", "memory", "Memory", "記憶"],
+  ["#/telemetry", "telemetry", "Telemetry", "測定"],
+];
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Jhon 監 · Dashboard</title>
+    <link is:inline rel="stylesheet" href="app.css">
+    <link is:inline rel="stylesheet" href="palette.css">
+  </head>
+  <body>
+    <div class="app" id="app">
+      <header class="top">
+        <a class="brand" href="#/" aria-label="Home">
+          <span class="seal" aria-hidden="true">監</span><b>Jhon <em>dashboard</em></b>
+        </a>
+        <nav class="nav" aria-label="Pages">
+          {pages.map(([href, page, label, seal]) => (
+            <a href={href} data-page={page}>{label} <span aria-hidden="true">{seal}</span></a>
+          ))}
+        </nav>
+        <span class="hint"><kbd>ctrl k</kbd> find <kbd>?</kbd> keys</span>
+      </header>
+      <main class="detail" id="detail">
+        <noscript><p class="page">Enable JavaScript to read dashboard data.</p></noscript>
+      </main>
+    </div>
+    <script is:inline type="module" src="app.js"></script>
+  </body>
+</html>

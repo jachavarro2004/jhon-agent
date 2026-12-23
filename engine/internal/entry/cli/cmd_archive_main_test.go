@@ -21,6 +21,20 @@ import (
 // file of the run's own that does not exist, the defaults, unless a test
 // writes its own.
 func TestMain(m *testing.M) {
+	if home := os.Getenv("JHON_DASHBOARD_TEST_HOME"); home != "" {
+		// A dashboard fixture runs the CLI from a scratch release tree.
+		// Restore fixture paths that the test support package unset at init.
+		for k, v := range dashboardTestEnv(home) {
+			if err := os.Setenv(k, v); err != nil {
+				panic(err)
+			}
+		}
+		code, err := Run(os.Args[1:])
+		if err != nil {
+			SayError(err)
+		}
+		os.Exit(code)
+	}
 	if _, set := os.LookupEnv("JHON_ENGRAM"); !set {
 		os.Setenv("JHON_ENGRAM", "/dev/null/engram")
 	}

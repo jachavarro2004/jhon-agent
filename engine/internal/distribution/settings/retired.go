@@ -231,8 +231,25 @@ type CleanReport struct {
 // other byte stay; a section left with no key goes too. The old file is
 // copied to settings-backup-<UTC time>/settings.toml beside it first.
 func Cleanup(path string, now time.Time) (CleanReport, error) {
+	lock, err := Lock(path)
+	if err != nil {
+		return CleanReport{Path: path, Notes: []Note{}}, err
+	}
+	defer lock.Close()
+	return lock.Cleanup(now)
+}
+
+// Cleanup drops retired settings while the caller retains the settings lock.
+func (l *SettingsLock) Cleanup(now time.Time) (CleanReport, error) {
+	path := l.path
 	rep := CleanReport{Path: path, Notes: []Note{}}
-	b, err := os.ReadFile(path)
+	if l.null {
+		return rep, nil
+	}
+	if err := l.requireReadable(); err != nil {
+		return rep, err
+	}
+	b, err := os.ReadFile(l.entry)
 	if errors.Is(err, os.ErrNotExist) {
 		return rep, nil
 	}
@@ -283,14 +300,18 @@ func Cleanup(path string, now time.Time) (CleanReport, error) {
 		}
 		return rep, fmt.Errorf("%s: the cleaned settings would not read back (%s); the file was left as is, nothing backed up; edit it by hand", path, why)
 	}
-	backup := filepath.Join(filepath.Dir(path), "settings-backup-"+now.UTC().Format("20060102T150405Z"), filepath.Base(path))
-	if err := copyFile(path, backup); err != nil {
-		return rep, fmt.Errorf("backup: %w", err)
-	}
-	if err := writeAtomic(path, next); err != nil {
+	if err := l.RequireWritable(); err != nil {
 		return rep, err
 	}
-	rep.Done, rep.Backup, rep.Notes = true, backup, notes
+	backupName := filepath.Join("settings-backup-"+now.UTC().Format("20060102T150405Z"), filepath.Base(l.entry))
+	backup := filepath.Join(filepath.Dir(l.entry), backupName)
+	if err := copyFile(l.entry, backup); err != nil {
+		return rep, fmt.Errorf("backup: %w", err)
+	}
+	if err := writeAtomic(l.entry, next); err != nil {
+		return rep, err
+	}
+	rep.Done, rep.Backup, rep.Notes = true, filepath.Join(filepath.Dir(l.path), backupName), notes
 	return rep, nil
 }
 

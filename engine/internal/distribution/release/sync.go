@@ -184,6 +184,10 @@ var BeforeSwitch func(current, release string, o *Out)
 // placed (built) is removed on failure once it is safe to do so. after
 // checks sync's final condition while the previous install can still be restored.
 func activate(r Roots, o *Out, commit, release string, built, tests bool, after func() string) (code int, ok bool) {
+	return activatePrepared(r, o, commit, release, built, tests, after, nil, nil)
+}
+
+func activatePrepared(r Roots, o *Out, commit, release string, built, tests bool, after func() string, rollback *RollbackPreflight, check func() error) (code int, ok bool) {
 	report := r.recoveryReporter(o)
 	removeBuilt := func(report recoveryReporter) {
 		if built {
@@ -192,13 +196,19 @@ func activate(r Roots, o *Out, commit, release string, built, tests bool, after 
 			}
 		}
 	}
+	header := func() { fmt.Fprintf(o.W, "release %s:\n", Tilde(release)) }
 	failed := func(out, why string) (int, bool) {
+		if rollback != nil {
+			header()
+		}
 		fmt.Fprintf(o.E, "%s\n", out)
 		code := o.Die(fmt.Sprintf("release %s %s; nothing was activated", commit, why))
 		removeBuilt(report)
 		return code, false
 	}
-	fmt.Fprintf(o.W, "release %s:\n", Tilde(release))
+	if rollback == nil {
+		header()
+	}
 	var placed, entry os.FileInfo
 	if r.transaction != nil {
 		info, err := os.Stat(release)
@@ -216,8 +226,9 @@ func activate(r Roots, o *Out, commit, release string, built, tests bool, after 
 	if err != nil {
 		return failed(err.Error(), "cannot save the install records")
 	}
+	mayHaveWritten := rollback == nil // ordinary activation runs its own preflight
 	defer func() {
-		if !ok {
+		if !ok && mayHaveWritten {
 			records.restoreWith(report)
 		}
 	}()
@@ -226,14 +237,16 @@ func activate(r Roots, o *Out, commit, release string, built, tests bool, after 
 			return failed(out, "failed the preflight")
 		}
 	}
-	if err := checkClaudeMarkdownPreflight(); err != nil {
-		return failed(err.Error(), "failed the preflight")
+	if rollback == nil {
+		if err := checkClaudeMarkdownPreflight(); err != nil {
+			return failed(err.Error(), "failed the preflight")
+		}
+		out, passed := Preflight(release, r.Source)
+		if !passed {
+			return failed(out, "failed the preflight")
+		}
+		fmt.Fprintf(o.W, "  %s\n", Last(out))
 	}
-	out, ok := Preflight(release, r.Source)
-	if !ok {
-		return failed(out, "failed the preflight")
-	}
-	fmt.Fprintf(o.W, "  %s\n", Last(out))
 	current := filepath.Join(r.Share, "current")
 	previous, err := os.Readlink(current)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -245,6 +258,13 @@ func activate(r Roots, o *Out, commit, release string, built, tests bool, after 
 	}
 	if BeforeSwitch != nil {
 		BeforeSwitch(current, release, o)
+	}
+	if rollback != nil {
+		if err := check(); err != nil {
+			return o.Die(err.Error()), false
+		}
+		header()
+		fmt.Fprintf(o.W, "  %s\n", Last(rollback.output))
 	}
 	pin, err := activateLink(release, current, r.transaction != nil)
 	if err != nil {
@@ -261,8 +281,15 @@ func activate(r Roots, o *Out, commit, release string, built, tests bool, after 
 		}
 	}()
 	o.OK("current -> " + Tilde(release))
+	mayHaveWritten = true
 	why := ""
-	if !InstallTo(current, r.Source, o.W, o.E) {
+	var installed bool
+	if rollback != nil {
+		installed = rollback.install(current, o)
+	} else {
+		installed = InstallTo(current, r.Source, o.W, o.E)
+	}
+	if !installed {
 		why = "install from the release failed"
 	} else if after != nil {
 		why = after()

@@ -112,7 +112,8 @@ func Run(args []string) (code int, err error) {
 	if len(args) > 1 && args[0] == "hook" && slices.Contains(hook.PayloadHooks, args[1]) {
 		var once sync.Once
 		hook.PayloadRead = func(cwd string) { once.Do(func() { flushEngramQueue(cwd) }) }
-	} else {
+	} else if len(args) == 0 || args[0] != "update" {
+		// Update resolves rollback eligibility before it may flush.
 		flushEngramQueue("")
 	}
 	if len(args) > 0 && args[0] == "hook" {
@@ -132,6 +133,9 @@ func Run(args []string) (code int, err error) {
 	// render-engine is the renderer itself, whose own --help prints its usage;
 	// what follows `jhon sandbox run --` is the wrapped program's (T128a).
 	if len(args) > 1 && args[0] != "render-engine" && slices.ContainsFunc(ownArgs(args), func(a string) bool { return a == "-h" || a == "--help" }) {
+		if args[0] == "update" {
+			flushEngramQueue("")
+		}
 		// A user command has its own help (T10i); the rest, the usage.
 		if !commandHelp(os.Stdout, out(), args[0]) {
 			help(os.Stdout, out())

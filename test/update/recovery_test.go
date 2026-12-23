@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -38,6 +39,9 @@ render-engine:--preflight) echo ready;;
 render-engine:--install)
   echo incoming > "$HOME/.claude/CLAUDE.md"
   echo incoming > "$HOME/.cache/jhon/install.json"
+  # As the real installer does: a rollback no longer migrates the install
+  # record, and so its folder, before the installer runs.
+  mkdir -p "$HOME/.local/state/jhon"
   echo incoming > "$HOME/.local/state/jhon/install.json"
   if [ -d "$HOME/.pi/jhon" ]; then echo incoming > "$HOME/.pi/jhon/settings.json"; fi;;
 esac
@@ -47,6 +51,31 @@ esac
 	if err := os.Chmod(filepath.Join(dir, "build/jhon"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// sameSnapshotPlusRollbackLock is sameSnapshot after a rollback whose
+// preflight passed: the only new path is the persistent rollback lock, a
+// regular, empty file with mode 0600.
+func sameSnapshotPlusRollbackLock(t *testing.T, home string, got, want map[string]string) {
+	t.Helper()
+	lock := filepath.Join(share(home), ".jhon-rollback.lock")
+	if _, ok := want[lock]; ok {
+		t.Fatalf("%s existed before the rollback", lock)
+	}
+	if _, ok := got[lock]; !ok {
+		t.Fatalf("%s is missing after the rollback", lock)
+	}
+	info, err := os.Lstat(lock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The whole mode is compared, so a link, directory or special file fails.
+	if info.Mode() != 0o600 || info.Size() != 0 {
+		t.Fatalf("%s is %v with %d bytes; want an empty regular file with mode 0600", lock, info.Mode(), info.Size())
+	}
+	rest := maps.Clone(got)
+	delete(rest, lock)
+	sameSnapshot(t, rest, want)
 }
 
 func TestUpdateJointRecovery(t *testing.T) {
@@ -194,7 +223,11 @@ func TestUpdateJointRecovery(t *testing.T) {
 				after[current] = state[current]
 			}
 			equal(t, r.Stderr, reason+"\n")
-			sameSnapshot(t, after, state)
+			if rollback {
+				sameSnapshotPlusRollbackLock(t, e.home, after, state)
+			} else {
+				sameSnapshot(t, after, state)
+			}
 			for file, want := range before {
 				equal(t, support.Read(t, filepath.Join(e.home, file)), want)
 			}

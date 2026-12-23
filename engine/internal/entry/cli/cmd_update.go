@@ -7,9 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
+	"sync"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/release"
-	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/session"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/settings"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/update"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/entry/palette"
@@ -43,6 +44,7 @@ func init() { register("update", runUpdate) }
 const updateUsage = "usage: jhon update [--check] [--json] | jhon update --rollback\n"
 
 func runUpdate(argv []string) (int, error) {
+	flush := sync.OnceFunc(func() { flushEngramQueue("") })
 	check, asJSON, rollback := false, false, false
 	for _, a := range argv {
 		switch a {
@@ -53,27 +55,30 @@ func runUpdate(argv []string) (int, error) {
 		case "--rollback":
 			rollback = true
 		default:
+			flush()
 			fmt.Fprintf(wordsErr, "jhon update: unknown argument: %s\n%s", a, updateUsage)
 			return 2, nil
 		}
 	}
 	if rollback && (check || asJSON) {
+		flush()
 		fmt.Fprintf(wordsErr, "jhon update: --rollback takes no other option\n%s", updateUsage)
 		return 2, nil
 	}
 	c := update.New()
 	if rollback {
-		return rollBack(release.Locate(), c.Current), nil
+		return rollBack(c.Current, flush), nil
 	}
+	if !update.IsDev(c.Current) && !check && !asJSON && isTerminal(os.Stdin) && isTerminal(os.Stdout) {
+		return updateTUI(c, flush)
+	}
+	flush()
 	if update.IsDev(c.Current) {
 		return devBuild(c.Current, check, asJSON), nil
 	}
 	if check {
 		// Locate can migrate a legacy install record. A check needs no roots.
 		return updatePlain(release.Roots{}, c, true, asJSON), nil
-	}
-	if !asJSON && isTerminal(os.Stdin) && isTerminal(os.Stdout) {
-		return updateTUI(c)
 	}
 	return updatePlain(release.Locate(), c, false, asJSON), nil
 }
@@ -214,15 +219,27 @@ func devBuild(current string, check, asJSON bool) int {
 	return 2
 }
 
-// rollBack is `jhon update --rollback`: re-activate the previous release,
-// then link each released tool's previous version again (T242). With no
-// older jhon kept, the tools still roll back; with nothing to roll back at
-// all, it says so and exits 1, as before.
-func rollBack(r release.Roots, current string) int {
+// rollBack is `jhon update --rollback`: check the previous release's
+// settings compatibility before activation, then link each released tool's
+// previous version again (T242). With no older jhon kept, the tools still
+// roll back; with nothing to roll back at all, it says so and exits 1.
+func rollBack(current string, flush func()) int {
 	o := out()
-	r, tx := r.BeginActivation()
-	k, ok := update.Previous(r, current)
+	roots := release.SetupRoots()
+	before := readRollbackCurrent(roots)
+	selectKept := func() (release.Kept, bool) { return update.Previous(roots, current) }
+	k, ok := selectKept()
 	if !ok {
+		unlock, err := roots.LockExistingRollback()
+		if err != nil {
+			return o.Die(err.Error())
+		}
+		defer unlock()
+		if !before.unchanged() {
+			return o.Die(errRollbackSelectionChanged.Error())
+		}
+		flush()
+		r, tx := release.Locate().BeginActivation()
 		active := current
 		for _, k := range release.KeptReleases(r) {
 			if k.Active {
@@ -246,25 +263,49 @@ func rollBack(r release.Roots, current string) int {
 		}
 		return 0
 	}
-	from := current
-	for _, a := range release.KeptReleases(r) {
-		if a.Active {
-			from = a.Version
-		}
+	from := activeTUIVersion(roots, current)
+	var preflightLines, preflightErrors bytes.Buffer
+	p, unlock, err := prepareRetainedRollback(roots, before, k, selectKept, &release.Out{W: &preflightLines, E: &preflightErrors})
+	if err != nil {
+		return o.Die(err.Error())
 	}
-	fmt.Fprintf(o.W, "rolling back jhon %s -> %s\n", from, k.Version)
+	if p == nil {
+		o.W.Write(preflightLines.Bytes())
+		o.E.Write(preflightErrors.Bytes())
+		return 1
+	}
+	defer unlock()
+	// Preflight already found the source without migrating. Let activation
+	// own any install-record write only after its last pre-switch check.
+	r, tx := roots.BeginActivation()
 	var activationLines, toolLines bytes.Buffer
 	buffered := *o
 	buffered.W = &activationLines
-	if code := release.Reactivate(r, &buffered, k); code != 0 {
+	if code := p.Reactivate(r, &buffered, p.checkBeforeSwitch); code != 0 {
 		_ = tx.Finish(false) // Reactivate already reported its recovery errors.
 		o.W.Write(activationLines.Bytes())
 		return code
 	}
-	if _, ok := rollBackTools(&toolLines, o, tx); !ok {
+	if err := p.checkSettings(); err != nil {
+		return o.Die(errors.Join(err, tx.Finish(false)).Error())
+	}
+	if _, err := applyToolRollbacks(&toolLines, func(batch toolRecoveryBatch, err error) error {
+		if err == nil {
+			err = batch.prepare()
+		}
+		// Announce once a settings edit can no longer refuse the rollback,
+		// even if a tool then does and the activation is undone.
+		if changed := p.checkSettings(); changed == nil {
+			fmt.Fprintf(o.W, "rolling back jhon %s -> %s\n", from, k.Version)
+		} else if err == nil {
+			err = changed
+		}
+		return finishToolBatch(o, batch, err, tx)
+	}); err != nil {
 		o.W.Write(toolLines.Bytes())
 		return 1
 	}
+	flush()
 	o.W.Write(activationLines.Bytes())
 	fmt.Fprintf(o.W, "rolled back to jhon %s\n", k.Version)
 	restartDashboards(o.W)
@@ -273,17 +314,34 @@ func rollBack(r release.Roots, current string) int {
 }
 
 // updateTUI opens the setup TUI's update screens on the real updater.
-func updateTUI(c *update.Client) (int, error) {
+func updateTUI(c *update.Client, flush func()) (int, error) {
 	p, desktop := palette.Current()
 	// Finding the available actions needs only Share. Resolve (and track
 	// any migration of) the source record when an activation is attempted.
-	r := release.LocateWithInstallReader(func(string) (session.Install, bool) { return session.Install{}, false })
-	u := &tuiUpdater{c: c, r: r, locate: release.Locate}
+	r := release.SetupRoots()
+	u := &tuiUpdater{c: c, r: r, locate: release.Locate, flush: flush}
 	sys := newTUISystem(u)
+	sys.Updates = queuedTUIUpdater{u}
+	install := sys.Install
+	sys.Install = func(c setupui.Choices) error {
+		u.flushQueue() // Change setup chose an install, not a rollback.
+		return install(c)
+	}
 	if err := setupui.Run(os.Stdin, os.Stdout, sys, setupui.ModeUpdate, setupui.Colors(palette.Semantic(p, desktop))); err != nil {
 		return die(err.Error())
 	}
 	return 0, nil
+}
+
+// queuedTUIUpdater also handles an accepted tool-only update; merely opening
+// the wizard or refusing a retained rollback must leave the queue alone.
+type queuedTUIUpdater struct{ *tuiUpdater }
+
+func (u queuedTUIUpdater) FinishUpdate(accept bool) error {
+	if accept && u.then == "update" {
+		u.flushQueue()
+	}
+	return u.tuiUpdater.FinishUpdate(accept)
 }
 
 // tuiUpdater is setupui's Updater on internal/distribution/update: Latest also downloads
@@ -297,11 +355,20 @@ type tuiUpdater struct {
 	artifact string
 	fetchErr error
 	locate   func() release.Roots
+	flush    func()
 	pending  *tuiActivation
 	undoErr  error // a failed, already-settled undo must not retry as a standalone rollback
+
+	rollbackUnlock func() // retained by the update wizard through core and tool settlement
 	// When there is no core update, run the tools alone on intentional
 	// exit unless Change setup already ran the selected tool installs.
 	then, running string
+}
+
+func (u *tuiUpdater) flushQueue() {
+	if u.flush != nil {
+		u.flush()
+	}
 }
 
 func (u *tuiUpdater) close() error {
@@ -373,6 +440,7 @@ func (u *tuiUpdater) Update(rel setupui.Release) error {
 	if u.artifact == "" {
 		return errors.New("no verified release to install")
 	}
+	u.flushQueue()
 	r, attempt := u.beginActivation()
 	previous := activeTUIVersion(r, rel.Current)
 	if release.InstallArtifact(r, attempt.output(), u.artifact) != 0 {
@@ -386,9 +454,17 @@ func (u *tuiUpdater) Update(rel setupui.Release) error {
 	return nil
 }
 
+func (u *tuiUpdater) releaseRollbackLock() {
+	if unlock := u.rollbackUnlock; unlock != nil {
+		u.rollbackUnlock = nil
+		unlock()
+	}
+}
+
 func (u *tuiUpdater) Rollback(version string) error {
 	u.then = ""
 	if a := u.takeActivation(); a != nil {
+		defer u.releaseRollbackLock()
 		// Roll back from the provisional Update screen by undoing that
 		// attempt, not by installing another core over its recovery state
 		// or choosing a predecessor of the tool links it replaced.
@@ -398,18 +474,43 @@ func (u *tuiUpdater) Rollback(version string) error {
 	if u.undoErr != nil {
 		return u.undoErr
 	}
-	k, ok := update.Find(u.r, version)
+	before := readRollbackCurrent(u.r)
+	selectKept := func() (release.Kept, bool) { return update.Find(u.r, version) }
+	k, ok := selectKept()
 	if !ok {
 		return fmt.Errorf("jhon %s is not kept on disk; nothing was changed", version)
 	}
-	r, attempt := u.beginActivation()
-	if release.Reactivate(r, attempt.output(), k) != 0 {
+	var diagnostics bytes.Buffer
+	p, unlock, err := prepareRetainedRollback(u.r, before, k, selectKept, &release.Out{W: &diagnostics, E: &diagnostics})
+	if err != nil {
+		return err
+	}
+	if p == nil {
+		return errors.New(strings.TrimSpace(diagnostics.String()))
+	}
+	keepLock := false
+	defer func() {
+		if !keepLock {
+			unlock()
+		}
+	}()
+	r, tx := u.r.BeginActivation()
+	attempt := &tuiActivation{tx: tx}
+	if p.Reactivate(r, attempt.output(), p.checkBeforeSwitch) != 0 {
 		return attempt.activationError()
+	}
+	attempt.checkRollback = p.checkSettings
+	if err := attempt.checkRollback(); err != nil {
+		return attempt.abort(err)
 	}
 	attempt.success = "rolled back to jhon " + k.Version
 	if _, err := applyToolRollbacks(&attempt.toolLines, attempt.prepareTools); err != nil {
 		return attempt.abort(err)
 	}
+	if err := attempt.checkRollback(); err != nil {
+		return attempt.abort(err)
+	}
+	u.rollbackUnlock, keepLock = unlock, true
 	u.pending = attempt
 	return nil
 }
