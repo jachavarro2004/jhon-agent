@@ -286,6 +286,8 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            If the settings file sets components.dashboard to
                            true or false, a release that does not recognize
                            that setting is refused before any activation change.
+                           Retry setting components.dashboard if a rollback
+                           for this installation has it busy.
   jhon doctor [--remote]   every health check in one command; no network call
                            unless --remote, which compares origin and mirror
                            with HEAD through ls-remote and asks context7's

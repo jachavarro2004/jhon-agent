@@ -16,5 +16,6 @@ sending SIGTERM to its process. Re-enabling the setting does not start a new
 server by itself.
 
 A rollback is refused before activation if the retained release does not
-recognize an explicitly set dashboard switch, even when it is `true`. See
-[dashboard settings](settings.md).
+recognize an explicitly set dashboard switch, even when it is `true`. If
+changing the switch reports it is busy during rollback, retry after the
+rollback finishes. See [dashboard settings](settings.md).

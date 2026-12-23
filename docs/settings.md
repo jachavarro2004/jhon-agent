@@ -27,6 +27,16 @@ and an absent key does not block a rollback.
 If the TOML or its `components` table is malformed, Jhon cannot tell whether
 the key is absent. In that case, or when the key is present, rollback requires
 a release that is confirmed to recognize the option. Fix malformed settings
-before retrying a rollback to an older release.
+before retrying a rollback to an older release. `JHON_SETTINGS=/dev/null`
+still means empty settings.
+
+While a rollback activates a retained release, `jhon settings set
+components.dashboard …` for the same installation reports that the setting
+is busy instead of waiting. Retry when the rollback finishes. The commands
+coordinate on the existing installation directory without creating a lock
+file. This does not coordinate with manual edits, older binaries, or commands
+using a different installation directory, even if they name the same
+settings file. Rollback refuses to proceed if the filesystem cannot lock
+the installation directory.
 
 See [the dashboard guide](dashboard.md) for launch and stop behavior.

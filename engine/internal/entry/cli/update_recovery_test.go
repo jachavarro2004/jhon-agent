@@ -1,16 +1,214 @@
 package cli
 
 import (
+	"bytes"
+	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/release"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/session"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/update"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/version"
 )
+
+const rollbackChild = "JHON_TEST_ROLLBACK_CHILD"
+
+// TestRollbackSubprocess runs real command dispatch in a fresh process,
+// including for a retained binary's version command. Only the renderer
+// and Engram are fixtures.
+func TestRollbackSubprocess(t *testing.T) {
+	if os.Getenv(rollbackChild) == "" {
+		return
+	}
+	t.Setenv("JHON_SETTINGS", os.Getenv("ROLLBACK_OWNER_SETTINGS"))
+	t.Setenv("XDG_STATE_HOME", filepath.Join(os.Getenv("HOME"), "state"))
+	version.Version, version.Commit = os.Getenv("ROLLBACK_VERSION"), os.Getenv("ROLLBACK_COMMIT")
+	i := slices.Index(os.Args, "--")
+	if i < 0 {
+		t.Fatal("no CLI arguments")
+	}
+	code, err := Run(os.Args[i+1:])
+	if err != nil {
+		SayError(err)
+	}
+	os.Exit(code)
+}
+
+func TestRollbackSubprocessGuards(t *testing.T) {
+	for _, name := range []string{"queue", "late writer", "null settings", "special settings file"} {
+		t.Run(name, func(t *testing.T) {
+			const choices = "schema = 1\n[runtimes]\nclaude_code = true\npi = false\n"
+			const key = "components.dashboard"
+			const refusal = "jhon: cannot roll back to jhon 0.1.0: it does not recognize components.dashboard; the current installation was not changed\n"
+			const busy = "jhon settings: dashboard settings are busy with another change or rollback; retry\n"
+			settingsText := choices
+			if name == "queue" {
+				settingsText += "[components]\ndashboard = false\n"
+			}
+			home := toolHome(t, settingsText, "0.2.0", "")
+			setDashboardTestEnv(t, home)
+			t.Setenv("TMPDIR", t.TempDir()) // owns the CLI child's TestMain scratch after os.Exit
+			t.Setenv(rollbackChild, "1")
+			t.Setenv("NO_COLOR", "1")
+			t.Setenv("ROLLBACK_VERSION", "0.2.0")
+			t.Setenv("ROLLBACK_OWNER_SETTINGS", filepath.Join(home, "settings.toml"))
+			if name == "null settings" {
+				t.Setenv("ROLLBACK_OWNER_SETTINGS", os.DevNull)
+			} else if name == "special settings file" {
+				fifo := filepath.Join(home, "settings.pipe")
+				must(t, syscall.Mkfifo(fifo, 0o600))
+				t.Setenv("ROLLBACK_OWNER_SETTINGS", fifo)
+			}
+			repo := filepath.Join(home, "repo")
+			if b, err := exec.Command("git", "init", "-q", repo).CombinedOutput(); err != nil {
+				t.Fatalf("git init: %v: %s", err, b)
+			}
+			var queued string
+			var record []byte
+			var recordInfo os.FileInfo
+			if name == "queue" {
+				queued = filepath.Join(repo, ".git", "jhon", "engram-queue", "20261123T120000.000000000Z-c1.json")
+				record = fmt.Appendf(nil, "{\"title\":\"ldd state: c1\",\"topic\":\"ldd-state/c1\",\"content\":\"**What**: the LDD state of change c1, a synthetic record\",\"project\":%q}", repo)
+				must(t, os.MkdirAll(filepath.Dir(queued), 0o700))
+				must(t, os.WriteFile(queued, record, 0o600))
+				var err error
+				recordInfo, err = os.Stat(queued)
+				must(t, err)
+				engram := filepath.Join(home, "engram")
+				must(t, os.WriteFile(engram, []byte("#!/bin/sh\necho saved >> \"$HOME/engram.calls\"\n"), 0o700))
+				t.Setenv("JHON_ENGRAM", engram)
+			}
+			exe, err := os.Executable()
+			must(t, err)
+			t.Setenv("ROLLBACK_EXE", exe)
+			t.Setenv("ROLLBACK_PAUSE", fmt.Sprint(name == "late writer"))
+			share := filepath.Join(home, ".local/share/jhon")
+			previous := filepath.Join(share, "releases", strings.Repeat("a", 40))
+			active := filepath.Join(share, "releases", strings.Repeat("b", 40))
+			current := filepath.Join(share, "current")
+			for dir, ver := range map[string]string{previous: "0.1.0", active: "0.2.0"} {
+				bin := filepath.Join(dir, release.Binary)
+				must(t, os.MkdirAll(filepath.Dir(bin), 0o755))
+				must(t, os.WriteFile(bin, fmt.Appendf(nil, `#!/bin/sh
+case "$1:$2" in
+version:--json)
+    ROLLBACK_VERSION=%q ROLLBACK_COMMIT=%q exec "$ROLLBACK_EXE" -test.run='^TestRollbackSubprocess$' -- "$@";;
+settings:get)
+    echo 'jhon settings: components.dashboard: unknown key (jhon settings list shows every key)' >&2
+    exit 2;;
+render-engine:--preflight)
+    if [ "$ROLLBACK_PAUSE" = true ]; then
+        echo ready > "$HOME/preflight"
+        n=0
+        while [ ! -f "$HOME/proceed" ]; do
+            sleep 0.02
+            n=$((n+1))
+            [ "$n" -lt 400 ] || exit 42
+        done
+    fi
+    echo ready;;
+render-engine:--install)
+    # Model the retained renderer: after rejecting the unknown option it
+    # falls back to detected Pi even though the owner set runtimes.pi=false.
+    if grep -q 'dashboard[[:space:]]*=' "$JHON_SETTINGS"; then
+        echo projected > "$HOME/pi-projected"
+    fi;;
+*) exit 43;;
+esac
+`, ver, filepath.Base(dir)), 0o755))
+			}
+			must(t, os.Symlink(active, current))
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+			child := func(args ...string) *exec.Cmd {
+				cmd := exec.CommandContext(ctx, exe, append([]string{"-test.run=^TestRollbackSubprocess$", "--"}, args...)...)
+				cmd.Dir = repo
+				return cmd
+			}
+			rollback := child("update", "--rollback")
+			var stdout, stderr bytes.Buffer
+			rollback.Stdout, rollback.Stderr = &stdout, &stderr
+			must(t, rollback.Start())
+			proceed := filepath.Join(home, "proceed")
+			t.Cleanup(func() {
+				if rollback.ProcessState == nil {
+					_ = os.WriteFile(proceed, nil, 0o600)
+					_ = rollback.Wait()
+				}
+			})
+			if name == "late writer" {
+				for !release.Exists(filepath.Join(home, "preflight")) {
+					select {
+					case <-ctx.Done():
+						t.Fatal("rollback never reached preflight")
+					case <-time.After(10 * time.Millisecond):
+					}
+				}
+				var w, e bytes.Buffer
+				writer := child("settings", "set", `'components'."dashboard"`, "false")
+				writer.Stdout, writer.Stderr = &w, &e
+				err := writer.Run()
+				if writer.ProcessState == nil || writer.ProcessState.ExitCode() != 1 || w.Len() != 0 || e.String() != busy {
+					t.Errorf("concurrent settings set = (%v, %q, %q), want (exit 1, empty stdout, %q)", err, w.String(), e.String(), busy)
+				}
+				b, err := child("settings", "set", "runtimes.pi", "false").CombinedOutput()
+				if err != nil || string(b) != "runtimes.pi = false in ~/settings.toml\n" {
+					t.Errorf("unrelated settings writer = %q (%v)", b, err)
+				}
+				must(t, os.WriteFile(proceed, nil, 0o600))
+			}
+			err = rollback.Wait()
+			wantCurrent := previous
+			if name == "special settings file" {
+				wantCurrent = active
+				want := "jhon: cannot read the settings file for rollback to jhon 0.1.0; the current installation was not changed\n"
+				if rollback.ProcessState.ExitCode() != 1 || stdout.Len() != 0 || stderr.String() != want {
+					t.Errorf("special file rollback = (%v, %q, %q), want (exit 1, empty stdout, %q)", err, stdout.String(), stderr.String(), want)
+				}
+			} else if name == "queue" {
+				wantCurrent = active
+				if rollback.ProcessState.ExitCode() != 1 || stdout.Len() != 0 || stderr.String() != refusal {
+					t.Errorf("rollback = (%v, %q, %q)", err, stdout.String(), stderr.String())
+				}
+				got, readErr := os.ReadFile(queued)
+				after, statErr := os.Stat(queued)
+				if readErr != nil || !bytes.Equal(got, record) || statErr != nil || after.Mode() != recordInfo.Mode() || !after.ModTime().Equal(recordInfo.ModTime()) {
+					t.Errorf("queue changed on refusal: %v / %v", readErr, statErr)
+				}
+				for _, path := range []string{"engram.calls", "state"} {
+					if release.Exists(filepath.Join(home, path)) {
+						t.Errorf("refusal wrote %s", path)
+					}
+				}
+			} else if err != nil || stderr.Len() != 0 || !strings.HasSuffix(stdout.String(), "rolled back to jhon 0.1.0\n") {
+				t.Errorf("rollback = (%v, %q, %q)", err, stdout.String(), stderr.String())
+			}
+			if got, err := os.Readlink(current); err != nil || got != wantCurrent {
+				t.Errorf("current = %q (%v), want %q", got, err, wantCurrent)
+			}
+			if got, err := os.ReadFile(filepath.Join(home, "settings.toml")); err != nil || string(got) != settingsText {
+				t.Errorf("owner settings changed: %q (%v)", got, err)
+			}
+			if release.Exists(filepath.Join(home, "pi-projected")) {
+				t.Error("legacy renderer projected Pi through fallback")
+			}
+			if name == "late writer" {
+				b, err := child("settings", "set", key, "false").CombinedOutput()
+				if err != nil || string(b) != key+" = false in ~/settings.toml\n" {
+					t.Errorf("settings after rollback = %q (%v)", b, err)
+				}
+			}
+		})
+	}
+}
 
 func TestRollbackChecksDashboardCompatibility(t *testing.T) {
 	const legacy = "cannot roll back to jhon 0.1.0: it does not recognize components.dashboard; the current installation was not changed"
@@ -114,11 +312,18 @@ esac
 				wantCalls = "probe\n"
 			}
 			if tc.interactive {
-				u := &tuiUpdater{r: release.Roots{Share: share}, locate: release.Locate}
+				flushes := 0
+				u := queuedTUIUpdater{&tuiUpdater{
+					r: release.Roots{Share: share}, locate: release.Locate,
+					flush: func() { flushes++ },
+				}}
 				if err := u.Rollback("0.1.0"); err == nil || err.Error() != tc.refusal {
 					t.Errorf("interactive rollback: %v, want %q", err, tc.refusal)
 				}
 				must(t, u.FinishUpdate(true))
+				if flushes != 0 {
+					t.Errorf("interactive refusal flushed Engram %d times", flushes)
+				}
 			} else {
 				code, stdout, stderr := captureAll(t, []string{"update", "--rollback"})
 				wantCode, wantOut, wantErr := 1, "", "jhon: "+tc.refusal+"\n"
