@@ -238,7 +238,6 @@ func rollBack(current string, flush func()) int {
 		if !before.unchanged() {
 			return o.Die(errRollbackSelectionChanged.Error())
 		}
-		flush()
 		r, tx := release.Locate().BeginActivation()
 		active := current
 		for _, k := range release.KeptReleases(r) {
@@ -256,6 +255,9 @@ func rollBack(current string, flush func()) int {
 			o.W.Write(lines.Bytes())
 			return o.Die("no release older than jhon " + active + " is kept; nothing was changed")
 		}
+		// The queue is flushed only once something did change: a refusal
+		// that says nothing was changed leaves it as it was.
+		flush()
 		fmt.Fprintf(o.W, "no release older than jhon %s is kept; jhon stays at %s\n", active, active)
 		o.W.Write(lines.Bytes())
 		if !toolsOK {
