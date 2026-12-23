@@ -181,7 +181,7 @@ export function queueReason(sum) {
 
 const RANGE_DAYS = { hoy: 1, "7d": 7, "30d": 30, todo: Infinity };
 
-/** The Inicio page's figures over the sessions modified within the range ("hoy", "7d", "30d", "todo"). */
+/** Home's session figures use modification time; recorded cost uses Usage's calendar-day window. */
 export function homeView(sessions, range = "7d", now = new Date()) {
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const days = RANGE_DAYS[range] ?? 7;
@@ -189,6 +189,15 @@ export function homeView(sessions, range = "7d", now = new Date()) {
   const inRange = sessions.filter((s) => Date.parse(s.modified) >= from);
   const audited = inRange.filter((s) => s.summary);
   const sum = (k) => audited.reduce((n, s) => n + (s.summary[k] || 0), 0);
+  const [, query] = usageQuery(range, "", now).split("?");
+  const bounds = new URLSearchParams(query);
+  const firstDay = bounds.get("from"), lastDay = bounds.get("to");
+  const rows = sessions.flatMap((s) => (s.summary?.usage?.rows || []).filter((row) => {
+    // Older summaries without a usage day still contribute on their session's day.
+    const day = row.day || dayKey(new Date(s.modified));
+    return day <= lastDay && (firstDay === null || day >= firstDay);
+  }));
+  const { totals: { cost }, covers } = sessionUsage({ rows });
   const brokenChecks = new Map();
   for (const s of audited) for (const c of s.summary.checks || []) if (c.violation) brokenChecks.set(checkTitle(c), (brokenChecks.get(checkTitle(c)) || 0) + c.violation);
   const rank = { broken: 0, review: 1 };
@@ -200,6 +209,7 @@ export function homeView(sessions, range = "7d", now = new Date()) {
   return {
     sessions: inRange.length, projects: projects.size, pending: inRange.length - audited.length,
     active_ms: sum("active_ms"), elapsed_ms: sum("elapsed_ms"), processed: sum("processed"), outside: sum("outside"),
+    cost, covers,
     broken: sum("violation"), brokenChecks: [...brokenChecks].map(([title, n]) => ({ title, n })),
     queue, heat,
   };
@@ -388,8 +398,8 @@ export function lddCard(name, l) {
       <div class="lrow"><div class="sbar" role="img" aria-label="${done} of ${states.length} slices done">${bar}</div><b>${done} of ${states.length} slices</b><span class="muted">${l.completed}/${l.total} tasks</span></div>
       ${current ? `<p>${current === l.slice ? "In progress" : "To task"}: <b>${esc(current)}</b></p>` : states.length ? '<p style="color:var(--ok)">All slices done.</p>' : ""}
       ${l.next ? `<p>Next step: <b>${esc(l.next)}</b></p>` : ""}
-      <div class="lgrid"><div><h4>Slices</h4><ul class="slices">${list || '<li class="muted">No tasks.md.</li>'}</ul></div>
-      <div><h4>Last run</h4><p>${tests}</p><h4>Artifacts</h4><div class="tags">${arts}</div>${notes ? `<h4>Notes</h4><ul class="lnotes">${notes}</ul>` : ""}</div></div>
+      <div class="lgrid"><div><h3>Slices${jp("片")}</h3><ul class="slices">${list || '<li class="muted">No tasks.md.</li>'}</ul></div>
+      <div><h3>Evidence${jp("証拠")}</h3><h4>Last run</h4><p>${tests}</p><h4>Artifacts</h4><div class="tags">${arts || '<span class="muted">None recorded.</span>'}</div>${notes ? `<h4>Notes</h4><ul class="lnotes">${notes}</ul>` : ""}</div></div>
     </div></section>`;
 }
 
@@ -890,28 +900,32 @@ export function filterSessions(sessions, f = {}) {
     .sort(SORTS[f.sort] || SORTS.recent);
 }
 
-/** The changes the sessions worked on, each with its latest session, newest first. */
+/** Audited changes, keyed like /api/changes: one project and name, with its newest session. */
 export function changesInFlight(sessions) {
   const byChange = new Map();
-  for (const s of sessions) {
-    const c = (s.summary || {}).change;
-    if (!c) continue;
-    const seen = byChange.get(c);
-    if (seen) seen.sessions++;
-    if (!seen || Date.parse(s.modified) > Date.parse(seen.latest.modified)) byChange.set(c, { change: c, latest: s, sessions: seen ? seen.sessions : 1 });
+  for (const s of [...sessions].sort(SORTS.recent)) {
+    const sum = s.summary;
+    if (!sum) continue;
+    for (const c of new Set(sum.changes ?? [sum.change])) {
+      if (!c) continue;
+      const key = changeHref(s.name, c);
+      const seen = byChange.get(key);
+      if (seen) seen.sessions++;
+      else byChange.set(key, { change: c, latest: s, sessions: 1 });
+    }
   }
-  return [...byChange.values()].sort((a, b) => Date.parse(b.latest.modified) - Date.parse(a.latest.modified));
+  return [...byChange.values()];
 }
 
 /** One session as a row of the Sessions page and Home's lists: its seal and count, then its request, its state in words, and its change. */
-export function sessionRow(s) {
+export function sessionRow(s, { reason = "" } = {}) {
   const st = sessionState(s.summary);
   const { glyph, word, seal, color } = STATES[st];
   const sum = s.summary || {};
   const n = st === "broken" ? sum.violation : st === "review" ? (sum.suspect || 0) + (sum.look || 0) : "";
   return `<a class="srow" data-row href="#/s/${esc(s.id)}" style="--c:${st === "pending" ? "var(--surface-hi)" : color}">
     <span class="sst" aria-hidden="true"><b>${seal}</b>${n ? `<small>${n}</small>` : ""}</span>
-    <span class="stt"><b>${esc(s.title || "Session with no request")}</b><em><span class="stw" style="color:${color}">${glyph} ${esc(word)}</span>${sum.change ? ` · <span aria-hidden="true">◆</span> ${esc(sum.change)}` : ""}</em></span>
+    <span class="stt"><b>${esc(s.title || "Session with no request")}</b><em><span class="stw" style="color:${color}">${glyph} ${esc(word)}</span>${sum.change ? ` · <span aria-hidden="true">◆</span> ${esc(sum.change)}` : ""}</em>${reason ? `<small class="queue-reason">${esc(reason)}</small>` : ""}</span>
     <span class="spj">${esc(s.name)}</span>
     <span class="srt">${s.runtime === "pi" ? "π pi" : "claude"}</span>
     <span class="sn">${sum.active_ms ? dur(sum.active_ms) : "–"}</span>
@@ -984,35 +998,56 @@ function sessionList(shown) {
 
 function heatLevel(n, max) { return n === 0 ? 0 : Math.min(4, Math.ceil((n / Math.max(1, max)) * 4)); }
 
-/** Home: where to go (sessions, telemetry, changes), where you left off, what needs a look, and the range at a glance. */
+/** A journal entry describes the latest session, not the change's current state. */
+function journalStory({ change, latest: s, sessions }) {
+  const sum = s.summary;
+  const st = sessionState(sum);
+  const { glyph, word, color } = STATES[st];
+  const { totals, covers } = sessionUsage(sum.usage);
+  const context = [s.runtime === "pi" ? "pi" : "Claude Code",
+    sum.active_ms == null ? "" : `${dur(sum.active_ms)} active`,
+    sum.processed == null ? "" : `${tok(sum.processed)} tokens`,
+    totals.cost == null ? "" : `${money(totals.cost)} recorded${covers === "pi only" ? " (pi only)" : ""}`].filter(Boolean);
+  return `<article class="card story${st === "broken" || st === "review" ? " hot" : ""}">
+    <header><div class="story-meta">${esc(s.name)} · ${esc(whenOf(s.modified))} · ${plural(sessions, "session", "sessions")}</div><h3>${esc(change)}</h3></header>
+    <div class="story-evidence"><b>${esc(s.title || "Session with no request")}</b>
+      <p>Latest session: <span style="color:${color}">${glyph} ${esc(word)}</span>${st === "broken" || st === "review" ? ` · ${esc(queueReason(sum))}` : ""}</p>
+      <p class="story-meta">${esc(context.join(" · "))}</p></div>
+    <footer><a data-row href="${esc(changeHref(s.name, change))}">Open change →</a><a href="#/s/${esc(s.id)}">Audit session →</a></footer>
+  </article>`;
+}
+
+/** Home: the work journal, recent audits, what needs a look, and the range at a glance. */
 function renderHome() {
   setNav("home");
   const real = state.sessions.filter((s) => !isScratch(s) && originOf(s) === "yours");
   const h = homeView(real, state.range);
   const rangeLabel = coverageLabel(state.range, state.coverage);
   const broken = h.queue.filter((x) => x.state === "broken").length, review = h.queue.length - broken;
-  const changes = changesInFlight(real).slice(0, 5);
+  const changes = changesInFlight(real);
   const recent = [...real].sort(SORTS.recent).slice(0, 6);
   const t = state.telemetry;
   const tf = t ? telemetryFigures(t) : null;
   const tile = (href, kanji, title, big, text, hot) => `<a class="tile${hot ? " hot" : ""}" href="${href}"><span class="tk" aria-hidden="true">${kanji}</span><span class="tt">${title}</span><b>${big}</b><span class="tx">${text}</span><span class="tg">Open →</span></a>`;
-  const queue = h.queue.slice(0, 5).map(({ s }) => sessionRow(s)).join("");
+  const queue = h.queue.slice(0, 5).map(({ s }) => sessionRow(s, { reason: queueReason(s.summary) })).join("");
   const max = Math.max(0, ...h.heat.flat());
   const days = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
   const heat = `<span></span>${Array.from({ length: 12 }, (_, i) => `<span>${i * 2}</span>`).join("")}` + h.heat.map((row, d) => `<span>${days[d]}</span>${row.map((n) => `<i class="l${heatLevel(n, max)}" title="${n} session(s)"></i>`).join("")}`).join("");
   $("detail").innerHTML = `<div class="page home">
-    <div class="hero"><div class="kick">JHON · 監</div><h1>What do you want <em>to look at?</em></h1>
+    <div class="hero"><div class="kick">JHON · 監</div><h1>What Jhon <em>did</em></h1>
       <p class="sub">${state.coverage && state.coverage.capped ? `${real.length} of your sessions among the ${state.coverage.listed} most recent on this machine` : `${real.length} sessions on this machine`}${h.queue.length ? `, ${broken ? `${broken} broke a rule` : ""}${broken && review ? " and " : ""}${review ? `${review} ${review === 1 ? "needs" : "need"} a look` : ""} in ${rangeLabel}` : `, nothing needs a look in ${rangeLabel}`}.</p></div>
-    <div class="tiles">
-      ${tile("#/sessions", "履", "Sessions", real.length, `${h.queue.length ? `${h.queue.length} to review · ` : ""}every session's audit: what it did, what worked, what to look at`, broken)}
-      ${tile("#/telemetry", "測", "Telemetry", tf ? t.events : "…", tf ? `event(s) today${tf.denies ? ` · ${tf.denies} refused` : ""} · what Jhon's guards, commands, and sub-agents did` : state.telemetryError ? `could not read it: ${esc(state.telemetryError)}` : "what Jhon's guards, commands, and sub-agents did", tf && tf.denies)}
-      ${tile("#/changes", "変", "Changes", changes.length, changes.length ? `latest: ${esc(changes[0].change)} · every change across the sessions` : "no change in the audited sessions")}
+    <div class="journal-layout">
+      <section class="work-journal" aria-labelledby="c-h">
+        <div class="ch"><h2 id="c-h">Work journal${jp("記録")}</h2><a href="#/changes">All changes →</a></div>
+        ${changes.length ? changes.slice(0, 5).map(journalStory).join("") : '<p class="empty">No audited session names a change.</p>'}
+      </section>
+      <aside class="journal-aside" aria-label="Review and activity">
+        <section class="card${h.queue.length ? " hot" : ""}" aria-labelledby="q-h"><div class="ch"><h2 id="q-h">Needs a look${jp("待ち")}</h2>${h.queue.length > 5 ? `<a href="#/sessions" data-show-review="${review ? "review" : "broken"}">${review ? "Review sessions" : "Broken rules"} →</a>` : `<a href="#/sessions">All sessions →</a>`}</div><div class="cb slist compact">${queue || '<p class="muted">Nothing to review in this range.</p>'}</div></section>
+        <section class="card" aria-labelledby="cost-h"><div class="ch"><h2 id="cost-h">What it cost${jp("費用")}</h2><a href="#/usage">Usage →</a></div>
+          <div class="cb"><p>${h.sessions > h.pending ? `<strong>${tok(h.processed)}</strong> tokens · <strong>${dur(h.active_ms)}</strong> active` : "No audited usage in this range."}</p><p class="story-meta">${esc(rangeLabel)} · ${h.cost == null ? "no money recorded" : `recorded cost: ${esc(money(h.cost, h.covers))}`}</p></div></section>
+      </aside>
     </div>
-    <div class="cards">
-      <section class="card span2" aria-labelledby="r-h"><div class="ch"><h2 id="r-h">Pick up where you left off${jp("続き")}</h2><a href="#/sessions">All sessions →</a></div><div class="cb slist">${recent.length ? sessionHead + recent.map(sessionRow).join("") : '<p class="muted">No session yet.</p>'}</div></section>
-      <section class="card${h.queue.length ? " hot" : ""}" aria-labelledby="q-h"><div class="ch"><h2 id="q-h">Needs a look${jp("待ち")}</h2>${h.queue.length > 5 ? `<a href="#/sessions" data-show-review>See all ${h.queue.length} →</a>` : ""}</div><div class="cb slist compact">${queue || '<p class="muted">Nothing to review in this range.</p>'}</div></section>
-      <section class="card" aria-labelledby="c-h"><div class="ch"><h2 id="c-h">Changes${jp("変更")}</h2><a href="#/changes">All changes →</a></div><div class="cb">${changes.length ? `<ul class="clist">${changes.map((c) => `<li><a data-row href="${esc(changeHref(c.latest.name, c.change))}"><b><span aria-hidden="true">◆</span> ${esc(c.change)}</b><span>${esc(c.latest.name)} · ${c.sessions} session(s) · ${whenOf(c.latest.modified)}</span></a></li>`).join("")}</ul>` : '<p class="muted">No audited session names a change.</p>'}</div></section>
-    </div>
+    <section class="card home-section" aria-labelledby="r-h"><div class="ch"><h2 id="r-h">Pick up where you left off${jp("続き")}</h2><a href="#/sessions">All sessions →</a></div><div class="cb slist">${recent.length ? sessionHead + recent.map(sessionRow).join("") : '<p class="muted">No session yet.</p>'}</div></section>
     <div class="hrow sub2"><h2>At a glance <span aria-hidden="true">全体</span></h2>
       <div class="range seg" role="group" aria-label="Range">${[["hoy", "Today"], ["7d", "7 days"], ["30d", "30 days"], ["todo", "All"]].map(([v, l]) => `<button type="button" data-range="${v}" aria-pressed="${state.range === v}">${l}</button>`).join("")}</div></div>
     <section class="kpis" aria-label="Figures">
@@ -1021,12 +1056,17 @@ function renderHome() {
       <div><small>Tokens <span aria-hidden="true">量</span></small><b>${tok(h.processed)}</b><em>${h.processed ? pct(h.outside / h.processed) : "0%"} outside changes</em></div>
       <div><small>Broken rules <span aria-hidden="true">破</span></small><b style="color:${h.broken ? "var(--broken)" : "inherit"}">${h.broken}</b><em>${h.brokenChecks.length ? esc(h.brokenChecks.map((c) => c.title.toLowerCase()).join(", ")) : "none"}</em></div>
     </section>
-    ${integrationsCard(state.integrations, state.integrationsError)}
+    <div class="tiles">
+      ${tile("#/sessions", "履", "Sessions", real.length, `${h.queue.length ? `${h.queue.length} to review · ` : ""}every session's audit: what it did, what worked, what to look at`, broken)}
+      ${tile("#/telemetry", "測", "Telemetry", tf ? t.events : "…", tf ? `event(s) today${tf.denies ? ` · ${tf.denies} refused` : ""} · what Jhon's guards, commands, and sub-agents did` : state.telemetryError ? `could not read it: ${esc(state.telemetryError)}` : "what Jhon's guards, commands, and sub-agents did", tf && tf.denies)}
+      ${tile("#/changes", "変", "Changes", changes.length, changes.length ? `latest: ${esc(changes[0].change)} · recent changes across your sessions` : "no change in the audited sessions")}
+    </div>
+    <div class="home-section">${integrationsCard(state.integrations, state.integrationsError)}</div>
     <section class="card" aria-labelledby="h-h"><div class="ch"><h2 id="h-h">Activity${jp("活動")}</h2><span class="ab">sessions per 2h slot</span></div><div class="cb"><div class="heat" role="img" aria-label="Sessions by day and time slot">${heat}</div><div class="hl">less <i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i> more</div></div></section>
   </div>`;
   for (const b of $("detail").querySelectorAll("[data-range]")) b.addEventListener("click", () => { state.range = b.dataset.range; pref.set("range", state.range); renderHome(); });
   const all = $("detail").querySelector("[data-show-review]");
-  if (all) all.addEventListener("click", () => { state.f.state = "review"; });
+  if (all) all.addEventListener("click", () => { state.f.state = all.dataset.showReview; });
 }
 
 /** An error in place of a page, with a retry: a failed read is never shown as nothing. */
@@ -1201,18 +1241,22 @@ async function renderChange(project, name) {
   const here = location.hash.match(CHANGE_ROUTE);
   if (!here || decodeURIComponent(here[1]) !== project || decodeURIComponent(here[2]) !== name) return;
   if (state.changesError && !state.changes) return showError("Could not read the changes", state.changesError, () => { state.changes = null; renderChange(project, name); });
-  const c = state.changes.find((x) => x.project === project && x.name === name);
+  const index = state.changes.findIndex((x) => x.project === project && x.name === name);
+  const c = state.changes[index];
   if (!c) {
     $("detail").innerHTML = `<div class="welcome"><div><span class="seal" aria-hidden="true">無</span><h1>No session names ${esc(name)}</h1><p><a href="#/changes">← Changes</a></p></div></div>`;
     return;
   }
   const f = changeFacts(c);
   const rows = (c.sessions || []).map((x) => sessionRow(state.sessions.find((s) => s.id === x.id) || { ...x, name: c.project })).join("");
-  $("detail").innerHTML = `<div class="page">
-    <div class="hrow"><div><div class="kick"><a href="#/changes">CHANGES</a> · ${esc(c.project)} · 変</div><h1><em>${esc(c.name)}</em></h1>
-      <p class="sub">${(c.sessions || []).length} session(s)${f.route ? ` · route ${esc(f.route)}` : ""}${f.slices ? ` · ${esc(f.slices)}` : ""}${f.run ? ` · last run <span style="color:${f.run.color}">${f.run.mark} ${esc(f.run.text)}</span>` : ""}</p></div></div>
+  const neighbor = (other, label) => other ? `<a class="btn" href="${esc(changeHref(other.project, other.name))}">${label}: ${esc(other.name)}</a>` : "";
+  const neighbors = neighbor(state.changes[index - 1], "← Previous") + neighbor(state.changes[index + 1], "Next →");
+  $("detail").innerHTML = `<div class="page dossier">
+    <div class="hrow dossier-heading"><div><div class="kick"><a href="#/changes">← Changes</a> · ${esc(c.project)} · 変</div><h1><em>${esc(c.name)}</em></h1>
+      <p class="sub">${(c.sessions || []).length} session(s)${f.route ? ` · route ${esc(f.route)}` : ""}${f.slices ? ` · ${esc(f.slices)}` : ""}${f.run ? ` · last run <span style="color:${f.run.color}">${f.run.mark} ${esc(f.run.text)}</span>` : ""}</p></div>
+      ${neighbors ? `<nav class="dossier-nav" aria-label="Other changes">${neighbors}</nav>` : ""}</div>
     ${c.ldd ? lddCard(c.name, c.ldd) : '<p class="muted">Its project no longer holds it as an active change (archived, or gone): its sessions are its history.</p>'}
-    <section class="card" aria-labelledby="cs-h"><div class="ch"><h2 id="cs-h">Sessions${jp("履歴")}</h2><span class="ab">newest first</span></div><div class="cb slist">${sessionHead + rows}</div></section>
+    <section class="card" aria-labelledby="cs-h"><div class="ch"><h2 id="cs-h">Its sessions${jp("履歴")}</h2><span class="ab">newest first · each opens its audit</span></div><div class="cb slist">${rows ? sessionHead + rows : '<p class="empty">No recorded sessions.</p>'}</div></section>
   </div>`;
 }
 
