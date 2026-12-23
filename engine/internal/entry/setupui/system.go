@@ -444,6 +444,7 @@ var SetupKeys = func() []string {
 // among them, whatever its when_off (its manifest's, T58b).
 var Elsewhere = func() map[string]string {
 	e := map[string]string{
+		settings.Dashboard:        "jhon settings set " + settings.Dashboard + " true|false",
 		"pi.profile":              "jhon profile use, or /jhon:profile in the shell",
 		"agents.act_on_announce":  "jhon settings set agents.act_on_announce true|false",
 		"ldd.clean_archived":      "jhon settings set ldd.clean_archived true|false (true by default: a main session's start removes what an archived change left behind that is all on the default branch)",

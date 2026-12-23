@@ -55,7 +55,7 @@ func Reactivate(r Roots, o *Out, k Kept) (code int) {
 		return 1
 	}
 	defer r.endTrackedAttempt(o, &code)
-	if code, ok := activate(r, o, k.Commit, k.Dir, false, false, nil); !ok {
+	if code, ok := activateRelease(r, o, k.Commit, k.Dir, false, false, true, nil); !ok {
 		return code
 	}
 	sessions(o)

@@ -1,0 +1,16 @@
+# Local dashboard
+
+`jhon dashboard` serves the read-only dashboard at `http://127.0.0.1:7480`.
+Use `jhon dashboard --port <n>` to choose another loopback port, or
+`/jhon:dashboard` in the pi shell to open the current session's audit.
+
+The dashboard is on by default. With
+[`components.dashboard = false`](settings.md), `jhon dashboard` exits with
+status 1 and explains how to re-enable it. Sync, update and rollback leave
+existing dashboard processes alone rather than restarting them. Invalid
+settings also prevent starts; `jhon dashboard` reports the settings error.
+
+Turning the setting off does not shut down a server that is already running.
+Press Ctrl-C in the terminal that runs it, or stop a detached dashboard by
+sending SIGTERM to its process. Re-enabling the setting does not start a new
+server by itself.

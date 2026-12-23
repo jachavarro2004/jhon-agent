@@ -51,7 +51,11 @@ func Check(root string) string {
 // release's binary judges it, never this process's, so a release that adds
 // a command or changes the render is checked by its own code.
 func Preflight(release, source string) (string, bool) {
-	out, err := releaseRenderer(release, "--preflight", "--source", sourceOf(release, source)).CombinedOutput()
+	return preflightWithSettings(release, source, "")
+}
+
+func preflightWithSettings(release, source, settingsPath string) (string, bool) {
+	out, err := releaseRenderer(release, settingsPath, "--preflight", "--source", sourceOf(release, source)).CombinedOutput()
 	return Substituted(out), err == nil
 }
 
@@ -66,7 +70,11 @@ func Install(current, source string) bool {
 // instead of this process's: a TUI keeps it in a buffer, `jhon update
 // --json` sends it to stderr. Its stdin is empty.
 func InstallTo(current, source string, stdout, stderr io.Writer) bool {
-	c := releaseRenderer(current, "--install", "--source", sourceOf(current, source))
+	return installWithSettings(current, source, "", stdout, stderr)
+}
+
+func installWithSettings(current, source, settingsPath string, stdout, stderr io.Writer) bool {
+	c := releaseRenderer(current, settingsPath, "--install", "--source", sourceOf(current, source))
 	c.Stdout, c.Stderr = stdout, stderr
 	return statusTo(c.Run(), stderr) == 0
 }
@@ -87,9 +95,12 @@ func sourceOf(release, source string) string {
 
 // releaseRenderer is `<release>/build/jhon render-engine <args>` rooted at
 // the release.
-func releaseRenderer(release string, args ...string) *exec.Cmd {
+func releaseRenderer(release, settingsPath string, args ...string) *exec.Cmd {
 	c := exec.Command(filepath.Join(release, Binary), append([]string{"render-engine"}, args...)...)
 	c.Env = append(os.Environ(), "JHON_ROOT="+release)
+	if settingsPath != "" {
+		c.Env = append(c.Env, "JHON_SETTINGS="+settingsPath)
+	}
 	return c
 }
 

@@ -3,8 +3,6 @@ package cli
 import (
 	"bytes"
 	"fmt"
-	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/release"
-	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/lazyregexp"
 	"io"
 	"net"
 	"os"
@@ -13,9 +11,12 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/release"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/settings"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/version"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/entry/dashboard"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/jscompat"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/lazyregexp"
 )
 
 // `jhon dashboard [--port <n>]` (plan item 14): the read-only
@@ -41,6 +42,9 @@ func runDashboard(argv []string) (int, error) {
 	}
 	if n, err := strconv.Atoi(port); err != nil || n > 65535 {
 		return 1, fmt.Errorf("dashboard: the port should be >= 0 and < 65536, not %s", port)
+	}
+	if err := dashboardLaunchError(); err != nil {
+		return 1, err
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -99,10 +103,26 @@ func runDashboard(argv []string) (int, error) {
 	return 0, nil
 }
 
-// restartDashboards is what `jhon sync` and `jhon update` run once current
-// is switched: a dashboard proven Jhon's from another release is restarted
-// from the new current on its port (dashboard.RestartOlder).
+// dashboardLaunchError checks the owner's effective setting before any
+// listener or running dashboard is touched. Unreadable TOML or an invalid
+// dashboard setting is an error, not an opt-out.
+func dashboardLaunchError() error {
+	on, err := settings.DashboardEnabled(settings.Path())
+	if err != nil {
+		return fmt.Errorf("dashboard: %w", err)
+	}
+	if !on {
+		return fmt.Errorf("dashboard is disabled by %s; enable it with 'jhon settings set %s true'", settings.Dashboard, settings.Dashboard)
+	}
+	return nil
+}
+
+// restartDashboards runs after a successful sync, update or rollback. Check
+// before stopping anything: the target release may predate the switch.
 func restartDashboards(w io.Writer) {
+	if dashboardLaunchError() != nil {
+		return
+	}
 	share := release.Locate().Share
 	cur, err := filepath.EvalSymlinks(filepath.Join(share, "current"))
 	if err != nil {
