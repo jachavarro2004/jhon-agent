@@ -288,6 +288,9 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            that setting is refused before any activation change.
                            Retry setting components.dashboard if a rollback
                            for this installation has it busy.
+                           Without that key, rollback is also refused if the
+                           release cannot be confirmed to respect a Pi or Claude
+                           Code opt-out and existing files are at risk.
   jhon doctor [--remote]   every health check in one command; no network call
                            unless --remote, which compares origin and mirror
                            with HEAD through ls-remote and asks context7's

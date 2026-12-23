@@ -16,6 +16,8 @@ sending SIGTERM to its process. Re-enabling the setting does not start a new
 server by itself.
 
 A rollback is refused before activation if the retained release does not
-recognize an explicitly set dashboard switch, even when it is `true`. If
-changing the switch reports it is busy during rollback, retry after the
-rollback finishes. See [dashboard settings](settings.md).
+recognize an explicitly set dashboard switch, even when it is `true`. With
+no dashboard switch set, rollback can still be refused to protect existing
+files of an explicitly disabled Pi or Claude Code runtime. If changing the
+switch reports it is busy during rollback, retry after the rollback finishes.
+See [dashboard settings](settings.md).
