@@ -34,8 +34,8 @@ var InstallRecord = filepath.Join(".local", "state", "jhon", "install.json")
 // LegacyInstallRecord is where the install record was before T249, relative
 // to HOME: in the cache, which every sandboxed command may write, so a
 // command could name its own folder as Jhon's source checkout there. It is
-// read only to move a record to InstallPath, outside the sandbox, while
-// none is there (ReadInstall).
+// read only outside the sandbox while no record is at InstallPath, either
+// to migrate it or to resolve the source during read-only preflight.
 var LegacyInstallRecord = filepath.Join(".cache", "jhon", "install.json")
 
 // InstallPath is the install record's path for home: in
@@ -73,6 +73,12 @@ func ReadInstall(home string) (Install, bool) {
 	return readInstall(home, WriteInstall)
 }
 
+// ReadInstallReadOnly resolves an install record, including an eligible
+// legacy record, without moving it into the state directory.
+func ReadInstallReadOnly(home string) (Install, bool) {
+	return readInstall(home, nil)
+}
+
 // ReadInstallTracked tracks any legacy migration. mkdir makes and records
 // new directories, and created records the new file even on a write error.
 // Unlike the ordinary writer, it will not replace or follow a destination
@@ -102,10 +108,9 @@ func readInstall(home string, write func(string, Install) error) (Install, bool)
 	return parseInstall(data)
 }
 
-// migrateInstall moves the legacy install record of home to InstallPath
-// (ReadInstall), and is the record it wrote; ok is false inside the
-// sandbox, with no legacy record or a malformed one, and when the write
-// fails.
+// migrateInstall reads the legacy install record of home and moves it to
+// InstallPath unless write is nil. It rejects legacy records inside the
+// sandbox and does not return a record if a requested write fails.
 func migrateInstall(home string, write func(string, Install) error) (Install, bool) {
 	if os.Getenv("JHON_IN_SANDBOX") == "1" || home == "" {
 		return Install{}, false
@@ -117,7 +122,7 @@ func migrateInstall(home string, write func(string, Install) error) (Install, bo
 		return Install{}, false
 	}
 	r, ok := parseInstall(data)
-	if !ok || write(home, r) != nil {
+	if !ok || write != nil && write(home, r) != nil {
 		return Install{}, false
 	}
 	return r, true

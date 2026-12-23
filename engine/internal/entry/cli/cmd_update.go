@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/release"
@@ -225,17 +226,20 @@ func devBuild(current string, check, asJSON bool) int {
 func rollBack(current string, flush func()) int {
 	o := out()
 	roots := release.SetupRoots()
-	k, ok := update.Previous(roots, current)
-	if ok {
-		unlock, err := roots.PrepareRollback(k)
+	before := readRollbackCurrent(roots)
+	selectKept := func() (release.Kept, bool) { return update.Previous(roots, current) }
+	k, ok := selectKept()
+	if !ok {
+		unlock, err := roots.LockExistingRollback()
 		if err != nil {
 			return o.Die(err.Error())
 		}
 		defer unlock()
-	}
-	flush()
-	r, tx := release.Locate().BeginActivation()
-	if !ok {
+		if !before.unchanged() {
+			return o.Die(errRollbackSelectionChanged.Error())
+		}
+		flush()
+		r, tx := release.Locate().BeginActivation()
 		active := current
 		for _, k := range release.KeptReleases(r) {
 			if k.Active {
@@ -259,17 +263,25 @@ func rollBack(current string, flush func()) int {
 		}
 		return 0
 	}
-	from := current
-	for _, a := range release.KeptReleases(r) {
-		if a.Active {
-			from = a.Version
-		}
+	from := activeTUIVersion(roots, current)
+	var preflightLines, preflightErrors bytes.Buffer
+	p, unlock, err := prepareRetainedRollback(roots, before, k, selectKept, &release.Out{W: &preflightLines, E: &preflightErrors})
+	if err != nil {
+		return o.Die(err.Error())
 	}
 	fmt.Fprintf(o.W, "rolling back jhon %s -> %s\n", from, k.Version)
+	if p == nil {
+		o.W.Write(preflightLines.Bytes())
+		o.E.Write(preflightErrors.Bytes())
+		return 1
+	}
+	defer unlock()
+	flush()
+	r, tx := release.Locate().BeginActivation()
 	var activationLines, toolLines bytes.Buffer
 	buffered := *o
 	buffered.W = &activationLines
-	if code := release.Reactivate(r, &buffered, k); code != 0 {
+	if code := p.Reactivate(r, &buffered); code != 0 {
 		_ = tx.Finish(false) // Reactivate already reported its recovery errors.
 		o.W.Write(activationLines.Bytes())
 		return code
@@ -330,6 +342,8 @@ type tuiUpdater struct {
 	flush    func()
 	pending  *tuiActivation
 	undoErr  error // a failed, already-settled undo must not retry as a standalone rollback
+
+	rollbackUnlock func() // retained by the update wizard through core and tool settlement
 	// When there is no core update, run the tools alone on intentional
 	// exit unless Change setup already ran the selected tool installs.
 	then, running string
@@ -424,9 +438,17 @@ func (u *tuiUpdater) Update(rel setupui.Release) error {
 	return nil
 }
 
+func (u *tuiUpdater) releaseRollbackLock() {
+	if unlock := u.rollbackUnlock; unlock != nil {
+		u.rollbackUnlock = nil
+		unlock()
+	}
+}
+
 func (u *tuiUpdater) Rollback(version string) error {
 	u.then = ""
 	if a := u.takeActivation(); a != nil {
+		defer u.releaseRollbackLock()
 		// Roll back from the provisional Update screen by undoing that
 		// attempt, not by installing another core over its recovery state
 		// or choosing a predecessor of the tool links it replaced.
@@ -436,24 +458,36 @@ func (u *tuiUpdater) Rollback(version string) error {
 	if u.undoErr != nil {
 		return u.undoErr
 	}
-	k, ok := update.Find(u.r, version)
+	before := readRollbackCurrent(u.r)
+	selectKept := func() (release.Kept, bool) { return update.Find(u.r, version) }
+	k, ok := selectKept()
 	if !ok {
 		return fmt.Errorf("jhon %s is not kept on disk; nothing was changed", version)
 	}
-	unlock, err := u.r.PrepareRollback(k)
+	var diagnostics bytes.Buffer
+	p, unlock, err := prepareRetainedRollback(u.r, before, k, selectKept, &release.Out{W: &diagnostics, E: &diagnostics})
 	if err != nil {
 		return err
 	}
-	defer unlock()
+	if p == nil {
+		return errors.New(strings.TrimSpace(diagnostics.String()))
+	}
+	keepLock := false
+	defer func() {
+		if !keepLock {
+			unlock()
+		}
+	}()
 	u.flushQueue()
 	r, attempt := u.beginActivation()
-	if release.Reactivate(r, attempt.output(), k) != 0 {
+	if p.Reactivate(r, attempt.output()) != 0 {
 		return attempt.activationError()
 	}
 	attempt.success = "rolled back to jhon " + k.Version
 	if _, err := applyToolRollbacks(&attempt.toolLines, attempt.prepareTools); err != nil {
 		return attempt.abort(err)
 	}
+	u.rollbackUnlock, keepLock = unlock, true
 	u.pending = attempt
 	return nil
 }

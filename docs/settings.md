@@ -30,13 +30,35 @@ a release that is confirmed to recognize the option. Fix malformed settings
 before retrying a rollback to an older release. `JHON_SETTINGS=/dev/null`
 still means empty settings.
 
-While a rollback activates a retained release, `jhon settings set
-components.dashboard …` for the same installation reports that the setting
-is busy instead of waiting. Retry when the rollback finishes. The commands
-coordinate on the existing installation directory without creating a lock
-file. This does not coordinate with manual edits, older binaries, or commands
-using a different installation directory, even if they name the same
-settings file. Rollback refuses to proceed if the filesystem cannot lock
-the installation directory.
+Settings edits, migration, retired-key cleanup, setup, sync, and retained
+rollback coordinate on the settings file, not the installation directory or
+`HOME`. A writer addressing the same file through a symlink can also report
+that settings are busy; retry when the other operation finishes. A different
+settings file is not blocked. Writes to hard-linked settings are refused
+because an atomic rewrite cannot preserve that alias. A retained release
+confirmed to recognize `components.dashboard` can still read hard-linked
+settings or settings in a read-only directory when rolling back, and so can a
+sync that has nothing to migrate. Both still honor existing settings locks. An at-risk rollback must acquire the settings
+lock even if no lock file exists yet.
+
+Rollbacks using different settings files can run read-only preflight checks in
+parallel. Jhon creates `.jhon-rollback.lock` in the installation only after a
+retained target passes preflight, never when no target is kept or preflight
+fails. An incompatible rollback refuses before creating either lock file.
+Before activating, Jhon rechecks the active release, selected target, and live
+settings under the installation lock. It holds the lock through activation and
+recovery or acceptance. Like settings lock files, this is persistent coordination
+metadata, not a record of a rollback in progress.
+
+Jhon uses persistent `.jhon-settings-*.lock` files beside the settings file
+(or in an existing ancestor when its directory does not yet exist). Don't
+remove these files while Jhon is in use. Advisory locks on them are released
+when the holding process exits, even on a crash. The filesystem must support
+POSIX record locks. On NFS, enable locking and use coherent lookups for new
+entries (for Linux clients, `lookupcache=positive` or `lookupcache=none` avoids
+stale negative lookups during initial creation). This does not coordinate
+manual edits or older Jhon versions. A read-only installation directory does
+not prevent settings edits. In a writable settings directory, an atomic edit
+can replace a readable file with mode `0400` while preserving that mode.
 
 See [the dashboard guide](dashboard.md) for launch and stop behavior.

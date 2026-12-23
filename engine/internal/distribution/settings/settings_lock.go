@@ -23,6 +23,16 @@ func LockFile(path string) (func(), error) {
 	return takeSettingsLock(path, true)
 }
 
+// LockExistingFile uses the same lock and file validation without creating
+// coordination metadata. An absent file returns a no-op unlock.
+func LockExistingFile(path string) (func(), error) {
+	unlock, err := takeSettingsLock(path, false)
+	if errors.Is(err, os.ErrNotExist) {
+		return func() {}, nil
+	}
+	return unlock, err
+}
+
 // SettingsLock holds the named entry (which editors atomically replace) and
 // each final-component symlink target (which editors read). Directory aliases
 // share the same lock files. Close only after publishing or restoring.

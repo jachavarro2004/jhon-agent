@@ -184,6 +184,10 @@ var BeforeSwitch func(current, release string, o *Out)
 // placed (built) is removed on failure once it is safe to do so. after
 // checks sync's final condition while the previous install can still be restored.
 func activate(r Roots, o *Out, commit, release string, built, tests bool, after func() string) (code int, ok bool) {
+	return activatePrepared(r, o, commit, release, built, tests, after, nil)
+}
+
+func activatePrepared(r Roots, o *Out, commit, release string, built, tests bool, after func() string, preflight *string) (code int, ok bool) {
 	report := r.recoveryReporter(o)
 	removeBuilt := func(report recoveryReporter) {
 		if built {
@@ -226,14 +230,17 @@ func activate(r Roots, o *Out, commit, release string, built, tests bool, after 
 			return failed(out, "failed the preflight")
 		}
 	}
-	if err := checkClaudeMarkdownPreflight(); err != nil {
-		return failed(err.Error(), "failed the preflight")
+	if preflight == nil {
+		if err := checkClaudeMarkdownPreflight(); err != nil {
+			return failed(err.Error(), "failed the preflight")
+		}
+		out, passed := Preflight(release, r.Source)
+		if !passed {
+			return failed(out, "failed the preflight")
+		}
+		preflight = &out
 	}
-	out, ok := Preflight(release, r.Source)
-	if !ok {
-		return failed(out, "failed the preflight")
-	}
-	fmt.Fprintf(o.W, "  %s\n", Last(out))
+	fmt.Fprintf(o.W, "  %s\n", Last(*preflight))
 	current := filepath.Join(r.Share, "current")
 	previous, err := os.Readlink(current)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {

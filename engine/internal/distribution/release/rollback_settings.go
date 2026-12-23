@@ -2,54 +2,111 @@ package release
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
+	"sync"
 	"time"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/integrations"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/settings"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/boundedfile"
 )
 
-// LockDashboardSettings excludes cooperating dashboard writers and rollback
-// using the existing installation directory. It does not create a lock file.
-// A dashboard writer can proceed without a lock if there is no installation;
-// a rollback to an already selected release must acquire it.
-func (r Roots) LockDashboardSettings() (func(), error) {
-	fd, err := syscall.Open(r.Share, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_CLOEXEC, 0)
+// PrepareRollback refuses an incompatible snapshot without creating a lock
+// file. The caller keeps the lock through activation so an at-risk target
+// cannot see a newly incompatible edit. A target confirmed to recognize the
+// key may read a resource that cannot be safely locked for writing.
+func (k Kept) PrepareRollback() (recheck func() error, unlock func(), err error) {
+	path := settings.Path()
+	probe := sync.OnceValues(func() (bool, bool) { return rendererDashboardSupport(k.Dir) })
+	if err := k.checkRollbackSettings(path, probe); err != nil {
+		return nil, nil, err
+	}
+	lock, err := settings.LockForRead(path, func() bool {
+		supports, _ := probe()
+		return supports
+	})
 	if err != nil {
-		return nil, fmt.Errorf("cannot lock dashboard settings: %w", err)
+		return nil, nil, err
 	}
-	if err := syscall.Flock(fd, syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		_ = syscall.Close(fd)
-		if errors.Is(err, syscall.EWOULDBLOCK) {
-			return nil, errors.New("dashboard settings are busy with another change or rollback; retry")
+	before := readRollbackSettingsState(path)
+	if err := k.checkRollbackSettings(path, probe); err != nil {
+		lock.Close()
+		return nil, nil, err
+	}
+	return func() error {
+		live := readRollbackSettingsState(path)
+		if !before.same(live) {
+			return errors.New("the settings file changed while preparing rollback; retry")
 		}
-		return nil, fmt.Errorf("cannot lock dashboard settings: %w", err)
-	}
-	return func() { _ = syscall.Close(fd) }, nil
+		return k.checkRollbackSettings(path, probe)
+	}, lock.Close, nil
 }
 
-// PrepareRollback takes the lock before reading owner settings. The caller
-// must keep it through activation and invoke it before Locate can migrate.
-func (r Roots) PrepareRollback(k Kept) (func(), error) {
-	unlock, err := r.LockDashboardSettings()
-	if err != nil {
-		return nil, err
+type rollbackSettingsState struct {
+	info os.FileInfo
+	sum  string // empty when absent, /dev/null, or not readable
+}
+
+func readRollbackSettingsState(path string) rollbackSettingsState {
+	info, err := os.Stat(path)
+	s := rollbackSettingsState{info: info}
+	if err != nil || !info.Mode().IsRegular() {
+		return s
 	}
-	if err := k.checkRollbackSettings(); err != nil {
-		unlock()
-		return nil, err
+	// Read through the boundedfile regular-file opener, so an editor
+	// replacing the resource with a FIFO cannot block the recheck.
+	f, err := boundedfile.Open(path)
+	if err != nil {
+		return s
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err == nil {
+		s.sum = string(h.Sum(nil))
+	}
+	return s
+}
+
+func (a rollbackSettingsState) same(b rollbackSettingsState) bool {
+	if a.info == nil || b.info == nil {
+		return a.info == nil && b.info == nil
+	}
+	return os.SameFile(a.info, b.info) && a.info.Mode() == b.info.Mode() &&
+		a.info.Size() == b.info.Size() && a.info.ModTime().Equal(b.info.ModTime()) && a.sum == b.sum
+}
+
+// LockRollback serializes retained activation and rollback of its tools even
+// when callers use different settings resources. Call only after successful
+// read-only preflight.
+func (r Roots) LockRollback() (func(), error) {
+	return r.lockRollback(settings.LockFile)
+}
+
+// LockExistingRollback detects an activation without creating a lock during
+// preflight or a tool-only rollback.
+func (r Roots) LockExistingRollback() (func(), error) {
+	return r.lockRollback(settings.LockExistingFile)
+}
+
+func (r Roots) lockRollback(lock func(string) (func(), error)) (func(), error) {
+	unlock, err := lock(filepath.Join(r.Share, ".jhon-rollback.lock"))
+	if errors.Is(err, settings.ErrBusy) {
+		return nil, errors.New("installation is busy with another rollback; retry")
+	}
+	if err != nil {
+		return nil, fmt.Errorf("cannot lock the installation for rollback: %w", err)
 	}
 	return unlock, nil
 }
 
-func (k Kept) checkRollbackSettings() error {
-	path := settings.Path()
+func (k Kept) checkRollbackSettings(path string, probe func() (supports, rejects bool)) error {
 	info, err := os.Stat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -69,7 +126,7 @@ func (k Kept) checkRollbackSettings() error {
 	if err == nil && !present {
 		return nil
 	}
-	supports, rejects := rendererDashboardSupport(k.Dir)
+	supports, rejects := probe()
 	switch {
 	case supports:
 		return nil
@@ -91,7 +148,7 @@ func rendererDashboardSupport(release string) (supports, rejects bool) {
 	cmd := exec.CommandContext(ctx, filepath.Join(release, Binary), "settings", "get", settings.Dashboard)
 	cmd.Dir = release
 	cmd.Env = append(releaseProbeEnv(), "JHON_ROOT="+release, "JHON_SETTINGS="+os.DevNull,
-		"GIT_DIR="+os.DevNull)
+		"GIT_DIR="+os.DevNull, "JHON_IN_SANDBOX=1")
 	cmd.WaitDelay = time.Second
 	out, err := cmd.CombinedOutput()
 	answer := strings.TrimSpace(string(out))

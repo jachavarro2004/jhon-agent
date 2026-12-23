@@ -50,12 +50,16 @@ func KeptReleases(r Roots) []Kept {
 // activation an install uses (the renderer's preflight, current, the
 // runtime projections). On reported failure activation recovers the prior
 // install; the kept release is never removed.
-func Reactivate(r Roots, o *Out, k Kept) (code int) {
+func Reactivate(r Roots, o *Out, k Kept) int {
+	return reactivate(r, o, k, nil)
+}
+
+func reactivate(r Roots, o *Out, k Kept, preflight *string) (code int) {
 	if !r.beginTrackedAttempt(o) {
 		return 1
 	}
 	defer r.endTrackedAttempt(o, &code)
-	if code, ok := activate(r, o, k.Commit, k.Dir, false, false, nil); !ok {
+	if code, ok := activatePrepared(r, o, k.Commit, k.Dir, false, false, nil, preflight); !ok {
 		return code
 	}
 	sessions(o)
