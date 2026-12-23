@@ -11,6 +11,107 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/update"
 )
 
+func TestRollbackPreservesSettingsForLegacyRenderer(t *testing.T) {
+	for _, tc := range []struct {
+		name, value, probe string
+		settingsChanged    bool
+	}{
+		{"legacy true", "true", "legacy", false},
+		{"legacy false", "false", "legacy", false},
+		{"current false", "false", "modern", false},
+		{"changed during legacy preflight", "false", "legacy", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const choices = "schema = 1\n[runtimes]\nclaude_code = true\npi = false\n[sandbox]\nmode = 'on'\n"
+			home := toolHome(t, choices, "0.2.0", "")
+			setDashboardTestEnv(t, home)
+			t.Chdir(home)
+			t.Setenv("NO_COLOR", "1")
+			path := filepath.Join(home, "settings.toml")
+			t.Setenv("FIXTURE_OWNER_SETTINGS", path)
+			t.Setenv("FIXTURE_RENDERER", tc.probe)
+			t.Setenv("FIXTURE_CHANGE_SETTINGS", fmt.Sprint(tc.settingsChanged))
+			code, stdout, stderr := captureAll(t, []string{"settings", "set", "components.dashboard", tc.value})
+			if code != 0 || stdout != "components.dashboard = "+tc.value+" in ~/settings.toml\n" || stderr != "" {
+				t.Fatalf("settings set = (%d, %q, %q)", code, stdout, stderr)
+			}
+			before, err := os.ReadFile(path)
+			must(t, err)
+
+			share := filepath.Join(home, ".local/share/jhon")
+			var target, active string
+			for i, ver := range []string{"0.1.0", "0.2.0"} {
+				id := strings.Repeat(string("ab"[i]), 40)
+				dir := filepath.Join(share, "releases", id)
+				binary := filepath.Join(dir, release.Binary)
+				must(t, os.MkdirAll(filepath.Dir(binary), 0o755))
+				must(t, os.WriteFile(binary, fmt.Appendf(nil, `#!/bin/sh
+case "$1:$2" in
+version:--json)
+    test "$JHON_SETTINGS" = "$FIXTURE_OWNER_SETTINGS" || exit 8
+    echo '{"version":%q,"commit":%q}';;
+settings:get)
+    test "$JHON_SETTINGS" = /dev/null || exit 9
+    if [ "$FIXTURE_RENDERER" = modern ]; then echo true; exit 0; fi
+    echo 'jhon settings: components.dashboard: unknown key (jhon settings list shows every key)' >&2
+    exit 2;;
+render-engine:--preflight|render-engine:--install)
+    if [ "$FIXTURE_RENDERER" = legacy ]; then
+        if grep -q 'dashboard[[:space:]]*=' "$JHON_SETTINGS"; then
+            echo 'legacy renderer rejected the settings; fell back to detected runtimes'
+            exit 0
+        fi
+        test "$JHON_SETTINGS" != "$FIXTURE_OWNER_SETTINGS" || exit 3
+    else
+        test "$JHON_SETTINGS" = "$FIXTURE_OWNER_SETTINGS" || exit 4
+    fi
+    grep -q 'pi[[:space:]]*=[[:space:]]*false' "$JHON_SETTINGS" || exit 5
+    grep -q 'mode[[:space:]]*=' "$JHON_SETTINGS" || exit 6
+    if [ "$2" = --preflight ]; then
+        if [ "$FIXTURE_CHANGE_SETTINGS" = true ]; then
+            sed 's/^pi = false$/pi = true/' "$FIXTURE_OWNER_SETTINGS" > "$HOME/new-settings"
+            mv "$HOME/new-settings" "$FIXTURE_OWNER_SETTINGS"
+        fi
+        echo ready
+    else echo 'skip: pi (runtimes.pi = false)'; fi;;
+*) exit 7;;
+esac
+`, ver, id), 0o755))
+				if i == 0 {
+					target = dir
+				} else {
+					active = dir
+					must(t, os.Symlink(dir, filepath.Join(share, "current")))
+				}
+			}
+			code, stdout, stderr = captureAll(t, []string{"update", "--rollback"})
+			want := "rolling back jhon 0.2.0 -> 0.1.0\nrelease " + release.Tilde(target) +
+				":\n  ready\n  ok    current -> " + release.Tilde(target) +
+				"\nskip: pi (runtimes.pi = false)\n\nsessions:\n  installed: unknown\n" +
+				"  source: claude agents --json\n  note: no install record (~/state/jhon/install.json): " +
+				"no runtime is installed yet; run `jhon setup` to choose one\n  no stale orchestrator session\n\n" +
+				"activated jhon 0.1.0 from releases/aaaaaaa\nrolled back to jhon 0.1.0\n"
+			wantCode, wantErr, wantCurrent, wantSettings := 0, "", target, string(before)
+			if tc.settingsChanged {
+				wantCode, wantCurrent = 1, active
+				want = "rolling back jhon 0.2.0 -> 0.1.0\nrelease " + release.Tilde(target) + ":\n  ready\n"
+				wantErr = "owner settings changed during rollback; retry with the new settings\n" +
+					"jhon: release " + strings.Repeat("a", 40) + " cannot reuse the rollback renderer settings; nothing was activated\n"
+				wantSettings = strings.ReplaceAll(wantSettings, "pi = false", "pi = true")
+			}
+			if code != wantCode || stdout != want || stderr != wantErr {
+				t.Errorf("rollback = (%d, %q, %q), want (%d, %q, %q)", code, stdout, stderr, wantCode, want, wantErr)
+			}
+			if got, err := os.Readlink(filepath.Join(share, "current")); err != nil || got != wantCurrent {
+				t.Errorf("current = %q (%v), want %q", got, err, wantCurrent)
+			}
+			if after, err := os.ReadFile(path); err != nil || string(after) != wantSettings {
+				t.Errorf("rollback did not preserve owner settings (%v)", err)
+			}
+		})
+	}
+}
+
 func TestInteractiveRollbackRecoversWhenToolRefuses(t *testing.T) {
 	home := toolHome(t, "schema = 1\n\n[runtimes]\nclaude_code = true\npi = false\n", "0.2.0", "")
 	t.Setenv("PATH", t.TempDir())

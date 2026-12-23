@@ -13,24 +13,51 @@ import (
 // fileValues reads and judges a settings file: its values by key, the keys
 // sorted, and the retired keys it holds. An absent file is no values.
 func fileValues(path string) (map[string]any, []string, []Note, error) {
-	b, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return map[string]any{}, nil, nil, nil
-	}
+	doc, err := readSettingsDocument(path)
 	if err != nil {
-		return nil, nil, nil, &FileError{path, []string{err.Error()}}
+		return nil, nil, nil, err
 	}
-	return parse(path, string(b))
+	return validateDocument(path, doc)
 }
 
 // parse judges a settings document: each key against the schema, a retired
 // key as a note (its renamed value read, retired.go), then the rules across
 // keys.
 func parse(path, text string) (map[string]any, []string, []Note, error) {
+	doc, err := decodeSettings(path, text)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return validateDocument(path, doc)
+}
+
+func readSettingsDocument(path string) (map[string]any, error) {
+	b, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, &FileError{path, []string{err.Error()}}
+	}
+	return decodeSettings(path, string(b))
+}
+
+func decodeSettings(path, text string) (map[string]any, error) {
 	var doc map[string]any
 	if _, err := toml.Decode(text, &doc); err != nil {
-		return nil, nil, nil, &FileError{path, []string{err.Error()}}
+		return nil, &FileError{path, []string{err.Error()}}
 	}
+	return doc, nil
+}
+
+func schemaProblem(v any) string {
+	if n, ok := v.(int64); !ok || n != Schema {
+		return fmt.Sprintf("schema: %s is not accepted (accepted: %d)", show(v), Schema)
+	}
+	return ""
+}
+
+func validateDocument(path string, doc map[string]any) (map[string]any, []string, []Note, error) {
 	vals := map[string]any{}
 	var order, problems []string
 	var notes []Note
@@ -38,8 +65,8 @@ func parse(path, text string) (map[string]any, []string, []Note, error) {
 	for _, leaf := range leaves(doc, nil) {
 		key, v := joinKey(leaf.path), leaf.value
 		if key == "schema" {
-			if n, ok := v.(int64); !ok || n != Schema {
-				problems = append(problems, fmt.Sprintf("schema: %s is not accepted (accepted: %d)", show(v), Schema))
+			if problem := schemaProblem(v); problem != "" {
+				problems = append(problems, problem)
 			}
 			continue
 		}

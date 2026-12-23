@@ -183,7 +183,11 @@ var BeforeSwitch func(current, release string, o *Out)
 // to it, and install the runtime projections from it. A release this run
 // placed (built) is removed on failure once it is safe to do so. after
 // checks sync's final condition while the previous install can still be restored.
-func activate(r Roots, o *Out, commit, release string, built, tests bool, after func() string) (code int, ok bool) {
+func activate(r Roots, o *Out, commit, release string, built, tests bool, after func() string) (int, bool) {
+	return activateRelease(r, o, commit, release, built, tests, false, after)
+}
+
+func activateRelease(r Roots, o *Out, commit, release string, built, tests, rollback bool, after func() string) (code int, ok bool) {
 	report := r.recoveryReporter(o)
 	removeBuilt := func(report recoveryReporter) {
 		if built {
@@ -229,7 +233,26 @@ func activate(r Roots, o *Out, commit, release string, built, tests bool, after 
 	if err := checkClaudeMarkdownPreflight(); err != nil {
 		return failed(err.Error(), "failed the preflight")
 	}
-	out, ok := Preflight(release, r.Source)
+	var compat *rollbackSettings
+	var rendererSettings string
+	if rollback {
+		compat, err = rollbackRendererSettings(release)
+		if err != nil {
+			return failed(err.Error(), "cannot prepare the rollback renderer settings")
+		}
+		if compat != nil {
+			rendererSettings = compat.path
+			defer func() {
+				if err := os.Remove(rendererSettings); err != nil && !errors.Is(err, os.ErrNotExist) {
+					report(rendererSettings, err)
+				}
+			}()
+		}
+	}
+	if err := compat.checkOwner(); err != nil {
+		return failed(err.Error(), "cannot reuse the rollback renderer settings")
+	}
+	out, ok := preflightWithSettings(release, r.Source, rendererSettings)
 	if !ok {
 		return failed(out, "failed the preflight")
 	}
@@ -239,9 +262,15 @@ func activate(r Roots, o *Out, commit, release string, built, tests bool, after 
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return failed(err.Error(), "cannot save the previous current link")
 	}
+	if err := compat.checkOwner(); err != nil {
+		return failed(err.Error(), "cannot reuse the rollback renderer settings")
+	}
 	backup, err := saveProjections(release, r.Source)
 	if err != nil {
 		return failed(err.Error(), "cannot save the runtime projections")
+	}
+	if err := compat.checkOwner(); err != nil {
+		return failed(err.Error(), "cannot reuse the rollback renderer settings")
 	}
 	if BeforeSwitch != nil {
 		BeforeSwitch(current, release, o)
@@ -262,7 +291,7 @@ func activate(r Roots, o *Out, commit, release string, built, tests bool, after 
 	}()
 	o.OK("current -> " + Tilde(release))
 	why := ""
-	if !InstallTo(current, r.Source, o.W, o.E) {
+	if !installWithSettings(current, r.Source, rendererSettings, o.W, o.E) {
 		why = "install from the release failed"
 	} else if after != nil {
 		why = after()

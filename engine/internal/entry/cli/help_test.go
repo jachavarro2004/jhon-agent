@@ -151,6 +151,9 @@ func TestHelpSaysWhatTheDashboardIs(t *testing.T) {
 	if !strings.Contains(out, "Esc, g h/s/c/u/m/t, ctrl+k to find, ? for all; Ctrl-C") {
 		t.Errorf("the dashboard's keys miss g u or g m:\n%s", out)
 	}
+	if !strings.Contains(out, "With components.dashboard=false, exit 1 with the\n                           reason; a running dashboard can still be stopped") {
+		t.Errorf("the help does not explain the dashboard setting:\n%s", out)
+	}
 	if strings.Contains(out, "dashboard and telemetry are opt-in") {
 		t.Errorf("the dashboard is still called an opt-in integration:\n%s", out)
 	}
@@ -179,10 +182,11 @@ func TestHelpSaysADashboardFromAnOlderReleaseIsRestarted(t *testing.T) {
 			"                           is left running and said, exit 1\n",
 		"                           as is. A running dashboard proven Jhon's from\n" +
 			"                           another release is restarted from the new one on\n" +
-			"                           its port\n",
+			"                           its port if components.dashboard is on\n",
 		"  jhon update --rollback   re-activate the previous release kept on disk; after\n" +
 			"                           an update or a rollback, a running dashboard proven\n" +
-			"                           Jhon's from another release is restarted on its port\n",
+			"                           Jhon's from another release is restarted on its port\n" +
+			"                           if components.dashboard is on.",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the help misses:\n%s", want)

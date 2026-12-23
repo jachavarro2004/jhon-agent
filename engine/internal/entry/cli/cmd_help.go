@@ -280,8 +280,9 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
   jhon update --rollback   re-activate the previous release kept on disk; after
                            an update or a rollback, a running dashboard proven
                            Jhon's from another release is restarted on its port
-                           and it also links jhon-studio's previous version
-                           again when it is on (with no older jhon kept,
+                           if components.dashboard is on. On rollback, it also
+                           links jhon-studio's previous version again when it
+                           is on (with no older jhon kept,
                            jhon-studio alone)
   jhon doctor [--remote]   every health check in one command; no network call
                            unless --remote, which compares origin and mirror
@@ -413,6 +414,8 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            (in the project, $TMPDIR, /tmp, /var/tmp) works;
                            integrations.engram and codegraph stay true (required);
                            telemetry is opt-in (off by default);
+                           components.dashboard is on by default; false
+                           prevents starts and automatic restarts;
                            integrations.context7 (on by default) mounts
                            context7's hosted documentation server
                            (https://mcp.context7.com/mcp, no key, nothing
@@ -1768,6 +1771,8 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            Jhon's, one from another release is replaced, one
                            from this release left to answer; anything else
                            is left running and said, exit 1
+                           With components.dashboard=false, exit 1 with the
+                           reason; a running dashboard can still be stopped
   jhon mutate <file> --find <text> --replace <text> -- <test command…>
                            the mutation witness: replace the one occurrence,
                            run the test, restore the file byte for byte, run it
@@ -1800,7 +1805,7 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            checked; one off is skipped and its directory left
                            as is. A running dashboard proven Jhon's from
                            another release is restarted from the new one on
-                           its port
+                           its port if components.dashboard is on
                            Before it builds, on your terminal, it
                            offers once to record what runs outside the
                            sandbox in each folder jhon start never saw (each

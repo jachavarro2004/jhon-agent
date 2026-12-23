@@ -44,6 +44,7 @@ func schema() []spec {
 	s := []spec{
 		{key: "runtimes.claude_code", kind: kBool, def: true},
 		{key: "runtimes.pi", kind: kBool, def: true},
+		{key: Dashboard, kind: kBool, def: true},
 	}
 	// The integrations' own keys, integrations.<name>, by their manifests'
 	// order (integrations/<name>/manifest.yaml, T58a): a required one takes
@@ -152,6 +153,9 @@ func schema() []spec {
 // whether or not a manifest names it, since jhon start keeps the
 // connectors out unless it is on (T58c, L1193).
 const Connectors = "claude_code.connectors"
+
+// Dashboard gates starting or replacing the local dashboard server.
+const Dashboard = "components.dashboard"
 
 // manifestKeys are the boolean keys of the manifests which, by Order, a
 // required one taking only true.
