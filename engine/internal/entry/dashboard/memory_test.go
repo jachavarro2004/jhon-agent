@@ -130,6 +130,29 @@ func TestMemoryEngramIsReadThroughItsLocalAPIOnly(t *testing.T) {
 	eqJSON(t, f.paths, want, "only Engram's read endpoints, GET")
 }
 
+// Engram answers 404 with the projects it does hold when asked for one it
+// has never saved for. That is an empty memory, not an Engram that is down.
+func TestMemoryEngramWithoutTheProjectIsAnEmptyMemory(t *testing.T) {
+	engram(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(404)
+		w.Write([]byte(`{"available_projects":["other"],"error":"project not found"}`))
+	})
+	s := serve(t, memoryProjects(t))
+	for query, want := range map[string]string{
+		"":          `{"project":"jhon","total":null,"query":null,"observations":[]}`,
+		"&q=fix+it": `{"project":"jhon","total":null,"query":"fix it","observations":[]}`,
+	} {
+		if r := s.get(t, "/api/memory/engram?project=-home-u-jhon"+query, "GET"); r.status != 200 || r.body != want {
+			t.Errorf("unknown project%s: %d %s, want 200 %s", query, r.status, r.body, want)
+		}
+	}
+	// A 404 that does not list projects is not Engram saying so.
+	engram(t, func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) })
+	if r := s.get(t, "/api/memory/engram?project=-home-u-jhon", "GET"); r.status != 502 || !strings.Contains(r.body, "/observations/recent answered 404") {
+		t.Errorf("a bare 404: %d %s", r.status, r.body)
+	}
+}
+
 func TestMemoryEngramThatDoesNotAnswerIsSaidSo(t *testing.T) {
 	engram(t, func(w http.ResponseWriter, r *http.Request) { http.Error(w, "boom", 500) })
 	s := serve(t, memoryProjects(t))

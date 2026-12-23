@@ -181,3 +181,9 @@ test("◉ keeps the bad role everywhere, as in design/system.md's table: no glyp
   const src = readFileSync(fileURLToPath(new URL("../app.js", import.meta.url)), "utf8");
   assert.ok(!/orth a look/.test(src), "one word for ◉: needs a look");
 });
+
+test("app.css declares the dark scheme and colors the options, so a native select list stays readable", () => {
+  const css = readFileSync(fileURLToPath(new URL("../app.css", import.meta.url)), "utf8");
+  assert.match(css, /(^|\})\s*html\{[^}]*color-scheme:dark/m, "html declares color-scheme: dark");
+  assert.match(css, /\.sel select option\{background:var\(--bg\);color:var\(--ink\)\}/, "the options take the page's surface and ink");
+});

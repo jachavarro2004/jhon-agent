@@ -124,6 +124,10 @@ func memoryDir(projects, dir string) (string, bool) {
 // errNotJSON is an Engram answer that does not decode.
 var errNotJSON = errors.New("Engram answered something that is not JSON")
 
+// errNoEngramProject is Engram's 404 that lists the projects it holds: it has
+// saved nothing for the one asked for.
+var errNoEngramProject = errors.New("Engram holds no such project")
+
 // engramFailure is the 502 body for an Engram request that failed.
 func engramFailure(err error) string {
 	if errors.Is(err, errNotJSON) {
@@ -154,6 +158,12 @@ func engramGet(route string, out any) error {
 	defer res.Body.Close()
 	if res.StatusCode != 200 {
 		p, _, _ := strings.Cut(route, "?")
+		var unknown struct {
+			Projects *[]string `json:"available_projects"`
+		}
+		if res.StatusCode == 404 && json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&unknown) == nil && unknown.Projects != nil {
+			return errNoEngramProject
+		}
 		return fmt.Errorf("%s answered %d", p, res.StatusCode)
 	}
 	if json.NewDecoder(io.LimitReader(res.Body, 16<<20)).Decode(out) != nil {
@@ -194,13 +204,13 @@ func engramList(project, q string) (*jscompat.Object, error) {
 	if q != "" {
 		route = "/search?q=" + url.QueryEscape(q) + "&project=" + p + "&limit=30"
 	}
-	if err := engramGet(route, &items); err != nil {
+	if err := engramGet(route, &items); err != nil && !errors.Is(err, errNoEngramProject) {
 		return nil, err
 	}
 	var stats struct {
 		Total *float64 `json:"total_observations"`
 	}
-	if err := engramGet("/stats?project="+p, &stats); err != nil {
+	if err := engramGet("/stats?project="+p, &stats); err != nil && !errors.Is(err, errNoEngramProject) {
 		return nil, err
 	}
 	out := []any{}

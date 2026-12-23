@@ -20,6 +20,7 @@
   --jp:"Noto Sans CJK JP","Noto Sans JP","Hiragino Sans",sans-serif;
 }
 *{box-sizing:border-box;border-radius:0}
+html{color-scheme:dark}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:13.5px/1.55 var(--ui)}
 :focus-visible{outline:2px solid var(--rosa);outline-offset:2px}
@@ -332,6 +333,7 @@ td code{color:var(--ink)}
 .filters .chip[aria-pressed="true"] small{background:none}
 .sel{font:12px var(--mono);color:var(--soft);display:inline-flex;gap:6px;align-items:center}
 .sel select{background:var(--bg);color:var(--ink);border:1px solid var(--line-strong);font:12px var(--mono);padding:3px 5px}
+.sel select option{background:var(--bg);color:var(--ink)}
 .sel input{accent-color:var(--rosa)}
 .slist{border:1px solid var(--line-strong);background:var(--surface)}
 .card .slist{border:0;background:none;padding:0}
