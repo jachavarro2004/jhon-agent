@@ -24,6 +24,7 @@ func TestRollbackPreservesSettingsForLegacyRenderer(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			const choices = "schema = 1\n[runtimes]\nclaude_code = true\npi = false\n[sandbox]\nmode = 'on'\n"
 			home := toolHome(t, choices, "0.2.0", "")
+			fakeClaude(t)
 			setDashboardTestEnv(t, home)
 			t.Chdir(home)
 			t.Setenv("NO_COLOR", "1")
