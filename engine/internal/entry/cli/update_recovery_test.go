@@ -8,36 +8,57 @@ import (
 	"testing"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/release"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/session"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/update"
 )
 
-func TestRollbackPreservesSettingsForLegacyRenderer(t *testing.T) {
+func TestRollbackChecksDashboardCompatibility(t *testing.T) {
+	const legacy = "cannot roll back to jhon 0.1.0: it does not recognize components.dashboard; the current installation was not changed"
+	const unreadable = "cannot determine whether the settings file contains components.dashboard for jhon 0.1.0; the current installation was not changed"
+	const unverified = "cannot verify that jhon 0.1.0 recognizes components.dashboard; the current installation was not changed"
 	for _, tc := range []struct {
-		name, value, probe string
-		settingsChanged    bool
+		name, extra, probe, refusal string
+		interactive                 bool
 	}{
-		{"legacy true", "true", "legacy", false},
-		{"legacy false", "false", "legacy", false},
-		{"current false", "false", "modern", false},
-		{"changed during legacy preflight", "false", "legacy", true},
+		{"legacy true", "[components]\ndashboard = true\n", "legacy", legacy, false},
+		{"legacy false", "\"components\".'dashboard' = false\n", "legacy", legacy, false},
+		{"interactive legacy false", "[components]\ndashboard = false\n", "legacy", legacy, true},
+		{"compatible false", "[components]\ndashboard = false\n", "modern", "", false},
+		{"absent", "# components.dashboard = false\n", "", "", false},
+		{"unrelated invalid value", "[components]\ndashboard = false\n[shell.appearance]\nascii = 'invalid'\n", "legacy", legacy, false},
+		{"invalid dashboard value", "[components]\ndashboard = 'off'\n", "legacy", legacy, false},
+		{"malformed TOML", "[components]\ndashboard = false\n[broken\n", "legacy", unreadable, false},
+		{"malformed components table", "[[components]]\ndashboard = false\n", "legacy", unreadable, false},
+		{"compatible malformed TOML", "[broken\n", "modern", "", false},
+		{"inconclusive probe", "[components]\ndashboard = false\n", "broken", unverified, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			const choices = "schema = 1\n[runtimes]\nclaude_code = true\npi = false\n[sandbox]\nmode = 'on'\n"
-			home := toolHome(t, choices, "0.2.0", "")
+			text := choices + tc.extra
+			if strings.HasPrefix(tc.extra, "\"components\"") {
+				text = tc.extra + choices // a dotted key at the root of the document
+			}
+			home := toolHome(t, text, "0.2.0", "")
 			fakeClaude(t)
 			setDashboardTestEnv(t, home)
 			t.Chdir(home)
+			t.Setenv("JHON_SOURCE", "")
+			t.Setenv("JHON_IN_SANDBOX", "")
 			t.Setenv("NO_COLOR", "1")
-			path := filepath.Join(home, "settings.toml")
-			t.Setenv("FIXTURE_OWNER_SETTINGS", path)
 			t.Setenv("FIXTURE_RENDERER", tc.probe)
-			t.Setenv("FIXTURE_CHANGE_SETTINGS", fmt.Sprint(tc.settingsChanged))
-			code, stdout, stderr := captureAll(t, []string{"settings", "set", "components.dashboard", tc.value})
-			if code != 0 || stdout != "components.dashboard = "+tc.value+" in ~/settings.toml\n" || stderr != "" {
-				t.Fatalf("settings set = (%d, %q, %q)", code, stdout, stderr)
-			}
-			before, err := os.ReadFile(path)
-			must(t, err)
+			t.Setenv("FIXTURE_OWNER_SETTINGS", filepath.Join(home, "settings.toml"))
+			legacyRecord := filepath.Join(home, session.LegacyInstallRecord)
+			const record = `{"installed_at":"2026-09-25T01:19:40.000Z","commit":"old"}`
+			must(t, os.MkdirAll(filepath.Dir(legacyRecord), 0o755))
+			must(t, os.WriteFile(legacyRecord, []byte(record), 0o600))
+			projection := filepath.Join(home, ".claude", "CLAUDE.md")
+			must(t, os.MkdirAll(filepath.Dir(projection), 0o755))
+			must(t, os.WriteFile(projection, []byte("prior\n"), 0o640))
+			tool := update.Tool{Binary: "fixture"}
+			place := seedTool(t, tool, home, "0.2.0", "0.1.0", "0.2.0")
+			saved := updateToolList
+			t.Cleanup(func() { updateToolList = saved })
+			updateToolList = func() []update.Tool { return []update.Tool{tool} }
 
 			share := filepath.Join(home, ".local/share/jhon")
 			var target, active string
@@ -48,33 +69,34 @@ func TestRollbackPreservesSettingsForLegacyRenderer(t *testing.T) {
 				must(t, os.MkdirAll(filepath.Dir(binary), 0o755))
 				must(t, os.WriteFile(binary, fmt.Appendf(nil, `#!/bin/sh
 case "$1:$2" in
-version:--json)
-    test "$JHON_SETTINGS" = "$FIXTURE_OWNER_SETTINGS" || exit 8
-    echo '{"version":%q,"commit":%q}';;
+version:--json) echo '{"version":%q,"commit":%q}';;
 settings:get)
-    test "$JHON_SETTINGS" = /dev/null || exit 9
-    if [ "$FIXTURE_RENDERER" = modern ]; then echo true; exit 0; fi
-    echo 'jhon settings: components.dashboard: unknown key (jhon settings list shows every key)' >&2
-    exit 2;;
+    test "$3" = components.dashboard && test "$JHON_SETTINGS" = /dev/null || exit 9
+    if [ -e "$XDG_STATE_HOME" ]; then echo migrated-before-probe >> "$HOME/calls"; fi
+    echo probe >> "$HOME/calls"
+    case "$FIXTURE_RENDERER" in
+    modern) echo true;;
+    legacy)
+        echo 'jhon settings: components.dashboard: unknown key (jhon settings list shows every key)' >&2
+        exit 2;;
+    *) exit 7;;
+    esac;;
 render-engine:--preflight|render-engine:--install)
-    if [ "$FIXTURE_RENDERER" = legacy ]; then
-        if grep -q 'dashboard[[:space:]]*=' "$JHON_SETTINGS"; then
-            echo 'legacy renderer rejected the settings; fell back to detected runtimes'
-            exit 0
-        fi
-        test "$JHON_SETTINGS" != "$FIXTURE_OWNER_SETTINGS" || exit 3
+    echo "$2" >> "$HOME/calls"
+    if [ "$FIXTURE_RENDERER" = legacy ] && grep -q 'dashboard.*=' "$JHON_SETTINGS"; then
+        echo 'legacy renderer fell back to runtime detection'
+        exit 0
+    fi
+    if [ "$FIXTURE_RENDERER" = legacy ] && [ "$JHON_SETTINGS" != "$FIXTURE_OWNER_SETTINGS" ]; then
+        echo private-settings >> "$HOME/calls"
     else
         test "$JHON_SETTINGS" = "$FIXTURE_OWNER_SETTINGS" || exit 4
     fi
     grep -q 'pi[[:space:]]*=[[:space:]]*false' "$JHON_SETTINGS" || exit 5
     grep -q 'mode[[:space:]]*=' "$JHON_SETTINGS" || exit 6
-    if [ "$2" = --preflight ]; then
-        if [ "$FIXTURE_CHANGE_SETTINGS" = true ]; then
-            sed 's/^pi = false$/pi = true/' "$FIXTURE_OWNER_SETTINGS" > "$HOME/new-settings"
-            mv "$HOME/new-settings" "$FIXTURE_OWNER_SETTINGS"
-        fi
-        echo ready
-    else echo 'skip: pi (runtimes.pi = false)'; fi;;
+    if [ "$2" = --preflight ]; then echo ready
+    else echo 'skip: pi (runtimes.pi = false)'; echo projected > "$HOME/.claude/CLAUDE.md"; fi;;
+dashboard:*) echo dashboard >> "$HOME/calls";;
 *) exit 7;;
 esac
 `, ver, id), 0o755))
@@ -85,29 +107,128 @@ esac
 					must(t, os.Symlink(dir, filepath.Join(share, "current")))
 				}
 			}
-			code, stdout, stderr = captureAll(t, []string{"update", "--rollback"})
-			want := "rolling back jhon 0.2.0 -> 0.1.0\nrelease " + release.Tilde(target) +
-				":\n  ready\n  ok    current -> " + release.Tilde(target) +
-				"\nskip: pi (runtimes.pi = false)\n\nsessions:\n  installed: unknown\n" +
-				"  source: claude agents --json\n  note: no install record (~/state/jhon/install.json): " +
-				"no runtime is installed yet; run `jhon setup` to choose one\n  no stale orchestrator session\n\n" +
-				"activated jhon 0.1.0 from releases/aaaaaaa\nrolled back to jhon 0.1.0\n"
-			wantCode, wantErr, wantCurrent, wantSettings := 0, "", target, string(before)
-			if tc.settingsChanged {
-				wantCode, wantCurrent = 1, active
-				want = "rolling back jhon 0.2.0 -> 0.1.0\nrelease " + release.Tilde(target) + ":\n  ready\n"
-				wantErr = "owner settings changed during rollback; retry with the new settings\n" +
-					"jhon: release " + strings.Repeat("a", 40) + " cannot reuse the rollback renderer settings; nothing was activated\n"
-				wantSettings = strings.ReplaceAll(wantSettings, "pi = false", "pi = true")
+
+			wantCurrent, wantProjection, wantTool := active, "prior\n", "0.2.0"
+			wantCalls := ""
+			if tc.probe != "" {
+				wantCalls = "probe\n"
 			}
-			if code != wantCode || stdout != want || stderr != wantErr {
-				t.Errorf("rollback = (%d, %q, %q), want (%d, %q, %q)", code, stdout, stderr, wantCode, want, wantErr)
+			if tc.interactive {
+				u := &tuiUpdater{r: release.Roots{Share: share}, locate: release.Locate}
+				if err := u.Rollback("0.1.0"); err == nil || err.Error() != tc.refusal {
+					t.Errorf("interactive rollback: %v, want %q", err, tc.refusal)
+				}
+				must(t, u.FinishUpdate(true))
+			} else {
+				code, stdout, stderr := captureAll(t, []string{"update", "--rollback"})
+				wantCode, wantOut, wantErr := 1, "", "jhon: "+tc.refusal+"\n"
+				if tc.refusal == "" {
+					wantCode, wantErr = 0, ""
+					wantOut = "rolling back jhon 0.2.0 -> 0.1.0\nrelease " + release.Tilde(target) +
+						":\n  ready\n  ok    current -> " + release.Tilde(target) +
+						"\nskip: pi (runtimes.pi = false)\n\nsessions:\n  installed old at 2026-09-25T01:19:40.000Z\n" +
+						"  source: claude agents --json\n  no stale orchestrator session\n\n" +
+						"activated jhon 0.1.0 from releases/aaaaaaa\nrolled back to jhon 0.1.0\n" +
+						"rolled back fixture 0.2.0 -> 0.1.0\n"
+					wantCurrent, wantProjection, wantTool = target, "projected\n", "0.1.0"
+					wantCalls += "--preflight\n--install\n"
+				}
+				if code != wantCode || stdout != wantOut || stderr != wantErr {
+					t.Errorf("rollback = (%d, %q, %q), want (%d, %q, %q)", code, stdout, stderr, wantCode, wantOut, wantErr)
+				}
 			}
-			if got, err := os.Readlink(filepath.Join(share, "current")); err != nil || got != wantCurrent {
-				t.Errorf("current = %q (%v), want %q", got, err, wantCurrent)
+			for path, want := range map[string]string{
+				filepath.Join(share, "current"): wantCurrent,
+				place.Link:                      filepath.Join(place.Dir, wantTool, "bin", tool.Binary),
+			} {
+				if got, err := os.Readlink(path); err != nil || got != want {
+					t.Errorf("%s = %q (%v), want %q", path, got, err, want)
+				}
 			}
-			if after, err := os.ReadFile(path); err != nil || string(after) != wantSettings {
-				t.Errorf("rollback did not preserve owner settings (%v)", err)
+			for path, want := range map[string]string{
+				legacyRecord:                         record,
+				filepath.Join(home, "settings.toml"): text,
+				projection:                           wantProjection,
+				filepath.Join(home, "calls"):         wantCalls,
+			} {
+				if got, err := os.ReadFile(path); err != nil || string(got) != want {
+					t.Errorf("%s = %q (%v), want %q", path, got, err, want)
+				}
+			}
+			if _, err := os.Stat(filepath.Join(home, "state")); tc.refusal != "" && !os.IsNotExist(err) {
+				t.Errorf("refused rollback touched the install state: %v", err)
+			} else if tc.refusal == "" && err != nil {
+				t.Errorf("ordinary rollback did not migrate install state: %v", err)
+			}
+		})
+	}
+}
+
+func TestRollbackNonRegularSettingsSource(t *testing.T) {
+	const refusal = "cannot read the settings file for rollback to jhon 0.1.0; the current installation was not changed"
+	for _, tc := range []struct {
+		name, source, refusal string
+		interactive           bool
+	}{
+		{"null device", os.DevNull, "", false},
+		{"interactive null device", os.DevNull, "", true},
+		{"directory", t.TempDir(), refusal, false},
+		{"interactive directory", t.TempDir(), refusal, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := toolHome(t, "", "0.2.0", "")
+			setDashboardTestEnv(t, home)
+			t.Chdir(home)
+			t.Setenv("JHON_SOURCE", "")
+			t.Setenv("JHON_IN_SANDBOX", "")
+			t.Setenv("JHON_SETTINGS", tc.source)
+			saved := updateToolList
+			t.Cleanup(func() { updateToolList = saved })
+			updateToolList = func() []update.Tool { return nil }
+			share := filepath.Join(home, ".local/share/jhon")
+			dirs := map[string]string{}
+			for ver, c := range map[string]string{"0.1.0": "a", "0.2.0": "b"} {
+				id := strings.Repeat(c, 40)
+				dirs[ver] = filepath.Join(share, "releases", id)
+				binary := filepath.Join(dirs[ver], release.Binary)
+				must(t, os.MkdirAll(filepath.Dir(binary), 0o755))
+				must(t, os.WriteFile(binary, fmt.Appendf(nil, `#!/bin/sh
+case "$1:$2" in
+version:--json) echo '{"version":%q,"commit":%q}';;
+settings:get) echo true;;
+render-engine:*) test "$JHON_SETTINGS" = /dev/null || exit 4; echo ready;;
+esac
+`, ver, id), 0o755))
+			}
+			current := filepath.Join(share, "current")
+			must(t, os.Symlink(dirs["0.2.0"], current))
+
+			if tc.interactive {
+				u := &tuiUpdater{r: release.Roots{Share: share}, locate: release.Locate}
+				got := ""
+				if err := u.Rollback("0.1.0"); err != nil {
+					got = err.Error()
+				}
+				if got != tc.refusal {
+					t.Errorf("interactive rollback = %q, want %q", got, tc.refusal)
+				}
+				must(t, u.FinishUpdate(true))
+			} else {
+				code, stdout, stderr := captureAll(t, []string{"update", "--rollback"})
+				if tc.refusal != "" {
+					if code != 1 || stdout != "" || stderr != "jhon: "+tc.refusal+"\n" {
+						t.Errorf("rollback = (%d, %q, %q), want refusal %q", code, stdout, stderr, tc.refusal)
+					}
+				} else if code != 0 || stderr != "" || !strings.HasSuffix(stdout, "\nrolled back to jhon 0.1.0\n") {
+					t.Errorf("rollback = (%d, %q, %q), want success", code, stdout, stderr)
+				}
+			}
+			want := dirs["0.1.0"]
+			if tc.refusal != "" {
+				want = dirs["0.2.0"]
+			}
+			if got, err := os.Readlink(current); err != nil || got != want {
+				t.Errorf("current = %q (%v), want %q", got, err, want)
 			}
 		})
 	}

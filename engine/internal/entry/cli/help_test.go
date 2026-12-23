@@ -187,6 +187,9 @@ func TestHelpSaysADashboardFromAnOlderReleaseIsRestarted(t *testing.T) {
 			"                           an update or a rollback, a running dashboard proven\n" +
 			"                           Jhon's from another release is restarted on its port\n" +
 			"                           if components.dashboard is on.",
+		"                           If the settings file sets components.dashboard to\n" +
+			"                           true or false, a release that does not recognize\n" +
+			"                           that setting is refused before any activation change.\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the help misses:\n%s", want)
