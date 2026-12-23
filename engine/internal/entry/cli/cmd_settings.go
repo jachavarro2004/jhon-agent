@@ -104,15 +104,6 @@ func runSettings(argv []string) (int, error) {
 		if asJSON {
 			return settingsUsageError("set takes no --json")
 		}
-		if settings.IsDashboardKey(args[0]) {
-			unlock, err := release.SetupRoots().LockDashboardSettings()
-			switch {
-			case err == nil:
-				defer unlock()
-			case !errors.Is(err, os.ErrNotExist):
-				return settingsFileError(err)
-			}
-		}
 		v, err := settings.Set(path, args[0], args[1])
 		if err != nil {
 			return settingsInvalid(err)
@@ -128,11 +119,16 @@ func runSettings(argv []string) (int, error) {
 		if len(args) != 0 {
 			return settingsUsageError("migrate takes no argument")
 		}
-		rep, err := migrate(path)
+		lock, err := settings.Lock(path)
+		if err != nil {
+			return settingsFileError(err)
+		}
+		defer lock.Close()
+		rep, err := lock.Migrate(migrationSources(), integrationEvidence(), time.Now())
 		if err != nil {
 			return 1, err
 		}
-		clean, err := settings.Cleanup(path, time.Now())
+		clean, err := lock.Cleanup(time.Now())
 		if err != nil {
 			return settingsFileError(err)
 		}
