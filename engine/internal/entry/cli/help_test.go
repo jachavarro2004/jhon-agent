@@ -189,7 +189,9 @@ func TestHelpSaysADashboardFromAnOlderReleaseIsRestarted(t *testing.T) {
 			"                           if components.dashboard is on.",
 		"                           If the settings file sets components.dashboard to\n" +
 			"                           true or false, a release that does not recognize\n" +
-			"                           that setting is refused before any activation change.\n",
+			"                           that setting is refused before any activation change.\n" +
+			"                           Retry setting components.dashboard if a rollback\n" +
+			"                           for this installation has it busy.\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the help misses:\n%s", want)

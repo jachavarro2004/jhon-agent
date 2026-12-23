@@ -33,6 +33,13 @@ func DashboardEnabled(path string) (bool, error) {
 	return s.def == true, nil
 }
 
+// IsDashboardKey recognizes CLI spellings of the dashboard setting using
+// the same key normalization as Set.
+func IsDashboardKey(key string) bool {
+	segs, err := splitKey(key)
+	return err == nil && joinKey(segs) == Dashboard
+}
+
 // HasDashboardSetting reports whether the TOML document contains the key,
 // regardless of its value or whether other settings pass schema validation.
 // A document that cannot be decoded is not evidence that the key is absent.

@@ -657,7 +657,11 @@ func unpack(o *Out, artifact string, f *os.File, dir string) string {
 
 // stamp is the commit and version the release's binary carries.
 func stamp(release string) (commit, ver string) {
-	b, err := exec.Command(filepath.Join(release, Binary), "version", "--json").Output()
+	cmd := exec.Command(filepath.Join(release, Binary), "version", "--json")
+	// Retained binaries also dispatch ordinary CLI startup. A version
+	// lookup must not flush the caller's Engram queue before eligibility.
+	cmd.Env = releaseProbeEnv()
+	b, err := cmd.Output()
 	if err != nil {
 		return "", ""
 	}

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"sync"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/release"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/settings"
@@ -42,6 +43,7 @@ func init() { register("update", runUpdate) }
 const updateUsage = "usage: jhon update [--check] [--json] | jhon update --rollback\n"
 
 func runUpdate(argv []string) (int, error) {
+	flush := sync.OnceFunc(func() { flushEngramQueue("") })
 	check, asJSON, rollback := false, false, false
 	for _, a := range argv {
 		switch a {
@@ -52,27 +54,30 @@ func runUpdate(argv []string) (int, error) {
 		case "--rollback":
 			rollback = true
 		default:
+			flush()
 			fmt.Fprintf(wordsErr, "jhon update: unknown argument: %s\n%s", a, updateUsage)
 			return 2, nil
 		}
 	}
 	if rollback && (check || asJSON) {
+		flush()
 		fmt.Fprintf(wordsErr, "jhon update: --rollback takes no other option\n%s", updateUsage)
 		return 2, nil
 	}
 	c := update.New()
 	if rollback {
-		return rollBack(c.Current), nil
+		return rollBack(c.Current, flush), nil
 	}
+	if !update.IsDev(c.Current) && !check && !asJSON && isTerminal(os.Stdin) && isTerminal(os.Stdout) {
+		return updateTUI(c, flush)
+	}
+	flush()
 	if update.IsDev(c.Current) {
 		return devBuild(c.Current, check, asJSON), nil
 	}
 	if check {
 		// Locate can migrate a legacy install record. A check needs no roots.
 		return updatePlain(release.Roots{}, c, true, asJSON), nil
-	}
-	if !asJSON && isTerminal(os.Stdin) && isTerminal(os.Stdout) {
-		return updateTUI(c)
 	}
 	return updatePlain(release.Locate(), c, false, asJSON), nil
 }
@@ -217,14 +222,18 @@ func devBuild(current string, check, asJSON bool) int {
 // settings compatibility before activation, then link each released tool's
 // previous version again (T242). With no older jhon kept, the tools still
 // roll back; with nothing to roll back at all, it says so and exits 1.
-func rollBack(current string) int {
+func rollBack(current string, flush func()) int {
 	o := out()
-	k, ok := update.Previous(release.SetupRoots(), current)
+	roots := release.SetupRoots()
+	k, ok := update.Previous(roots, current)
 	if ok {
-		if err := k.CheckRollbackSettings(); err != nil {
+		unlock, err := roots.PrepareRollback(k)
+		if err != nil {
 			return o.Die(err.Error())
 		}
+		defer unlock()
 	}
+	flush()
 	r, tx := release.Locate().BeginActivation()
 	if !ok {
 		active := current
@@ -277,17 +286,34 @@ func rollBack(current string) int {
 }
 
 // updateTUI opens the setup TUI's update screens on the real updater.
-func updateTUI(c *update.Client) (int, error) {
+func updateTUI(c *update.Client, flush func()) (int, error) {
 	p, desktop := palette.Current()
 	// Finding the available actions needs only Share. Resolve (and track
 	// any migration of) the source record when an activation is attempted.
 	r := release.SetupRoots()
-	u := &tuiUpdater{c: c, r: r, locate: release.Locate}
+	u := &tuiUpdater{c: c, r: r, locate: release.Locate, flush: flush}
 	sys := newTUISystem(u)
+	sys.Updates = queuedTUIUpdater{u}
+	install := sys.Install
+	sys.Install = func(c setupui.Choices) error {
+		u.flushQueue() // Change setup chose an install, not a rollback.
+		return install(c)
+	}
 	if err := setupui.Run(os.Stdin, os.Stdout, sys, setupui.ModeUpdate, setupui.Colors(palette.Semantic(p, desktop))); err != nil {
 		return die(err.Error())
 	}
 	return 0, nil
+}
+
+// queuedTUIUpdater also handles an accepted tool-only update; merely opening
+// the wizard or refusing a retained rollback must leave the queue alone.
+type queuedTUIUpdater struct{ *tuiUpdater }
+
+func (u queuedTUIUpdater) FinishUpdate(accept bool) error {
+	if accept && u.then == "update" {
+		u.flushQueue()
+	}
+	return u.tuiUpdater.FinishUpdate(accept)
 }
 
 // tuiUpdater is setupui's Updater on internal/distribution/update: Latest also downloads
@@ -301,11 +327,18 @@ type tuiUpdater struct {
 	artifact string
 	fetchErr error
 	locate   func() release.Roots
+	flush    func()
 	pending  *tuiActivation
 	undoErr  error // a failed, already-settled undo must not retry as a standalone rollback
 	// When there is no core update, run the tools alone on intentional
 	// exit unless Change setup already ran the selected tool installs.
 	then, running string
+}
+
+func (u *tuiUpdater) flushQueue() {
+	if u.flush != nil {
+		u.flush()
+	}
 }
 
 func (u *tuiUpdater) close() error {
@@ -377,6 +410,7 @@ func (u *tuiUpdater) Update(rel setupui.Release) error {
 	if u.artifact == "" {
 		return errors.New("no verified release to install")
 	}
+	u.flushQueue()
 	r, attempt := u.beginActivation()
 	previous := activeTUIVersion(r, rel.Current)
 	if release.InstallArtifact(r, attempt.output(), u.artifact) != 0 {
@@ -406,9 +440,12 @@ func (u *tuiUpdater) Rollback(version string) error {
 	if !ok {
 		return fmt.Errorf("jhon %s is not kept on disk; nothing was changed", version)
 	}
-	if err := k.CheckRollbackSettings(); err != nil {
+	unlock, err := u.r.PrepareRollback(k)
+	if err != nil {
 		return err
 	}
+	defer unlock()
+	u.flushQueue()
 	r, attempt := u.beginActivation()
 	if release.Reactivate(r, attempt.output(), k) != 0 {
 		return attempt.activationError()
