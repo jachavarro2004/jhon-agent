@@ -715,3 +715,67 @@ esac
 	must(t, u.FinishUpdate(false))
 	assertRestored(t)
 }
+
+// A rollback refused because no older release is kept says nothing was
+// changed, so the Engram queue must still be there and Engram is not called.
+func TestRollbackWithoutTargetKeepsQueue(t *testing.T) {
+	home := toolHome(t, "schema = 1\n", "0.2.0", "")
+	setDashboardTestEnv(t, home)
+	t.Setenv("TMPDIR", t.TempDir())
+	t.Setenv(rollbackChild, "1")
+	t.Setenv("NO_COLOR", "1")
+	t.Setenv("ROLLBACK_VERSION", "0.2.0")
+	t.Setenv("ROLLBACK_OWNER_SETTINGS", filepath.Join(home, "settings.toml"))
+	repo := filepath.Join(home, "repo")
+	if b, err := exec.Command("git", "init", "-q", repo).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, b)
+	}
+	queued := filepath.Join(repo, ".git", "jhon", "engram-queue", "20261123T120000.000000000Z-c1.json")
+	record := fmt.Sprintf(`{"title":"ldd state: c1","topic":"ldd-state/c1","content":"**What**: the LDD state of change c1, a synthetic record","project":%q}`, repo)
+	syncPut(t, queued, record)
+	engram := filepath.Join(home, "engram")
+	syncPut(t, engram, "#!/bin/sh\necho saved >> \"$HOME/engram.calls\"\n")
+	must(t, os.Chmod(engram, 0o700))
+	t.Setenv("JHON_ENGRAM", engram)
+	active := filepath.Join(home, ".local/share/jhon/releases", strings.Repeat("b", 40))
+	bin := filepath.Join(active, release.Binary)
+	syncPut(t, bin, fmt.Sprintf("#!/bin/sh\necho '{\"version\":\"0.2.0\",\"commit\":%q}'\n", filepath.Base(active)))
+	must(t, os.Chmod(bin, 0o700))
+	must(t, os.Symlink(active, filepath.Join(home, ".local/share/jhon/current")))
+	exe, err := os.Executable()
+	must(t, err)
+	cmd := exec.Command(exe, "-test.run=^TestRollbackSubprocess$", "--", "update", "--rollback")
+	cmd.Dir = repo
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	_ = cmd.Run()
+	if want := "jhon: no release older than jhon 0.2.0 is kept; nothing was changed\n"; cmd.ProcessState.ExitCode() != 1 || stdout.Len() != 0 || stderr.String() != want {
+		t.Errorf("rollback = (%d, %q, %q), want (1, empty, %q)", cmd.ProcessState.ExitCode(), stdout.String(), stderr.String(), want)
+	}
+	syncContents(t, queued, record)
+	syncAbsent(t, filepath.Join(home, "engram.calls"))
+}
+
+// PRESERVE: a rollback with no older jhon that does roll a tool back still
+// delivers the queued Engram records, once.
+func TestRollbackThatRollsAToolBackStillFlushesTheQueue(t *testing.T) {
+	home := toolHome(t, studioOn, "0.5.0", "0.2.0", "0.1.0", "0.2.0")
+	repo := filepath.Join(home, "repo")
+	if b, err := exec.Command("git", "init", "-q", repo).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, b)
+	}
+	queued := filepath.Join(repo, ".git", "jhon", "engram-queue", "20261123T120000.000000000Z-c1.json")
+	syncPut(t, queued, fmt.Sprintf(`{"title":"ldd state: c1","topic":"ldd-state/c1","content":"**What**: the LDD state of change c1, a synthetic record","project":%q}`, repo))
+	engram := filepath.Join(home, "engram")
+	syncPut(t, engram, "#!/bin/sh\necho saved >> \"$HOME/engram.calls\"\n")
+	must(t, os.Chmod(engram, 0o700))
+	t.Setenv("JHON_ENGRAM", engram)
+	t.Chdir(repo)
+	code, out, errOut := captureAll(t, []string{"update", "--rollback"})
+	want := "no release older than jhon 0.5.0 is kept; jhon stays at 0.5.0\nrolled back jhon-studio 0.2.0 -> 0.1.0\n"
+	if code != 0 || out != want || errOut != "" {
+		t.Errorf("rollback = (%d, %q, %q), want (0, %q, empty)", code, out, errOut, want)
+	}
+	syncAbsent(t, queued)
+	syncContents(t, filepath.Join(home, "engram.calls"), "saved\n")
+}
