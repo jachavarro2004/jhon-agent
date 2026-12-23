@@ -4,6 +4,18 @@
 Use `jhon dashboard --port <n>` to choose another loopback port, or
 `/jhon:dashboard` in the pi shell to open the current session's audit.
 
+The dashboard's HTML, CSS, and JavaScript are built into `jhon`. Neither
+the dashboard server nor `jhon audit <session> --html` needs Node.js or a
+separate dashboard installation. To save an audit as an offline page:
+
+```sh
+jhon audit /path/to/session.jsonl --html > audit.html
+```
+
+Open `audit.html` in a browser without starting the server. It contains
+the session's audit data and the current palette, and works even when the
+dashboard server is disabled.
+
 The dashboard is on by default. With
 [`components.dashboard = false`](settings.md), `jhon dashboard` exits with
 status 1 and explains how to re-enable it. Sync, update and rollback leave

@@ -2,22 +2,28 @@ package dashboard
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 
+	dashboardassets "github.com/jachavarro2004/jhon-agent/dashboard"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/entry/palette"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/jscompat"
 )
 
-// Page is one session's dashboard as a single self-contained page (`jhon
-// audit --html`): the component's index.html with its stylesheet and script
-// inlined from assets, and the session (SessionData's shape) and its report
-// embedded as JSON, so nothing is fetched. The script shows the embedded
-// session alone.
+// EmbeddedPage is the self-contained audit HTML for one session. It inlines
+// the compiled-in stylesheet and script, the current palette, and the session
+// and report as JSON, so the browser needs no server.
+func EmbeddedPage(session, report any) (string, error) {
+	return page(dashboardassets.ReadFile, session, report)
+}
+
+// Page inlines assets from a directory to render a self-contained audit page.
 func Page(assets string, session, report any) (string, error) {
+	return page(directoryAssets(assets), session, report)
+}
+
+func page(readFile readAsset, session, report any) (string, error) {
 	read := func(name string) (string, error) {
-		b, err := os.ReadFile(filepath.Join(assets, name))
+		b, err := readFile(name)
 		if err != nil {
 			return "", fmt.Errorf("the dashboard component is missing: %s; run `jhon sync`", name)
 		}
