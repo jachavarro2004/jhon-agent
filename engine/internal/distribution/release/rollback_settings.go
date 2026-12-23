@@ -14,39 +14,72 @@ import (
 	"time"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/integrations"
+	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/profiles"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/settings"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/boundedfile"
 )
 
-// PrepareRollback refuses an incompatible snapshot without creating a lock
-// file. The caller keeps the lock through activation so an at-risk target
-// cannot see a newly incompatible edit. A target confirmed to recognize the
-// key may read a resource that cannot be safely locked for writing.
-func (k Kept) PrepareRollback() (recheck func() error, unlock func(), err error) {
+// RollbackSettings holds only a file identity and digest, never a copy for
+// the renderer or recovery. The settings lock coordinates Jhon's writers;
+// the live comparison also detects edits by writers outside that protocol.
+type RollbackSettings struct {
+	path     string
+	before   rollbackSettingsState
+	kept     Kept
+	probe    func() (supports, rejects bool)
+	isolated bool
+	only     string // known installer restriction; never a settings override
+}
+
+// PrepareRollback refuses incompatible settings before creating lock files.
+// A target confirmed to recognize the key may read a resource that cannot
+// be safely locked for writing.
+func (k Kept) PrepareRollback() (*RollbackSettings, func(), error) {
 	path := settings.Path()
-	probe := sync.OnceValues(func() (bool, bool) { return rendererDashboardSupport(k.Dir) })
-	if err := k.checkRollbackSettings(path, probe); err != nil {
+	check := &RollbackSettings{path: path, kept: k}
+	check.probe = sync.OnceValues(func() (bool, bool) {
+		return rendererDashboardSupport(k.Dir, check.isolated)
+	})
+	if err := check.checkPolicy(); err != nil {
 		return nil, nil, err
 	}
 	lock, err := settings.LockForRead(path, func() bool {
-		supports, _ := probe()
+		supports, _ := check.probe()
 		return supports
 	})
 	if err != nil {
 		return nil, nil, err
 	}
-	before := readRollbackSettingsState(path)
-	if err := k.checkRollbackSettings(path, probe); err != nil {
+	// Preliminary policy only decides whether it is safe to acquire the
+	// lock. Derive the install restriction afresh for the checked document.
+	check.only = ""
+	check.before = readRollbackSettingsState(path)
+	if err := check.CheckBeforeActivation(); err != nil {
 		lock.Close()
 		return nil, nil, err
 	}
-	return func() error {
-		live := readRollbackSettingsState(path)
-		if !before.same(live) {
-			return errors.New("the settings file changed while preparing rollback; retry")
-		}
-		return k.checkRollbackSettings(path, probe)
-	}, lock.Close, nil
+	return check, lock.Close, nil
+}
+
+// CheckBeforeActivation also checks the runtime footprint: settings can be
+// unchanged while a runtime's projections appear during read-only preflight.
+func (s *RollbackSettings) CheckBeforeActivation() error {
+	if err := s.CheckUnchanged(); err != nil {
+		return err
+	}
+	if err := s.checkPolicy(); err != nil {
+		return err
+	}
+	return s.CheckUnchanged()
+}
+
+// CheckUnchanged guards settlement. Do not infer pre-existing runtime files
+// from a footprint after activation: an installer may have created it.
+func (s *RollbackSettings) CheckUnchanged() error {
+	if settings.Path() != s.path || !s.before.same(readRollbackSettingsState(s.path)) {
+		return errors.New("the settings file changed while preparing rollback; retry")
+	}
+	return nil
 }
 
 type rollbackSettingsState struct {
@@ -106,7 +139,8 @@ func (r Roots) lockRollback(lock func(string) (func(), error)) (func(), error) {
 	return unlock, nil
 }
 
-func (k Kept) checkRollbackSettings(path string, probe func() (supports, rejects bool)) error {
+func (s *RollbackSettings) checkPolicy() error {
+	k, path := s.kept, s.path
 	info, err := os.Stat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -122,33 +156,111 @@ func (k Kept) checkRollbackSettings(path string, probe func() (supports, rejects
 	if err != nil || !info.Mode().IsRegular() {
 		return fmt.Errorf("cannot read the settings file for rollback to jhon %s%s", k.Version, unchanged)
 	}
-	present, err := settings.HasDashboardSetting(path)
-	if err == nil && !present {
-		return nil
+	present, disabled, err := settings.ReadRollbackOptions(path)
+	if present || err != nil {
+		supports, rejects := s.probe()
+		switch {
+		case supports:
+		case err != nil:
+			return fmt.Errorf("cannot determine whether the settings file contains %s for jhon %s%s", settings.Dashboard, k.Version, unchanged)
+		case rejects:
+			return fmt.Errorf("cannot roll back to jhon %s: it does not recognize %s%s", k.Version, settings.Dashboard, unchanged)
+		default:
+			return fmt.Errorf("cannot verify that jhon %s recognizes %s%s", k.Version, settings.Dashboard, unchanged)
+		}
 	}
-	supports, rejects := probe()
-	switch {
-	case supports:
-		return nil
-	case err != nil:
-		return fmt.Errorf("cannot determine whether the settings file contains %s for jhon %s%s", settings.Dashboard, k.Version, unchanged)
-	case rejects:
-		return fmt.Errorf("cannot roll back to jhon %s: it does not recognize %s%s", k.Version, settings.Dashboard, unchanged)
-	default:
-		return fmt.Errorf("cannot verify that jhon %s recognizes %s%s", k.Version, settings.Dashboard, unchanged)
+	for _, runtime := range []string{"pi", "claude-code"} {
+		key, off := disabled[runtime]
+		if !off {
+			continue
+		}
+		// Even an empty footprint can gain files if the owner enables the
+		// runtime after the switch. Cap the installer independently of the
+		// capability check, and never enlarge its write set on a recheck.
+		if s.only == "" {
+			s.only = "pi"
+			if runtime == "pi" {
+				s.only = "claude-code"
+			}
+		}
+		// A dashboard-aware target was already verified above. Without that
+		// key, only existing projections warrant probing or refusing.
+		if !present && hasRuntimeProjections(runtime) {
+			s.isolated = true
+			if supports, _ := s.probe(); !supports {
+				return fmt.Errorf("cannot roll back to jhon %s: cannot verify that it respects %s = false%s", k.Version, key, unchanged)
+			}
+		}
 	}
+	return nil
+}
+
+// Only inspect directory entries, never their contents or link targets.
+// Detection by PATH (or a bare runtime directory) alone does not put files
+// at risk. Treat an inaccessible projection path as potentially occupied.
+func hasRuntimeProjections(runtime string) bool {
+	home := profiles.HomeDir()
+	paths := []string{".pi/jhon"}
+	parent := ".pi"
+	if runtime == "claude-code" {
+		paths = []string{".claude/CLAUDE.md", ".claude/settings.json", ".claude/agents", ".claude/commands"}
+		parent = ".claude"
+	}
+	if fi, err := os.Lstat(filepath.Join(home, parent)); (err == nil && !fi.IsDir()) || (err != nil && !os.IsNotExist(err)) {
+		return true
+	}
+	for _, path := range paths {
+		path := filepath.Join(home, path)
+		fi, err := os.Lstat(path)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil || !fi.IsDir() || occupiedDirectory(path) {
+			return true
+		}
+	}
+	return false
+}
+
+func occupiedDirectory(path string) bool {
+	// OpenRoot opens only a directory, so a concurrent replacement by a
+	// special file cannot turn this metadata check into a blocking read.
+	dir, err := os.OpenRoot(path)
+	if err != nil {
+		return true
+	}
+	defer dir.Close()
+	f, err := dir.Open(".")
+	if err != nil {
+		return true
+	}
+	defer f.Close()
+	_, err = f.ReadDir(1)
+	return err != io.EOF
 }
 
 // Probe the target rather than comparing versions: retained development builds
 // are stamped differently. An existing empty settings source keeps the probe
 // away from owner settings and prevents the settings command from migrating.
-func rendererDashboardSupport(release string) (supports, rejects bool) {
+func rendererDashboardSupport(release string, isolate bool) (supports, rejects bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, filepath.Join(release, Binary), "settings", "get", settings.Dashboard)
 	cmd.Dir = release
-	cmd.Env = append(releaseProbeEnv(), "JHON_ROOT="+release, "JHON_SETTINGS="+os.DevNull,
-		"GIT_DIR="+os.DevNull, "JHON_IN_SANDBOX=1")
+	cmd.Env = append(releaseProbeEnv(), "JHON_ROOT="+release, "JHON_SOURCE="+release,
+		"JHON_SETTINGS="+os.DevNull, "GIT_DIR="+os.DevNull, "JHON_IN_SANDBOX=1")
+	if isolate {
+		// Even an unidentified renderer that treats an unknown command as
+		// install should not receive the owner's install paths for this probe.
+		home, err := os.MkdirTemp("", "jhon-rollback-probe-")
+		if err != nil {
+			return false, false
+		}
+		defer os.RemoveAll(home)
+		cmd.Dir = home
+		cmd.Env = append(cmd.Env, "HOME="+home, "XDG_CONFIG_HOME="+home, "XDG_STATE_HOME="+home,
+			"XDG_DATA_HOME="+home, "XDG_CACHE_HOME="+home, "JHON_ROOT="+home, "JHON_SOURCE="+home)
+	}
 	cmd.WaitDelay = time.Second
 	out, err := cmd.CombinedOutput()
 	answer := strings.TrimSpace(string(out))

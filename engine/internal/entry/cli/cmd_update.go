@@ -269,27 +269,43 @@ func rollBack(current string, flush func()) int {
 	if err != nil {
 		return o.Die(err.Error())
 	}
-	fmt.Fprintf(o.W, "rolling back jhon %s -> %s\n", from, k.Version)
 	if p == nil {
 		o.W.Write(preflightLines.Bytes())
 		o.E.Write(preflightErrors.Bytes())
 		return 1
 	}
 	defer unlock()
-	flush()
-	r, tx := release.Locate().BeginActivation()
+	// Preflight already found the source without migrating. Let activation
+	// own any install-record write only after its last pre-switch check.
+	r, tx := roots.BeginActivation()
 	var activationLines, toolLines bytes.Buffer
 	buffered := *o
 	buffered.W = &activationLines
-	if code := p.Reactivate(r, &buffered); code != 0 {
+	if code := p.Reactivate(r, &buffered, p.checkBeforeSwitch); code != 0 {
 		_ = tx.Finish(false) // Reactivate already reported its recovery errors.
 		o.W.Write(activationLines.Bytes())
 		return code
 	}
-	if _, ok := rollBackTools(&toolLines, o, tx); !ok {
+	if err := p.checkSettings(); err != nil {
+		return o.Die(errors.Join(err, tx.Finish(false)).Error())
+	}
+	if _, err := applyToolRollbacks(&toolLines, func(batch toolRecoveryBatch, err error) error {
+		if err == nil {
+			err = batch.prepare()
+		}
+		// Announce once a settings edit can no longer refuse the rollback,
+		// even if a tool then does and the activation is undone.
+		if changed := p.checkSettings(); changed == nil {
+			fmt.Fprintf(o.W, "rolling back jhon %s -> %s\n", from, k.Version)
+		} else if err == nil {
+			err = changed
+		}
+		return finishToolBatch(o, batch, err, tx)
+	}); err != nil {
 		o.W.Write(toolLines.Bytes())
 		return 1
 	}
+	flush()
 	o.W.Write(activationLines.Bytes())
 	fmt.Fprintf(o.W, "rolled back to jhon %s\n", k.Version)
 	restartDashboards(o.W)
@@ -478,13 +494,20 @@ func (u *tuiUpdater) Rollback(version string) error {
 			unlock()
 		}
 	}()
-	u.flushQueue()
-	r, attempt := u.beginActivation()
-	if p.Reactivate(r, attempt.output()) != 0 {
+	r, tx := u.r.BeginActivation()
+	attempt := &tuiActivation{tx: tx}
+	if p.Reactivate(r, attempt.output(), p.checkBeforeSwitch) != 0 {
 		return attempt.activationError()
+	}
+	attempt.checkRollback = p.checkSettings
+	if err := attempt.checkRollback(); err != nil {
+		return attempt.abort(err)
 	}
 	attempt.success = "rolled back to jhon " + k.Version
 	if _, err := applyToolRollbacks(&attempt.toolLines, attempt.prepareTools); err != nil {
+		return attempt.abort(err)
+	}
+	if err := attempt.checkRollback(); err != nil {
 		return attempt.abort(err)
 	}
 	u.rollbackUnlock, keepLock = unlock, true

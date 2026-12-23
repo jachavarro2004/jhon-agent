@@ -1,5 +1,12 @@
 package settings
 
+import (
+	"errors"
+	"os"
+
+	"github.com/jachavarro2004/jhon-agent/engine/internal/foundation/boundedfile"
+)
+
 // DashboardEnabled reads the dashboard's own setting. It still requires
 // readable TOML and a valid schema version, but an unrelated value rejected
 // by the full settings schema cannot affect a dashboard launch.
@@ -40,22 +47,37 @@ func IsDashboardKey(key string) bool {
 	return err == nil && joinKey(segs) == Dashboard
 }
 
-// HasDashboardSetting reports whether the TOML document contains the key,
-// regardless of its value or whether other settings pass schema validation.
-// A document that cannot be decoded is not evidence that the key is absent.
-func HasDashboardSetting(path string) (bool, error) {
-	doc, err := readSettingsDocument(path)
+// ReadRollbackOptions inspects one live document. Dashboard presence matters
+// even if other keys are invalid. Runtime opt-outs are effective only if the
+// document passes the same validation the renderer uses before detection.
+func ReadRollbackOptions(path string) (dashboard bool, disabled map[string]string, err error) {
+	data, err := boundedfile.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil, nil
+	}
 	if err != nil {
-		return false, err
+		return false, nil, err
 	}
-	raw, present := doc["components"]
-	if !present {
-		return false, nil
+	doc, err := decodeSettings(path, string(data))
+	if err != nil {
+		return false, nil, err
 	}
-	components, ok := raw.(map[string]any)
-	if !ok {
-		return false, &FileError{path, []string{"components: expected a table"}}
+	if raw, present := doc["components"]; present {
+		components, ok := raw.(map[string]any)
+		if !ok {
+			return false, nil, &FileError{path, []string{"components: expected a table"}}
+		}
+		_, dashboard = components["dashboard"]
 	}
-	_, present = components["dashboard"]
-	return present, nil
+	values, _, _, err := validateDocument(path, doc)
+	if err != nil {
+		return dashboard, nil, nil // runtime settings fall back to detection
+	}
+	disabled = make(map[string]string)
+	for runtime, key := range runtimeKeys {
+		if values[key] == false {
+			disabled[runtime] = key
+		}
+	}
+	return dashboard, disabled, nil
 }

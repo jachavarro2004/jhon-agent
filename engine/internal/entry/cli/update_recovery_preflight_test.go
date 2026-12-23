@@ -129,7 +129,7 @@ esac
 				check(start("", firstSettings), 1, "", "jhon: no release older than jhon 0.2.0 is kept; nothing was changed\n")
 				unchanged()
 			case "preflight failure":
-				check(start("fail", firstSettings), 1, "rolling back jhon 0.2.0 -> 0.1.0\nrelease "+release.Tilde(kept)+":\n", "synthetic-refusal\njhon: release "+filepath.Base(kept)+" failed the preflight; nothing was activated\n")
+				check(start("fail", firstSettings), 1, "release "+release.Tilde(kept)+":\n", "synthetic-refusal\njhon: release "+filepath.Base(kept)+" failed the preflight; nothing was activated\n")
 				unchanged()
 			case "parallel preflight", "edited settings":
 				first := start("first", firstSettings)

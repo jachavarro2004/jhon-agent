@@ -37,10 +37,16 @@ const Usage = `usage: jhon render-engine --validate | --check | --print <agent> 
   -h, --help          print this usage and exit
 `
 
+// RollbackScopedInstallEnv is the internal activation signal to retain shared
+// install work when --only caps a retained rollback's runtime writes. Older
+// renderers ignore it and still honor the public --only restriction.
+const RollbackScopedInstallEnv = "JHON_ROLLBACK_SCOPED_INSTALL"
+
 // args are the renderer's flags.
 type args struct {
 	help, check, validate, install, preflight bool
 	source, only, print                       *string
+	rollbackScoped                            bool
 }
 
 // parseArgs reads the closed set of arguments the renderer accepts. Anything
@@ -218,6 +224,13 @@ func newEngine(root string, a args, out, errw io.Writer) (*engine, error) {
 	e.toolsOff = toolsOff(settings.On)
 	for _, r := range m.Matrix.Runtimes {
 		on, key, source := settings.RuntimeSetting(r)
+		if on && a.rollbackScoped && r != *a.only {
+			// The settings turned it on after the switch: it stays off here,
+			// from shared maintenance too (in particular, don't prune Claude
+			// commands when only Pi is allowed). No key: no setting to name.
+			e.off[r] = ""
+			continue
+		}
 		if !on {
 			e.off[r] = key
 			e.absent[r] = source == settings.SourceDefault
@@ -234,6 +247,7 @@ func newEngine(root string, a args, out, errw io.Writer) (*engine, error) {
 func Run(root string, argv []string, stdout, stderr io.Writer) (code int) {
 	defer recoverExit(stderr, &code)
 	a, perr := parseArgs(argv)
+	a.rollbackScoped = a.install && a.only != nil && os.Getenv(RollbackScopedInstallEnv) == "1"
 	e, err := newEngine(resolveRoot(root), a, stdout, stderr)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -511,16 +525,18 @@ func (e *engine) write() int {
 		only = *e.args.only
 	}
 	for _, r := range e.renderers() {
-		if only != "" && only != r.Runtime() {
+		key, off := e.off[r.Runtime()]
+		// A scoped rollback still says which runtime its settings skip.
+		if only != "" && only != r.Runtime() && !(e.args.rollbackScoped && key != "") {
 			continue
 		}
-		if key, off := e.off[r.Runtime()]; off {
+		if off {
 			if e.absent[r.Runtime()] {
 				// Nothing of the runtime was found, and no setting chose it.
 				e.println(r.Runtime() + ":")
 				e.println(fmt.Sprintf("  skip   %s is absent; not created", e.tilde(e.path(runtimeHome[r.Runtime()]))))
 			} else {
-				e.println(fmt.Sprintf("skip: %s (%s = false); %s is left as is", r.Runtime(), key, e.tilde(r.Dir())))
+				e.println(e.skipNotice(r, key))
 			}
 			continue
 		}
@@ -528,7 +544,7 @@ func (e *engine) write() int {
 			s.installed = true
 		}
 	}
-	if only == "" {
+	if only == "" || e.args.rollbackScoped {
 		s.commandsAndSkills()
 	}
 
@@ -571,6 +587,31 @@ func (e *engine) write() int {
 		return 1
 	}
 	return 0
+}
+
+// skipNotice says that r, turned off by the setting key, was not touched.
+func (e *engine) skipNotice(r Renderer, key string) string {
+	return fmt.Sprintf("skip: %s (%s = false); %s is left as is", r.Runtime(), key, e.tilde(r.Dir()))
+}
+
+// MissingRollbackNotices is what a rollback capped with --only must still say
+// after its installer succeeded with output. An earlier renderer ignores
+// RollbackScopedInstallEnv: it passes over the other, switched-off runtime
+// in silence, and does no shared work either.
+func MissingRollbackNotices(only, output string) []string {
+	e := &engine{home: profiles.HomeDir()}
+	for _, r := range e.renderers() {
+		if r.Runtime() == only {
+			continue
+		}
+		_, key := settings.RuntimeOn(r.Runtime())
+		notice := e.skipNotice(r, key)
+		reported, _, _ := strings.Cut(notice, ";")
+		if !strings.Contains("\n"+output, "\n"+reported) {
+			return []string{notice, "this older release did not refresh the shared installation (the jhon command link, commands and skills); run 'jhon setup' to refresh it"}
+		}
+	}
+	return nil
 }
 
 // commandsAndSkills prunes what an earlier release projected outside the

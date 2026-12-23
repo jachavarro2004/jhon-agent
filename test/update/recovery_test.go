@@ -39,6 +39,9 @@ render-engine:--preflight) echo ready;;
 render-engine:--install)
   echo incoming > "$HOME/.claude/CLAUDE.md"
   echo incoming > "$HOME/.cache/jhon/install.json"
+  # As the real installer does: a rollback no longer migrates the install
+  # record, and so its folder, before the installer runs.
+  mkdir -p "$HOME/.local/state/jhon"
   echo incoming > "$HOME/.local/state/jhon/install.json"
   if [ -d "$HOME/.pi/jhon" ]; then echo incoming > "$HOME/.pi/jhon/settings.json"; fi;;
 esac

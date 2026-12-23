@@ -21,8 +21,22 @@ Both `jhon update --rollback` and the interactive rollback refuse to activate a
 retained release that does not recognize an explicit `components.dashboard`,
 whether it is `true` or `false`. This happens before install-record migration,
 runtime projection, or any change to the active release or tool versions. No
-settings are rewritten. Compatible releases use the original settings file,
-and an absent key does not block a rollback.
+settings are rewritten. Compatible releases use the original settings file.
+
+Even without a dashboard key, rollback is refused if Pi or Claude Code is
+explicitly disabled, its existing projections could be touched, and Jhon cannot
+confirm that the retained renderer respects the opt-out. An empty footprint
+does not by itself trigger a capability probe or refusal. For a valid explicit
+opt-out, Jhon restricts the install to the other runtime even if the excluded
+runtime has no files yet. The selected runtime still has to be enabled in the
+live settings. This keeps the installer from writing to the excluded runtime
+if a manual edit enables it after the switch. Jhon does not move owner links
+or substitute a settings copy. Older compatible renderers perform only the
+selected runtime's install in this mode; they skip shared work such as
+refreshing the CLI link and pruning legacy skills. When the retained renderer
+does not report this itself, `jhon update --rollback` prints the notice that
+the disabled runtime was skipped and says that the shared installation was not
+refreshed. Run `jhon setup` to refresh it from the active release.
 
 If the TOML or its `components` table is malformed, Jhon cannot tell whether
 the key is absent. In that case, or when the key is present, rollback requires
@@ -46,9 +60,11 @@ parallel. Jhon creates `.jhon-rollback.lock` in the installation only after a
 retained target passes preflight, never when no target is kept or preflight
 fails. An incompatible rollback refuses before creating either lock file.
 Before activating, Jhon rechecks the active release, selected target, and live
-settings under the installation lock. It holds the lock through activation and
-recovery or acceptance. Like settings lock files, this is persistent coordination
-metadata, not a record of a rollback in progress.
+settings under the installation lock. It checks for edits again before keeping
+the rollback, including when you accept it in the interactive wizard. A rejected
+attempt does not flush the Engram queue. The installation lock stays held
+through activation and recovery or acceptance. Like settings lock files, it is
+persistent coordination metadata, not a record of a rollback in progress.
 
 Jhon uses persistent `.jhon-settings-*.lock` files beside the settings file
 (or in an existing ancestor when its directory does not yet exist). Don't
