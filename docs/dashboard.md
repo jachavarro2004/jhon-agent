@@ -14,3 +14,7 @@ Turning the setting off does not shut down a server that is already running.
 Press Ctrl-C in the terminal that runs it, or stop a detached dashboard by
 sending SIGTERM to its process. Re-enabling the setting does not start a new
 server by itself.
+
+A rollback is refused before activation if the retained release does not
+recognize an explicitly set dashboard switch, even when it is `true`. See
+[dashboard settings](settings.md).

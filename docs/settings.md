@@ -17,10 +17,16 @@ The old `integrations.dashboard` key is still retired and has no effect.
 A dashboard launch ignores invalid values for unrelated settings, but refuses
 unreadable TOML, an unsupported schema version, or an invalid dashboard switch.
 
-When rolling back to a release that predates `components.dashboard`, Jhon omits
-only this key from the private settings view used by that release's renderer.
-This preserves choices such as `runtimes.pi = false` during activation without
-editing your settings file. The older binary itself does not gain support for
-the new key.
+Both `jhon update --rollback` and the interactive rollback refuse to activate a
+retained release that does not recognize an explicit `components.dashboard`,
+whether it is `true` or `false`. This happens before install-record migration,
+runtime projection, or any change to the active release or tool versions. No
+settings are rewritten. Compatible releases use the original settings file,
+and an absent key does not block a rollback.
+
+If the TOML or its `components` table is malformed, Jhon cannot tell whether
+the key is absent. In that case, or when the key is present, rollback requires
+a release that is confirmed to recognize the option. Fix malformed settings
+before retrying a rollback to an older release.
 
 See [the dashboard guide](dashboard.md) for launch and stop behavior.

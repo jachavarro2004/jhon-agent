@@ -3,6 +3,7 @@ package release
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,55 +14,46 @@ import (
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/settings"
 )
 
-type rollbackSettings struct {
-	path, ownerPath string
-	ownerInfo       os.FileInfo
-}
-
-// checkOwner guards recovery planning against concurrent owner edits: the
-// parent and the legacy renderer must make the same projection decisions.
-func (s *rollbackSettings) checkOwner() error {
-	if s == nil {
+// CheckRollbackSettings is a read-only gate for a kept release. Call it
+// before resolving activation roots: Locate can migrate the install record.
+func (k Kept) CheckRollbackSettings() error {
+	path := settings.Path()
+	info, err := os.Stat(path)
+	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
-	info, err := os.Stat(s.ownerPath)
-	if err != nil || !os.SameFile(s.ownerInfo, info) || info.Size() != s.ownerInfo.Size() ||
-		!info.ModTime().Equal(s.ownerInfo.ModTime()) {
-		return errors.New("owner settings changed during rollback; retry with the new settings")
+	const unchanged = "; the current installation was not changed"
+	if err == nil && info.Mode()&os.ModeCharDevice != 0 {
+		// The actual null device is an intentionally empty settings source,
+		// including for our own capability probes. No other device is read.
+		if null, err := os.Stat(os.DevNull); err == nil && os.SameFile(info, null) {
+			return nil
+		}
 	}
-	return nil
-}
-
-// rollbackRendererSettings supplies a private snapshot only when removing the
-// dashboard key would preserve a valid document and the retained binary
-// specifically rejects that key. The owner file and the parent's recovery
-// decisions are not redirected. The activation removes the snapshot.
-func rollbackRendererSettings(release string) (*rollbackSettings, error) {
-	ownerPath := settings.Path()
-	ownerInfo, err := os.Stat(ownerPath)
-	if err != nil || !ownerInfo.Mode().IsRegular() {
-		return nil, nil // do not substitute for an absent or unreadable document
+	if err != nil || !info.Mode().IsRegular() {
+		return fmt.Errorf("cannot read the settings file for rollback to jhon %s%s", k.Version, unchanged)
 	}
-	view, err := settings.LegacyDashboardView(ownerPath)
-	if err != nil || view == nil || !rendererRejectsDashboard(release) {
-		return nil, err
+	present, err := settings.HasDashboardSetting(path)
+	if err == nil && !present {
+		return nil
 	}
-	f, err := os.CreateTemp("", "jhon-rollback-settings-*.toml")
-	if err != nil {
-		return nil, err
+	supports, rejects := rendererDashboardSupport(k.Dir)
+	switch {
+	case supports:
+		return nil
+	case err != nil:
+		return fmt.Errorf("cannot determine whether the settings file contains %s for jhon %s%s", settings.Dashboard, k.Version, unchanged)
+	case rejects:
+		return fmt.Errorf("cannot roll back to jhon %s: it does not recognize %s%s", k.Version, settings.Dashboard, unchanged)
+	default:
+		return fmt.Errorf("cannot verify that jhon %s recognizes %s%s", k.Version, settings.Dashboard, unchanged)
 	}
-	_, writeErr := f.Write(view)
-	if err := errors.Join(writeErr, f.Close()); err != nil {
-		return nil, errors.Join(err, os.Remove(f.Name()))
-	}
-	return &rollbackSettings{path: f.Name(), ownerPath: ownerPath, ownerInfo: ownerInfo}, nil
 }
 
 // Probe the target rather than comparing versions: retained development builds
-// are stamped differently, and can be older or newer than the schema change.
-// An existing empty settings source keeps the probe away from owner settings
-// and prevents the settings command from attempting a migration.
-func rendererRejectsDashboard(release string) bool {
+// are stamped differently. An existing empty settings source keeps the probe
+// away from owner settings and prevents the settings command from migrating.
+func rendererDashboardSupport(release string) (supports, rejects bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, filepath.Join(release, Binary), "settings", "get", settings.Dashboard)
@@ -70,7 +62,11 @@ func rendererRejectsDashboard(release string) bool {
 		"GIT_DIR="+os.DevNull, "JHON_ENGRAM=/dev/null/"+integrations.Engram, "JHON_TELEMETRY=off")
 	cmd.WaitDelay = time.Second
 	out, err := cmd.CombinedOutput()
+	answer := strings.TrimSpace(string(out))
+	if err == nil {
+		return answer == "true" || answer == "false", false
+	}
 	var exit *exec.ExitError
-	return errors.As(err, &exit) && exit.ExitCode() == 2 && strings.TrimSpace(string(out)) ==
+	return false, errors.As(err, &exit) && exit.ExitCode() == 2 && answer ==
 		"jhon settings: "+settings.Dashboard+": unknown key (jhon settings list shows every key)"
 }

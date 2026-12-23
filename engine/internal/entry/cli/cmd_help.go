@@ -282,8 +282,10 @@ const usage = `{B}jhon{Z} — maintenance for the Jhon agent framework
                            Jhon's from another release is restarted on its port
                            if components.dashboard is on. On rollback, it also
                            links jhon-studio's previous version again when it
-                           is on (with no older jhon kept,
-                           jhon-studio alone)
+                           is on (with no older jhon kept, jhon-studio alone).
+                           If the settings file sets components.dashboard to
+                           true or false, a release that does not recognize
+                           that setting is refused before any activation change.
   jhon doctor [--remote]   every health check in one command; no network call
                            unless --remote, which compares origin and mirror
                            with HEAD through ls-remote and asks context7's

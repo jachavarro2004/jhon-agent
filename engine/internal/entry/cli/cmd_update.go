@@ -9,7 +9,6 @@ import (
 	"os"
 
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/release"
-	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/session"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/settings"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/distribution/update"
 	"github.com/jachavarro2004/jhon-agent/engine/internal/entry/palette"
@@ -63,7 +62,7 @@ func runUpdate(argv []string) (int, error) {
 	}
 	c := update.New()
 	if rollback {
-		return rollBack(release.Locate(), c.Current), nil
+		return rollBack(c.Current), nil
 	}
 	if update.IsDev(c.Current) {
 		return devBuild(c.Current, check, asJSON), nil
@@ -214,14 +213,19 @@ func devBuild(current string, check, asJSON bool) int {
 	return 2
 }
 
-// rollBack is `jhon update --rollback`: re-activate the previous release,
-// then link each released tool's previous version again (T242). With no
-// older jhon kept, the tools still roll back; with nothing to roll back at
-// all, it says so and exits 1, as before.
-func rollBack(r release.Roots, current string) int {
+// rollBack is `jhon update --rollback`: check the previous release's
+// settings compatibility before activation, then link each released tool's
+// previous version again (T242). With no older jhon kept, the tools still
+// roll back; with nothing to roll back at all, it says so and exits 1.
+func rollBack(current string) int {
 	o := out()
-	r, tx := r.BeginActivation()
-	k, ok := update.Previous(r, current)
+	k, ok := update.Previous(release.SetupRoots(), current)
+	if ok {
+		if err := k.CheckRollbackSettings(); err != nil {
+			return o.Die(err.Error())
+		}
+	}
+	r, tx := release.Locate().BeginActivation()
 	if !ok {
 		active := current
 		for _, k := range release.KeptReleases(r) {
@@ -277,7 +281,7 @@ func updateTUI(c *update.Client) (int, error) {
 	p, desktop := palette.Current()
 	// Finding the available actions needs only Share. Resolve (and track
 	// any migration of) the source record when an activation is attempted.
-	r := release.LocateWithInstallReader(func(string) (session.Install, bool) { return session.Install{}, false })
+	r := release.SetupRoots()
 	u := &tuiUpdater{c: c, r: r, locate: release.Locate}
 	sys := newTUISystem(u)
 	if err := setupui.Run(os.Stdin, os.Stdout, sys, setupui.ModeUpdate, setupui.Colors(palette.Semantic(p, desktop))); err != nil {
@@ -401,6 +405,9 @@ func (u *tuiUpdater) Rollback(version string) error {
 	k, ok := update.Find(u.r, version)
 	if !ok {
 		return fmt.Errorf("jhon %s is not kept on disk; nothing was changed", version)
+	}
+	if err := k.CheckRollbackSettings(); err != nil {
+		return err
 	}
 	r, attempt := u.beginActivation()
 	if release.Reactivate(r, attempt.output(), k) != 0 {
