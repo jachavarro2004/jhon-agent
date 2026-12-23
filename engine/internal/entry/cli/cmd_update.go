@@ -255,9 +255,11 @@ func rollBack(current string, flush func()) int {
 			o.W.Write(lines.Bytes())
 			return o.Die("no release older than jhon " + active + " is kept; nothing was changed")
 		}
-		// The queue is flushed only once something did change: a refusal
-		// that says nothing was changed leaves it as it was.
-		flush()
+		// The queue is flushed only once a tool was rolled back: a refusal
+		// that changes nothing leaves it as it was.
+		if rolled > 0 {
+			flush()
+		}
 		fmt.Fprintf(o.W, "no release older than jhon %s is kept; jhon stays at %s\n", active, active)
 		o.W.Write(lines.Bytes())
 		if !toolsOK {

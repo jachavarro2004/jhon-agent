@@ -779,3 +779,66 @@ func TestRollbackThatRollsAToolBackStillFlushesTheQueue(t *testing.T) {
 	syncAbsent(t, queued)
 	syncContents(t, filepath.Join(home, "engram.calls"), "saved\n")
 }
+
+// queuedRecord queues one Engram record in home/repo, makes that repository
+// the working directory, and installs an Engram that notes each call.
+func queuedRecord(t *testing.T, home string) (queued, calls string) {
+	t.Helper()
+	repo := filepath.Join(home, "repo")
+	if b, err := exec.Command("git", "init", "-q", repo).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, b)
+	}
+	queued = filepath.Join(repo, ".git", "jhon", "engram-queue", "20261123T120000.000000000Z-c1.json")
+	syncPut(t, queued, fmt.Sprintf(`{"title":"ldd state: c1","topic":"ldd-state/c1","content":"**What**: the LDD state of change c1, a synthetic record","project":%q}`, repo))
+	engram := filepath.Join(home, "engram")
+	calls = filepath.Join(home, "engram.calls")
+	syncPut(t, engram, "#!/bin/sh\necho saved >> \"$HOME/engram.calls\"\n")
+	must(t, os.Chmod(engram, 0o700))
+	t.Setenv("JHON_ENGRAM", engram)
+	t.Chdir(repo)
+	return queued, calls
+}
+
+// A tool whose older version cannot be linked again is refused and nothing
+// is changed, so the queue stays as it was.
+func TestRollbackThatRefusesItsToolKeepsTheQueue(t *testing.T) {
+	home := toolHome(t, studioOn, "0.5.0", "0.2.0", "0.1.0", "0.2.0")
+	link := filepath.Join(home, ".local/bin/jhon-studio")
+	must(t, os.WriteFile(filepath.Join(home, ".local/share/jhon-studio/0.1.0/extra"), []byte("edited"), 0o644))
+	queued, calls := queuedRecord(t, home)
+	before, err := os.Readlink(link)
+	must(t, err)
+	code, _, errOut := captureAll(t, []string{"update", "--rollback"})
+	if code != 1 || !strings.HasSuffix(errOut, "nothing was changed\n") {
+		t.Errorf("rollback = (%d, %q), want exit 1 saying nothing was changed", code, errOut)
+	}
+	if after, err := os.Readlink(link); err != nil || after != before {
+		t.Errorf("the tool link moved: %q (%v), want %q", after, err, before)
+	}
+	if _, err := os.Lstat(queued); err != nil {
+		t.Errorf("the queued record is gone: %v", err)
+	}
+	syncAbsent(t, calls)
+}
+
+// PRESERVE: a rollback to a kept older release delivers the queue once.
+func TestRetainedRollbackFlushesTheQueueOnce(t *testing.T) {
+	home := toolHome(t, "schema = 1\n[runtimes]\nclaude_code = true\npi = false\n", "0.2.0", "")
+	setDashboardTestEnv(t, home)
+	t.Setenv("PATH", "/usr/bin:/bin")
+	share := filepath.Join(home, ".local/share/jhon")
+	kept, active := filepath.Join(share, "releases", strings.Repeat("a", 40)), filepath.Join(share, "releases", strings.Repeat("b", 40))
+	for dir, v := range map[string]string{kept: "0.1.0", active: "0.2.0"} {
+		bin := filepath.Join(dir, release.Binary)
+		syncPut(t, bin, fmt.Sprintf("#!/bin/sh\ncase \"$1:$2\" in\nversion:--json) echo '{\"version\":%q,\"commit\":%q}';;\nsettings:get) echo true;;\nrender-engine:*) echo ready;;\n*) exit 0;;\nesac\n", v, filepath.Base(dir)))
+		must(t, os.Chmod(bin, 0o700))
+	}
+	must(t, os.Symlink(active, filepath.Join(share, "current")))
+	queued, calls := queuedRecord(t, home)
+	code, out, _ := captureAll(t, []string{"update", "--rollback"})
+	if code != 0 || !strings.Contains(out, "rolled back to jhon 0.1.0\n") {
+		t.Errorf("rollback = (%d, %q)", code, out)
+	}
+	syncAbsent(t, queued)
+	syncContents(t, calls, "saved\n")
+}

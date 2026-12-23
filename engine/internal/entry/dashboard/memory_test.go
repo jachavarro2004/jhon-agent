@@ -153,6 +153,20 @@ func TestMemoryEngramWithoutTheProjectIsAnEmptyMemory(t *testing.T) {
 	}
 }
 
+// An Engram that has saved nothing at all lists no projects: the field is
+// there and null (Engram 3.8.0). That is an empty memory too.
+func TestMemoryEngramWithNoProjectAtAllIsAnEmptyMemory(t *testing.T) {
+	engram(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(404)
+		w.Write([]byte(`{"available_projects":null,"code":"unknown_project","error":"project \"jhon\" not found"}`))
+	})
+	s := serve(t, memoryProjects(t))
+	want := `{"project":"jhon","total":null,"query":null,"observations":[]}`
+	if r := s.get(t, "/api/memory/engram?project=-home-u-jhon", "GET"); r.status != 200 || r.body != want {
+		t.Errorf("an empty Engram: %d %s, want 200 %s", r.status, r.body, want)
+	}
+}
+
 func TestMemoryEngramThatDoesNotAnswerIsSaidSo(t *testing.T) {
 	engram(t, func(w http.ResponseWriter, r *http.Request) { http.Error(w, "boom", 500) })
 	s := serve(t, memoryProjects(t))
